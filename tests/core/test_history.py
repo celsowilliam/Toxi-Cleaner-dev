@@ -139,7 +139,7 @@ def test_legado_em_claro_e_arquivo_inexistente(tmp_path, cofre):
 
 
 def test_migration_sql_existe_e_tem_rls_sem_credenciais():
-    sql = (Path(__file__).parent.parent / "migrations" / "0001_historico.sql").read_text(encoding="utf-8")
+    sql = (Path(__file__).parents[2] / "docs" / "core" / "migrations" / "0001_historico.sql").read_text(encoding="utf-8")
     baixo = sql.lower()
     assert "enable row level security" in baixo
     assert "create policy historico_insert_anon" in baixo and "create policy historico_select_anon" in baixo
