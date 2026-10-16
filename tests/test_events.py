@@ -112,3 +112,13 @@ def test_canal_resposta_aguardar():
     assert c.aguardar(0.01) is False
     c.responder(ok=False)
     assert c.aguardar(0.01) is True and c.resposta == {"ok": False}
+
+
+def test_update_disponivel_e_tipo_de_shell():
+    ev = evento_shell("update_disponivel", versao="1.6.0", versao_atual="1.5.0",
+                      notas="correcoes", tamanho=1234)
+    assert valido(ev) and ev.e_shell()
+    assert ev.payload == {"versao": "1.6.0", "versao_atual": "1.5.0", "notas": "correcoes", "tamanho": 1234}
+    assert evento_shell("update_disponivel").payload == {
+        "versao": "", "versao_atual": "", "notas": "", "tamanho": 0}
+    assert Evento.de_dict(ev.para_dict()) == ev

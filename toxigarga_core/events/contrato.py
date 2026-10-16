@@ -27,6 +27,8 @@ TIPOS_SHELL: Mapping[str, Mapping[str, Any]] = {
     "toast": {"mensagem": "", "nivel": "info"},
     "erro": {"mensagem": ""},
     "fim": {"resumo": {}},
+    # Aviso do atualizador: "nova versao, clique para atualizar"
+    "update_disponivel": {"versao": "", "versao_atual": "", "notas": "", "tamanho": 0},
 }
 NIVEIS_TOAST = ("info", "success", "warning", "error")
 
