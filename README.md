@@ -132,3 +132,8 @@ Documentação gerada para manutenção interna. Se a estrutura do core.py for a
 O Garga usa o pacote `Trabalho/toxigarga_core` (eventos, configuração, cifra e histórico) de forma opcional, via `src/nucleo.py`.
 Instalação no venv: `.venv\Scripts\pip install -e ..	oxigarga_core --no-deps` (já instalado). Sem o pacote o app roda igual, com os mesmos valores.
 `SHEET_ID`, `ABA_CONTAGEM` e `TABELA_STATS` agora vêm de `CONFIG` (padrões em `nucleo.PADROES_GARGA`; podem ser sobrescritos por `TOXIGARGA_GARGA__SHEET_ID` etc.). A chave Fernet e `security.py` NÃO foram alterados.
+
+
+## Execução como pacote
+
+`src/` agora é um pacote (imports relativos; entrada `main.executar()`). Rode com `.venv\Scripts\python -m src.main` a partir da raiz (o `Iniciar Garga Intel.bat` já faz isso). Rodar `python src\main.py` direto deixou de funcionar. No app unificado o pacote será `modulos.garga`.

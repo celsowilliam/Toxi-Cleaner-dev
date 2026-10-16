@@ -22,8 +22,8 @@ import sys
 import threading
 from datetime import datetime
 
-from nucleo import criar_config
-from security import carregar_criptografado, salvar_criptografado
+from .nucleo import criar_config
+from .security import carregar_criptografado, salvar_criptografado
 
 log = logging.getLogger("garga.core")
 

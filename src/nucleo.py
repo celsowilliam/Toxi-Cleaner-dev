@@ -77,7 +77,7 @@ def iniciar_historico():
             return _hist
         _hist_tentado = True
         try:
-            import core  # tardio: core importa este módulo
+            from . import core  # tardio: core importa este módulo
             from dotenv import load_dotenv
             from toxigarga_core.cofre import Cofre, caminho_chave_garga
             from toxigarga_core.history import (

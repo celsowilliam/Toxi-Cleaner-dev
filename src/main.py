@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import flet as ft
 
-from core import (
+from .core import (
     GC_BASE,
     MODO_COMPARTILHAMENTO,
     MODO_INVERSAO,
@@ -36,9 +36,9 @@ from core import (
     save_local_prefs,
     sincronizar_dados_nuvem_para_local,
 )
-from alertas import ALERTAS, ROTULOS_OBSERVACAO
-from nucleo import iniciar_historico, registrar_historico
-from styles import (
+from .alertas import ALERTAS, ROTULOS_OBSERVACAO
+from .nucleo import iniciar_historico, registrar_historico
+from .styles import (
     C,
     BG_CARD,
     BG_INPUT,
@@ -1611,5 +1611,10 @@ def main(page: ft.Page):
     GargaApp(page).iniciar()
 
 
-if __name__ == "__main__":
+def executar():
+    """Ponto de entrada do módulo (usado pelo launcher e pelo app unificado)."""
     ft.app(target=main)
+
+
+if __name__ == "__main__":
+    executar()

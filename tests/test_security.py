@@ -7,8 +7,8 @@ import sys
 import pytest
 from cryptography.fernet import Fernet
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-import security  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))  # raiz: pacote `src`
+from src import security  # noqa: E402
 
 
 @pytest.fixture
