@@ -1,2 +1,11 @@
-selenium>=4.20.0
-pyinstaller>=6.6.0
+# Dependências diretas do ToxiCleaner (versões do venv validado, Python 3.13).
+# As dependências transitivas (httpx, trio, pydantic etc.) são resolvidas pelo pip.
+flet==0.28.3
+flet-desktop==0.28.3
+selenium==4.47.0
+requests==2.34.2
+plyer==2.1.0
+google-genai==2.20.0
+
+# Somente para gerar o executável (build.bat)
+pyinstaller==6.22.2
