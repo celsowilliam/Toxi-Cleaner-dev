@@ -13,6 +13,7 @@ import threading
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ..cofre import Cofre
+from .erros import ErroEnvio
 from .registro import Registro
 
 log = logging.getLogger("toxigarga.history")
@@ -122,11 +123,17 @@ class FilaEnvio:
         for i in range(0, len(pend), self._lote):
             lote = pend[i:i + self._lote]
             try:
-                self._enviar([r.para_linha_nuvem() for r in lote])
-            except Exception:
-                log.exception("Falha ao enviar o historico; %d registros seguem pendentes",
-                              len(pend) - enviados)
+                aceitos = self._enviar([r.para_linha_nuvem() for r in lote])
+            except Exception as e:
+                if isinstance(e, ErroEnvio):
+                    log.warning("Falha ao enviar o historico (%s); %d registros seguem pendentes",
+                                e, len(pend) - enviados)
+                else:
+                    log.exception("Falha ao enviar o historico; %d registros seguem pendentes",
+                                  len(pend) - enviados)
                 break
-            self._store.marcar_enviados([r.id for r in lote])
-            enviados += len(lote)
+            # None = lote inteiro aceito; lista de ids = aceitacao parcial (o resto segue pendente)
+            ids = [r.id for r in lote] if aceitos is None else [i for i in aceitos]
+            self._store.marcar_enviados(ids)
+            enviados += len(ids)
         return enviados, len(pend) - enviados
