@@ -59,52 +59,25 @@ def app_stub(monkeypatch):
 def test_criar_visoes_contrato_e_ordem(app_stub):
     page = app_stub
     vs = visoes.criar_visoes(page, ctx=None)
-    assert [v.id for v in vs] == ["garga.scanner", "garga.enforcement", "garga.registros",
-                                  "garga.toxicidade", "garga.alerta", "garga.config"]
-    assert [v.rotulo for v in vs[:5]] == ["Scanner", "Punição", "Registros", "Toxicidade", "Alerta"]
+    assert [v.id for v in vs] == ["garga.scanner", "garga.enforcement", "garga.registros", "garga.config"]
+    assert [v.rotulo for v in vs[:3]] == ["Scanner", "Punição", "Registros"]
     assert all(isinstance(v.controle, ft.Control) and v.icone for v in vs)
-    assert vs[5].secao_config is True and not any(v.secao_config for v in vs[:5])
+    assert vs[3].secao_config is True and not any(v.secao_config for v in vs[:3])
     # os módulos não mexem na janela nem fazem page.add
     assert page.adicionados == [] and page.title == "intocado" and page.bgcolor is None and page.theme is None
 
 
-def test_formulario_vai_para_o_conteiner_da_visao_exibida(app_stub):
+def test_punicao_e_uma_tela_so_com_todos_os_modos_no_dropdown(app_stub):
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
+    assert "garga.toxicidade" not in vs and "garga.alerta" not in vs
     app = CRIADOS[-1]
-    cs = {i: vs[i].controle for i in ("garga.enforcement", "garga.toxicidade", "garga.alerta")}
-    assert len({id(c) for c in cs.values()}) == 3  # um contêiner por visão (o shell monta cada um)
-    form = cs["garga.enforcement"].content
-    assert form is not None and cs["garga.toxicidade"].content is None and cs["garga.alerta"].content is None
-
-    vs["garga.toxicidade"].ao_mostrar()
-    assert cs["garga.toxicidade"].content is form and cs["garga.enforcement"].content is None
-    assert app.cb_modo.value == MODO_TOXICIDADE and app.frame_tox.visible and not app.frame_smurf.visible
-    vs["garga.alerta"].ao_mostrar()
-    assert cs["garga.alerta"].content is form and cs["garga.toxicidade"].content is None
-    assert app.cb_modo.value == MODO_ALERTA and app.frame_alerta.visible and not app.frame_tox.visible
-    vs["garga.enforcement"].ao_mostrar()  # volta e sai de Alerta/Toxicidade
-    assert cs["garga.enforcement"].content is form and cs["garga.alerta"].content is None
-    assert app.cb_modo.value == MODO_SMURF and app.frame_smurf.visible
-    # o formulário nunca fica em dois contêineres ao mesmo tempo
-    assert sum(c.content is form for c in cs.values()) == 1
-    assert vs["garga.scanner"].controle is not form and vs["garga.registros"].controle is not form
-
-
-def test_enforcement_nao_troca_modo_ja_escolhido(app_stub):
-    vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
-    app = CRIADOS[-1]
-    app.cb_modo.value = core.MODO_INVERSAO
-    app._on_mudar_modo()
-    vs["garga.enforcement"].ao_mostrar()
-    assert app.cb_modo.value == core.MODO_INVERSAO
-
-
-def test_modo_nao_muda_com_execucao_em_andamento(app_stub):
-    vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
-    app = CRIADOS[-1]
-    app._enforcer = SimpleNamespace(is_alive=lambda: True)
-    vs["garga.toxicidade"].ao_mostrar()
-    assert app.cb_modo.value == MODO_SMURF and vs["garga.toxicidade"].ocupado() is True
+    assert [o.key for o in app.cb_modo.options] == [MODO_SMURF, core.MODO_COMPARTILHAMENTO, core.MODO_INVERSAO,
+                                                   MODO_TOXICIDADE, MODO_ALERTA]
+    for modo, frame in ((MODO_TOXICIDADE, app.frame_tox), (MODO_ALERTA, app.frame_alerta), (MODO_SMURF, app.frame_smurf)):
+        app.cb_modo.value = modo
+        app._on_mudar_modo()
+        assert frame.visible is True
+    assert not hasattr(app, "mostrar_modo")  # a lógica de mover o formulário entre telas foi removida
 
 
 def test_modo_fantasma_fica_so_na_visao_de_config(app_stub):
@@ -216,11 +189,11 @@ def test_visao_vem_do_contrato_do_shell_e_ocupado_reflete_robos(app_stub):
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
     assert all(isinstance(v, Visao) for v in vs.values())
     app = CRIADOS[-1]
-    assert vs["garga.scanner"].ocupado() is False and vs["garga.alerta"].ocupado() is False
+    assert vs["garga.scanner"].ocupado() is False and vs["garga.enforcement"].ocupado() is False
     app._varredura = SimpleNamespace(is_alive=lambda: True)
-    assert vs["garga.scanner"].ocupado() is True and vs["garga.alerta"].ocupado() is False
+    assert vs["garga.scanner"].ocupado() is True and vs["garga.enforcement"].ocupado() is False
     app._enforcer = SimpleNamespace(is_alive=lambda: True)
-    assert vs["garga.alerta"].ocupado() is True and vs["garga.toxicidade"].ocupado() is True
+    assert vs["garga.enforcement"].ocupado() is True
 
 
 def test_cores_de_fundo_e_borda_vem_do_tema_do_app():

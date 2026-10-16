@@ -937,20 +937,6 @@ class GargaApp:
             padding=10,
         )
 
-    def mostrar_modo(self, modo=None):
-        """Ao exibir Enforcement/Toxicidade/Alerta: ajusta o modo do formulário compartilhado.
-        `modo=None` (Enforcement) só tira Toxicidade/Alerta, sem trocar um modo já escolhido."""
-        if self.ocupado_enforcement():
-            return  # não mexe no formulário enquanto uma execução está em andamento
-        if modo is None:
-            if self.cb_modo.value in (MODO_TOXICIDADE, MODO_ALERTA):
-                modo = MODO_SMURF
-            else:
-                return
-        if self.cb_modo.value != modo:
-            self.cb_modo.value = modo
-            self._on_mudar_modo()
-
     def ocupado_enforcement(self):
         return bool(self._enforcer and self._enforcer.is_alive())
 
