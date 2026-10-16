@@ -37,6 +37,7 @@ from core import (
     sincronizar_dados_nuvem_para_local,
 )
 from alertas import ALERTAS, ROTULOS_OBSERVACAO
+from nucleo import iniciar_historico, registrar_historico
 from styles import (
     C,
     BG_CARD,
@@ -1009,6 +1010,7 @@ class GargaApp:
             "data": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
         })
         save_history(self.historico_permanente)
+        registrar_historico(tipo, id_, status, self._admin_id())  # fila local + nuvem; nunca levanta
         self._renderizar_registros()
 
     def _ev_pedir_login(self):
@@ -1598,6 +1600,7 @@ class GargaApp:
 
 def main(page: ft.Page):
     configurar_logs()
+    threading.Thread(target=iniciar_historico, daemon=True).start()  # drena a fila de sessões anteriores
     page.title = TITULO_APP
     page.window.width = 1450
     page.window.height = 900

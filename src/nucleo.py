@@ -51,3 +51,71 @@ def para_evento(tupla):
     except ImportError:
         return None
     return garga_para_evento(tupla)
+
+
+# ==========================================
+# HISTÓRICO NA NUVEM (fila local cifrada + envio em segundo plano)
+# ==========================================
+# Só INSERT na tabela public.historico, com a chave publicável do .env
+# (SUPABASE_URL/SUPABASE_KEY lidas do ambiente em tempo de execução; nunca logadas).
+# Sem o pacote, sem URL/chave ou offline: o app segue igual e os registros ficam na fila local.
+import os
+import threading
+
+_hist_lock = threading.Lock()
+_hist = None          # (store, bg) quando ativo
+_hist_tentado = False
+
+ARQUIVO_FILA_HISTORICO = "garga_historico_nuvem.dat"
+
+
+def iniciar_historico():
+    """Prepara a fila local e, se houver credenciais, a thread de envio. Idempotente; nunca levanta."""
+    global _hist, _hist_tentado
+    with _hist_lock:
+        if _hist_tentado:
+            return _hist
+        _hist_tentado = True
+        try:
+            import core  # tardio: core importa este módulo
+            from dotenv import load_dotenv
+            from toxigarga_core.cofre import Cofre, caminho_chave_garga
+            from toxigarga_core.history import (
+                EnvioEmSegundoPlano, EnviadorSupabase, FilaEnvio, HistoricoStore,
+            )
+
+            load_dotenv(dotenv_path=core.ENV_PATH)
+            cofre = Cofre.abrir_ou_criar(caminho_chave_garga(core.APP_DIR), proteger=False)
+            store = HistoricoStore(os.path.join(core.APP_DIR, ARQUIVO_FILA_HISTORICO), cofre)
+            bg = None
+            url, chave = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY")
+            if url and chave:
+                bg = EnvioEmSegundoPlano(FilaEnvio(store, EnviadorSupabase(url, chave)))
+                bg.iniciar()
+            else:
+                log.info("Histórico na nuvem desativado: SUPABASE_URL/SUPABASE_KEY ausentes.")
+            _hist = (store, bg)
+        except ImportError:
+            log.info("toxigarga_core não instalado; histórico na nuvem desativado.")
+        except Exception:
+            log.exception("Falha ao preparar o histórico na nuvem (o app segue normalmente)")
+        return _hist
+
+
+def registrar_historico(tipo, alvo, status="", admin_id=""):
+    """Guarda o registro na fila local e acorda o envio. Nunca levanta."""
+    try:
+        estado = iniciar_historico()
+        if not estado:
+            return False
+        from toxigarga_core.history import novo_registro
+
+        store, bg = estado
+        store.adicionar(novo_registro("garga", str(tipo), admin_id=str(admin_id or ""),
+                                      alvo=str(alvo), payload={"status": str(status)}))
+        if bg:
+            bg.acordar()
+        return True
+    except Exception:
+        log.exception("Falha ao registrar no histórico da nuvem")
+        return False
