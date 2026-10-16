@@ -29,3 +29,9 @@ browser_profile_drive/
 # === FERRAMENTAS DE AGENTES (locais) ===
 .claude/
 .maestri/
+
+# === SEGREDOS LOCAIS ===
+.env
+.env.*
+!.env.example
+*.key
