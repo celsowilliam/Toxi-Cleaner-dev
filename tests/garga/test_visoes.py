@@ -11,6 +11,15 @@ from modulos.garga import core, main as gmain, visoes
 from modulos.garga.core import MODO_ALERTA, MODO_SMURF, MODO_TOXICIDADE, _novo_jogador
 
 
+CRIADOS = []
+
+
+class GravaApp(gmain.GargaApp):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        CRIADOS.append(self)
+
+
 class PaginaFalsa:
     def __init__(self):
         self.window = SimpleNamespace()
@@ -43,6 +52,7 @@ def app_stub(monkeypatch):
     monkeypatch.setattr(gmain, "save_history", lambda *_: True)
     monkeypatch.setattr(gmain, "registrar_historico", lambda *a, **k: True)
     monkeypatch.setattr(gmain.GargaApp, "iniciar_servicos", lambda self: None)
+    monkeypatch.setattr(visoes, "GargaApp", GravaApp)
     return PaginaFalsa()
 
 
@@ -58,23 +68,31 @@ def test_criar_visoes_contrato_e_ordem(app_stub):
     assert page.adicionados == [] and page.title == "intocado" and page.bgcolor is None and page.theme is None
 
 
-def test_formulario_compartilhado_e_modos(app_stub):
+def test_formulario_vai_para_o_conteiner_da_visao_exibida(app_stub):
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
-    form = vs["garga.enforcement"].controle
-    assert vs["garga.toxicidade"].controle is form and vs["garga.alerta"].controle is form
-    assert vs["garga.scanner"].controle is not form and vs["garga.registros"].controle is not form
-    app = vs["garga.enforcement"].ao_mostrar.__closure__[0].cell_contents
+    app = CRIADOS[-1]
+    cs = {i: vs[i].controle for i in ("garga.enforcement", "garga.toxicidade", "garga.alerta")}
+    assert len({id(c) for c in cs.values()}) == 3  # um contêiner por visão (o shell monta cada um)
+    form = cs["garga.enforcement"].content
+    assert form is not None and cs["garga.toxicidade"].content is None and cs["garga.alerta"].content is None
+
     vs["garga.toxicidade"].ao_mostrar()
+    assert cs["garga.toxicidade"].content is form and cs["garga.enforcement"].content is None
     assert app.cb_modo.value == MODO_TOXICIDADE and app.frame_tox.visible and not app.frame_smurf.visible
     vs["garga.alerta"].ao_mostrar()
+    assert cs["garga.alerta"].content is form and cs["garga.toxicidade"].content is None
     assert app.cb_modo.value == MODO_ALERTA and app.frame_alerta.visible and not app.frame_tox.visible
-    vs["garga.enforcement"].ao_mostrar()  # sai de Alerta/Toxicidade
+    vs["garga.enforcement"].ao_mostrar()  # volta e sai de Alerta/Toxicidade
+    assert cs["garga.enforcement"].content is form and cs["garga.alerta"].content is None
     assert app.cb_modo.value == MODO_SMURF and app.frame_smurf.visible
+    # o formulário nunca fica em dois contêineres ao mesmo tempo
+    assert sum(c.content is form for c in cs.values()) == 1
+    assert vs["garga.scanner"].controle is not form and vs["garga.registros"].controle is not form
 
 
 def test_enforcement_nao_troca_modo_ja_escolhido(app_stub):
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
-    app = vs["garga.enforcement"].ao_mostrar.__closure__[0].cell_contents
+    app = CRIADOS[-1]
     app.cb_modo.value = core.MODO_INVERSAO
     app._on_mudar_modo()
     vs["garga.enforcement"].ao_mostrar()
@@ -83,7 +101,7 @@ def test_enforcement_nao_troca_modo_ja_escolhido(app_stub):
 
 def test_modo_nao_muda_com_execucao_em_andamento(app_stub):
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
-    app = vs["garga.enforcement"].ao_mostrar.__closure__[0].cell_contents
+    app = CRIADOS[-1]
     app._enforcer = SimpleNamespace(is_alive=lambda: True)
     vs["garga.toxicidade"].ao_mostrar()
     assert app.cb_modo.value == MODO_SMURF and vs["garga.toxicidade"].ocupado() is True
@@ -91,7 +109,7 @@ def test_modo_nao_muda_com_execucao_em_andamento(app_stub):
 
 def test_modo_fantasma_fica_so_na_visao_de_config(app_stub):
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
-    app = vs["garga.enforcement"].ao_mostrar.__closure__[0].cell_contents
+    app = CRIADOS[-1]
 
     def contem(controle, alvo):
         if controle is alvo:
@@ -190,3 +208,25 @@ def test_confirmacao_linhas_tox_cartoes_e_execucao(app_stub):
     app._mostrar_placar(3, 4)
     app._ev_pedir_login()
     app._restaurar_botoes()
+
+
+def test_visao_vem_do_contrato_do_shell_e_ocupado_reflete_robos(app_stub):
+    from app.contexto import Visao
+
+    vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
+    assert all(isinstance(v, Visao) for v in vs.values())
+    app = CRIADOS[-1]
+    assert vs["garga.scanner"].ocupado() is False and vs["garga.alerta"].ocupado() is False
+    app._varredura = SimpleNamespace(is_alive=lambda: True)
+    assert vs["garga.scanner"].ocupado() is True and vs["garga.alerta"].ocupado() is False
+    app._enforcer = SimpleNamespace(is_alive=lambda: True)
+    assert vs["garga.alerta"].ocupado() is True and vs["garga.toxicidade"].ocupado() is True
+
+
+def test_cores_de_fundo_e_borda_vem_do_tema_do_app():
+    from app import tema
+    from modulos.garga import styles
+
+    assert (styles.BG_MAIN, styles.BG_PANEL, styles.BG_INPUT, styles.BG_CARD) == (
+        tema.BG_BASE, tema.BG_SURFACE, tema.BG_INPUT, tema.BG_CARD)
+    assert (styles.BORDER_COLOR, styles.BORDER_HOVER) == (tema.BORDER_COLOR, tema.BORDER_HOVER)

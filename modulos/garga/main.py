@@ -953,8 +953,11 @@ class GargaApp:
     def ocupado_enforcement(self):
         return bool(self._enforcer and self._enforcer.is_alive())
 
+    def ocupado_scanner(self):
+        return bool(self._varredura and self._varredura.is_alive())
+
     def ocupado(self):
-        return self.ocupado_enforcement() or bool(self._varredura and self._varredura.is_alive())
+        return self.ocupado_enforcement() or self.ocupado_scanner()
 
     def encerrar(self):
         """Fechamento seguro (idempotente): para o loop de eventos, libera esperas de login e

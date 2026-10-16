@@ -3,25 +3,25 @@
 Não toca em janela, tema, título nem faz page.add: só devolve controles. O dono da janela
 é app/shell.py; o main() standalone (main.py) segue funcionando como rollback.
 
-Visões: Scanner, Enforcement, Registros, Toxicidade, Alerta (+ `garga.config`, um painel para
-a página Configurações com o Modo Fantasma, marcado `secao_config=True`).
+Visões: Scanner, Enforcement, Registros, Toxicidade, Alerta (+ `garga.config`, painel da página
+Configurações com o Modo Fantasma, `secao_config=True`, sem scroll/expand nem título próprio).
 
-ATENÇÃO (shell): Enforcement, Toxicidade e Alerta são os 3 modos do MESMO formulário, que
-existe uma única vez. As três visões devolvem o MESMO objeto em `controle`; o `ao_mostrar` de
-cada uma ajusta o modo. O shell deve montar esse controle uma só vez (identidade do objeto) e
-apenas alternar a visibilidade.
+Enforcement, Toxicidade e Alerta são os 3 modos do MESMO formulário, que existe uma só vez.
+Cada visão tem o seu próprio contêiner (o shell monta um por visão) e o formulário é levado
+para o contêiner da visão exibida em `ao_mostrar` (o Flet remove/readiciona o controle no
+mesmo update), ajustando o modo.
 """
-from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
-
 import flet as ft
 
 from .core import MODO_ALERTA, MODO_TOXICIDADE
 from .main import GargaApp
 
-try:  # contrato do shell (Toxico); fora do app unificado usa um equivalente local
+try:  # contrato do shell (app/contexto.py)
     from app.contexto import Visao
-except ImportError:  # pragma: no cover - só quando app/contexto.py não existe
+except ImportError:  # pragma: no cover - fora do app unificado
+    from dataclasses import dataclass
+    from typing import Any, Callable, Optional
+
     @dataclass
     class Visao:
         id: str
@@ -35,27 +35,42 @@ except ImportError:  # pragma: no cover - só quando app/contexto.py não existe
         secao_config: bool = False
         dica: str = ""
 
+_IDS_FORMULARIO = ("garga.enforcement", "garga.toxicidade", "garga.alerta")
+
 
 def criar_visoes(page: ft.Page, ctx=None):
-    """Constrói o Garga e devolve as visões. `ctx` (Contexto do shell) é opcional e só é guardado;
-    a fila de histórico/nuvem continua a cargo de nucleo.py (iniciada pelo shell ou pelo main())."""
+    """Constrói o Garga e devolve as visões. `ctx` (Contexto do shell) é só guardado; a fila de
+    histórico/nuvem segue em nucleo.py (iniciada pelo shell ou pelo main())."""
     app = GargaApp(page, ctx)
-    formulario = app.controle_enforcement()  # um só objeto para Enforcement/Toxicidade/Alerta
+    formulario = app.controle_enforcement()
     fechar = app.encerrar  # idempotente: pode ser chamado por qualquer visão
+
+    slots = {vid: ft.Container(expand=True) for vid in _IDS_FORMULARIO}
+    slots["garga.enforcement"].content = formulario
+
+    def levar_formulario(vid, modo):
+        destino = slots[vid]
+        if destino.content is not formulario:
+            for s in slots.values():
+                if s.content is formulario:
+                    s.content = None
+            page.update()  # desmonta do contêiner anterior antes de remontar no novo
+            destino.content = formulario
+        app.mostrar_modo(modo)
 
     visoes = [
         Visao("garga.scanner", "Scanner", ft.Icons.RADAR, app.controle_scanner(),
-              ao_fechar=fechar, ocupado=app.ocupado, dica="Varredura OSINT e análise de hardware"),
-        Visao("garga.enforcement", "Enforcement", ft.Icons.GAVEL, formulario,
-              ao_mostrar=lambda: app.mostrar_modo(None), ao_fechar=fechar,
+              ao_fechar=fechar, ocupado=app.ocupado_scanner, dica="Varredura OSINT e análise de hardware"),
+        Visao("garga.enforcement", "Enforcement", ft.Icons.GAVEL, slots["garga.enforcement"],
+              ao_mostrar=lambda: levar_formulario("garga.enforcement", None), ao_fechar=fechar,
               ocupado=app.ocupado_enforcement, dica="Ban por smurf, compartilhamento e inversão"),
         Visao("garga.registros", "Registros", ft.Icons.FOLDER_OPEN, app.controle_registros(),
               ao_fechar=fechar, dica="Placar na nuvem, sessão e links"),
-        Visao("garga.toxicidade", "Toxicidade", ft.Icons.WARNING_AMBER, formulario,
-              ao_mostrar=lambda: app.mostrar_modo(MODO_TOXICIDADE), ao_fechar=fechar,
+        Visao("garga.toxicidade", "Toxicidade", ft.Icons.WARNING_AMBER, slots["garga.toxicidade"],
+              ao_mostrar=lambda: levar_formulario("garga.toxicidade", MODO_TOXICIDADE), ao_fechar=fechar,
               ocupado=app.ocupado_enforcement, dica="Punição por toxicidade, com nível por jogador"),
-        Visao("garga.alerta", "Alerta", ft.Icons.NOTIFICATIONS_ACTIVE, formulario,
-              ao_mostrar=lambda: app.mostrar_modo(MODO_ALERTA), ao_fechar=fechar,
+        Visao("garga.alerta", "Alerta", ft.Icons.NOTIFICATIONS_ACTIVE, slots["garga.alerta"],
+              ao_mostrar=lambda: levar_formulario("garga.alerta", MODO_ALERTA), ao_fechar=fechar,
               ocupado=app.ocupado_enforcement, dica="Alerta com print enviado ao Drive"),
         Visao("garga.config", "Garga Intel", ft.Icons.TUNE, app.controle_modo_fantasma(),
               ao_fechar=fechar, secao_config=True, dica="Modo Fantasma do robô do Garga"),
