@@ -275,3 +275,72 @@ def test_varredura_usa_cross_account_sempre_ativa_e_lista_apenas_windows(app_stu
     app.txt_ids.value = "2512789"
     app._iniciar_varredura()
     assert capturado["busca"] is True and app.btn_iniciar.text == "Varrendo..." and app.btn_iniciar.disabled
+
+
+def test_grupos_e_resumo_da_toxicidade():
+    from datetime import datetime
+    assert [gmain.grupo_do_registro(t) for t in ("Smurf", "Principal", "Compartilhamento", "Toxicidade", "Alerta", None)] == [
+        "smurf", "smurf", "smurf", "toxicidade", "toxicidade", "smurf"]
+    hoje = datetime(2026, 10, 16, 15, 0)
+    hist = [
+        {"id": "1", "tipo": "Smurf", "status": "Banida", "data": "16/10/2026 10:00:00"},
+        {"id": "2", "tipo": "Toxicidade", "status": "Punida", "nivel": "2", "data": "16/10/2026 10:05:00"},
+        {"id": "3", "tipo": "Toxicidade", "status": "Punida", "nivel": "2", "data": "16/10/2026 10:06:00"},
+        {"id": "4", "tipo": "Toxicidade", "status": "Banida", "nivel": "ban", "data": "16/10/2026 11:00:00"},
+        {"id": "5", "tipo": "Toxicidade", "status": "Punida", "data": "16/10/2026 11:10:00"},       # antigo, sem nível
+        {"id": "6", "tipo": "Alerta", "status": "Enviado", "data": "16/10/2026 12:00:00"},
+        {"id": "7", "tipo": "Toxicidade", "status": "Punida", "nivel": "3", "data": "15/10/2026 12:00:00"},  # outro dia
+    ]
+    r = gmain.resumo_toxicidade(hist, hoje)
+    assert (r["punidos"], r["banidos"], r["alertas"]) == (3, 1, 1)
+    assert r["por_nivel"]["2"] == 2 and r["por_nivel"]["ban"] == 1 and r["por_nivel"]["sem"] == 1 and r["por_nivel"]["3"] == 0
+
+
+def test_registros_separados_smurf_e_toxicidade_na_tela(app_stub):
+    app = gmain.GargaApp(app_stub)
+    painel = app._painel_lateral(None)
+    assert app.seletor_registros.selected == {"smurf"}
+    smurf, tox = app._tabs_registros["smurf"], app._tabs_registros["toxicidade"]
+    assert smurf.visible is True and tox.visible is False
+    app.historico_permanente = [
+        {"id": "1", "tipo": "Smurf", "status": "Banida", "data": "01/01/2026 10:00:00"},
+        {"id": "2", "tipo": "Toxicidade", "status": "Punida", "nivel": "2", "prova": "https://p/1", "data": "01/01/2026 10:00:00"},
+    ]
+    app.historico_sessao = [{"modo": core.MODO_SMURF, "main": "1", "smurfs": ["9"], "hora": "10:00"},
+                            {"modo": MODO_TOXICIDADE, "main": "2", "smurfs": ["2"], "hora": "10:01"}]
+    app._renderizar_registros()
+    app._renderizar_historico()
+    assert len(app.lista_links.controls) == 1 and len(app.lista_links_tox.controls) == 1
+    assert len(app.lista_sessao.controls) == 1 and len(app.lista_sessao_tox.controls) == 1
+    # seletor alterna os painéis
+    app.seletor_registros.selected = {"toxicidade"}
+    app.seletor_registros.on_change(None)
+    assert smurf.visible is False and tox.visible is True
+    app.seletor_registros.selected = {"smurf"}
+    app.seletor_registros.on_change(None)
+    assert smurf.visible is True and tox.visible is False
+
+
+def test_registro_salvo_de_toxicidade_guarda_nivel_e_prova(app_stub, monkeypatch):
+    chamadas = []
+    monkeypatch.setattr(gmain, "registrar_historico", lambda *a, **k: chamadas.append((a, k)) or True)
+    app = gmain.GargaApp(app_stub)
+    app._ev_registro_salvo("123", "Toxicidade", "Punida", {"nivel": "3", "prova": "https://p/x"})
+    app._ev_registro_salvo("456", "Smurf", "Banida")
+    tox, smurf = app.historico_permanente
+    assert tox["nivel"] == "3" and tox["prova"] == "https://p/x" and "nivel" not in smurf
+    assert chamadas[0][1]["payload_extra"] == {"nivel": "3"} and chamadas[1][1]["payload_extra"] is None
+
+
+def test_punicao_de_toxicidade_nao_entra_no_placar_de_smurf():
+    from types import SimpleNamespace
+    assert core.INFO_TOX_PUNICAO["conta"] is None and core.INFO_TOX_BAN["conta"] is None
+    eventos = []
+    falso = SimpleNamespace(stats={"smurfs": 0, "principais": 0}, admin_id="1", fila=SimpleNamespace(put=eventos.append),
+                            smurfs_executadas=[], prova="https://p/y", _nivel=lambda alvo: "4")
+    core.GargaEnforcer._registrar(falso, "999", core.INFO_TOX_PUNICAO)
+    core.GargaEnforcer._registrar(falso, "998", core.INFO_TOX_BAN)
+    assert falso.stats == {"smurfs": 0, "principais": 0}
+    salvos = [e for e in eventos if e[0] == "registro_salvo"]
+    assert salvos[0] == ("registro_salvo", "999", "Toxicidade", "Punida", {"nivel": "4", "prova": "https://p/y"})
+    assert salvos[1][4]["nivel"] == "ban"

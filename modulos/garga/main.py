@@ -542,6 +542,38 @@ def _rotulo(texto):
     return ft.Text(texto, size=11, weight=ft.FontWeight.BOLD, color=C.WHITE54)
 
 
+GRUPO_TOXICIDADE = ("Toxicidade", "Alerta")  # tipos de registro e modos do robô do grupo Toxicidade
+
+
+def grupo_do_registro(tipo_ou_modo):
+    """'toxicidade' para Toxicidade/Alerta; 'smurf' para todo o resto (Smurf, Principal, Inversão, Compartilhamento)."""
+    return "toxicidade" if tipo_ou_modo in GRUPO_TOXICIDADE else "smurf"
+
+
+def resumo_toxicidade(historico, agora):
+    """Contadores de hoje da Toxicidade a partir do histórico permanente (itens com 'data' dd/mm/aaaa hh:mm:ss)."""
+    hoje = agora.strftime("%d/%m/%Y")
+    por_nivel = {n: 0 for n, _ in NIVEIS_PUNICAO}
+    por_nivel["ban"] = 0
+    por_nivel["sem"] = 0
+    punidos = banidos = alertas = 0
+    for item in historico:
+        if not str(item.get("data", "")).startswith(hoje):
+            continue
+        tipo = item.get("tipo")
+        if tipo == "Alerta":
+            alertas += 1
+        elif tipo == "Toxicidade":
+            if item.get("status") == "Banida":
+                banidos += 1
+                por_nivel["ban"] += 1
+            else:
+                punidos += 1
+                nivel = str(item.get("nivel") or "sem")
+                por_nivel[nivel if nivel in por_nivel else "sem"] += 1
+    return {"punidos": punidos, "banidos": banidos, "alertas": alertas, "por_nivel": por_nivel}
+
+
 class GargaApp:
     def __init__(self, page, ctx=None):
         self.page = page
@@ -752,6 +784,13 @@ class GargaApp:
         self.btn_planilha = ft.OutlinedButton("Enviar", style=BTN_OUTLINE, on_click=self._on_enviar_planilha)
         self.lista_sessao = ft.Column(scroll=ft.ScrollMode.ADAPTIVE, expand=True)
         self.lista_links = ft.Column(scroll=ft.ScrollMode.ADAPTIVE, expand=True)
+        # Registros de Toxicidade (separados dos de Smurf)
+        self.lista_sessao_tox = ft.Column(scroll=ft.ScrollMode.ADAPTIVE, expand=True)
+        self.lista_links_tox = ft.Column(scroll=ft.ScrollMode.ADAPTIVE, expand=True)
+        self.lbl_tox_punidos = ft.Text("0", size=48, weight=ft.FontWeight.BOLD, color=C.ORANGE_500)
+        self.lbl_tox_banidos = ft.Text("0", size=48, weight=ft.FontWeight.BOLD, color=C.RED_500)
+        self.lbl_tox_alertas = ft.Text("0", size=48, weight=ft.FontWeight.BOLD, color=C.TEAL_400)
+        self.col_tox_niveis = ft.Column(spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
 
     # --- linhas de jogadores da toxicidade ---
 
@@ -828,15 +867,59 @@ class GargaApp:
             bgcolor=BG_PANEL, padding=25, border_radius=12, border=ft.border.all(1, BORDER_COLOR),
         )
 
-    def _painel_lateral(self, largura=350):
-        """Painel Nuvem/Sessão/Links. Largura fixa na aba Enforcement; `None` = ocupa a tela (Registros)."""
-        cheio = largura is None
+    def _painel_tox_resumo(self):
+        def bloco(valor, rotulo):
+            return ft.Column([valor, ft.Text(rotulo, size=11, weight=ft.FontWeight.BOLD, color=C.WHITE54)],
+                             horizontal_alignment=ft.CrossAxisAlignment.CENTER)
         return ft.Container(
+            content=ft.Column([
+                ft.Text("TOXICIDADE (HOJE)", weight=ft.FontWeight.BOLD, size=12, color=C.WHITE54),
+                ft.Container(height=6),
+                bloco(self.lbl_tox_punidos, "PUNIDOS"),
+                ft.Divider(color=BORDER_COLOR, height=20),
+                bloco(self.lbl_tox_banidos, "BANIDOS"),
+                ft.Divider(color=BORDER_COLOR, height=20),
+                bloco(self.lbl_tox_alertas, "ALERTAS ENVIADOS"),
+                ft.Divider(color=BORDER_COLOR, height=20),
+                ft.Text("PUNIDOS POR NÍVEL", size=11, weight=ft.FontWeight.BOLD, color=C.WHITE54),
+                self.col_tox_niveis,
+            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, scroll=ft.ScrollMode.ADAPTIVE),
+            bgcolor=BG_PANEL, padding=25, border_radius=12, border=ft.border.all(1, BORDER_COLOR),
+        )
+
+    def _painel_lateral(self, largura=350):
+        """Registros: seletor Smurf | Toxicidade e, abaixo, as abas de cada grupo (Smurf: Nuvem/Sessão/Links;
+        Toxicidade: Resumo/Sessão/Links). Largura fixa na aba Punição; `None` = ocupa a tela (Registros)."""
+        cheio = largura is None
+        tabs_smurf = ft.Container(
             content=ft.Tabs(selected_index=0, expand=cheio, tabs=[
                 ft.Tab(text="📊 Nuvem", content=self._painel_nuvem()),
                 ft.Tab(text="📜 Sessão", content=ft.Container(content=self.lista_sessao, padding=15)),
                 ft.Tab(text="🗂️ Links", content=ft.Container(content=self.lista_links, padding=15)),
-            ]),
+            ]), expand=cheio,
+        )
+        tabs_tox = ft.Container(
+            content=ft.Tabs(selected_index=0, expand=cheio, tabs=[
+                ft.Tab(text="📊 Resumo", content=self._painel_tox_resumo()),
+                ft.Tab(text="📜 Sessão", content=ft.Container(content=self.lista_sessao_tox, padding=15)),
+                ft.Tab(text="🗂️ Links", content=ft.Container(content=self.lista_links_tox, padding=15)),
+            ]), expand=cheio, visible=False,
+        )
+
+        def trocar(e):
+            escolhido = next(iter(self.seletor_registros.selected), "smurf")
+            tabs_smurf.visible = escolhido == "smurf"
+            tabs_tox.visible = escolhido == "toxicidade"
+            self.page.update()
+
+        self.seletor_registros = ft.SegmentedButton(
+            selected={"smurf"}, allow_empty_selection=False, on_change=trocar,
+            segments=[ft.Segment(value="smurf", label=ft.Text("Smurf")),
+                      ft.Segment(value="toxicidade", label=ft.Text("Toxicidade"))],
+        )
+        self._tabs_registros = {"smurf": tabs_smurf, "toxicidade": tabs_tox}
+        return ft.Container(
+            content=ft.Column([self.seletor_registros, tabs_smurf, tabs_tox], spacing=10, expand=cheio),
             width=largura,
             expand=cheio,
         )
@@ -1077,15 +1160,19 @@ class GargaApp:
         self._alertas_feitos = []
         self.page.open(dlg)
 
-    def _ev_registro_salvo(self, id_, tipo, status):
-        self.historico_permanente.append({
+    def _ev_registro_salvo(self, id_, tipo, status, extra=None):
+        item = {
             "id": id_,
             "tipo": tipo,
             "status": status,
             "data": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
-        })
+        }
+        if extra:  # Toxicidade: nível aplicado e link de prova (registros antigos não têm)
+            item.update({k: v for k, v in extra.items() if k in ("nivel", "prova") and v})
+        self.historico_permanente.append(item)
         save_history(self.historico_permanente)
-        registrar_historico(tipo, id_, status, self._admin_id())  # fila local + nuvem; nunca levanta
+        registrar_historico(tipo, id_, status, self._admin_id(),  # fila local + nuvem; nunca levanta
+                            payload_extra={"nivel": item["nivel"]} if item.get("nivel") else None)
         self._renderizar_registros()
 
     def _btn_iniciar_estado(self, texto, icone, desabilitado):
@@ -1600,12 +1687,27 @@ class GargaApp:
     # ==========================================
 
     def _renderizar_registros(self):
-        self.lista_links.controls.clear()
-        if not self.historico_permanente:
-            self.lista_links.controls.append(
-                ft.Text("Nenhum registro permanente encontrado.", color=C.WHITE54))
-        for item in reversed(self.historico_permanente):
-            self.lista_links.controls.append(self._cartao_registro(item))
+        for lista, grupo in ((self.lista_links, "smurf"), (self.lista_links_tox, "toxicidade")):
+            lista.controls.clear()
+            itens = [i for i in self.historico_permanente if grupo_do_registro(i.get("tipo")) == grupo]
+            if not itens:
+                lista.controls.append(ft.Text("Nenhum registro permanente encontrado.", color=C.WHITE54))
+            for item in reversed(itens):
+                lista.controls.append(self._cartao_registro(item))
+        self._atualizar_resumo_tox()
+
+    def _atualizar_resumo_tox(self):
+        """Contadores de hoje da Toxicidade, derivados do histórico permanente (nada novo a migrar)."""
+        resumo = resumo_toxicidade(self.historico_permanente, datetime.now())
+        self.lbl_tox_punidos.value = str(resumo["punidos"])
+        self.lbl_tox_banidos.value = str(resumo["banidos"])
+        self.lbl_tox_alertas.value = str(resumo["alertas"])
+        rotulos = dict(NIVEIS_PUNICAO)
+        self.col_tox_niveis.controls = [
+            ft.Text(f"{self._rotulo_nivel_registro(n) if n != 'sem' else 'Nível não registrado'}: {q}",
+                    size=12, color=C.WHITE70)
+            for n, q in resumo["por_nivel"].items() if q
+        ] or [ft.Text("Nenhum punido hoje.", size=12, color=C.WHITE54)]
 
     def _cartao_registro(self, item):
         link = f"{GC_BASE}/player/{item.get('id', '')}"
@@ -1616,8 +1718,13 @@ class GargaApp:
                             weight=ft.FontWeight.BOLD, color=C.TEAL_400),
                     ft.Text(f"Status: {item.get('status', '-')} | Data: {item.get('data', '-')}",
                             size=11, color=C.WHITE54),
+                    *([ft.Text(f"Nível: {self._rotulo_nivel_registro(item['nivel'])}", size=11, color=C.WHITE70)]
+                      if item.get("nivel") else []),
                 ], spacing=2),
                 ft.Row([
+                    *([ft.IconButton(ft.Icons.FACT_CHECK_OUTLINED, tooltip="Abrir prova", icon_size=18,
+                                     on_click=lambda e, url=item["prova"]: e.page.launch_url(url))]
+                      if item.get("prova") else []),
                     ft.IconButton(
                         ft.Icons.OPEN_IN_BROWSER, tooltip="Abrir Perfil", icon_size=18,
                         on_click=lambda e, url=link: e.page.launch_url(url),
@@ -1635,12 +1742,17 @@ class GargaApp:
             margin=5,
         )
 
+    def _rotulo_nivel_registro(self, nivel):
+        return "Banido" if str(nivel) == "ban" else dict(NIVEIS_PUNICAO).get(str(nivel), f"Cartão {nivel}")
+
     def _renderizar_historico(self):
-        self.lista_sessao.controls.clear()
-        if not self.historico_sessao:
-            self.lista_sessao.controls.append(ft.Text("Nenhuma ação registada.", color=C.WHITE54))
-        for item in reversed(self.historico_sessao):
-            self.lista_sessao.controls.append(self._cartao_sessao(item))
+        for lista, grupo in ((self.lista_sessao, "smurf"), (self.lista_sessao_tox, "toxicidade")):
+            lista.controls.clear()
+            itens = [i for i in self.historico_sessao if grupo_do_registro(i.get("modo")) == grupo]
+            if not itens:
+                lista.controls.append(ft.Text("Nenhuma ação registada.", color=C.WHITE54))
+            for item in reversed(itens):
+                lista.controls.append(self._cartao_sessao(item))
 
     def _cartao_sessao(self, item):
         modo = item.get("modo", "")
