@@ -39,6 +39,7 @@ except ImportError:
 
 from app import tema
 from modulos.toxi.caminhos import raiz_dados, recurso
+from modulos.toxi.bot.duplicados import ordenar_crescente
 
 VERSAO_ATUAL = "2.0"
 
@@ -220,6 +221,7 @@ class BotWorker(threading.Thread):
         total_processados = 0
         reports = []
         actions.MEMORIA_REPORTS_VISTOS.clear()
+        scraper.limpar_memoria_duplicados()  # a memória de duplicados não dura entre rodadas
         
         try:
             msg_head = "(Modo Fantasma 👻)" if self.headless else ""
@@ -238,12 +240,13 @@ class BotWorker(threading.Thread):
 
             if self.lista_ids_forcados:
                 self.log("Modo Invalidação em Massa ativado.")
-                reports = self.lista_ids_forcados
+                reports = ordenar_crescente(self.lista_ids_forcados)
             else:
                 self.log("Acessando reports pendentes...")
                 scraper.ir_para_pendentes(driver, self.config)
                 self.log(f"Buscando reports do dia {self.data_str}...")
                 reports, _ = scraper.listar_reports_do_dia(driver, self.data_str)
+                reports = ordenar_crescente(reports)  # o original (menor número) vem antes dos duplicados
                 if not reports:
                     self.log(f"⚠ Nenhum report pendente para a data {self.data_str}.")
                     self.fila.put(("fim", 0, 0))

@@ -21,27 +21,15 @@ except ImportError:
 # ==============================================================
 # 1. MEMÓRIA ANTI-DUPLICADO DA SESSÃO
 # ==============================================================
-historico_reports = {}
+from modulos.toxi.bot.duplicados import MemoriaDuplicados, avaliar_duplicado
 
-def checar_duplicado(id_reportante, id_reportado, id_partida, id_report_atual):
-    """
-    Cria uma assinatura única para a combinação (Reportante + Reportado + Partida).
-    Se essa combinação já foi analisada nesta sessão, retorna True, mensagem e o ID original.
-    """
-    if not id_reportante or not id_reportado or not id_partida:
-        return False, "", None
-        
-    chave_unica = f"{id_reportante}_{id_reportado}_{id_partida}"
-    
-    if chave_unica in historico_reports:
-        id_original = historico_reports[chave_unica]
-        # Só considera duplicado se o ID guardado for DIFERENTE do ID atual
-        if str(id_original) != str(id_report_atual):
-            return True, f"Duplicado do report #{id_original}", id_original
-        return False, "", None
-    else:
-        historico_reports[chave_unica] = id_report_atual
-        return False, "", None
+# Original = menor número do grupo (reportado + partida + prova); ver duplicados.py.
+memoria_duplicados = MemoriaDuplicados()
+
+
+def limpar_memoria_duplicados():
+    """Chamar no início de cada rodada: a memória não dura entre rodadas."""
+    memoria_duplicados.limpar()
 
 
 # ==============================================================
@@ -335,29 +323,15 @@ def ler_report_atual(driver, report_id=None):
     nick_reportado = match_nick.group(1).strip() if match_nick else ""
 
     # --- 2. RODA CHECAGEM ANTI-DUPLICADO ---
-    eh_duplicado, motivo_duplicado, id_original = checar_duplicado(id_reportante, id_reportado, id_partida, report_id)
-    
-    # Se não foi pego pela memória interna da sessão, varre o HTML/Texto em busca de citações ao report original na GC
-    if not eh_duplicado:
-        try:
-            body_html = driver.page_source
-            links_encontrados = re.findall(r'/analisar/(\d+)', body_html)
-            ids_distintos = [rid for rid in links_encontrados if str(rid) != str(report_id)]
-
-            if ids_distintos:
-                eh_duplicado = True
-                id_original = ids_distintos[0]
-                motivo_duplicado = f"Duplicado do report #{id_original}"
-            else:
-                match_texto = re.search(r'(?:duplicad\w*|original)[^\d]*#?(\d{5,8})', corpo_pagina, re.IGNORECASE)
-                if match_texto:
-                    found_id = match_texto.group(1)
-                    if str(found_id) != str(report_id):
-                        eh_duplicado = True
-                        id_original = found_id
-                        motivo_duplicado = f"Duplicado do report #{id_original}"
-        except Exception:
-            pass
+    # Memória da rodada (reportado + partida + prova) e citação '#NNNN' no texto; o original é sempre
+    # o menor número, então só o de número maior vira duplicado (sem ciclo A->B->A).
+    try:
+        eh_duplicado, motivo_duplicado, id_original = avaliar_duplicado(
+            memoria_duplicados, report_id=report_id, id_reportado=id_reportado, id_partida=id_partida,
+            texto_provas=texto_provas, corpo_pagina=corpo_pagina, texto_descricao=texto_descricao,
+        )
+    except Exception:
+        eh_duplicado, motivo_duplicado, id_original = False, "", None
 
     # --- 3. GERA AS TAGS DE RESUMO ---
     resumo_tags = gerar_resumo_descricao(texto_descricao)
