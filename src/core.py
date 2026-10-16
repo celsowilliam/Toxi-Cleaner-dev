@@ -22,6 +22,7 @@ import sys
 import threading
 from datetime import datetime
 
+from nucleo import criar_config
 from security import carregar_criptografado, salvar_criptografado
 
 log = logging.getLogger("garga.core")
@@ -57,9 +58,11 @@ CRED_PATH = next(
     os.path.join(APP_DIR, "credentials.json"),
 )
 
-SHEET_ID = "1oGDXC-1kdDoBtykb8sooyIvaw061vXwonxlVVNedLFk"
-ABA_CONTAGEM = "contagem de banidos"
-TABELA_STATS = "ban_stats"
+# Valores (inalterados) agora vêm da configuração; padrões em nucleo.PADROES_GARGA
+CONFIG = criar_config(APP_DIR)
+SHEET_ID = CONFIG.get("garga", "sheet_id")
+ABA_CONTAGEM = CONFIG.get("garga", "aba_contagem")
+TABELA_STATS = CONFIG.get("garga", "tabela_stats")
 
 GC_BASE = "https://beta.gamersclub.com.br"
 EMAC_BASE = "https://ac.gcsys.ws/panel"

@@ -126,3 +126,9 @@ O código tem um evento_login.set(). Se o Playwright detetar que a sessão caiu,
 A UI transforma os botões em "⚠ RESOLVER LOGIN". Ao clicar, a UI liberta o evento_login, permitindo que o dev resolva o Captcha manualmente na janela aberta do Playwright, devolvendo o controlo ao Worker.
 
 Documentação gerada para manutenção interna. Se a estrutura do core.py for alterada, garanta que os payloads da queue mantêm a tupla exata esperada pelo _poll_fila.
+
+## Núcleo compartilhado (toxigarga_core)
+
+O Garga usa o pacote `Trabalho/toxigarga_core` (eventos, configuração, cifra e histórico) de forma opcional, via `src/nucleo.py`.
+Instalação no venv: `.venv\Scripts\pip install -e ..	oxigarga_core --no-deps` (já instalado). Sem o pacote o app roda igual, com os mesmos valores.
+`SHEET_ID`, `ABA_CONTAGEM` e `TABELA_STATS` agora vêm de `CONFIG` (padrões em `nucleo.PADROES_GARGA`; podem ser sobrescritos por `TOXIGARGA_GARGA__SHEET_ID` etc.). A chave Fernet e `security.py` NÃO foram alterados.
