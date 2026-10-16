@@ -1,0 +1,144 @@
+"""Tema visual do Garga Intel: preto e cinza, com cores só onde indicam estado.
+
+`C` substitui `ft.colors`. Nomes que existem aqui usam a paleta abaixo; os demais
+caem no `ft.colors` original, então nada quebra.
+"""
+import flet as ft
+
+_CORES_FLET = getattr(ft, "colors", None) or ft.Colors
+
+# ==========================================
+# PALETA
+# ==========================================
+
+PALETA = {
+    # Texto (do mais forte ao mais discreto)
+    "WHITE": "#fafafa",
+    "WHITE70": "#b3b3b3",
+    "WHITE54": "#8c8c8c",
+    "WHITE38": "#5e5e5e",
+    "WHITE24": "#3d3d3d",
+    "WHITE10": "#1f1f1f",
+    "BLACK87": "#0a0a0a",
+
+    # Acento neutro (prata): títulos, destaques e estados em andamento
+    "TEAL_300": "#e5e5e5",
+    "TEAL_400": "#d4d4d4",
+    "TEAL_500": "#a3a3a3",
+    "TEAL_600": "#525252",
+
+    # Estados (tons dessaturados: aparecem só quando há algo a comunicar)
+    "RED_400": "#f0a0a0",
+    "RED_500": "#e07070",
+    "RED_700": "#7f1d1d",
+    "RED_900": "#3b0d0d",
+    "ORANGE_300": "#e5c9a0",
+    "ORANGE_400": "#d9b08c",
+    "ORANGE_500": "#c9a27c",
+    "ORANGE_700": "#6b4a2b",
+    "AMBER": "#e0c27a",
+    "AMBER_400": "#e0c27a",
+    "GREEN_400": "#9fd3b0",
+    "GREEN_900": "#173524",
+
+    # Clusters de hardware: tons distintos, mas discretos
+    "BLUE_400": "#9bb8d6",
+    "BLUE_700": "#2c3e55",
+    "BLUE_900": "#16202d",
+    "PURPLE_400": "#b8a7d1",
+    "PURPLE_600": "#4a3d62",
+    "CYAN_400": "#a6c9cf",
+    "DEEP_ORANGE_800": "#5c3a22",
+}
+
+
+def with_opacity(opacidade, cor):
+    """Aplica transparência. Cores hex usam o formato #AARRGGBB que o Flet aceita."""
+    if isinstance(cor, str) and cor.startswith("#") and len(cor) == 7:
+        alpha = round(opacidade * 255)
+        return f"#{alpha:02x}{cor[1:]}"
+    return _CORES_FLET.with_opacity(opacidade, cor)
+
+
+class _Tema:
+    with_opacity = staticmethod(with_opacity)
+
+    def __getattr__(self, nome):
+        if nome in PALETA:
+            return PALETA[nome]
+        return getattr(_CORES_FLET, nome)
+
+
+C = _Tema()
+
+# ==========================================
+# SUPERFÍCIES E BORDAS
+# ==========================================
+
+BG_MAIN = "#0a0a0a"
+BG_PANEL = "#111111"
+BG_INPUT = "#1a1a1a"
+BG_CARD = "#141414"
+BORDER_COLOR = "#262626"
+BORDER_HOVER = "#3f3f46"
+
+COLOR_TEAL = "#d4d4d4"
+COLOR_DANGER = "#7f1d1d"
+COLOR_WARN = "#e0c27a"
+
+# ==========================================
+# CAMPOS
+# ==========================================
+
+INPUT_STYLE = {
+    "bgcolor": BG_INPUT,
+    "border_color": "transparent",
+    "focused_border_color": "#a3a3a3",
+    "cursor_color": "#d4d4d4",
+    "border_radius": 10,
+    "content_padding": 16,
+    "color": "#e5e5e5",
+}
+
+INPUT_STYLE_MULTI = {**INPUT_STYLE, "multiline": True}
+
+INPUT_STYLE_OBS = {
+    **INPUT_STYLE_MULTI,
+    "min_lines": 2,
+    "max_lines": 3,
+    "text_size": 12,
+}
+
+DROPDOWN_STYLE = {
+    "bgcolor": BG_INPUT,
+    "border_color": "transparent",
+    "focused_border_color": "#a3a3a3",
+    "border_radius": 10,
+}
+
+# ==========================================
+# BOTÕES
+# ==========================================
+
+BTN_PRIMARY = ft.ButtonStyle(
+    shape=ft.RoundedRectangleBorder(radius=10),
+    bgcolor="#e5e5e5",
+    color="#0a0a0a",
+    elevation=0,
+    padding=18,
+)
+
+BTN_DANGER = ft.ButtonStyle(
+    shape=ft.RoundedRectangleBorder(radius=10),
+    bgcolor=COLOR_DANGER,
+    color="#fafafa",
+    elevation=0,
+    padding=18,
+)
+
+BTN_OUTLINE = ft.ButtonStyle(
+    shape=ft.RoundedRectangleBorder(radius=10),
+    color="#e5e5e5",
+    side=ft.BorderSide(1, BORDER_HOVER),
+    padding=15,
+)
