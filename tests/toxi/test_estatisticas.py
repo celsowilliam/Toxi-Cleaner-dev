@@ -140,3 +140,11 @@ def test_auditoria_explica_os_numeros():
     assert a["linhas_de_teste"] == 50 and a["ids_de_teste"] == 2
     assert a["ids_em_varios_dias"] == 2                    # 500002 e 500004
     assert a["ids_com_status_mudado"] == 1                 # só o 500002 mudou de grupo (o 500004 segue "hack")
+
+
+def test_tres_rodadas_com_resultado_diferente_vale_o_mais_recente_e_conta_uma_vez():
+    rows = [{"timestamp": f"2026-10-15 {h:02d}:00:00", "report_numero": "800001", "resultado": r}
+            for h, r in ((10, "Revisão Manual ⚠️"), (11, "válido ✅"), (12, "Inválido - Smurf ❌"))]
+    u, = est.unificar(rows * 2).unicos
+    assert u.rodadas == 6 and u.grupo == "smurf" and u.mudou is True
+    assert est.resumo_serie(est.serie_periodo([u], "mes", HOJE))["por_grupo"]["smurf"] == 1
