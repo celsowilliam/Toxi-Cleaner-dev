@@ -38,7 +38,7 @@ except ImportError:
     pass
 
 from app import tema
-from modulos.toxi.caminhos import raiz_dados
+from modulos.toxi.caminhos import raiz_dados, recurso
 
 VERSAO_ATUAL = "2.0"
 
@@ -93,7 +93,7 @@ def carregar_config(fila_log=None):
                 if fila_log: fila_log.put(("log", "☁️ Regras carregadas da NUVEM!"))
                 return r.json()
         except: pass
-    caminho_local = os.path.join(pasta_do_exe(), "config.json")
+    caminho_local = recurso("config.json")
     if os.path.exists(caminho_local):
         with open(caminho_local, "r", encoding="utf-8") as f: return json.load(f)
     return {"whitelist_dominios": [], "blacklist_padroes": []}

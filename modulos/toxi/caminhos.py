@@ -16,3 +16,12 @@ def raiz_dados():
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return RAIZ_PROJETO
+
+
+def recurso(nome):
+    """Caminho de um arquivo de dados: o da pasta de dados (editável) ou, no .exe, o embutido."""
+    externo = os.path.join(raiz_dados(), nome)
+    if os.path.exists(externo):
+        return externo
+    embutido = os.path.join(getattr(sys, "_MEIPASS", RAIZ_PROJETO), nome)
+    return embutido if os.path.exists(embutido) else externo
