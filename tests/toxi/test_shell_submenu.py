@@ -1,0 +1,95 @@
+"""Item de menu com sub-opções (Devolver RP): flyout ao passar o mouse e expansão ao clicar. Página falsa."""
+import time
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import flet as ft
+
+from app import shell
+from app.contexto import Visao
+
+
+def _visoes_falsas(page, ctx):
+    mk = lambda i, r: Visao(id=i, rotulo=r, icone=ft.Icons.PAID_ROUNDED, controle=ft.Container(),
+                            grupo_menu="Devolver RP", icone_grupo=ft.Icons.PAID_ROUNDED)
+    return [Visao(id="toxi.triagem", rotulo="Triagem", icone=ft.Icons.FACT_CHECK_ROUNDED, controle=ft.Container()),
+            mk("toxi.rp_partida", "Por partida"), mk("toxi.rp_jogador", "Por jogador")]
+
+
+def _carregador(page, ctx):
+    return {"toxi": {"titulo": "TOXICLEANER", "visoes": _visoes_falsas(page, ctx), "erro": None},
+            "garga": {"titulo": "GARGA", "visoes": [], "erro": "teste"}}
+
+
+def _montar():
+    page = MagicMock()
+    page.overlay = []
+    h = shell.montar(page, carregador=_carregador)
+    return page, h
+
+
+def _todos(c, acc=None):
+    acc = [] if acc is None else acc
+    acc.append(c)
+    for attr in ("controls",):
+        for f in getattr(c, attr, None) or []:
+            _todos(f, acc)
+    f = getattr(c, "content", None)
+    if f is not None and not isinstance(f, str):
+        _todos(f, acc)
+    return acc
+
+
+def test_grupo_vira_um_unico_item_com_duas_subopcoes_nos_dois_lugares():
+    page, h = _montar()
+    detectores = [c for c in _todos(h["menu"]) if isinstance(c, ft.GestureDetector)]
+    assert len(detectores) == 1                         # só "Devolver RP" tem sub-opções
+    assert len(page.overlay) == 1                       # o flyout fica no overlay da página
+    assert len(h["itens"]["toxi.rp_partida"]) == 2      # item no menu expansível + item no flyout
+    assert len(h["itens"]["toxi.rp_jogador"]) == 2
+    assert "toxi.rp_partida" in h["envoltorios"] and "toxi.rp_jogador" in h["envoltorios"]
+
+
+def test_mouse_sobre_o_item_abre_o_flyout_alinhado_e_sair_fecha():
+    page, h = _montar()
+    det = [c for c in _todos(h["menu"]) if isinstance(c, ft.GestureDetector)][0]
+    flyout = page.overlay[0]
+    assert flyout.visible is False
+    det.on_enter(SimpleNamespace(global_y=320, local_y=18))
+    assert flyout.visible is True and flyout.top == 296   # alinhado ao topo do item (menos uma folga)
+    det.on_exit(None)
+    assert flyout.visible is True                          # tolerância para o mouse chegar ao flyout
+    flyout.on_hover(SimpleNamespace(data="true"))          # o mouse entrou no flyout: cancela o fechamento
+    time.sleep(0.4)
+    assert flyout.visible is True
+    flyout.on_hover(SimpleNamespace(data="false"))
+    time.sleep(0.5)
+    assert flyout.visible is False
+
+
+def test_clicar_no_item_expande_e_recolhe_as_opcoes_abaixo():
+    page, h = _montar()
+    coluna = [c for c in _todos(h["menu"]) if isinstance(c, ft.Column) and any(isinstance(x, ft.GestureDetector) for x in c.controls)][0]
+    pai = coluna.controls[0].content
+    sub = coluna.controls[1]
+    assert sub.visible is False
+    pai.on_click(None)
+    assert sub.visible is True
+    pai.on_click(None)
+    assert sub.visible is False
+
+
+def test_escolher_opcao_no_flyout_troca_de_tela_e_realca_o_grupo():
+    page, h = _montar()
+    flyout = page.overlay[0]
+    flyout.visible = True
+    botao = flyout.content.controls[1]          # "Por jogador"
+    botao.on_click(None)
+    assert flyout.visible is False
+    assert [k for k, w in h["envoltorios"].items() if w.visible] == ["toxi.rp_jogador"]
+    g = h["menu"]
+    # o item do grupo fica realçado enquanto uma sub-opção está aberta
+    det = [c for c in _todos(g) if isinstance(c, ft.GestureDetector)][0]
+    assert det.content.bgcolor is not None
+    h["mostrar"]("toxi.triagem")
+    assert det.content.bgcolor is None
