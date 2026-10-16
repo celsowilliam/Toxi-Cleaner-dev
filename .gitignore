@@ -1,0 +1,31 @@
+# === DADOS SENSÍVEIS & CHAVES DE API ===
+credenciais.py
+
+# === CONFIGURAÇÕES E DADOS LOCAIS DO USUÁRIO ===
+preferencias_user.json
+resumos/
+logs/
+*.log
+
+# === PERFIL DO NAVEGADOR (cookies/sessões) ===
+browser_profile/
+
+# === AMBIENTE VIRTUAL E CACHE DO PYTHON ===
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+
+# === COMPILAÇÃO DO PYINSTALLER (.EXE) ===
+build/
+dist/
+*.exe
+atualizador.bat
+novo_update.exe
+# === PERFIL DA CONTA USADA PELA CHECAGEM DO DRIVE ===
+browser_profile_drive/
+
+# === FERRAMENTAS DE AGENTES (locais) ===
+.claude/
+.maestri/
