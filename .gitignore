@@ -1,3 +1,33 @@
+# Ambientes virtuais
+.venv/
+venv/
+
+# Segredos e configuracao local (nunca versionar)
+.env
+.env.*
+!.env.example
+data/
+credentials*.json
+google-oauth-client.json
+*.key
 .streamlit/secrets.toml
+
+# Perfil/sessao do navegador (contem login)
+PerfilGarga/
+
+# Bancos, logs e caches
+*.db
+*.log
 __pycache__/
-*.pycgit
+*.pyc
+
+# Builds
+dist/
+build/
+
+# Backups
+GargaBackup*/
+*.bak
+
+# Ferramentas locais
+.maestri/
