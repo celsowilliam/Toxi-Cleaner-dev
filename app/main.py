@@ -2,9 +2,10 @@
 Ponto de entrada do app unificado (uma janela, dois módulos).
 
 Uso: `python app/main.py` de QUALQUER diretório. Rollback: `python app/main.py --toxi` abre só o
-ToxiCleaner (janela própria, como antes). O Garga Intel mantém o próprio atalho enquanto a
-janela única não for aprovada. A raiz do projeto entra no sys.path aqui, então `modulos.*`,
-`app.*` e `credenciais` (opcional, ignorado no git) resolvem sem depender do cwd.
+ToxiCleaner (janela própria, como antes). `--diagnostico` não abre janela: carrega os módulos,
+confere as bibliotecas e grava `diagnostico.txt` ao lado do app/.exe (útil no .exe, que não tem
+console). A raiz do projeto entra no sys.path aqui, então `modulos.*`, `app.*` e `credenciais`
+(opcional, ignorado no git) resolvem sem depender do cwd.
 """
 import os
 import sys
@@ -24,5 +25,57 @@ def _alvo():
     return main_unificado
 
 
+def _diagnostico() -> int:
+    """Carrega cada módulo com uma página falsa e registra o resultado em diagnostico.txt."""
+    import importlib
+    import traceback
+    from unittest.mock import MagicMock
+
+    from app import tema
+    from app.contexto import Contexto
+    from app.shell import carregar_visoes
+    from modulos.toxi.caminhos import raiz_dados
+
+    linhas = [f"{tema.NOME_APP} v{tema.VERSAO_APP} (congelado: {getattr(sys, 'frozen', False)})"]
+    falhas = 0
+    for lib in ("flet", "selenium", "playwright", "supabase", "gspread", "google.genai",
+                "google_auth_oauthlib", "dotenv", "requests", "cryptography", "plyer"):
+        try:
+            importlib.import_module(lib)
+            linhas.append(f"[ok]    biblioteca {lib}")
+        except Exception as e:
+            falhas += 1
+            linhas.append(f"[ERRO]  biblioteca {lib}: {type(e).__name__}: {e}")
+    try:
+        page = MagicMock()
+        page.width, page.height = 1400, 900
+        for chave, info in carregar_visoes(page, Contexto()).items():
+            if info["erro"]:
+                falhas += 1
+                linhas.append(f"[ERRO]  módulo {chave}: {info['erro']}")
+            else:
+                ids = ", ".join(v.id for v in info["visoes"])
+                linhas.append(f"[ok]    módulo {chave}: {len(info['visoes'])} visões ({ids})")
+    except Exception:
+        falhas += 1
+        linhas.append("[ERRO]  falha ao carregar módulos:\n" + traceback.format_exc())
+    linhas.append("RESULTADO: " + ("FALHAS" if falhas else "OK"))
+    texto = "\n".join(linhas)
+    try:
+        with open(os.path.join(raiz_dados(), "diagnostico.txt"), "w", encoding="utf-8") as f:
+            f.write(texto + "\n")
+    except OSError:
+        pass
+    try:
+        print(texto)
+    except Exception:
+        pass
+    return 1 if falhas else 0
+
+
 if __name__ == "__main__":
+    if "--diagnostico" in sys.argv:
+        code = _diagnostico()
+        sys.stdout.flush() if sys.stdout else None
+        os._exit(code)  # encerra mesmo com threads de fundo criadas pelas visões
     ft.app(target=_alvo())

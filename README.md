@@ -20,7 +20,8 @@ python -m venv .venv
 |---|---|
 | App unificado (as duas áreas) | `Iniciar ToxiCleaner.bat` ou `.venv\Scripts\python.exe app\main.py` |
 | Só o ToxiCleaner (rollback) | `Iniciar ToxiCleaner (so Toxi).bat` ou `python app\main.py --toxi` |
-| Só o Garga Intel (rollback) | `Iniciar Garga Intel.bat` (usa o ambiente próprio do Garga até a migração terminar) |
+| Só o Garga Intel (rollback) | `Iniciar Garga Intel.bat` (mesmo `.venv`, Flet 0.28.3) |
+| Diagnóstico (sem janela) | `python app\main.py --diagnostico` ou `ToxiCleaner.exe --diagnostico`: confere bibliotecas e módulos e grava `diagnostico.txt` ao lado |
 
 Funciona de qualquer diretório de trabalho. Os dados do usuário (`preferencias_user.json`, `logs/`, `resumos/`, perfis de navegador) ficam na raiz do projeto ou ao lado do `.exe`.
 
