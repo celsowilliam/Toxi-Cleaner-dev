@@ -74,6 +74,14 @@ def carregar_criptografado(caminho_arquivo, pasta_dados, valor_padrao=None):
             claro = Fernet(obter_chave(pasta_dados)).decrypt(token)
         return json.loads(claro.decode("utf-8"))
     except InvalidToken:
+        # Arquivo legado salvo em claro (antes da cifra): usa o conteúdo; o próximo salvamento o cifra
+        try:
+            legado = json.loads(token.decode("utf-8"))
+            if isinstance(legado, (dict, list)):
+                log.warning("%s estava sem cifra (legado); conteúdo aproveitado", caminho_arquivo)
+                return legado
+        except (UnicodeDecodeError, ValueError):
+            pass
         # Preserva o arquivo: sem isso, o próximo salvamento apagaria os dados
         backup = caminho_arquivo + ".corrompido.bak"
         shutil.copy2(caminho_arquivo, backup)
