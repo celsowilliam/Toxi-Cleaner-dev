@@ -51,3 +51,6 @@ GargaBackup*/
 
 # Fila local cifrada do historico (dados do usuario)
 *.dat
+
+# Gerado por app/main.py --diagnostico
+diagnostico.txt
