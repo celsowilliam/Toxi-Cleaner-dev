@@ -1,9 +1,9 @@
 {
-  "versao": "1.3",
-  "url_exe": "https://raw.githubusercontent.com/celsowilliam/Toxi-Cleaner/master/dist/gc_toxicidade_bot.exe",
+  "versao": "1.5",
+  "url_exe": "https://github.com/celsowilliam/Toxi-Cleaner/releases/download/1.5/gc_toxicidade_bot.exe",
   "novidades": [
-    "Novo layout com 3 colunas padrão ao abrir",
-    "Links clicáveis nos cards abrindo no navegador padrão",
-    "Auto-save em tempo real de preferências"
+    "Devolução de RP Automática: Basta inserir o ID e confirmar os jogadores que receberão os pontos",
+    "Abrir os reports apenas clicando no card (link clicaveis)",
+    "Atualizador Automático"
   ]
 }
