@@ -1,0 +1,11 @@
+# Dependencias do Garga Intel (versoes validadas no venv real)
+# Flet fica pinado em 0.23.2: versoes novas quebram a UI (ver README).
+flet==0.23.2
+playwright==1.63.0
+supabase==2.32.0
+gspread==6.2.1
+google-auth==2.61.0
+google-auth-oauthlib==1.5.0
+cryptography==50.0.2
+python-dotenv==1.2.4
+requests==2.34.2
