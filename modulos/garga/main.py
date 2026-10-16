@@ -82,12 +82,12 @@ DATA_SEM_REGISTRO = datetime(2099, 12, 31)
 CORES_MATCH = [C.BLUE_400, C.RED_400, C.GREEN_400, C.PURPLE_400, C.CYAN_400]
 
 ICONES_ESTADO = {
-    "pendente": (ft.icons.HOURGLASS_EMPTY, C.WHITE38),
-    "executando": (ft.icons.SYNC, C.TEAL_400),
-    "concluido": (ft.icons.CHECK_CIRCLE, C.GREEN_400),
-    "ignorado": (ft.icons.SKIP_NEXT, C.AMBER_400),
-    "falhou": (ft.icons.ERROR, C.RED_400),
-    "interrompido": (ft.icons.STOP_CIRCLE, C.ORANGE_400),
+    "pendente": (ft.Icons.HOURGLASS_EMPTY, C.WHITE38),
+    "executando": (ft.Icons.SYNC, C.TEAL_400),
+    "concluido": (ft.Icons.CHECK_CIRCLE, C.GREEN_400),
+    "ignorado": (ft.Icons.SKIP_NEXT, C.AMBER_400),
+    "falhou": (ft.Icons.ERROR, C.RED_400),
+    "interrompido": (ft.Icons.STOP_CIRCLE, C.ORANGE_400),
 }
 ROTULOS_ESTADO = {
     "pendente": "Pendente",
@@ -346,7 +346,7 @@ def _chip(p, tipo, val, ctx, ja_exibiu_principal):
     if e_principal:
         if not ja:
             info = ft.IconButton(
-                icon=ft.icons.INFO_OUTLINE, icon_color=C.AMBER_400, icon_size=14,
+                icon=ft.Icons.INFO_OUTLINE, icon_color=C.AMBER_400, icon_size=14,
                 width=20, height=20, padding=0,
                 on_click=lambda e, pl=p, w=val: ctx.abrir_auditoria(e, pl, w),
             )
@@ -354,23 +354,23 @@ def _chip(p, tipo, val, ctx, ja_exibiu_principal):
             ja = True
         else:
             direita = ft.Container(content=ft.Text("👑", size=12, color=C.AMBER_400), padding=4)
-        esquerda = _linha(ft.icons.SECURITY, texto_hw, C.AMBER_400)
+        esquerda = _linha(ft.Icons.SECURITY, texto_hw, C.AMBER_400)
         bg = C.with_opacity(0.05, C.AMBER)
     elif tipo == "WINDOWS":
         if e_lan:
-            icone, direita = ft.icons.PUBLIC, _tag("🌐 LAN HOUSE", C.BLUE_900, C.WHITE)
+            icone, direita = ft.Icons.PUBLIC, _tag("🌐 LAN HOUSE", C.BLUE_900, C.WHITE)
         elif e_revenda:
-            icone, direita = ft.icons.RECYCLING, _tag("♻️ REVENDIDO", C.GREEN_900, C.WHITE)
+            icone, direita = ft.Icons.RECYCLING, _tag("♻️ REVENDIDO", C.GREEN_900, C.WHITE)
         else:
-            icone = ft.icons.LINK
+            icone = ft.Icons.LINK
             direita = _tag("POSSÍVEL VÍNCULO", C.with_opacity(0.1, C.WHITE), C.WHITE54, padding=5)
         esquerda = _linha(icone, texto_hw, cor)
         bg = C.with_opacity(0.1, cor)
     else:
         if e_lan:
-            icone, direita = ft.icons.PUBLIC, _tag("🌐 LAN HOUSE", C.BLUE_900, C.WHITE)
+            icone, direita = ft.Icons.PUBLIC, _tag("🌐 LAN HOUSE", C.BLUE_900, C.WHITE)
         else:
-            icone, direita = ft.icons.MEMORY, _tag("🤝 COMPART.", C.with_opacity(0.3, cor), C.WHITE)
+            icone, direita = ft.Icons.MEMORY, _tag("🤝 COMPART.", C.with_opacity(0.3, cor), C.WHITE)
         esquerda = _linha(icone, texto_hw, cor)
         bg = C.with_opacity(0.1, cor)
 
@@ -388,14 +388,14 @@ def _chip(p, tipo, val, ctx, ja_exibiu_principal):
 def _badges(p, e_pc, nick_sim):
     badges = []
     if p.get("verificado"):
-        badges.append(_badge("Verificado", ft.icons.VERIFIED, C.BLUE_700, C.WHITE))
+        badges.append(_badge("Verificado", ft.Icons.VERIFIED, C.BLUE_700, C.WHITE))
     assinatura = p.get("assinante_tipo", "Não")
     if assinatura != "Não":
-        badges.append(_badge(assinatura, ft.icons.STAR, C.AMBER_400, C.BLACK87))
+        badges.append(_badge(assinatura, ft.Icons.STAR, C.AMBER_400, C.BLACK87))
     if e_pc:
-        badges.append(_badge("PC Formatado", ft.icons.RESTART_ALT, C.DEEP_ORANGE_800, C.WHITE))
+        badges.append(_badge("PC Formatado", ft.Icons.RESTART_ALT, C.DEEP_ORANGE_800, C.WHITE))
     if nick_sim:
-        badges.append(_badge("Nick Similar", ft.icons.FINGERPRINT, C.PURPLE_600, C.WHITE))
+        badges.append(_badge("Nick Similar", ft.Icons.FINGERPRINT, C.PURPLE_600, C.WHITE))
     return badges
 
 
@@ -529,13 +529,23 @@ class RevelarObs:
         self.principal.border_width = 1 if tem_texto else 0
         self.page.update()
 
+def _fechar_contexto(contexto):
+    try:
+        contexto.close()
+    except Exception:
+        log.debug("Contexto do navegador já estava fechado", exc_info=True)
+
+
 def _rotulo(texto):
     return ft.Text(texto, size=11, weight=ft.FontWeight.BOLD, color=C.WHITE54)
 
 
 class GargaApp:
-    def __init__(self, page):
+    def __init__(self, page, ctx=None):
         self.page = page
+        self.ctx = ctx  # serviços do app unificado (config, cofre, ...); None no modo standalone
+        self._encerrar = threading.Event()
+        self._varredura = None
         self.fila = queue.Queue()
         self.evento_login = threading.Event()
         self.prefs = load_local_prefs()
@@ -584,7 +594,7 @@ class GargaApp:
         )
         self.filtro = ft.Dropdown(
             options=[ft.dropdown.Option(FILTRO_WINDOWS), ft.dropdown.Option(FILTRO_TODOS)],
-            value=FILTRO_WINDOWS, width=210, height=40, text_size=12, content_padding=10, **DROPDOWN_STYLE,
+            value=FILTRO_WINDOWS, width=210, dense=True, text_size=12, content_padding=10, **DROPDOWN_STYLE,
         )
         self.filtro.on_change = lambda e: self._renderizar_resultados()
         self.btn_iniciar = ft.ElevatedButton(TXT_BTN_SCAN, style=BTN_PRIMARY, on_click=self._iniciar_varredura)
@@ -632,7 +642,7 @@ class GargaApp:
             content=ft.Column([
                 ft.Row([
                     ft.Text("ID / URL GC (PRINCIPAL)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
-                    ft.Icon(ft.icons.EDIT_NOTE, size=14, color=C.WHITE24),
+                    ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
                 self.txt_main_id,
                 self.box_obs_pri,
@@ -643,7 +653,7 @@ class GargaApp:
             content=ft.Column([
                 ft.Row([
                     ft.Text("IDs / URLs GC (SMURFS - Uma por linha)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
-                    ft.Icon(ft.icons.EDIT_NOTE, size=14, color=C.WHITE24),
+                    ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
                 self.txt_smurfs,
                 self.box_obs_smu,
@@ -674,7 +684,7 @@ class GargaApp:
             content=ft.Column([
                 ft.Row([
                     ft.Text("IDs / URLs GC (COMPARTILHAMENTO)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
-                    ft.Icon(ft.icons.EDIT_NOTE, size=14, color=C.WHITE24),
+                    ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
                 self.txt_comp_ids,
                 self.box_obs_comp,
@@ -747,7 +757,7 @@ class GargaApp:
         dd = ft.Dropdown(options=OPCOES_NIVEL_TOX, hint_text="Nível", width=170, visible=False, **DROPDOWN_STYLE)
         registro = {"txt": txt, "dd": dd}
         btn_remover = ft.IconButton(
-            ft.icons.CLOSE, icon_size=16, icon_color=C.WHITE38,
+            ft.Icons.CLOSE, icon_size=16, icon_color=C.WHITE38,
             on_click=lambda _, r=registro: self._remover_linha_tox(r),
         )
         registro["row"] = ft.Row([txt, dd, btn_remover], spacing=8)
@@ -800,7 +810,7 @@ class GargaApp:
             content=ft.Column([
                 ft.Row([
                     ft.Text("RESULTADOS", weight=ft.FontWeight.BOLD, size=12, color=C.WHITE54),
-                    ft.IconButton(ft.icons.REFRESH, on_click=self._sincronizar_placar, icon_color=C.WHITE54),
+                    ft.IconButton(ft.Icons.REFRESH, on_click=self._sincronizar_placar, icon_color=C.WHITE54),
                 ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                 ft.Container(height=10),
                 ft.Column([self.lbl_smurfs, ft.Text("SMURFS BANIDAS", size=11, weight=ft.FontWeight.BOLD, color=C.WHITE54)],
@@ -815,7 +825,20 @@ class GargaApp:
             bgcolor=BG_PANEL, padding=25, border_radius=12, border=ft.border.all(1, BORDER_COLOR),
         )
 
-    def _aba_enforcement(self):
+    def _painel_lateral(self, largura=350):
+        """Painel Nuvem/Sessão/Links. Largura fixa na aba Enforcement; `None` = ocupa a tela (Registros)."""
+        cheio = largura is None
+        return ft.Container(
+            content=ft.Tabs(selected_index=0, expand=cheio, tabs=[
+                ft.Tab(text="📊 Nuvem", content=self._painel_nuvem()),
+                ft.Tab(text="📜 Sessão", content=ft.Container(content=self.lista_sessao, padding=15)),
+                ft.Tab(text="🗂️ Links", content=ft.Container(content=self.lista_links, padding=15)),
+            ]),
+            width=largura,
+            expand=cheio,
+        )
+
+    def _aba_enforcement(self, com_painel=True):
         esquerda = ft.Container(
             content=ft.Column([
                 ft.Text("AUTOMAÇÃO DE PUNIÇÕES", weight=ft.FontWeight.BOLD, size=16),
@@ -849,21 +872,18 @@ class GargaApp:
             bgcolor=BG_PANEL, padding=35, border_radius=12,
             border=ft.border.all(1, BORDER_COLOR), expand=True,
         )
-        direita = ft.Container(
-            content=ft.Tabs(selected_index=0, tabs=[
-                ft.Tab(text="📊 Nuvem", content=self._painel_nuvem()),
-                ft.Tab(text="📜 Sessão", content=ft.Container(content=self.lista_sessao, padding=15)),
-                ft.Tab(text="🗂️ Links", content=ft.Container(content=self.lista_links, padding=15)),
-            ]),
-            width=350,
-        )
+        if not com_painel:
+            return ft.Container(content=ft.Row([esquerda]), padding=25)
+        direita = self._painel_lateral(350)
         return ft.Container(content=ft.Row([esquerda, ft.Container(width=15), direita]), padding=25)
 
-    def _montar_layout(self):
-        header = ft.Container(
+    def cabecalho(self):
+        """Cabeçalho do Garga (título + Modo Fantasma). Usado no modo standalone; no app
+        unificado o shell cuida do título e o Modo Fantasma vai para Configurações."""
+        return ft.Container(
             content=ft.Row([
                 ft.Row([
-                    ft.Icon(ft.icons.SECURITY, color=C.TEAL_400),
+                    ft.Icon(ft.Icons.SECURITY, color=C.TEAL_400),
                     ft.Text("GARGA INTEL ENFORCEMENT", weight=ft.FontWeight.BOLD, size=18, color=C.TEAL_400),
                 ]),
                 ft.Row([self.chk_invisivel]),
@@ -872,24 +892,93 @@ class GargaApp:
             bgcolor=BG_MAIN,
             border=ft.border.only(bottom=ft.border.BorderSide(1, BORDER_COLOR)),
         )
-        self.page.add(header, ft.Tabs(selected_index=0, expand=True, tabs=[
+
+    def _montar_layout(self):
+        """Modo standalone (rollback): cabeçalho + abas, exatamente como antes."""
+        self.page.add(self.cabecalho(), ft.Tabs(selected_index=0, expand=True, tabs=[
             ft.Tab(text="🔍 Scanner Matrix", content=self._layout_scanner()),
             ft.Tab(text="🔨 Enforcement", content=self._aba_enforcement()),
         ]))
 
     def iniciar(self):
         self._montar_layout()
+        self.iniciar_servicos()
+
+    def iniciar_servicos(self):
+        """Threads e carga inicial. Serve ao modo standalone e ao app unificado."""
         threading.Thread(target=self._loop_eventos, daemon=True).start()
         self._sincronizar_placar()
         self._renderizar_registros()
         self._renderizar_historico()
 
     # ==========================================
+    # CONTROLES PARA O APP UNIFICADO (cada um com um único pai)
+    # ==========================================
+
+    def controle_scanner(self):
+        return self._layout_scanner()
+
+    def controle_enforcement(self):
+        """Formulário dos 5 modos, sem o painel lateral (que vira a visão Registros)."""
+        return self._aba_enforcement(com_painel=False)
+
+    def controle_registros(self):
+        return ft.Container(content=self._painel_lateral(None), padding=25, expand=True)
+
+    def controle_modo_fantasma(self):
+        return ft.Container(
+            content=ft.Column([
+                ft.Text("Garga Intel", weight=ft.FontWeight.BOLD, size=14),
+                self.chk_invisivel,
+                ft.Text("Executa o navegador do robô oculto durante varreduras e punições.",
+                        size=11, color=C.WHITE54),
+            ], spacing=8),
+            padding=10,
+        )
+
+    def mostrar_modo(self, modo=None):
+        """Ao exibir Enforcement/Toxicidade/Alerta: ajusta o modo do formulário compartilhado.
+        `modo=None` (Enforcement) só tira Toxicidade/Alerta, sem trocar um modo já escolhido."""
+        if self.ocupado_enforcement():
+            return  # não mexe no formulário enquanto uma execução está em andamento
+        if modo is None:
+            if self.cb_modo.value in (MODO_TOXICIDADE, MODO_ALERTA):
+                modo = MODO_SMURF
+            else:
+                return
+        if self.cb_modo.value != modo:
+            self.cb_modo.value = modo
+            self._on_mudar_modo()
+
+    def ocupado_enforcement(self):
+        return bool(self._enforcer and self._enforcer.is_alive())
+
+    def ocupado_scanner(self):
+        return bool(self._varredura and self._varredura.is_alive())
+
+    def ocupado(self):
+        return self.ocupado_enforcement() or self.ocupado_scanner()
+
+    def encerrar(self):
+        """Fechamento seguro (idempotente): para o loop de eventos, libera esperas de login e
+        fecha o navegador do Enforcement. A varredura (asyncio) não tem parada limpa: é thread
+        daemon e termina com o processo; `ocupado()` serve para avisar o usuário antes."""
+        if self._encerrar.is_set():
+            return
+        self._encerrar.set()
+        self.evento_login.set()
+        ctx_nav = getattr(self._enforcer, "_ctx", None)
+        if ctx_nav is not None:
+            fechar = threading.Thread(target=_fechar_contexto, args=(ctx_nav,), daemon=True)
+            fechar.start()
+            fechar.join(3)
+
+    # ==========================================
     # LOOP DE EVENTOS
     # ==========================================
 
     def _loop_eventos(self):
-        while True:
+        while not self._encerrar.is_set():
             try:
                 ev = self.fila.get(timeout=0.2)
             except queue.Empty:
@@ -1122,10 +1211,11 @@ class GargaApp:
         self.matrix.controls.clear()
         self.page.update()
 
-        GargaWorker(
+        self._varredura = GargaWorker(
             ids, self.fila, self.evento_login,
             self.chk_busca.value, limite, self.chk_invisivel.value,
-        ).start()
+        )
+        self._varredura.start()
 
     def _renderizar_resultados(self):
         self.matrix.controls.clear()
@@ -1538,11 +1628,11 @@ class GargaApp:
                 ], spacing=2),
                 ft.Row([
                     ft.IconButton(
-                        ft.icons.OPEN_IN_BROWSER, tooltip="Abrir Perfil", icon_size=18,
+                        ft.Icons.OPEN_IN_BROWSER, tooltip="Abrir Perfil", icon_size=18,
                         on_click=lambda e, url=link: e.page.launch_url(url),
                     ),
                     ft.IconButton(
-                        ft.icons.COPY, tooltip="Copiar Link", icon_size=18,
+                        ft.Icons.COPY, tooltip="Copiar Link", icon_size=18,
                         on_click=lambda e, url=link: (e.page.set_clipboard(url), self._toast("Link copiado!", "success")),
                     ),
                 ], spacing=0),

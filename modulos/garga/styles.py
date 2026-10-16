@@ -1,11 +1,11 @@
 """Tema visual do Garga Intel: preto e cinza, com cores só onde indicam estado.
 
-`C` substitui `ft.colors`. Nomes que existem aqui usam a paleta abaixo; os demais
-caem no `ft.colors` original, então nada quebra.
+`C` substitui `ft.Colors`. Nomes que existem aqui usam a paleta abaixo; os demais
+caem no `ft.Colors` original, então nada quebra.
 """
 import flet as ft
 
-_CORES_FLET = getattr(ft, "colors", None) or ft.Colors
+_CORES_FLET = ft.Colors
 
 # ==========================================
 # PALETA
@@ -75,16 +75,23 @@ C = _Tema()
 # SUPERFÍCIES E BORDAS
 # ==========================================
 
-BG_MAIN = "#0a0a0a"
-BG_PANEL = "#111111"
-BG_INPUT = "#1a1a1a"
-BG_CARD = "#141414"
-BORDER_COLOR = "#262626"
-BORDER_HOVER = "#3f3f46"
+# Fonte única das cores de fundo e borda: app/tema.py (app unificado). Fora dele (Garga isolado)
+# valem os padrões abaixo.
+try:
+    from app import tema as _T
+except ImportError:  # pragma: no cover
+    _T = None
 
-COLOR_TEAL = "#d4d4d4"
-COLOR_DANGER = "#7f1d1d"
-COLOR_WARN = "#e0c27a"
+BG_MAIN = _T.BG_BASE if _T else "#0a0a0a"
+BG_PANEL = _T.BG_SURFACE if _T else "#111111"
+BG_INPUT = _T.BG_INPUT if _T else "#1a1a1a"
+BG_CARD = _T.BG_CARD if _T else "#141414"
+BORDER_COLOR = _T.BORDER_COLOR if _T else "#262626"
+BORDER_HOVER = _T.BORDER_HOVER if _T else "#3f3f46"
+
+COLOR_TEAL = _T.COLOR_BRAND if _T else "#d4d4d4"
+COLOR_DANGER = "#7f1d1d"  # fundo de botão destrutivo (o tema usa outro tom para texto de estado)
+COLOR_WARN = _T.COLOR_WARN if _T else "#e0c27a"
 
 # ==========================================
 # CAMPOS
