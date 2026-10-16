@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime
 from typing import Any, List
 
-from ..secrets import Cofre
+from ..cofre import Cofre
 from .registro import Registro
 
 log = logging.getLogger("toxigarga.history")

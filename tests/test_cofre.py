@@ -4,7 +4,7 @@ import json
 import pytest
 from cryptography.fernet import Fernet
 
-from toxigarga_core.secrets import CABECALHO_DPAPI, Cofre, ErroDecifrar, caminho_chave_garga, dpapi
+from toxigarga_core.cofre import CABECALHO_DPAPI, Cofre, ErroDecifrar, caminho_chave_garga, dpapi
 
 windows = pytest.mark.skipif(not dpapi.disponivel(), reason="DPAPI so no Windows")
 

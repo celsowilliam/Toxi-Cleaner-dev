@@ -6,7 +6,7 @@ Nucleo compartilhado do ToxiCleaner e do Garga Intel. Python puro: nao importa F
 |---|---|---|
 | `events/` | Garga | contrato de eventos do robo e adaptadores |
 | `config/` | Garga | `Config` em camadas (defaults < arquivo < ambiente) |
-| `secrets/` | Garga | cifra local (Fernet) com chave existente ou nova (DPAPI opcional) |
+| `cofre/` | Garga | cifra local (Fernet) com chave existente ou nova (DPAPI opcional) |
 | `history/` | Garga | `HistoricoStore` local cifrado + fila de envio; migration SQL em `migrations/` |
 | `updater/` | ToxiBot | atualizador (SHA-256) |
 

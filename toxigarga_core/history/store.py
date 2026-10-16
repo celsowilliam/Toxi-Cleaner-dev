@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from ..secrets import Cofre
+from ..cofre import Cofre
 from .registro import Registro
 
 log = logging.getLogger("toxigarga.history")

@@ -7,7 +7,7 @@ from cryptography.fernet import Fernet
 from toxigarga_core.history import (
     FilaEnvio, HistoricoStore, Registro, converter_item_garga, ler_historico_garga, novo_registro,
 )
-from toxigarga_core.secrets import Cofre
+from toxigarga_core.cofre import Cofre
 
 
 @pytest.fixture

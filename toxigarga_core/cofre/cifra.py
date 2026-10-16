@@ -23,7 +23,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from . import dpapi
 
-log = logging.getLogger("toxigarga.secrets")
+log = logging.getLogger("toxigarga.cofre")
 
 CABECALHO_DPAPI = b"TGDPAPI1"
 _ENTROPIA = b"toxigarga-core-v1"

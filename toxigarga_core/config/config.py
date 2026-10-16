@@ -8,7 +8,7 @@
 - Pasta de dados comum com uma subpasta por modulo (``pasta_modulo``);
   ``pastas_modulo`` permite manter uma pasta ja existente (compatibilidade).
 - Segredos nao ficam no arquivo de configuracao: use as variaveis de ambiente
-  (ou o ``.env`` carregado pelo projeto) e o modulo ``secrets``.
+  (ou o ``.env`` carregado pelo projeto) e o modulo ``cofre``.
 """
 from __future__ import annotations
 
