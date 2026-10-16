@@ -53,7 +53,7 @@ ToxiCleaner.spec, build.bat   Empacotamento (PyInstaller)
 
 Cada módulo expõe `criar_visoes(page, ctx)` e só devolve controles; o shell é dono da janela. As telas ficam montadas e só alternam a visibilidade, então o robô continua rodando ao trocar de tela. Ao fechar com um robô ativo, o app avisa e, se confirmado, chama o `ao_fechar` de cada módulo.
 
-Menu: Início | ToxiCleaner (Triagem, Devolver RP, Histórico GC, Invalidação em massa) | Garga (Scanner, Enforcement, Registros, Toxicidade, Alerta) | Histórico | Configurações (modo fantasma, navegador, quantidade, interface).
+Menu: Início | ToxiCleaner (Limpar Toxi, Devolver RP, Histórico GC) | Garga (Scanner, Enforcement, Registros, Toxicidade, Alerta) | Histórico | Configurações (modo fantasma, navegador, quantidade, interface).
 
 ## Variáveis de ambiente e segredos
 

@@ -88,13 +88,3 @@ def test_erro_some_quando_o_nome_e_preenchido_e_nome_continua_salvo(toxi):
     toxi.val_nome.on_change(None)  # digitação: auto_salvar
     assert not toxi.val_nome.error_text and toxi.val_nome.border_color == "transparent"
     assert toxi.salvos and toxi.salvos[-1]["nome"] == "Ana Souza"
-
-
-def test_invalidacao_em_massa_exige_o_nome_antes_de_abrir_o_dialogo(toxi):
-    toxi.val_nome.value = "  "
-    toxi.abrir_modal_massa(None)
-    assert toxi.val_nome.error_text and WorkerFalso.criados == []
-    toxi.val_nome.value = "Ana Souza"
-    toxi.val_nome.on_change(None)
-    toxi.abrir_modal_massa(None)  # nome válido: abre o diálogo (page.open da página falsa), sem exceção
-    assert WorkerFalso.criados == []  # só abrir o diálogo não inicia nada

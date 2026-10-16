@@ -109,7 +109,7 @@ def disparar_notificacao(titulo, mensagem):
         except: pass
 
 class BotWorker(threading.Thread):
-    def __init__(self, config, staff_nome, staff_inicial, data_str, navegador, modo_automatico, quantidade_maxima, fila_eventos, headless=False, zona_teste=False, lista_massa=None, motivo_massa="Inválido (Padrão)"):
+    def __init__(self, config, staff_nome, staff_inicial, data_str, navegador, modo_automatico, quantidade_maxima, fila_eventos, headless=False, zona_teste=False):
         super().__init__(daemon=True)
         self.config = config
         self.staff_nome = staff_nome
@@ -122,8 +122,6 @@ class BotWorker(threading.Thread):
         self.fila = FilaComRegistro(fila_eventos, self._runlog)  # cada evento vira uma linha em logs/execucao_*.log
         self.headless = headless
         self.zona_teste = zona_teste
-        self.lista_ids_forcados = lista_massa
-        self.motivo_massa = motivo_massa
         self.navegador_instance = None  
         self._parar = threading.Event()
         self._pausar = threading.Event()
@@ -235,8 +233,7 @@ class BotWorker(threading.Thread):
         motivo_parada = ""
         self._runlog.abrir()
         self._runlog.escrever(f"inicio | data={self.data_str} | modo={'automatico' if self.modo_automatico else 'manual'} "
-                              f"| qtd_max={self.quantidade_maxima or 'todos'} | navegador={self.navegador} "
-                              f"| massa={'sim' if self.lista_ids_forcados else 'nao'}")
+                              f"| qtd_max={self.quantidade_maxima or 'todos'} | navegador={self.navegador}")
         actions.MEMORIA_REPORTS_VISTOS.clear()
         scraper.limpar_memoria_duplicados()  # a memória de duplicados não dura entre rodadas
         
@@ -255,28 +252,23 @@ class BotWorker(threading.Thread):
                     self.fila.put(("fim", 0, 0))
                     return
 
-            if self.lista_ids_forcados:
-                self.log("Modo Invalidação em Massa ativado.")
-                reports = ordenar_crescente(self.lista_ids_forcados)
-                encontrados_dia = len(reports)
-            else:
-                self.log("Acessando reports pendentes...")
-                scraper.ir_para_pendentes(driver, self.config)
-                self.log(f"Buscando reports do dia {self.data_str}...")
-                reports, diag = scraper.listar_reports_do_dia(driver, self.data_str)
-                self.log(f"Listagem: {len(reports)} report(s) do dia {self.data_str} "
-                         f"({diag.get('linhas_do_dia_na_tabela', len(reports))} linha(s) do dia na tabela, "
-                         f"{diag.get('scrolls_realizados', 0)} scroll(s)).")
-                if diag.get("divergencia"):
-                    self.log(f"⚠ Listagem: {diag['divergencia']}")
-                reports = ordenar_crescente(reports)  # o original (menor número) vem antes dos duplicados
-                if not reports:
-                    self.log(f"⚠ Nenhum report pendente para a data {self.data_str}.")
-                    self.fila.put(("fim", 0, 0))
-                    return
-                encontrados_dia = len(reports)
-                if self.quantidade_maxima and len(reports) > self.quantidade_maxima:
-                    reports = reports[: self.quantidade_maxima]
+            self.log("Acessando reports pendentes...")
+            scraper.ir_para_pendentes(driver, self.config)
+            self.log(f"Buscando reports do dia {self.data_str}...")
+            reports, diag = scraper.listar_reports_do_dia(driver, self.data_str)
+            self.log(f"Listagem: {len(reports)} report(s) do dia {self.data_str} "
+                     f"({diag.get('linhas_do_dia_na_tabela', len(reports))} linha(s) do dia na tabela, "
+                     f"{diag.get('scrolls_realizados', 0)} scroll(s)).")
+            if diag.get("divergencia"):
+                self.log(f"⚠ Listagem: {diag['divergencia']}")
+            reports = ordenar_crescente(reports)  # o original (menor número) vem antes dos duplicados
+            if not reports:
+                self.log(f"⚠ Nenhum report pendente para a data {self.data_str}.")
+                self.fila.put(("fim", 0, 0))
+                return
+            encontrados_dia = len(reports)
+            if self.quantidade_maxima and len(reports) > self.quantidade_maxima:
+                reports = reports[: self.quantidade_maxima]
 
             self.fila.put(("total_encontrado", len(reports), encontrados_dia))
 
@@ -297,13 +289,9 @@ class BotWorker(threading.Thread):
                 self.log(f"--- Abrindo report #{numero} ---")
                 try:
                     scraper.abrir_report_por_id(driver, self.config, numero)
-                    if self.lista_ids_forcados:
-                        dados = {"texto_provas": f"Invalidação forçada - {self.motivo_massa}"}
-                        resultado = {"status": "invalido", "motivo": "Invalidação em massa", "categoria": {"Sem Provas": "Sem provas", "Duplicado": "Duplicado"}.get(self.motivo_massa, "Inválido")}
-                    else:
-                        dados = scraper.ler_report_atual(driver, report_id=numero)
-                        resultado = evidence.classificar_provas(dados["texto_provas"], self.config["whitelist_dominios"], self.config["blacklist_padroes"])
-                        resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero)
+                    dados = scraper.ler_report_atual(driver, report_id=numero)
+                    resultado = evidence.classificar_provas(dados["texto_provas"], self.config["whitelist_dominios"], self.config["blacklist_padroes"])
+                    resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero)
                 except Exception as e:
                     self.log(f"❌ Erro ao ler report #{numero}: {e}")
                     # conta como tratado (com erro) para os cartões fecharem a soma do dia
@@ -328,7 +316,7 @@ class BotWorker(threading.Thread):
                 if eh_duplicado: self.log(f"⚠️ Report #{numero} ignorado -> {dados.get('motivo_duplicado', 'Duplicado')}")
                 # Hack/smurf sem toxicidade: invalida em silêncio (sem notificar o jogador).
                 # A IA só muda isso se encontrar toxicidade no texto -> revisão manual.
-                if eh_report_silencioso and not eh_duplicado and not self.lista_ids_forcados:
+                if eh_report_silencioso and not eh_duplicado:
                     veredito = scraper.consultar_ia_report(dados.get("descricao_completa", ""))
                     decisao = (veredito or {}).get("decisao", "INDISPONIVEL")
                     if decisao == "VALIDO_POR_TOXICIDADE":
@@ -340,9 +328,7 @@ class BotWorker(threading.Thread):
                         self.log(f"Report #{numero}: IA indisponível; mantendo a regra local (só hack/smurf).")
 
                 # Categoria final: vai para a observação da GC e para as estatísticas.
-                if self.lista_ids_forcados:
-                    categoria = resultado.get("categoria", "Inválido")
-                elif eh_duplicado:
+                if eh_duplicado:
                     categoria = "Duplicado"
                 elif eh_report_silencioso:
                     categoria = scraper.classificar_silencioso(dados.get("descricao_completa", ""), dados.get("texto_provas", ""), corpo_pagina_original)
@@ -362,7 +348,7 @@ class BotWorker(threading.Thread):
                     self.emitir_resultado(numero, status_fmt, texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original)
                     total_processados += 1
                     self.fila.put(("contador", total_processados))
-                    if not self.lista_ids_forcados: scraper.ir_para_pendentes(driver, self.config)
+                    scraper.ir_para_pendentes(driver, self.config)
                     continue
 
                 if resultado["status"] == "invalido":
@@ -390,7 +376,7 @@ class BotWorker(threading.Thread):
 
                 total_processados += 1
                 self.fila.put(("contador", total_processados))
-                if not self.lista_ids_forcados: scraper.ir_para_pendentes(driver, self.config)
+                scraper.ir_para_pendentes(driver, self.config)
 
             if not motivo_parada and encontrados_dia > len(reports):
                 motivo_parada = "quantidade máxima"
@@ -490,7 +476,6 @@ def main(page: ft.Page):
             _item_rail("historico", ft.Icons.BAR_CHART_ROUNDED, "Histórico", "Histórico GC: resultados e motivos de invalidação"),
             _item_rail("rp_partida", ft.Icons.PAID_ROUNDED, "RP partida", "Devolver RP por partida"),
             _item_rail("rp_jogador", ft.Icons.PERSON_ROUNDED, "RP jogador", "Devolver ou retirar RP de um jogador"),
-            _item_rail(None, ft.Icons.BOLT_ROUNDED, "Invalidação", "Invalidação em massa: cole os IDs dos reports", acao=lambda: h.abrir_modal_massa(None)),
             ft.Container(expand=True),
             _item_rail("config", ft.Icons.SETTINGS_ROUNDED, "Config", "Modo fantasma, navegador, quantidade e interface"),
         ], spacing=6, horizontal_alignment=ft.CrossAxisAlignment.CENTER),

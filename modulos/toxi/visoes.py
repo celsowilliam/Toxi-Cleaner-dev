@@ -324,32 +324,6 @@ def construir(page: ft.Page, ctx=None):
     # ==========================================
     # DIÁLOGOS
     # ==========================================
-    def abrir_modal_massa(e):
-        if not exigir_nome():  # antes de pedir os IDs: a invalidação usa o nome do staff
-            return
-        txt_massa = ft.TextField(multiline=True, min_lines=6, bgcolor=BG_INPUT, border_width=0, border_radius=8, text_size=13, hint_text="Um ID por linha")
-        cb_massa = ft.Dropdown(
-            label="Motivo", options=[ft.dropdown.Option(x) for x in ["Inválido (Padrão)", "Duplicado", "Sem Provas"]],
-            value="Inválido (Padrão)", bgcolor=BG_INPUT, border_width=0, border_radius=8)
-
-        def _executar_massa(e):
-            ids = [i.strip() for i in txt_massa.value.split('\n') if i.strip().isdigit()]
-            if ids:
-                dlg_massa.open = False
-                iniciar_triagem(None, lista_massa=ids, motivo_massa=cb_massa.value)
-            page.update()
-
-        dlg_massa = ft.AlertDialog(
-            title=ft.Text("Invalidação em massa", weight=ft.FontWeight.BOLD),
-            content=ft.Column([ft.Text("Cole os IDs dos reports a invalidar:", size=13, color=TEXT_MUTED), txt_massa, cb_massa], tight=True, width=420),
-            actions=[
-                ft.TextButton("Cancelar", on_click=lambda _: setattr(dlg_massa, 'open', False) or page.update()),
-                ft.FilledButton("Invalidar", bgcolor=COLOR_DANGER, color="white", on_click=_executar_massa),
-            ],
-            bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
-        )
-        page.open(dlg_massa)
-
     def abrir_modal_login(mensagem, evento_btn, resposta_btn):
         def _ok(e): resposta_btn["ok"] = True; evento_btn.set(); dlg_log.open = False; page.update()
         def _cancel(e): resposta_btn["ok"] = False; evento_btn.set(); dlg_log.open = False; page.update()
@@ -386,7 +360,7 @@ def construir(page: ft.Page, ctx=None):
         mostrar_aviso(MSG_NOME_OBRIGATORIO, COLOR_DANGER)
         return False
 
-    def iniciar_triagem(e, lista_massa=None, motivo_massa="Inválido (Padrão)"):
+    def iniciar_triagem(e):
         if not exigir_nome():
             return
         if not val_inicial.value:
@@ -424,7 +398,7 @@ def construir(page: ft.Page, ctx=None):
         worker_ativo = BotWorker(
             config_data, val_nome.value.strip(), val_inicial.value.strip(), val_data.value.strip(),
             val_nav.value, "auto" in val_modo.value.lower(), qtd, fila_eventos,
-            headless=cfg_fantasma.value, zona_teste=False, lista_massa=lista_massa, motivo_massa=motivo_massa,
+            headless=cfg_fantasma.value, zona_teste=False,
         )
         worker_ativo.start()
 
@@ -797,7 +771,7 @@ def construir(page: ft.Page, ctx=None):
     return SimpleNamespace(
         pagina_triagem=pagina_triagem, pagina_rp_partida=rp_ui.pagina_partida, pagina_rp_jogador=rp_ui.pagina_jogador,
         rp_ocupado=rp_ui.ocupado, rp_ao_fechar=rp_ui.ao_fechar, pagina_estatisticas=pagina_estatisticas,
-        pagina_config=pagina_config, abrir_modal_massa=abrir_modal_massa,
+        pagina_config=pagina_config,
         atualizar_estatisticas=atualizar_estatisticas, atualizar_layout_colunas=atualizar_layout_colunas,
         robo_ocupado=robo_ocupado, ao_fechar=ao_fechar,
         iniciar_triagem=iniciar_triagem, val_nome=val_nome,
@@ -828,10 +802,6 @@ def criar_visoes(page: ft.Page, ctx=None):
         Visao(id="toxi.historico", rotulo="Histórico GC", icone=ft.Icons.BAR_CHART_ROUNDED,
               controle=h.pagina_estatisticas, ao_mostrar=h.atualizar_estatisticas,
               dica="Histórico GC: resultados e motivos de invalidação"),
-        # Ação do menu (não troca de tela): abre o diálogo de invalidação em massa.
-        Visao(id="toxi.massa", rotulo="Invalidação em massa", icone=ft.Icons.BOLT_ROUNDED,
-              controle=ft.Container(), acao=lambda: h.abrir_modal_massa(None),
-              dica="Invalidação em massa: cole os IDs dos reports"),
         # Seção de configuração: o shell a coloca na página Configurações (não aparece no menu).
         Visao(id="toxi.config", rotulo="ToxiCleaner", icone=ft.Icons.SETTINGS_ROUNDED,
               controle=h.pagina_config, secao_config=True,
