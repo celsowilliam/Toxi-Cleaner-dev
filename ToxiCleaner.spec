@@ -1,23 +1,81 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_all
+# Build do app unificado (ToxiCleaner + Garga Intel). Rode pelo build.bat (ou:
+#   .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean ToxiCleaner.spec).
+# Segredos NUNCA entram no executável: só os arquivos listados em `datas` são embutidos, e
+# credenciais/.env/perfis/logs estão em `excludes`/não aparecem aqui. tools/verificar_exe.py confere.
+import os
+import sys
 
-datas = []
+from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo,
+)
+
+RAIZ = os.path.abspath(SPECPATH)
+sys.path.insert(0, RAIZ)
+from app import tema  # noqa: E402  (NOME_APP / VERSAO_APP: fonte única da versão)
+
+NOME_EXE = "ToxiCleaner"
+VERSAO = tema.VERSAO_APP
+_partes = ([int(p) for p in VERSAO.split(".") if p.isdigit()] + [0, 0, 0, 0])[:4]
+
+# Metadados do .exe (Propriedades > Detalhes), gerados da versão de app/tema.py.
+versao_info = VSVersionInfo(
+    ffi=FixedFileInfo(filevers=tuple(_partes), prodvers=tuple(_partes)),
+    kids=[
+        StringFileInfo([StringTable("041604B0", [
+            StringStruct("ProductName", NOME_EXE),
+            StringStruct("FileDescription", f"{NOME_EXE} (ToxiCleaner + Garga Intel)"),
+            StringStruct("FileVersion", VERSAO),
+            StringStruct("ProductVersion", VERSAO),
+            StringStruct("OriginalFilename", NOME_EXE + ".exe"),
+        ])]),
+        VarFileInfo([VarStruct("Translation", [0x0416, 0x04B0])]),
+    ],
+)
+
+# Dados embutidos (somente leitura, em sys._MEIPASS). config.json editável fica AO LADO do .exe
+# (build.bat copia); se faltar, o app usa esta cópia embutida.
+datas = [
+    ("config.json", "."),
+    ("gc_logo.png", "."),
+    ("versao.json", "."),
+    ("app/assets", "app/assets"),
+]
 binaries = []
 hiddenimports = []
-tmp_ret = collect_all('selenium')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
+# Pacotes com dados/binários próprios: o cliente do Flet, o driver do Playwright e o Selenium.
+for pacote in ("flet", "flet_desktop", "playwright", "selenium"):
+    d, b, h = collect_all(pacote)
+    datas += d
+    binaries += b
+    hiddenimports += h
+
+# O shell carrega os módulos por importlib (invisível para o PyInstaller): listar tudo explicitamente.
+for pacote in ("app", "modulos", "toxigarga_core", "supabase", "postgrest", "realtime", "storage3",
+               "supabase_auth", "supabase_functions", "gspread", "google_auth_oauthlib",
+               "google.auth", "google.oauth2", "google.genai", "dotenv", "plyer.platforms.win"):
+    try:
+        hiddenimports += collect_submodules(pacote)
+    except Exception as e:  # pacote opcional ausente no ambiente de build
+        print(f"[spec] aviso: sem submódulos de {pacote}: {e}")
 
 a = Analysis(
-    ['app.py'],
-    pathex=[],
+    ["app/main.py"],
+    pathex=[RAIZ],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=[
+        # Segredos e dados do usuário: nunca no executável.
+        "credenciais",
+        # Dependências antigas sem uso.
+        "customtkinter", "eel", "bottle", "gevent", "tkinter",
+    ],
     noarchive=False,
     optimize=0,
 )
@@ -29,11 +87,11 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='gc_toxicidade_bot',
+    name=NOME_EXE,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,            # UPX aumenta falsos positivos de antivírus em .exe de PyInstaller
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,
@@ -42,4 +100,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    version=versao_info,
 )

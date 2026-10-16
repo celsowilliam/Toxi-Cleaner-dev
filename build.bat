@@ -1,34 +1,45 @@
 @echo off
 REM ============================================================
-REM  Gera o executavel unico (gc_toxicidade_bot.exe)
-REM  Rode isso UMA VEZ, num Windows com Python instalado.
-REM  Depois disso, so o .exe (dentro da pasta dist\) precisa
-REM  ser distribuido para o resto da equipe - eles NAO precisam
-REM  ter Python instalado.
+REM  Gera o executavel unico ToxiCleaner.exe (ToxiCleaner + Garga Intel)
+REM  Uso:  build.bat
+REM  Variaveis opcionais:  TOXI_DIST (pasta do .exe, padrao dist)  TOXI_WORK (pasta de trabalho, padrao build)
+REM  Nao publica nem envia nada. Segredos nunca entram no .exe (tools\verificar_exe.py confere).
 REM ============================================================
+setlocal
+cd /d "%~dp0"
 
-python -m venv venv
-call venv\Scripts\activate.bat
+if not defined TOXI_DIST set "TOXI_DIST=dist"
+if not defined TOXI_WORK set "TOXI_WORK=build"
 
-pip install -r requirements.txt
+REM 1. Ambiente virtual unico (.venv)
+if not exist ".venv\Scripts\python.exe" (
+    echo Criando ambiente virtual .venv ...
+    where python >nul 2>nul && (python -m venv .venv) || (py -m venv .venv)
+    if errorlevel 1 ( echo ERRO: nao foi possivel criar o .venv & exit /b 1 )
+)
+set "PY=.venv\Scripts\python.exe"
 
-pyinstaller --noconfirm --onefile --windowed ^
-  --name gc_toxicidade_bot ^
-  --collect-all selenium ^
-  app.py
+REM 2. Dependencias travadas (requirements.txt inclui o PyInstaller)
+echo Instalando dependencias...
+"%PY%" -m pip install -q -r requirements.txt
+if errorlevel 1 ( echo ERRO: falha ao instalar dependencias & exit /b 1 )
 
-REM O config.json fica FORA do .exe de proposito, para poder editar a
-REM whitelist/blacklist de dominios sem precisar gerar o .exe de novo.
-copy config.json dist\config.json
+REM 3. Gera o executavel
+echo Gerando executavel com PyInstaller...
+"%PY%" -m PyInstaller --noconfirm --clean --distpath "%TOXI_DIST%" --workpath "%TOXI_WORK%" ToxiCleaner.spec
+if errorlevel 1 ( echo ERRO: PyInstaller falhou & exit /b 1 )
+
+REM 4. Confere que nao ha segredo no executavel
+"%PY%" tools\verificar_exe.py "%TOXI_DIST%\ToxiCleaner.exe"
+if errorlevel 1 ( echo ERRO: verificacao do executavel falhou - NAO distribua este .exe & exit /b 1 )
+
+REM 5. config.json fica ao lado do .exe para poder ser editado sem gerar o .exe de novo
+copy /y config.json "%TOXI_DIST%\config.json" >nul
 
 echo.
 echo ============================================================
-echo Pronto! Tudo que a equipe precisa esta em: dist\
-echo   - gc_toxicidade_bot.exe
-echo   - config.json
-echo Copie a pasta dist\ inteira (ou zipe) e distribua para a equipe.
-echo Na primeira execucao, cada pessoa vai logar uma vez no navegador
-echo que abrir - o login fica salvo na pasta browser_profile que sera
-echo criada do lado do .exe.
+echo Pronto! %TOXI_DIST%\ToxiCleaner.exe
+echo (dados do usuario - preferencias, logs, perfis - sao criados ao lado do .exe na 1a execucao)
 echo ============================================================
-pause
+if not defined CI pause
+endlocal
