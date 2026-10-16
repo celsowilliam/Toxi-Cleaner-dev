@@ -6,6 +6,12 @@ from unittest.mock import MagicMock
 import flet as ft
 
 from modulos.toxi import historico_visoes
+from modulos.toxi.historico_visoes import AnimadorInstantaneo
+
+
+def _h(config):
+    return historico_visoes.construir_historico(MagicMock(), config, animador=AnimadorInstantaneo(),
+                                                agendar=lambda atraso, fn: fn())
 
 
 def _csv(tmp_path, linhas):
@@ -38,7 +44,7 @@ def test_tres_rodadas_do_mesmo_report_aparecem_como_um(tmp_path):
     linhas = [[(agora - timedelta(minutes=m)).strftime("%Y-%m-%d %H:%M:%S"), "600001", "", "Staff", "válido ✅", "", ""]
               for m in (30, 20, 10)]
     linhas.append([agora.strftime("%Y-%m-%d %H:%M:%S"), "600002", "", "Staff", "Inválido - Hack/Smurf ❌", "", ""])
-    h = historico_visoes.construir_historico(MagicMock(), _csv(tmp_path, linhas))
+    h = _h(_csv(tmp_path, linhas))
     h.atualizar()
     kpis = _textos(h.pagina)
     assert "2" in kpis                      # Total no período = 2 reports (e não 4 linhas)
@@ -47,13 +53,13 @@ def test_tres_rodadas_do_mesmo_report_aparecem_como_um(tmp_path):
 
 
 def test_csv_ausente_nao_quebra_a_tela(tmp_path):
-    h = historico_visoes.construir_historico(MagicMock(), {"arquivo_log_csv": str(tmp_path / "nao_existe.csv")})
+    h = _h({"arquivo_log_csv": str(tmp_path / "nao_existe.csv")})
     h.atualizar()
     assert "0%" in _textos(h.pagina)
 
 
 def test_chip_de_categoria_liga_e_desliga_sem_quebrar(tmp_path):
-    h = historico_visoes.construir_historico(MagicMock(), _csv(tmp_path, []))
+    h = _h(_csv(tmp_path, []))
     h.atualizar()
     assert len(h.grupos_visiveis) == 8
     chips = [c for c in h.pagina.controls[1].controls]      # linha dos chips de categoria
