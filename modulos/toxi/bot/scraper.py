@@ -9,7 +9,7 @@ from datetime import datetime
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException, NoSuchElementException
+from selenium.common.exceptions import TimeoutException, NoSuchElementException, StaleElementReferenceException
 
 # Importação condicional da IA Fiscalizadora
 try:
@@ -144,16 +144,55 @@ def _esperar_linhas_carregarem(driver, timeout=15):
     except TimeoutException:
         pass 
 
+def _ler_numero_e_data(driver, indice, idx_numero, idx_criado, linha=None, tentativas=3):
+    """Lê (número, data) da linha `indice` da tabela de pendentes.
+    A primeira tentativa usa o elemento `linha` (barato); em erro de elemento obsoleto (a tabela é
+    redesenhada durante o scroll infinito) relê a linha do zero pelo índice. Devolve None se,
+    depois das tentativas, ainda não foi possível ler. Texto vazio nas células conta como falha de
+    leitura (linha ainda sendo preenchida)."""
+    for tentativa in range(tentativas):
+        try:
+            if tentativa == 0 and linha is not None:
+                alvo = linha
+            else:
+                tabelas = driver.find_elements(By.XPATH, "//table")
+                tabela = max(tabelas, key=lambda t: len(_obter_linhas_dados(t)))
+                linhas_atuais = _obter_linhas_dados(tabela)
+                if indice >= len(linhas_atuais):
+                    return None
+                alvo = linhas_atuais[indice]
+            celulas = alvo.find_elements(By.XPATH, "./td")
+            if len(celulas) <= max(idx_criado, idx_numero):
+                return None
+            numero = celulas[idx_numero].text.strip()
+            criado = celulas[idx_criado].text.strip()
+            if numero and criado:
+                partes = criado.split()
+                return numero, (partes[0] if partes else ""), criado
+        except StaleElementReferenceException:
+            pass
+        except Exception:
+            pass
+        if tentativa < tentativas - 1:
+            time.sleep(0.3)
+    return None
+
+
 def listar_reports_do_dia(driver, data_str, max_scrolls=150):
     """
     Realiza o scroll infinito na tabela de pendentes e extrai todos os IDs dos reports
     que pertencem à data selecionada.
+
+    O diagnóstico traz `ignoradas` (linhas que não puderam ser lidas, mesmo com releitura),
+    `recuperadas` (linhas do dia achadas só na conferência final) e `linhas_do_dia_na_tabela`,
+    para o chamador registrar qualquer divergência.
     """
     encontrados_ordem = []
     encontrados_set = set()
     diagnostico = {
         "tabelas_na_pagina": 0, "linhas_na_tabela_escolhida": 0,
-        "amostra_datas": [], "scrolls_realizados": 0, "paginas_percorridas": 1
+        "amostra_datas": [], "scrolls_realizados": 0, "paginas_percorridas": 1,
+        "ignoradas": 0, "recuperadas": 0, "linhas_do_dia_na_tabela": 0, "divergencia": "",
     }
 
     _esperar_linhas_carregarem(driver, timeout=15)
@@ -181,6 +220,7 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
     linhas_processadas = 0
     tentativas_sem_novas_linhas = 0
     viu_data_alvo, terminou_bloco = False, False
+    ignoradas = set()
 
     for scroll in range(max_scrolls):
         tabelas = driver.find_elements(By.XPATH, "//table")
@@ -197,28 +237,23 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
             tentativas_sem_novas_linhas = 0
 
         for i in range(linhas_processadas, len(linhas)):
-            try:
-                celulas = linhas[i].find_elements(By.XPATH, "./td")
-                if len(celulas) <= max(idx_criado, idx_numero): continue
-
-                texto_criado = celulas[idx_criado].text.strip()
-                data_da_linha_str = texto_criado.split(" ")[0]
-
-                if scroll == 0 and len(diagnostico["amostra_datas"]) < 5:
-                    diagnostico["amostra_datas"].append(texto_criado)
-
-                if data_da_linha_str == data_str:
-                    viu_data_alvo = True
-                    numero = celulas[idx_numero].text.strip()
-                    if numero not in encontrados_set:
-                        encontrados_set.add(numero)
-                        encontrados_ordem.append(numero)
-                elif viu_data_alvo:
-                    terminou_bloco = True
-                    break
-
-            except Exception:
+            lido = _ler_numero_e_data(driver, i, idx_numero, idx_criado, linha=linhas[i])
+            if lido is None:
+                ignoradas.add(i)  # será tentada de novo na conferência final
                 continue
+            numero, data_da_linha_str, texto_criado = lido
+
+            if scroll == 0 and len(diagnostico["amostra_datas"]) < 5:
+                diagnostico["amostra_datas"].append(texto_criado)
+
+            if data_da_linha_str == data_str:
+                viu_data_alvo = True
+                if numero not in encontrados_set:
+                    encontrados_set.add(numero)
+                    encontrados_ordem.append(numero)
+            elif viu_data_alvo:
+                terminou_bloco = True
+                break
 
         linhas_processadas = len(linhas)
         diagnostico["scrolls_realizados"] = scroll + 1
@@ -231,6 +266,37 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
             time.sleep(1.5)
         except Exception:
             time.sleep(1)
+
+    # Conferência final: relê TODAS as linhas já carregadas (sem depender do avanço incremental do
+    # laço acima), para não perder linhas que estavam obsoletas/vazias no momento da primeira leitura.
+    tabelas = driver.find_elements(By.XPATH, "//table")
+    tabela = max(tabelas, key=lambda t: len(_obter_linhas_dados(t)))
+    linhas_finais = _obter_linhas_dados(tabela)
+    total_linhas = len(linhas_finais)
+    do_dia_dom = []
+    ainda_ignoradas = 0
+    for i in range(total_linhas):
+        lido = _ler_numero_e_data(driver, i, idx_numero, idx_criado, linha=linhas_finais[i])
+        if lido is None:
+            ainda_ignoradas += 1
+            continue
+        if lido[1] == data_str:
+            do_dia_dom.append(lido[0])
+    recuperadas = [n for n in do_dia_dom if n not in encontrados_set]
+    if recuperadas:
+        # mantém a ordem da tabela: o que o DOM mostra primeiro, depois o que só o laço viu
+        ordem = list(dict.fromkeys(do_dia_dom + encontrados_ordem))
+        encontrados_ordem = ordem
+        encontrados_set = set(ordem)
+    diagnostico["ignoradas"] = ainda_ignoradas
+    diagnostico["recuperadas"] = len(recuperadas)
+    diagnostico["linhas_do_dia_na_tabela"] = len(do_dia_dom)
+    if recuperadas:
+        diagnostico["divergencia"] = (f"{len(recuperadas)} linha(s) do dia estavam fora da primeira leitura e "
+                                      f"foram recuperadas: {', '.join(recuperadas[:10])}")
+    if ainda_ignoradas:
+        diagnostico["divergencia"] = (diagnostico["divergencia"] + " | " if diagnostico["divergencia"] else "") + \
+            f"{ainda_ignoradas} linha(s) da tabela não puderam ser lidas"
 
     return encontrados_ordem, diagnostico
 

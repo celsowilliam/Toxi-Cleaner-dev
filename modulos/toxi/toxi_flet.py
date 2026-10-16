@@ -245,7 +245,12 @@ class BotWorker(threading.Thread):
                 self.log("Acessando reports pendentes...")
                 scraper.ir_para_pendentes(driver, self.config)
                 self.log(f"Buscando reports do dia {self.data_str}...")
-                reports, _ = scraper.listar_reports_do_dia(driver, self.data_str)
+                reports, diag = scraper.listar_reports_do_dia(driver, self.data_str)
+                self.log(f"Listagem: {len(reports)} report(s) do dia {self.data_str} "
+                         f"({diag.get('linhas_do_dia_na_tabela', len(reports))} linha(s) do dia na tabela, "
+                         f"{diag.get('scrolls_realizados', 0)} scroll(s)).")
+                if diag.get("divergencia"):
+                    self.log(f"⚠ Listagem: {diag['divergencia']}")
                 reports = ordenar_crescente(reports)  # o original (menor número) vem antes dos duplicados
                 if not reports:
                     self.log(f"⚠ Nenhum report pendente para a data {self.data_str}.")
