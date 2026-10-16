@@ -93,3 +93,14 @@ def test_escolher_opcao_no_flyout_troca_de_tela_e_realca_o_grupo():
     assert det.content.bgcolor is not None
     h["mostrar"]("toxi.triagem")
     assert det.content.bgcolor is None
+
+
+def test_menu_e_inicio_do_garga_so_tem_scanner_punicao_e_registros():
+    page, h = _montar()          # módulo do Garga ausente: só os placeholders
+    ids = [i for i in h["por_id"] if i.startswith("garga.")]
+    assert ids == ["garga.scanner", "garga.enforcement", "garga.registros"]
+    assert "garga.toxicidade" not in h["por_id"] and "garga.alerta" not in h["por_id"]
+    rotulos = [v.rotulo for v in h["por_id"].values() if v.id in ids]
+    assert rotulos == ["Scanner", "Punição", "Registros"]
+    inicio = " ".join(str(getattr(c, "text", "") or "") for c in _todos(h["por_id"]["inicio"].controle))
+    assert "Toxicidade" not in inicio and "Alerta" not in inicio

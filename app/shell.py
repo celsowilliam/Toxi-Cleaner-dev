@@ -26,8 +26,6 @@ PLACEHOLDERS_GARGA = [
     ("garga.scanner", "Scanner", ft.Icons.RADAR_ROUNDED, "Varredura de jogadores"),
     ("garga.enforcement", "Punição", ft.Icons.GAVEL_ROUNDED, "Aplicação de punições e bans"),
     ("garga.registros", "Registros", ft.Icons.RECEIPT_LONG_ROUNDED, "Registros de punição"),
-    ("garga.toxicidade", "Toxicidade", ft.Icons.REPORT_ROUNDED, "Punição por toxicidade (cartões 1 a 5)"),
-    ("garga.alerta", "Alerta", ft.Icons.NOTIFICATION_IMPORTANT_ROUNDED, "Alertas a jogadores"),
 ]
 MODULOS = [
     # (chave, módulo Python, título do grupo)
@@ -172,7 +170,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         cartoes_inicio.controls = [
             _cartao_modulo("TOXICLEANER", "Triagem automática dos reports de toxicidade da Gamers Club.",
                            visoes_toxi, erro_toxi),
-            _cartao_modulo("GARGA INTEL", "Scanner, punições, registros e alertas de jogadores.",
+            _cartao_modulo("GARGA INTEL", "Scanner, punições e registros de jogadores.",
                            visoes_garga, erro_garga),
         ]
 
