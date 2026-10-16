@@ -1,0 +1,24 @@
+# Ambientes
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Segredos (nunca versionar)
+.env
+.env.*
+!.env.example
+*.key
+credentials*.json
+google-oauth-client.json
+credenciais.py
+
+# Builds e dados locais
+dist/
+build/
+*.db
+*.log
+GargaBackup*/
+*.bak
