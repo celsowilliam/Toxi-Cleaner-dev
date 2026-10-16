@@ -23,6 +23,9 @@ from modulos.toxi.toxi_flet import (
 )
 
 
+MSG_NOME_OBRIGATORIO = "Informe seu nome para iniciar"
+
+
 def construir(page: ft.Page, ctx=None):
     """Monta todos os controles do Toxi e devolve um SimpleNamespace com os handles."""
     fila_eventos = queue.Queue()
@@ -48,6 +51,9 @@ def construir(page: ft.Page, ctx=None):
         page.update()
 
     def auto_salvar(*args):
+        if (val_nome.value or "").strip() and val_nome.error_text:
+            val_nome.error_text = None  # nome preenchido: limpa o erro de "obrigatório"
+            val_nome.border_color = "transparent"
         dados = {
             "nome": val_nome.value, "inicial": val_inicial.value, "modo": val_modo.value,
             "mostrar_smurfs": cfg_smurfs.value,
@@ -319,6 +325,8 @@ def construir(page: ft.Page, ctx=None):
     # DIÁLOGOS
     # ==========================================
     def abrir_modal_massa(e):
+        if not exigir_nome():  # antes de pedir os IDs: a invalidação usa o nome do staff
+            return
         txt_massa = ft.TextField(multiline=True, min_lines=6, bgcolor=BG_INPUT, border_width=0, border_radius=8, text_size=13, hint_text="Um ID por linha")
         cb_massa = ft.Dropdown(
             label="Motivo", options=[ft.dropdown.Option(x) for x in ["Inválido (Padrão)", "Duplicado", "Sem Provas"]],
@@ -364,8 +372,24 @@ def construir(page: ft.Page, ctx=None):
         for c in campos_setup:
             c.disabled = bloquear
 
+    def exigir_nome():
+        """O nome do staff é obrigatório (vai no comentário 'Bot - {inicial}' da GC).
+        Vazio ou só espaços: marca o campo com erro, leva o foco até ele e devolve False."""
+        if (val_nome.value or "").strip():
+            return True
+        val_nome.error_text = MSG_NOME_OBRIGATORIO
+        val_nome.border_color = COLOR_DANGER
+        try:
+            val_nome.focus()
+        except Exception:
+            pass  # sem página montada (testes) o foco não se aplica
+        mostrar_aviso(MSG_NOME_OBRIGATORIO, COLOR_DANGER)
+        return False
+
     def iniciar_triagem(e, lista_massa=None, motivo_massa="Inválido (Padrão)"):
-        if not val_nome.value or not val_inicial.value:
+        if not exigir_nome():
+            return
+        if not val_inicial.value:
             mostrar_aviso("Preencha o nome e a inicial do staff antes de iniciar.", COLOR_DANGER)
             return
 
@@ -890,6 +914,7 @@ def construir(page: ft.Page, ctx=None):
         pagina_config=pagina_config, abrir_modal_massa=abrir_modal_massa,
         atualizar_estatisticas=atualizar_estatisticas, atualizar_layout_colunas=atualizar_layout_colunas,
         robo_ocupado=robo_ocupado, ao_fechar=ao_fechar,
+        iniciar_triagem=iniciar_triagem, val_nome=val_nome,
     )
 
 
