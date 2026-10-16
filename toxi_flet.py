@@ -39,21 +39,23 @@ except ImportError:
 VERSAO_ATUAL = "2.0"
 
 # ==========================================
-# PALETA ENTERPRISE DARK
+# PALETA GARGA INTEL (preto e cinza; cor só onde indica estado)
 # ==========================================
-BG_BASE = "#0a0a0c"
-BG_SURFACE = "#111116"
-BG_INPUT = "#18181f"
-BG_CARD = "#16161d"
-BORDER_COLOR = "#272730"
-COR_HOVER = "#1e1f28"
-COLOR_BRAND = "#7dd3fc"
-COLOR_SUCCESS = "#4ade80"
-COLOR_DANGER = "#f87171"
-COLOR_WARN = "#fbbf24"
-COLOR_SMURF = "#a78bfa"
-TEXT_MAIN = "#f2f2f2"
-TEXT_MUTED = "#8e8e9b"
+BG_BASE = "#0a0a0a"
+BG_SURFACE = "#111111"
+BG_INPUT = "#1a1a1a"
+BG_CARD = "#141414"
+BORDER_COLOR = "#262626"
+COR_HOVER = "#1f1f1f"
+COLOR_BRAND = "#d4d4d4"
+COLOR_SUCCESS = "#9fd3b0"
+COLOR_DANGER = "#e07070"
+COLOR_WARN = "#e0c27a"
+COLOR_SMURF = "#b8a7d1"
+TEXT_MAIN = "#fafafa"
+TEXT_MUTED = "#8c8c8c"
+BORDER_HOVER = "#3f3f46"
+COLOR_PRIMARY_BTN = "#e5e5e5"
 
 # ==========================================
 # BACKEND CORE (FUNÇÕES E BOT WORKER)
@@ -441,7 +443,7 @@ def main(page: ft.Page):
     def _rotulo_secao(titulo):
         return ft.Text(titulo.upper(), size=11, weight=ft.FontWeight.BOLD, color=TEXT_MUTED, style=ft.TextStyle(letter_spacing=1.4))
 
-    estilo_campo = dict(bgcolor=BG_INPUT, border_width=0, focused_border_color=BG_INPUT, border_radius=10, text_size=14, content_padding=ft.padding.symmetric(horizontal=14, vertical=12), label_style=ft.TextStyle(color=TEXT_MUTED, size=13))
+    estilo_campo = dict(bgcolor=BG_INPUT, border_width=1, border_color="transparent", focused_border_color="#a3a3a3", border_radius=10, text_size=14, content_padding=ft.padding.symmetric(horizontal=14, vertical=12), label_style=ft.TextStyle(color=TEXT_MUTED, size=13))
 
     val_nome = ft.TextField(value=prefs.get("nome", ""), on_change=auto_salvar, **estilo_campo)
     val_inicial = ft.TextField(value=prefs.get("inicial", ""), on_change=auto_salvar, **estilo_campo)
@@ -527,7 +529,7 @@ def main(page: ft.Page):
         st = status.lower()
         if "duplicado" in st: return COLOR_WARN
         if "hack" in st or "xit" in st: return COLOR_DANGER
-        if "inválido" in st: return "#F87171"
+        if "inválido" in st: return "#f0a0a0"
         if "válido" in st: return COLOR_SUCCESS
         return COLOR_WARN
 
@@ -860,7 +862,7 @@ def main(page: ft.Page):
 
     # Iniciar é o único botão preenchido da tela. Texto escuro sobre o azul claro da marca.
     btn_init = ft.ElevatedButton("Iniciar", icon=ft.Icons.PLAY_ARROW_ROUNDED, on_click=iniciar_triagem, tooltip="Começa a triagem dos reports do dia",
-                                 height=48, width=164, bgcolor=COLOR_BRAND, color=BG_BASE,
+                                 height=48, width=164, bgcolor=COLOR_PRIMARY_BTN, color=BG_BASE,
                                  style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10), padding=ft.padding.symmetric(horizontal=20, vertical=12)))
     btn_pause = ft.OutlinedButton("Pausar", icon=ft.Icons.PAUSE_ROUNDED, disabled=True, on_click=toggle_pausa, tooltip="Pausa ou retoma o robô",
                                   height=48, style=_estilo_contorno(COLOR_WARN))
@@ -1057,8 +1059,8 @@ def main(page: ft.Page):
     CH_GRAFICO = 220
     LARG_BARRA = 14
     cores_grupo = {
-        "aprovados": COLOR_SUCCESS, "smurf": "#a78bfa", "sem_prova": "#ef4444",
-        "hack": "#f97316", "link": "#38bdf8", "outros": "#64748b",
+        "aprovados": COLOR_SUCCESS, "smurf": "#b8a7d1", "sem_prova": "#e07070",
+        "hack": "#d9b08c", "link": "#9bb8d6", "outros": "#5e5e5e",
     }
     grupos_visiveis = {g[0] for g in relatorio.GRUPOS}
     periodo_hist = {"atual": "mes"}
@@ -1134,8 +1136,8 @@ def main(page: ft.Page):
 
         kpis_hist.controls = [
             _kpi("Total no período", str(total), nome_periodo, COLOR_BRAND),
-            _kpi("Média por barra", f"{media:.1f}".replace(".", ","), "Reports tratados em cada barra", "#94a3b8"),
-            _kpi("Pico", str(pico_valor), f"Em {pico_rotulo}", "#f97316"),
+            _kpi("Média por barra", f"{media:.1f}".replace(".", ","), "Reports tratados em cada barra", "#a3a3a3"),
+            _kpi("Pico", str(pico_valor), f"Em {pico_rotulo}", "#d9b08c"),
             _kpi("Aprovados", f"{pct_aprov}%", f"{totais['aprovados']} reports válidos", COLOR_SUCCESS),
         ]
 
@@ -1150,7 +1152,7 @@ def main(page: ft.Page):
                     altura = max(2, round(v * CH_GRAFICO / maximo))
                     segmentos.append(ft.Container(height=altura, width=LARG_BARRA, bgcolor=cores_grupo[chave]))
             if not segmentos:
-                segmentos = [ft.Container(height=3, width=LARG_BARRA, bgcolor="#1d1d26", border_radius=2)]
+                segmentos = [ft.Container(height=3, width=LARG_BARRA, bgcolor="#1f1f1f", border_radius=2)]
             barras.append(ft.Column(list(reversed(segmentos)), spacing=0, height=CH_GRAFICO,
                                     alignment=ft.MainAxisAlignment.END, width=LARG_BARRA))
             if i % passo == 0:
@@ -1168,13 +1170,13 @@ def main(page: ft.Page):
 
         for chave, (cont, texto) in chips_periodo.items():
             ativo = chave == periodo
-            cont.bgcolor = COLOR_BRAND if ativo else "#121216"
+            cont.bgcolor = COLOR_BRAND if ativo else BG_CARD
             texto.color = BG_BASE if ativo else TEXT_MUTED
             texto.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.NORMAL
         for chave, (cont, ponto, texto) in chips_grupo.items():
             ativo = chave in grupos_visiveis
-            cont.bgcolor = ft.Colors.with_opacity(0.14, cores_grupo[chave]) if ativo else "#121216"
-            ponto.bgcolor = cores_grupo[chave] if ativo else "#3f3f46"
+            cont.bgcolor = ft.Colors.with_opacity(0.14, cores_grupo[chave]) if ativo else BG_CARD
+            ponto.bgcolor = cores_grupo[chave] if ativo else BORDER_HOVER
             texto.color = TEXT_MAIN if ativo else TEXT_MUTED
         page.update()
 
