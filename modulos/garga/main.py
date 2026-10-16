@@ -617,7 +617,12 @@ class GargaApp:
         self.txt_admin_id = ft.TextField(value=self.prefs.get("admin_id", ""), **INPUT_STYLE)
         self.txt_admin_id.on_blur = self._sincronizar_placar
         self.txt_admin_id.on_submit = self._sincronizar_placar
-        self.txt_prova = ft.TextField(hint_text="Obrigatória só na toxicidade", **INPUT_STYLE)
+        self.txt_prova = ft.TextField(hint_text="Cole o link da prova", **INPUT_STYLE)
+        # No Ban por Smurf (modo inicial) o campo fica oculto: as anotações cobrem a prova
+        self.bloco_prova = ft.Column(
+            [_rotulo("LINK DA PROVA"), self.txt_prova, ft.Container(height=10)],
+            spacing=10, visible=False,
+        )
         self.cb_nivel = ft.Dropdown(
             options=[ft.dropdown.Option(key=v, text=t) for v, t in NIVEIS_PUNICAO],
             value=NIVEL_PADRAO, **DROPDOWN_STYLE,
@@ -853,9 +858,7 @@ class GargaApp:
                 ft.Container(height=10),
                 self.bloco_jogadores,
                 ft.Container(height=10),
-                _rotulo("LINK DA PROVA"),
-                self.txt_prova,
-                ft.Container(height=10),
+                self.bloco_prova,
                 ft.Row([self.col_admin, ft.Container(width=20), self.col_nivel]),
                 ft.Container(height=10),
                 self.chk_main_inativa,
@@ -1178,6 +1181,7 @@ class GargaApp:
         self.frame_tox.visible = modo == MODO_TOXICIDADE
         self.frame_alerta.visible = modo == MODO_ALERTA
         self.bloco_jogadores.visible = modo == MODO_TOXICIDADE
+        self.bloco_prova.visible = modo != MODO_SMURF
         # Só a Toxicidade pune por jogador, com nível próprio; o Alerta só envia mensagem
         for reg in self.linhas_tox:
             reg["dd"].visible = modo == MODO_TOXICIDADE
@@ -1291,7 +1295,8 @@ class GargaApp:
     def _ler_config_banimento(self):
         """Valida a tela e devolve (cfg, resumo) ou None. Nada é executado aqui."""
         admin = self._admin_id()
-        prova = (self.txt_prova.value or "").strip()
+        # No Ban por Smurf o campo está oculto: texto digitado antes em outro modo não vale
+        prova = "" if self.cb_modo.value == MODO_SMURF else (self.txt_prova.value or "").strip()
         if not admin:
             self._toast("ID Admin Inválido!", "error")
             return None

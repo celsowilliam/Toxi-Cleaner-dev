@@ -230,3 +230,37 @@ def test_cores_de_fundo_e_borda_vem_do_tema_do_app():
     assert (styles.BG_MAIN, styles.BG_PANEL, styles.BG_INPUT, styles.BG_CARD) == (
         tema.BG_BASE, tema.BG_SURFACE, tema.BG_INPUT, tema.BG_CARD)
     assert (styles.BORDER_COLOR, styles.BORDER_HOVER) == (tema.BORDER_COLOR, tema.BORDER_HOVER)
+
+
+def test_campo_link_da_prova_oculto_so_no_ban_por_smurf(app_stub):
+    app = gmain.GargaApp(app_stub)
+    assert app.txt_prova.hint_text == "Cole o link da prova"
+    assert "brigat" not in app.txt_prova.hint_text.lower()
+    assert app.cb_modo.value == MODO_SMURF and app.bloco_prova.visible is False
+    for modo, esperado in ((MODO_SMURF, False), (core.MODO_INVERSAO, True), (core.MODO_COMPARTILHAMENTO, True),
+                           (MODO_TOXICIDADE, True), (MODO_ALERTA, True), (MODO_SMURF, False)):
+        app.cb_modo.value = modo
+        app._on_mudar_modo()
+        assert app.bloco_prova.visible is esperado, modo
+    # o campo e o rótulo estão dentro do bloco que alterna
+    assert app.txt_prova in app.bloco_prova.controls
+
+
+def test_validacao_da_prova_por_modo(app_stub):
+    app = gmain.GargaApp(app_stub)
+    app.txt_admin_id.value = "42"
+    # Ban por Smurf: link nunca exigido; texto digitado antes em outro modo é ignorado (campo oculto)
+    app.cb_modo.value = MODO_SMURF
+    app._on_mudar_modo()
+    app.txt_main_id.value, app.txt_smurfs.value = "111111", "222222"
+    app.txt_prova.value = ""
+    cfg, _resumo = app._ler_config_banimento()
+    assert cfg["prova"] == ""
+    app.txt_prova.value = "https://antigo"
+    cfg, _ = app._ler_config_banimento()
+    assert cfg["prova"] == ""
+    # Toxicidade continua exigindo o link
+    app.cb_modo.value = MODO_TOXICIDADE
+    app._on_mudar_modo()
+    app.txt_prova.value = ""
+    assert app._ler_config_banimento() is None
