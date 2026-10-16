@@ -1,76 +1,94 @@
-# GC - Bot de Triagem de Toxicidade
+# GC ToxiCleaner
 
-Automatiza a "limpeza" de reports de toxicidade que não têm prova válida: lê o campo **Provas**, decide se é claramente inválido (sem link, ou só link de partida/perfil/busca) e, se for, marca **Inválido**, clica em **Notificar** e depois em **Salvar**, escrevendo **"Bot - <inicial>"** no comentário da staff.
+Bot de triagem de reports de toxicidade da Gamers Club. Uma interface desktop (Flet) controla um robô Selenium que lê os reports pendentes do dia, classifica cada um e aplica o veredito no painel da GC.
 
-Se o report tiver um link de vídeo/print/áudio reconhecido, ou um link que o bot não conhece, ele **nunca decide sozinho** — pula o report e o deixa na fila para revisão manual humana.
+> Uso interno. As regras (whitelist/blacklist) e os fluxos do painel são confidenciais.
 
-## 1. Como rodar (equipe / uso do dia a dia)
+## Como funciona
 
-1. Pegue a pasta `dist/` ou a pasta zipada que foi enviada para você — ela deve conter o `gc_toxicidade_bot.exe` e o `config.json`.
-2. Dê dois cliques no `gc_toxicidade_bot.exe`. Não precisa instalar Python, JDK nem nada — só precisa ter o navegador escolhido (Edge/Chrome/Firefox) já instalado no Windows.
-3. Preencha o painel:
-   - **Nome**: seu nome completo (vai pro log/auditoria).
-   - **Inicial**: a letra que entra no comentário (ex: Celso → C, vira "Bot - C").
-   - **Data a limpar**: dd/mm/aaaa (mesma data que aparece na coluna "Criado").
-   - **Navegador**: qual navegador abrir.
-   - **Modo**: comece sempre em **teste** — o bot preenche tudo e **para**, esperando você confirmar manualmente. Depois de validar que está tudo certo, mude para **automático**.
-   - **Qtde (vazio=todos)**: limita quantos reports o bot vai processar de uma vez.
-4. Clique em **▶ Iniciar Triagem**.
-5. **Primeira vez**: o navegador vai abrir deslogado do painel interno — faça login manualmente uma vez. Da próxima vez que rodar o bot, já vai abrir logado (o login fica salvo na pasta `browser_profile`, que fica do lado do `.exe`).
-6. Se a data digitada não tiver nenhum report pendente, o bot faz a rolagem até o fim, avisa no log e não faz nada.
+1. **Login.** O robô abre o navegador (Edge ou Chrome) com o perfil salvo em `browser_profile/`. Se a sessão não estiver logada, pede o login manual pela interface.
+2. **Listagem.** Busca os reports pendentes da data informada.
+3. **Classificação** ([bot/evidence.py](bot/evidence.py)), a partir do campo "Provas":
+   - sem link, ou só links de partida/perfil/busca (blacklist): **inválido**;
+   - com link de domínio conhecido, como YouTube, Medal ou Streamable (whitelist): **válido**;
+   - com link de domínio desconhecido: **revisão manual**. O bot nunca decide sozinho nesse caso.
+4. **Checagens extras** ([bot/scraper.py](bot/scraper.py)):
+   - **Duplicado**: mesma combinação de reportante, reportado e partida já vista na sessão, ou referência a outro report no HTML da página. Vira inválido.
+   - **Report silencioso**: termo de hack/smurf (ex.: hack, wall, smurf, xit) no corpo da página e sem tag de toxicidade. Antes de invalidar, a IA é consultada (ver abaixo).
+   - **Tags de toxicidade**: palavras-chave da descrição (racismo, homofobia, antijogo, troll, tóxico).
+5. **Veredito** ([bot/actions.py](bot/actions.py)): seleciona "Inválido" no painel, preenche o comentário da staff e, no modo automático, clica em Notificar e Salvar. No modo manual, o robô espera a confirmação na interface.
+6. **Resultado.** Os reports aparecem em colunas (válidos, inválidos, smurfs, revisão manual).
 
-Ao finalizar, o painel exibe um resumo formatado para copiar e colar para a equipe, e também **salva um arquivo `.txt` automaticamente** na pasta `resumos/` com o histórico. Além disso, o CSV completo fica salvo em `logs/processed_reports.csv`.
+### Auditoria por IA (report silencioso)
 
-## 2. 💣 Invalidação em Massa (Nova Função)
+Quando um report cai em "silencioso", o bot pergunta ao Gemini ([bot/ia_validator.py](bot/ia_validator.py)) se a descrição traz também toxicidade, racismo, antijogo ou ameaças.
 
-Se você possui uma lista de IDs que já sabe que são inválidos:
-1. Clique no botão laranja **💣 Invalidação em Massa** no canto superior direito.
-2. Cole os IDs dos reports na caixa de texto (um por linha).
-3. Selecione o **Motivo da Invalidação** no menu (Inválido Padrão, Duplicado, Sem Provas). O bot assinará o comentário de acordo (ex: `Bot - C - Duplicado`).
-4. Confirme e deixe o bot invalidar e notificar todos automaticamente.
+- Se a IA encontrar toxicidade, racismo, antijogo ou ameaças, o report vai para **revisão manual**.
+- Se a IA confirmar que é só hack/smurf, o report é invalidado.
+- Se a IA estiver indisponível (sem chave ou erro), vale a regra local: é invalidado **sem notificar** o jogador.
 
-## 3. Ajustando as regras de link válido/inválido
+A chave é lida da variável de ambiente `GEMINI_API_KEY`.
 
-Abra `config.json` (do lado do `.exe`) com qualquer editor de texto:
+### Links do Google Drive
 
-- `whitelist_dominios`: domínios que contam como prova real (youtube, streamable, imgur, medal.tv, prnt.sc, twitch, dropbox, etc.). Pode adicionar outros.
-- `blacklist_padroes`: trechos de URL que NÃO contam como prova (link de partida/perfil da própria GamersClub, google.com, etc.).
-- Qualquer link que não esteja em nenhuma das duas listas é tratado como **ambíguo** e o bot pula o report — não decide sozinho.
+Cada link do Drive na prova é checado num navegador isolado ([bot/drive_check.py](bot/drive_check.py)), sem a conta do staff e sem downloads. Regras:
 
-**Atenção**: Se surgir um padrão novo de link que a comunidade passou a usar, basta adicioná-lo em uma dessas duas listas no `.json` e o bot aprenderá na mesma hora.
+- Apresentação com um único slide (demo): inválido automático.
+- Pede permissão de acesso ("Você precisa ter acesso") ou redireciona para login: inválido automático.
+- Não deu para avaliar (página vazia, arquivo inexistente): revisão manual.
 
-## 4. Gerando o .exe (só precisa ser feito uma vez, por uma pessoa)
+A notificação ao jogador segue a mesma regra do resto: hack/smurf sem toxicidade invalida **sem notificar**; com toxicidade, invalida **e notifica**.
 
-Pré-requisito nessa máquina específica: Python 3.10+ instalado (https://python.org — marque "Add to PATH" na instalação).
+## Estrutura
 
-1. Abra o Prompt de Comando nesta pasta do projeto.
-2. Rode: `build.bat`
-3. Aguarde — isso baixa as bibliotecas (Selenium, CustomTkinter, PyInstaller) e gera o executável em `dist\gc_toxicidade_bot.exe`.
-4. Crie uma pasta nova, coloque esse `.exe` dentro junto com o `config.json`. Zipe e mande para a equipe. Ninguém além de quem gerou o build precisa ter Python instalado.
+```
+app.py                Ponto de entrada (`python app.py`); chama toxi_flet.main
+toxi_flet.py          Interface (Flet) e BotWorker (thread do robô)
+config.json           Whitelist, blacklist e textos do painel
+credenciais.py        (ignorado no git) credenciais opcionais
+preferencias_user.json (ignorado) preferências salvas pela interface
+bot/
+  browser.py          Abre o navegador com o perfil salvo
+  scraper.py          Leitura de reports, duplicados, tags e consulta à IA
+  evidence.py         Classificação das provas por whitelist/blacklist
+  actions.py          Preenchimento e envio do veredito
+  ia_validator.py     Auditoria por Gemini
+  storage.py          Registro CSV dos reports processados (logs/processed_reports.csv)
+resumos/              Resumos de execução (ignorado)
+logs/                 Logs CSV (ignorado)
+```
 
-## 5. Sobre o "driver" do navegador
+A interface e o robô se comunicam por uma `queue.Queue`. O robô nunca mexe nos componentes do Flet diretamente; ele envia eventos (`log`, `resultado`, `contador`, `fim`, `pedir_login`, `pedir_ok_manual`), e a interface os consome. Para pedidos que precisam de resposta humana (login e validação manual), o robô espera um `Event` que a interface dispara ao clicar em "Confirmei" ou "Cancelar".
 
-O Selenium (versão usada aqui) baixa sozinho, na primeira execução, um arquivo pequeno (o "driver") que combina com a versão do navegador instalado — isso acontece automaticamente e não exige instalação manual, só uma conexão com a internet na primeira vez.
+## Configuração
 
-## 6. Tratamento de Falsos Positivos (Antivírus)
+1. Python (o venv do projeto usa 3.14) e dependências:
+   ```bash
+   pip install -r requirements.txt
+   ```
+   A versão do Flet está fixada em `0.28.3`. **Não atualize**: a partir da 1.0 a API é assíncrona e o modelo de threads do projeto quebra.
+2. (Opcional) Chave da IA:
+   ```bash
+   set GEMINI_API_KEY=sua-chave
+   ```
+3. (Opcional) `credenciais.py` com `FIREBASE_URL` e `FIREBASE_SECRET`. Hoje o código não usa Firebase; o arquivo só é lido se existir.
 
-Como este software foi compilado em Python e não possui assinatura digital corporativa embutida, o **Windows Defender** ou outros antivírus podem sinalizá-lo como "Suspeito". Isso ocorre porque o bot precisa acessar as pastas temporárias do navegador para manter o login da GC salvo.
-- **Solução:** Se o Windows bloquear a execução, basta ir em *Segurança do Windows > Proteção contra vírus e ameaças > Gerenciar configurações > Exclusões* e adicionar a pasta do bot. 
+## Regras (`config.json`)
 
-## 7. Estrutura do projeto
+- `whitelist_dominios`: domínios que contam como prova.
+- `blacklist_padroes`: trechos de URL que não servem como prova.
+- `resultado_invalido_texto_opcao`, `comentario_staff_template`, `texto_botao_notificar`: textos usados no painel da GC.
 
-```text
-gc_toxicidade_bot/
-  app.py                 -> interface gráfica (CustomTkinter) + orquestração
-  config.json            -> URLs, regras, motivos e listas de domínios
-  bot/
-    browser.py           -> abre o navegador com perfil persistente
-    scraper.py           -> lê a listagem e faz scroll infinito
-    evidence.py          -> regras Regex de Provas
-    actions.py           -> marca Inválido, notifica (btn-warning) e salva
-    storage.py           -> logs e histórico
-  logs/                  -> csv de histórico (criado auto)
-  resumos/               -> relatórios formatados em .txt (criado auto)
-  browser_profile/       -> sessão logada (criado auto)
-  build.bat              -> gera o .exe
-  requirements.txt
+Atenção: ao iniciar, a aplicação tenta baixar o `config.json` do repositório no GitHub e só usa o arquivo local se a busca falhar. Alterações locais só valem depois de publicadas no repositório.
+
+## Build (PyInstaller)
+
+```bash
+pyinstaller --noconfirm --onedir --windowed --name "GC ToxiCleaner" app.py
+```
+
+## Pendências conhecidas
+
+- O `versao.json` ainda não é consumido pelo código e a versão da interface (`VERSAO_ATUAL`) não bate com ele. O auto-update descrito em versões anteriores não está no código atual.
+- `legado/app_prototipo.py` é o protótipo antigo da interface, mantido só como referência. Pode ser apagado.
+- Devolução de RP e histórico no Firebase não fazem parte do código atual.

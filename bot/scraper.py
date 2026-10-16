@@ -1,16 +1,7 @@
 """
-Navega pela listagem de "Reports Pendentes" e pela tela de um report
-individual (ANALISANDO REPORT ID: XXXX).
-
-IMPORTANTE - PONTO DE CALIBRAÇÃO:
-Este arquivo foi escrito olhando só para PRINTS DE TELA do painel (não o
-HTML real). Os seletores abaixo usam texto visível (ex: "Provas",
-"Resultado da analise") porque isso é o que mais resiste a pequenas
-mudanças de layout - mas é bem possível que, na primeira execução real,
-algum seletor precise de ajuste fino.
-"""
-"""
-Navega pela listagem de "Reports Pendentes" e pela tela de um report individual.
+Módulo Scraper - GC ToxiCleaner
+Responsável pela navegação na Gamers Club, raspagem de dados das telas
+e execução das checagens primárias (Anti-Duplicado e Tags de Toxicidade).
 """
 import re
 import time
@@ -20,32 +11,135 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
 
+# Importação condicional da IA Fiscalizadora
+try:
+    from bot.ia_validator import audit_smurf_hack_report
+except ImportError:
+    audit_smurf_hack_report = None
 
-def ir_para_pendentes(driver, config, timeout=30):
-    driver.get(config["url_pendentes"])
-    WebDriverWait(driver, timeout).until(
-        EC.presence_of_element_located(
-            (By.XPATH, "//table | //*[contains(text(),'REPORTS PENDENTES')]")
-        )
+
+# ==============================================================
+# 1. MEMÓRIA ANTI-DUPLICADO DA SESSÃO
+# ==============================================================
+historico_reports = {}
+
+def checar_duplicado(id_reportante, id_reportado, id_partida, id_report_atual):
+    """
+    Cria uma assinatura única para a combinação (Reportante + Reportado + Partida).
+    Se essa combinação já foi analisada nesta sessão, retorna True, mensagem e o ID original.
+    """
+    if not id_reportante or not id_reportado or not id_partida:
+        return False, "", None
+        
+    chave_unica = f"{id_reportante}_{id_reportado}_{id_partida}"
+    
+    if chave_unica in historico_reports:
+        id_original = historico_reports[chave_unica]
+        # Só considera duplicado se o ID guardado for DIFERENTE do ID atual
+        if str(id_original) != str(id_report_atual):
+            return True, f"Duplicado do report #{id_original}", id_original
+        return False, "", None
+    else:
+        historico_reports[chave_unica] = id_report_atual
+        return False, "", None
+
+
+# ==============================================================
+# 2. PROCESSAMENTO DE TEXTO, TAGS E IA
+# ==============================================================
+def gerar_resumo_descricao(texto_descricao):
+    """Lê a descrição da denúncia e identifica categorias de toxicidade por palavras-chave."""
+    if not texto_descricao:
+        return "Sem descrição"
+        
+    palavras_alvo = {
+        "Racismo": ["racista", "racistas", "racismo", "macaco", "preto", "nigger", "nigga"],
+        "Xenofobia": ["xenofobico", "xenofóbico", "xenofobicos", "xenofobia", "xenofóbica", "boludo"],
+        "Homofobia": ["homofobico", "homofóbico", "homofobia", "homofóbicos", "viado", "bicha"],
+        "Antijogo": ["antijogo", "anti-jogo", "anti jogo", "baitaram", "bait", "entregaram", "entregou", "base", "afk"],
+        "Troll": ["troll", "trolou", "trollando", "trol", "trollaram"],
+        "Tóxico": ["toxico", "tóxico", "toxicidade", "xingou", "ofendeu", "ofensa", "ofensas", "piadas de mal gosto"]
+    }
+
+    resumo = []
+    texto_lower = texto_descricao.lower()
+
+    for categoria, palavras in palavras_alvo.items():
+        if any(p in texto_lower for p in palavras):
+            resumo.append(categoria)
+
+    return ", ".join(resumo) if resumo else "Outros/Sem tags"
+
+
+# Termos que indicam um report "silencioso" (hack/smurf) quando aparecem no corpo da página.
+PADRAO_SILENCIOSO = re.compile(
+    r"\b(hack\w*|wall\w*|wh|xit\w*|chit\w*|cheat\w*|aimbot|spinbot|macro|script|smurf\w*)\b"
+)
+
+
+REGEX_SMURF = re.compile(r"\bsmurf\w*")
+REGEX_HACK = re.compile(r"\b(hack\w*|wall\w*|wh|xit\w*|chit\w*|cheat\w*|aimbot|spinbot|macro|script)\b")
+
+
+def classificar_silencioso(descricao, provas, corpo):
+    """Rótulo do report silencioso: 'Hack', 'Smurf' ou 'Hack/Smurf'.
+    Procura primeiro na descrição e nas provas (texto do staff); se não achar, usa o corpo da página."""
+    for texto in (f"{descricao} {provas}", corpo):
+        tem_smurf = bool(REGEX_SMURF.search(texto))
+        tem_hack = bool(REGEX_HACK.search(texto))
+        if tem_smurf and tem_hack:
+            return "Hack/Smurf"
+        if tem_smurf:
+            return "Smurf"
+        if tem_hack:
+            return "Hack"
+    return "Hack"
+
+
+def texto_corpo(driver):
+    """Texto da página em minúsculas (vazio se a leitura falhar)."""
+    try:
+        return driver.find_element(By.TAG_NAME, "body").text.lower()
+    except Exception:
+        return ""
+
+
+def consultar_ia_report(descricao_completa):
+    """
+    Pergunta à IA se um report marcado como hack/smurf também tem toxicidade.
+    Retorna o dict da IA ({"decisao": ..., "motivo": ...}) ou None se a IA não estiver disponível.
+    """
+    if audit_smurf_hack_report is None:
+        return None
+    return audit_smurf_hack_report(
+        "Report silencioso (termo de hack/smurf detectado no corpo da página)",
+        descricao_completa,
     )
 
 
+# ==============================================================
+# 3. NAVEGAÇÃO E AUTOMAÇÃO SELENIUM
+# ==============================================================
+def ir_para_pendentes(driver, config, timeout=30):
+    """Navega para a página de reports pendentes e aguarda o carregamento."""
+    driver.get(config["url_pendentes"])
+    WebDriverWait(driver, timeout).until(
+        EC.presence_of_element_located((By.XPATH, "//table | //*[contains(text(),'REPORTS PENDENTES')]"))
+    )
+
 def esta_logado(driver, config, timeout=6):
+    """Verifica se a sessão do usuário está ativa na Gamers Club."""
     driver.get(config["url_pendentes"])
     try:
         WebDriverWait(driver, timeout).until(
-            EC.presence_of_element_located(
-                (By.XPATH, "//table | //*[contains(text(),'REPORTS PENDENTES')]")
-            )
+            EC.presence_of_element_located((By.XPATH, "//table | //*[contains(text(),'REPORTS PENDENTES')]"))
         )
         return True
     except TimeoutException:
         return False
 
-
 def _texto_header(cell):
     return (cell.text or "").strip().upper()
-
 
 def _obter_linhas_dados(tabela):
     linhas = tabela.find_elements(By.XPATH, ".//tbody//tr")
@@ -54,32 +148,24 @@ def _obter_linhas_dados(tabela):
     todas = tabela.find_elements(By.XPATH, ".//tr")
     return [tr for tr in todas if not tr.find_elements(By.XPATH, "./th")]
 
-
 def _esperar_linhas_carregarem(driver, timeout=15):
     try:
         WebDriverWait(driver, timeout).until(
-            lambda d: any(
-                _obter_linhas_dados(t) for t in d.find_elements(By.XPATH, "//table")
-            )
+            lambda d: any(_obter_linhas_dados(t) for t in d.find_elements(By.XPATH, "//table"))
         )
     except TimeoutException:
         pass 
 
-
 def listar_reports_do_dia(driver, data_str, max_scrolls=150):
     """
-    Usa Scroll Infinito para carregar os reports. Lê a página inteira ou até 
-    acabar o bloco da data procurada.
+    Realiza o scroll infinito na tabela de pendentes e extrai todos os IDs dos reports
+    que pertencem à data selecionada.
     """
     encontrados_ordem = []
     encontrados_set = set()
     diagnostico = {
-        "tabelas_na_pagina": 0,
-        "linhas_na_tabela_escolhida": 0,
-        "amostra_datas": [],
-        "scrolls_realizados": 0,
-        "paginacao_encontrada": False, 
-        "paginas_percorridas": 1
+        "tabelas_na_pagina": 0, "linhas_na_tabela_escolhida": 0,
+        "amostra_datas": [], "scrolls_realizados": 0, "paginas_percorridas": 1
     }
 
     _esperar_linhas_carregarem(driver, timeout=15)
@@ -95,22 +181,18 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
     if not headers:
         headers = tabela.find_elements(By.XPATH, ".//tr[1]/th | .//tr[1]/td")
 
-    idx_criado = None
-    idx_numero = None
+    idx_criado, idx_numero = None, None
     for i, h in enumerate(headers):
         texto = _texto_header(h)
-        if "CRIADO" in texto:
-            idx_criado = i
-        if texto == "#":
-            idx_numero = i
+        if "CRIADO" in texto: idx_criado = i
+        if texto == "#": idx_numero = i
 
     if idx_criado is None or idx_numero is None:
         raise RuntimeError("Não encontrei as colunas '#' e/ou 'CRIADO' na tabela...")
 
     linhas_processadas = 0
     tentativas_sem_novas_linhas = 0
-    viu_data_alvo = False
-    terminou_bloco = False
+    viu_data_alvo, terminou_bloco = False, False
 
     for scroll in range(max_scrolls):
         tabelas = driver.find_elements(By.XPATH, "//table")
@@ -122,16 +204,14 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
 
         if len(linhas) == linhas_processadas:
             tentativas_sem_novas_linhas += 1
-            if tentativas_sem_novas_linhas >= 3:
-                break
+            if tentativas_sem_novas_linhas >= 3: break
         else:
             tentativas_sem_novas_linhas = 0
 
         for i in range(linhas_processadas, len(linhas)):
             try:
                 celulas = linhas[i].find_elements(By.XPATH, "./td")
-                if len(celulas) <= max(idx_criado, idx_numero):
-                    continue
+                if len(celulas) <= max(idx_criado, idx_numero): continue
 
                 texto_criado = celulas[idx_criado].text.strip()
                 data_da_linha_str = texto_criado.split(" ")[0]
@@ -139,7 +219,6 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
                 if scroll == 0 and len(diagnostico["amostra_datas"]) < 5:
                     diagnostico["amostra_datas"].append(texto_criado)
 
-                # --- CORREÇÃO: LÓGICA DE AGRUPAMENTO BLINDADA ---
                 if data_da_linha_str == data_str:
                     viu_data_alvo = True
                     numero = celulas[idx_numero].text.strip()
@@ -147,8 +226,6 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
                         encontrados_set.add(numero)
                         encontrados_ordem.append(numero)
                 elif viu_data_alvo:
-                    # Se ele estava lendo a data certa e ela de repente mudou,
-                    # significa que o bloco de reports daquele dia acabou.
                     terminou_bloco = True
                     break
 
@@ -159,8 +236,7 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
         diagnostico["scrolls_realizados"] = scroll + 1
         diagnostico["paginas_percorridas"] = scroll + 1 
 
-        if terminou_bloco:
-            break
+        if terminou_bloco: break
 
         try:
             driver.execute_script("arguments[0].scrollIntoView(true);", linhas[-1])
@@ -172,19 +248,16 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
 
 
 def abrir_report_por_id(driver, config, numero, timeout=30):
+    """Abre a página individual de análise do report pelo ID."""
     url = config["url_analisar_template"].format(id=numero)
     driver.get(url)
     WebDriverWait(driver, timeout).until(
-        EC.presence_of_element_located(
-            (By.XPATH, "//*[contains(text(),'ANALISANDO REPORT') or contains(text(),'Provas')]")
-        )
+        EC.presence_of_element_located((By.XPATH, "//*[contains(text(),'ANALISANDO REPORT') or contains(text(),'Provas')]"))
     )
-
 
 def _extrair_bloco_apos_rotulo(texto_completo, rotulo, proximos_rotulos):
     idx_inicio = texto_completo.find(rotulo)
-    if idx_inicio == -1:
-        return ""
+    if idx_inicio == -1: return ""
     idx_inicio += len(rotulo)
     resto = texto_completo[idx_inicio:]
 
@@ -196,7 +269,6 @@ def _extrair_bloco_apos_rotulo(texto_completo, rotulo, proximos_rotulos):
 
     return resto[:idx_fim].strip()
 
-
 def _ler_texto_estavel(elemento, tentativas=8, intervalo=0.3):
     anterior = None
     for _ in range(tentativas):
@@ -207,8 +279,14 @@ def _ler_texto_estavel(elemento, tentativas=8, intervalo=0.3):
         time.sleep(intervalo)
     return anterior or ""
 
-
 def ler_report_atual(driver, report_id=None):
+    """
+    Raspagem completa da tela do report aberto:
+    1. Extrai Provas e Descrição
+    2. Extrai IDs do Reportante, Reportado e Partida via Regex
+    3. Roda a checagem Anti-Duplicado (Memória + HTML/Texto)
+    4. Mapeia as Tags de Toxicidade
+    """
     if report_id is None:
         titulo = driver.find_element(By.XPATH, "//*[contains(text(),'ANALISANDO REPORT ID')]").text
         m = re.search(r"(\d+)", titulo)
@@ -227,16 +305,72 @@ def ler_report_atual(driver, report_id=None):
     except Exception as e:
         debug_contexto = f"(método principal falhou: {e})"
 
+    corpo_pagina = driver.find_element(By.TAG_NAME, "body").text
+    
     if not texto_provas:
-        corpo = driver.find_element(By.TAG_NAME, "body").text
-        idx = corpo.find("Provas")
+        idx = corpo_pagina.find("Provas")
         if idx != -1:
-            debug_contexto += f" | contexto bruto: {corpo[idx:idx + 300]!r}"
+            debug_contexto += f" | contexto bruto: {corpo_pagina[idx:idx + 300]!r}"
         texto_provas = _extrair_bloco_apos_rotulo(
-            corpo,
-            "Provas",
-            ["Descrição do Report", "Descricao do Report", "Jogadores reportados",
-             "Resultado da analise", "Resultado da análise"],
+            corpo_pagina, "Provas",
+            ["Descrição do Report", "Descricao do Report", "Jogadores reportados", "Resultado da analise", "Resultado da análise"],
         )
 
-    return {"report_id": report_id, "texto_provas": texto_provas, "debug_contexto": debug_contexto}
+    texto_descricao = _extrair_bloco_apos_rotulo(
+        corpo_pagina, "Descrição do Report",
+        ["Jogadores reportados", "Resultado da analise", "Resultado da análise"]
+    )
+    
+    # --- 1. EXTRAÇÃO DE IDs PARA CHECAGEM ANTI-DUPLICADO E VARREDURA ---
+    match_reportante = re.search(r"Perfil do Reportante:\s*(\d+)", corpo_pagina)
+    id_reportante = match_reportante.group(1) if match_reportante else ""
+    
+    match_partida = re.search(r"Link da Partida\s*(\d+)", corpo_pagina)
+    id_partida = match_partida.group(1) if match_partida else ""
+    
+    match_reportado = re.search(r"Jogador:\s*(\d+)", corpo_pagina)
+    id_reportado = match_reportado.group(1) if match_reportado else ""
+    
+    match_nick = re.search(r"Jogador:\s*\d+\s*-\s*([^\n]+)", corpo_pagina)
+    nick_reportado = match_nick.group(1).strip() if match_nick else ""
+
+    # --- 2. RODA CHECAGEM ANTI-DUPLICADO ---
+    eh_duplicado, motivo_duplicado, id_original = checar_duplicado(id_reportante, id_reportado, id_partida, report_id)
+    
+    # Se não foi pego pela memória interna da sessão, varre o HTML/Texto em busca de citações ao report original na GC
+    if not eh_duplicado:
+        try:
+            body_html = driver.page_source
+            links_encontrados = re.findall(r'/analisar/(\d+)', body_html)
+            ids_distintos = [rid for rid in links_encontrados if str(rid) != str(report_id)]
+
+            if ids_distintos:
+                eh_duplicado = True
+                id_original = ids_distintos[0]
+                motivo_duplicado = f"Duplicado do report #{id_original}"
+            else:
+                match_texto = re.search(r'(?:duplicad\w*|original)[^\d]*#?(\d{5,8})', corpo_pagina, re.IGNORECASE)
+                if match_texto:
+                    found_id = match_texto.group(1)
+                    if str(found_id) != str(report_id):
+                        eh_duplicado = True
+                        id_original = found_id
+                        motivo_duplicado = f"Duplicado do report #{id_original}"
+        except Exception:
+            pass
+
+    # --- 3. GERA AS TAGS DE RESUMO ---
+    resumo_tags = gerar_resumo_descricao(texto_descricao)
+
+    return {
+        "report_id": report_id, 
+        "texto_provas": texto_provas, 
+        "resumo_desc": resumo_tags,
+        "debug_contexto": debug_contexto,
+        "eh_duplicado": eh_duplicado,       
+        "motivo_duplicado": motivo_duplicado,
+        "id_original": id_original,
+        "descricao_completa": texto_descricao,
+        "id_partida": id_partida,
+        "nick_reportado": nick_reportado
+    }

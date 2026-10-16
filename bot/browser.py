@@ -1,18 +1,34 @@
-"""
-Abre o navegador escolhido pelo usuário usando um PERFIL PRÓPRIO do bot.
-Isso é o que faz o login "ficar salvo": na primeira vez você loga manualmente
-na tela que abrir, e nas próximas execuções os cookies já estão lá.
-
-Não usamos o perfil "normal" do seu navegador do dia a dia de propósito -
-assim o bot não mexe nas suas outras abas/senhas, e a equipe toda pode ter
-seu próprio browser_profile local sem conflito.
-"""
 import os
 import sys
+import subprocess
 from selenium import webdriver
 from selenium.webdriver.edge.options import Options as EdgeOptions
 from selenium.webdriver.chrome.options import Options as ChromeOptions
 from selenium.webdriver.firefox.options import Options as FirefoxOptions
+
+
+def _encerrar_do_perfil(nome_processo, perfil):
+    """Encerra só os processos cujo perfil (--user-data-dir) é o do bot. O navegador do usuário não é tocado."""
+    trecho = perfil.replace("'", "''")
+    comando = (
+        f"Get-CimInstance Win32_Process -Filter \"Name='{nome_processo}'\" | "
+        f"Where-Object {{ $_.CommandLine -like '*{trecho}*' }} | "
+        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+    )
+    subprocess.run(["powershell", "-NoProfile", "-Command", comando], capture_output=True)
+
+
+def _limpar_processos_trava(navegador, perfil):
+    """Mata drivers e navegadores órfãos do bot que travam a pasta de perfil."""
+    try:
+        if navegador == "edge":
+            subprocess.run("taskkill /F /IM msedgedriver.exe /T", shell=True, capture_output=True)
+            _encerrar_do_perfil("msedge.exe", perfil)
+        elif navegador == "chrome":
+            subprocess.run("taskkill /F /IM chromedriver.exe /T", shell=True, capture_output=True)
+            _encerrar_do_perfil("chrome.exe", perfil)
+    except Exception:
+        pass
 
 
 def _base_dir():
@@ -28,39 +44,137 @@ def _profile_path(config):
     return path
 
 
-def abrir_navegador(navegador: str, config: dict):
-    """
-    navegador: "edge", "chrome" ou "firefox"
-    Retorna um driver Selenium já aberto, com perfil persistente configurado.
-
-    Selenium Manager (embutido no Selenium >= 4.6) baixa sozinho o driver
-    certo (msedgedriver / chromedriver / geckodriver) na primeira vez que
-    for preciso - por isso ninguém da equipe precisa instalar nada manualmente,
-    só precisa ter o navegador em si já instalado no Windows (Edge já vem).
-    """
+def abrir_navegador(navegador, config, headless=False):
     navegador = navegador.lower().strip()
+    
+    # 🧹 LIMPEZA AUTOMÁTICA: Limpa processos presos antes de tentar instanciar
     perfil = _profile_path(config)
+    _limpar_processos_trava(navegador, perfil)
 
-    if navegador == "edge":
-        opts = EdgeOptions()
-        opts.add_argument(f"--user-data-dir={perfil}")
-        opts.add_argument("--profile-directory=Default")
-        driver = webdriver.Edge(options=opts)
+    try:
+        if navegador == "edge":
+            opts = EdgeOptions()
+            opts.add_argument(f"--user-data-dir={perfil}")
+            opts.add_argument("--profile-directory=Default")
+            
+            # 🛡️ Proteções essenciais contra crash
+            opts.add_argument("--no-sandbox")
+            opts.add_argument("--disable-dev-shm-usage")
+            opts.add_argument("--disable-gpu")
+            opts.add_argument("--disable-software-rasterizer")
+            opts.add_argument("--disable-extensions")
+            opts.add_argument("--remote-allow-origins=*")
+            
+            # 🕵️ EVASÃO ANTI-CLOUDFLARE
+            opts.add_argument("--disable-blink-features=AutomationControlled")
+            opts.add_experimental_option("excludeSwitches", ["enable-automation"])
+            opts.add_experimental_option("useAutomationExtension", False)
+            
+            if headless:
+                opts.add_argument("--headless=new")
+                opts.add_argument("--window-size=1920,1080")
+                opts.add_argument("--remote-debugging-pipe")
+                opts.add_argument("--disable-crash-reporter")
+                opts.add_argument("--disable-in-process-stack-traces")
+                opts.add_argument("--log-level=3")
+                
+            driver = webdriver.Edge(options=opts)
+            
+            try:
+                driver.execute_cdp_cmd(
+                    "Page.addScriptToEvaluateOnNewDocument",
+                    {
+                        "source": """
+                            Object.defineProperty(navigator, 'webdriver', {
+                                get: () => undefined
+                            })
+                        """
+                    },
+                )
+            except Exception:
+                pass
 
-    elif navegador == "chrome":
-        opts = ChromeOptions()
-        opts.add_argument(f"--user-data-dir={perfil}")
-        opts.add_argument("--profile-directory=Default")
-        driver = webdriver.Chrome(options=opts)
+            if not headless:
+                try:
+                    driver.maximize_window()
+                except Exception:
+                    pass
 
-    elif navegador == "firefox":
-        opts = FirefoxOptions()
-        opts.add_argument("-profile")
-        opts.add_argument(perfil)
-        driver = webdriver.Firefox(options=opts)
+            return driver  # 🚨 RETORNO ESSENCIAL DO EDGE
 
-    else:
-        raise ValueError(f"Navegador não suportado: {navegador}")
+        elif navegador == "chrome":
+            opts = ChromeOptions()
+            opts.add_argument(f"--user-data-dir={perfil}")
+            opts.add_argument("--profile-directory=Default")
+            
+            opts.add_argument("--no-sandbox")
+            opts.add_argument("--disable-dev-shm-usage")
+            opts.add_argument("--disable-gpu")
+            opts.add_argument("--disable-software-rasterizer")
+            opts.add_argument("--disable-extensions")
+            opts.add_argument("--remote-allow-origins=*")
+            
+            opts.add_argument("--disable-blink-features=AutomationControlled")
+            opts.add_experimental_option("excludeSwitches", ["enable-automation"])
+            opts.add_experimental_option("useAutomationExtension", False)
+            
+            if headless:
+                opts.add_argument("--headless=new")
+                opts.add_argument("--window-size=1920,1080")
+                opts.add_argument("--remote-debugging-pipe")
+                opts.add_argument("--disable-crash-reporter")
+                opts.add_argument("--disable-in-process-stack-traces")
+                opts.add_argument("--log-level=3")
+                
+            driver = webdriver.Chrome(options=opts)
+            
+            try:
+                driver.execute_cdp_cmd(
+                    "Page.addScriptToEvaluateOnNewDocument",
+                    {
+                        "source": """
+                            Object.defineProperty(navigator, 'webdriver', {
+                                get: () => undefined
+                            })
+                        """
+                    },
+                )
+            except Exception:
+                pass
 
-    driver.maximize_window()
-    return driver
+            if not headless:
+                try:
+                    driver.maximize_window()
+                except Exception:
+                    pass
+
+            return driver  # 🚨 RETORNO ESSENCIAL DO CHROME
+
+        elif navegador == "firefox":
+            opts = FirefoxOptions()
+            opts.add_argument("-profile")
+            opts.add_argument(perfil)
+            
+            opts.set_preference("dom.webdriver.enabled", False)
+            opts.set_preference("useAutomationExtension", False)
+            
+            if headless:
+                opts.add_argument("--headless")
+                opts.add_argument("--window-size=1920,1080")
+
+            driver = webdriver.Firefox(options=opts)
+
+            if not headless:
+                try:
+                    driver.maximize_window()
+                except Exception:
+                    pass
+
+            return driver  # 🚨 RETORNO ESSENCIAL DO FIREFOX
+
+        else:
+            raise ValueError(f"Navegador não suportado: {navegador}")
+
+    except Exception as e:
+        print(f"Erro crítico ao abrir navegador: {e}")
+        return None
