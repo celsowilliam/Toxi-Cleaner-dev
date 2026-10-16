@@ -61,7 +61,7 @@ def criar_visoes(page: ft.Page, ctx=None):
     visoes = [
         Visao("garga.scanner", "Scanner", ft.Icons.RADAR, app.controle_scanner(),
               ao_fechar=fechar, ocupado=app.ocupado_scanner, dica="Varredura OSINT e análise de hardware"),
-        Visao("garga.enforcement", "Enforcement", ft.Icons.GAVEL, slots["garga.enforcement"],
+        Visao("garga.enforcement", "Punição", ft.Icons.GAVEL, slots["garga.enforcement"],
               ao_mostrar=lambda: levar_formulario("garga.enforcement", None), ao_fechar=fechar,
               ocupado=app.ocupado_enforcement, dica="Ban por smurf, compartilhamento e inversão"),
         Visao("garga.registros", "Registros", ft.Icons.FOLDER_OPEN, app.controle_registros(),

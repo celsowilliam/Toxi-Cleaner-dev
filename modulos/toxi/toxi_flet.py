@@ -446,7 +446,7 @@ def main(page: ft.Page):
         content=ft.Column([
             ft.Container(content=ft.Icon(ft.Icons.SHIELD_ROUNDED, color=COLOR_BRAND, size=26), width=72, height=52,
                          alignment=ft.alignment.center, tooltip=f"ToxiCleaner v{VERSAO_ATUAL}"),
-            _item_rail("triagem", ft.Icons.FACT_CHECK_ROUNDED, "Triagem", "Triagem dos reports do dia"),
+            _item_rail("triagem", ft.Icons.FACT_CHECK_ROUNDED, "Limpar Toxi", "Limpar Toxi: reports do dia"),
             _item_rail("historico", ft.Icons.BAR_CHART_ROUNDED, "Histórico", "Histórico GC: resultados e motivos de invalidação"),
             _item_rail("rp", ft.Icons.PAID_ROUNDED, "Devolver RP", "Devolução de RP por partida (em desenvolvimento)"),
             _item_rail(None, ft.Icons.BOLT_ROUNDED, "Invalidação", "Invalidação em massa: cole os IDs dos reports", acao=lambda: h.abrir_modal_massa(None)),

@@ -23,7 +23,7 @@ GRUPO_TOXI = "TOXICLEANER"
 GRUPO_GARGA = "GARGA"
 PLACEHOLDERS_GARGA = [
     ("garga.scanner", "Scanner", ft.Icons.RADAR_ROUNDED, "Varredura de jogadores"),
-    ("garga.enforcement", "Enforcement", ft.Icons.GAVEL_ROUNDED, "Aplicação de punições e bans"),
+    ("garga.enforcement", "Punição", ft.Icons.GAVEL_ROUNDED, "Aplicação de punições e bans"),
     ("garga.registros", "Registros", ft.Icons.RECEIPT_LONG_ROUNDED, "Registros de punição"),
     ("garga.toxicidade", "Toxicidade", ft.Icons.REPORT_ROUNDED, "Punição por toxicidade (cartões 1 a 5)"),
     ("garga.alerta", "Alerta", ft.Icons.NOTIFICATION_IMPORTANT_ROUNDED, "Alertas a jogadores"),

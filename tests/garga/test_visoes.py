@@ -61,7 +61,7 @@ def test_criar_visoes_contrato_e_ordem(app_stub):
     vs = visoes.criar_visoes(page, ctx=None)
     assert [v.id for v in vs] == ["garga.scanner", "garga.enforcement", "garga.registros",
                                   "garga.toxicidade", "garga.alerta", "garga.config"]
-    assert [v.rotulo for v in vs[:5]] == ["Scanner", "Enforcement", "Registros", "Toxicidade", "Alerta"]
+    assert [v.rotulo for v in vs[:5]] == ["Scanner", "Punição", "Registros", "Toxicidade", "Alerta"]
     assert all(isinstance(v.controle, ft.Control) and v.icone for v in vs)
     assert vs[5].secao_config is True and not any(v.secao_config for v in vs[:5])
     # os módulos não mexem na janela nem fazem page.add
@@ -130,7 +130,7 @@ def test_standalone_continua_igual(app_stub):
     app = gmain.GargaApp(page)
     app._montar_layout()
     cab, abas = page.adicionados
-    assert isinstance(abas, ft.Tabs) and [t.text for t in abas.tabs] == ["🔍 Scanner Matrix", "🔨 Enforcement"]
+    assert isinstance(abas, ft.Tabs) and [t.text for t in abas.tabs] == ["🔍 Scanner Matrix", "🔨 Punição"]
     assert app.chk_invisivel is not None and callable(gmain.executar)
 
 

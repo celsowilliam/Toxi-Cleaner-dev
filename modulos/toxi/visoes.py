@@ -902,10 +902,10 @@ def criar_visoes(page: ft.Page, ctx=None):
     h.pagina_config.scroll = None
     h.pagina_config.controls.pop(0)
     return [
-        Visao(id="toxi.triagem", rotulo="Triagem", icone=ft.Icons.FACT_CHECK_ROUNDED,
+        Visao(id="toxi.triagem", rotulo="Limpar Toxi", icone=ft.Icons.FACT_CHECK_ROUNDED,
               controle=h.pagina_triagem, ao_mostrar=h.atualizar_layout_colunas,
               ao_fechar=h.ao_fechar, ocupado=h.robo_ocupado,
-              dica="Triagem dos reports do dia"),
+              dica="Limpar Toxi: reports do dia"),
         Visao(id="toxi.rp", rotulo="Devolver RP", icone=ft.Icons.PAID_ROUNDED,
               controle=h.pagina_rp, dica="Devolução de RP por partida (em desenvolvimento)"),
         Visao(id="toxi.historico", rotulo="Histórico GC", icone=ft.Icons.BAR_CHART_ROUNDED,

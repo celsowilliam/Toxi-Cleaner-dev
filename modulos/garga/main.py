@@ -897,7 +897,7 @@ class GargaApp:
         """Modo standalone (rollback): cabeçalho + abas, exatamente como antes."""
         self.page.add(self.cabecalho(), ft.Tabs(selected_index=0, expand=True, tabs=[
             ft.Tab(text="🔍 Scanner Matrix", content=self._layout_scanner()),
-            ft.Tab(text="🔨 Enforcement", content=self._aba_enforcement()),
+            ft.Tab(text="🔨 Punição", content=self._aba_enforcement()),
         ]))
 
     def iniciar(self):
