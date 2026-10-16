@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("toxigarga_core")
 from toxigarga_core.events import evento_para_garga, garga_para_evento  # noqa: E402
 
-SRC = os.path.join(os.path.dirname(__file__), "..", "src")
+SRC = os.path.join(os.path.dirname(__file__), "..", "..", "modulos", "garga")
 
 
 def _ler(nome):

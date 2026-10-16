@@ -8,10 +8,9 @@ import pytest
 
 pytest.importorskip("toxigarga_core")
 pytest.importorskip("dotenv")
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))  # raiz: pacote `src`
 
-from src import core  # noqa: E402
-from src import nucleo  # noqa: E402
+from modulos.garga import core  # noqa: E402
+from modulos.garga import nucleo  # noqa: E402
 from toxigarga_core.history import ErroTemporario, HistoricoStore, nuvem  # noqa: E402
 
 CHAVE_FALSA = "chave-publica-falsa"

@@ -136,4 +136,4 @@ Instalação no venv: `.venv\Scripts\pip install -e ..	oxigarga_core --no-deps` 
 
 ## Execução como pacote
 
-`src/` agora é um pacote (imports relativos; entrada `main.executar()`). Rode com `.venv\Scripts\python -m src.main` a partir da raiz (o `Iniciar Garga Intel.bat` já faz isso). Rodar `python src\main.py` direto deixou de funcionar. No app unificado o pacote será `modulos.garga`.
+`modulos/garga` é um pacote (imports relativos; entrada `main.executar()`). Rode com `.venv\Scripts\python -m src.main` a partir da raiz (o `Iniciar Garga Intel.bat` já faz isso). Rodar `python src\main.py` direto deixou de funcionar. No app unificado o pacote será `modulos.garga`.
