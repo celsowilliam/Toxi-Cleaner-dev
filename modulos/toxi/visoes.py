@@ -28,6 +28,9 @@ from modulos.toxi.toxi_flet import (
 MSG_NOME_OBRIGATORIO = "Informe seu nome para iniciar"
 
 
+from modulos.toxi.resumo import linha_resumo, texto_parada, totais
+
+
 def construir(page: ft.Page, ctx=None):
     """Monta todos os controles do Toxi e devolve um SimpleNamespace com os handles."""
     fila_eventos = queue.Queue()
@@ -144,7 +147,8 @@ def construir(page: ft.Page, ctx=None):
     # LISTA DE RESULTADOS (uma só, com filtros)
     # ==========================================
     lista_resultados = ft.ListView(expand=True, spacing=8, padding=ft.padding.only(right=10))
-    contagens = {"todos": 0, "valido": 0, "invalido": 0, "smurf": 0, "revisao": 0}
+    contagens = {"todos": 0, "valido": 0, "invalido": 0, "smurf": 0, "revisao": 0, "erro": 0}
+    estado_total = {"encontrados": 0}  # reports do dia achados na listagem (M)
     chips = {}
 
     CATEGORIAS = [
@@ -153,12 +157,15 @@ def construir(page: ft.Page, ctx=None):
         ("invalido", "Inválidos"),
         ("smurf", "Smurfs"),
         ("revisao", "Revisão"),
+        ("erro", "Erros"),
     ]
 
-    CORES_CATEGORIA = {"valido": COLOR_SUCCESS, "invalido": COLOR_DANGER, "smurf": COLOR_SMURF, "revisao": COLOR_WARN}
+    CORES_CATEGORIA = {"valido": COLOR_SUCCESS, "invalido": COLOR_DANGER, "smurf": COLOR_SMURF, "revisao": COLOR_WARN, "erro": COLOR_DANGER}
 
     def categoria(status):
         st = status.lower()
+        if "erro de leitura" in st:
+            return "erro"
         if "smurf" in st or "hack" in st or "xit" in st:
             return "smurf" if cfg_smurfs.value else "invalido"
         if "inválido" in st or "duplicado" in st:
@@ -198,14 +205,13 @@ def construir(page: ft.Page, ctx=None):
     def atualizar_chips():
         total_processado = contagens["todos"]
         passou = contagens["valido"]
-        nao_passou = total_processado - passou
+        nao_passou = contagens["invalido"] + contagens["smurf"]  # só os invalidados; revisão e erro têm linha própria
         lbl_passou.value = str(passou)
         lbl_nao_passou.value = str(nao_passou)
         lbl_passou_pct.value = _pct(passou, total_processado)
         lbl_nao_passou_pct.value = _pct(nao_passou, total_processado)
         for chave, (cont, texto, rotulo) in chips.items():
-            # "Inválidos" conta tudo o que não passou, igual ao resumo do topo.
-            qtd = nao_passou if chave == "invalido" else contagens[chave]
+            qtd = contagens["todos"] if chave == "todos" else contagens[chave]
             texto.value = f"{rotulo}  {qtd}"
             ativo = filtro["atual"] == chave
             cont.bgcolor = BG_INPUT if ativo else None
@@ -213,9 +219,10 @@ def construir(page: ft.Page, ctx=None):
             texto.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.NORMAL
             if chave == "smurf":
                 cont.visible = cfg_smurfs.value
-            elif chave == "revisao":
-                # Revisão só aparece quando há algo para revisar.
-                cont.visible = contagens["revisao"] > 0 or ativo
+            elif chave in ("revisao", "erro"):
+                # Revisão e erros só aparecem quando há algo a mostrar.
+                cont.visible = contagens[chave] > 0 or ativo
+        lbl_resumo.value = linha_resumo(totais(contagens, estado_total["encontrados"]))
         if filtro["atual"] == "smurf" and not cfg_smurfs.value:
             filtro["atual"] = "todos"
             atualizar_chips()
@@ -290,7 +297,7 @@ def construir(page: ft.Page, ctx=None):
 
     def atualizar_contadores():
         contagens["todos"] = len(resultados_globais)
-        for chave in ("valido", "invalido", "smurf", "revisao"):
+        for chave in ("valido", "invalido", "smurf", "revisao", "erro"):
             contagens[chave] = 0
         for res in resultados_globais:
             contagens[categoria(res[1])] += 1
@@ -301,8 +308,6 @@ def construir(page: ft.Page, ctx=None):
         chave = filtro["atual"]
         if chave == "todos":
             return list(resultados_globais)
-        if chave == "invalido":
-            return [r for r in resultados_globais if categoria(r[1]) != "valido"]
         return [r for r in resultados_globais if categoria(r[1]) == chave]
 
     def renderizar_lista():
@@ -410,6 +415,7 @@ def construir(page: ft.Page, ctx=None):
 
         nonlocal total_encontrados_sessao
         total_encontrados_sessao = 0
+        estado_total["encontrados"] = 0
         selecao["id"] = None
         mostrar_aviso_login(False)
         progresso.value = None
@@ -465,6 +471,8 @@ def construir(page: ft.Page, ctx=None):
                     add_log(ev[1])
                 elif tipo == "total_encontrado":
                     total_encontrados_sessao = ev[1]
+                    estado_total["encontrados"] = ev[2] if len(ev) > 2 else ev[1]
+                    atualizar_chips()
                     progresso.value = 0
                     definir_estado("Em execução", COLOR_BRAND, f"{total_encontrados_sessao} reports na fila")
                 elif tipo == "contador":
@@ -485,8 +493,17 @@ def construir(page: ft.Page, ctx=None):
                     _bloquear_setup(False)
                     progresso.value = 1
                     mostrar_aviso_login(False)
-                    definir_estado("Triagem concluída", COLOR_SUCCESS, f"{ev[1]} reports processados nesta sessão")
-                    mostrar_aviso("Triagem concluída")
+                    encontrados_fim = ev[2] if len(ev) > 2 and ev[2] else estado_total["encontrados"]
+                    estado_total["encontrados"] = max(estado_total["encontrados"], encontrados_fim or 0)
+                    parcial = texto_parada(ev[1], estado_total["encontrados"], ev[3] if len(ev) > 3 else "")
+                    atualizar_chips()
+                    if parcial:
+                        definir_estado("Triagem parcial", COLOR_WARN, parcial, ft.Icons.WARNING_AMBER_ROUNDED)
+                        add_log(f"⚠ {parcial}")
+                        mostrar_aviso(parcial, COLOR_WARN)
+                    else:
+                        definir_estado("Triagem concluída", COLOR_SUCCESS, f"{ev[1]} reports processados nesta sessão")
+                        mostrar_aviso("Triagem concluída")
                     atualizar_estatisticas()
                 elif tipo == "notificar":
                     disparar_notificacao(ev[1], ev[2])
@@ -575,6 +592,8 @@ def construir(page: ft.Page, ctx=None):
     lbl_nao_passou = ft.Text("0", size=22, weight=ft.FontWeight.BOLD, color=COLOR_DANGER)
     lbl_passou_pct = ft.Text("—", size=12, color=TEXT_MUTED)
     lbl_nao_passou_pct = ft.Text("—", size=12, color=TEXT_MUTED)
+    lbl_resumo = ft.Text("", size=11, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
+                         tooltip="Válidos + inválidos + revisão + erros + sem processar = encontrados no dia")
 
     def _placar(titulo, valor, pct, cor, dica):
         return ft.Container(
@@ -592,9 +611,10 @@ def construir(page: ft.Page, ctx=None):
                 ft.Container(content=icone_estado, width=40, height=40, border_radius=20, bgcolor=BG_INPUT, alignment=ft.alignment.center),
                 ft.Column([lbl_estado, lbl_detalhe], spacing=2, expand=True),
                 _placar("Válidos", lbl_passou, lbl_passou_pct, COLOR_SUCCESS, "Reports que passaram"),
-                _placar("Inválidos", lbl_nao_passou, lbl_nao_passou_pct, COLOR_DANGER, "Reports que não passaram, por qualquer motivo"),
+                _placar("Inválidos", lbl_nao_passou, lbl_nao_passou_pct, COLOR_DANGER, "Reports invalidados pelo robô (revisão e erros aparecem na linha de resumo)"),
             ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             progresso,
+            lbl_resumo,
         ], spacing=12),
         bgcolor=BG_SURFACE, padding=ft.padding.symmetric(horizontal=18, vertical=14), border_radius=14,
     )

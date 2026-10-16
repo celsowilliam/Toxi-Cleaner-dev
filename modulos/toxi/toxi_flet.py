@@ -41,6 +41,7 @@ from app import tema
 from modulos.toxi.caminhos import raiz_dados, recurso
 from modulos.toxi.bot.duplicados import ordenar_crescente
 from modulos.toxi.bot.runlog import FilaComRegistro, LogExecucao
+from modulos.toxi.resumo import texto_parada
 
 VERSAO_ATUAL = "2.0"
 
@@ -230,6 +231,8 @@ class BotWorker(threading.Thread):
         driver = None
         total_processados = 0
         reports = []
+        encontrados_dia = 0
+        motivo_parada = ""
         self._runlog.abrir()
         self._runlog.escrever(f"inicio | data={self.data_str} | modo={'automatico' if self.modo_automatico else 'manual'} "
                               f"| qtd_max={self.quantidade_maxima or 'todos'} | navegador={self.navegador} "
@@ -255,6 +258,7 @@ class BotWorker(threading.Thread):
             if self.lista_ids_forcados:
                 self.log("Modo Invalidação em Massa ativado.")
                 reports = ordenar_crescente(self.lista_ids_forcados)
+                encontrados_dia = len(reports)
             else:
                 self.log("Acessando reports pendentes...")
                 scraper.ir_para_pendentes(driver, self.config)
@@ -270,20 +274,24 @@ class BotWorker(threading.Thread):
                     self.log(f"⚠ Nenhum report pendente para a data {self.data_str}.")
                     self.fila.put(("fim", 0, 0))
                     return
+                encontrados_dia = len(reports)
                 if self.quantidade_maxima and len(reports) > self.quantidade_maxima:
                     reports = reports[: self.quantidade_maxima]
 
-            self.fila.put(("total_encontrado", len(reports)))
+            self.fila.put(("total_encontrado", len(reports), encontrados_dia))
 
             for index, numero in enumerate(reports):
                 if self._parar.is_set(): 
                     self.log("🛑 Leitura interrompida pelo usuário.")
+                    motivo_parada = "parada pelo usuário"
                     break
                     
                 if not self._pausar.is_set():
                     self.log("⏸️ Bot pausado...")
                     self._pausar.wait()
-                    if self._parar.is_set(): break
+                    if self._parar.is_set():
+                        motivo_parada = "parada pelo usuário"
+                        break
                     self.log("▶️ Bot retomado!")
 
                 self.log(f"--- Abrindo report #{numero} ---")
@@ -298,6 +306,10 @@ class BotWorker(threading.Thread):
                         resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero)
                 except Exception as e:
                     self.log(f"❌ Erro ao ler report #{numero}: {e}")
+                    # conta como tratado (com erro) para os cartões fecharem a soma do dia
+                    self.emitir_resultado(numero, "Erro de leitura ❌", "", f"Erro ao ler: {type(e).__name__}", "", "", None, categoria="Erro de leitura")
+                    total_processados += 1
+                    self.fila.put(("contador", total_processados))
                     continue
 
                 texto_provas_bruto = dados.get('texto_provas', "Nenhuma prova informada")
@@ -380,14 +392,19 @@ class BotWorker(threading.Thread):
                 self.fila.put(("contador", total_processados))
                 if not self.lista_ids_forcados: scraper.ir_para_pendentes(driver, self.config)
 
+            if not motivo_parada and encontrados_dia > len(reports):
+                motivo_parada = "quantidade máxima"
             self.log(f"✅ Processo concluído! Total: {total_processados}")
-            self.fila.put(("fim", total_processados, len(reports)))
+            aviso_parcial = texto_parada(total_processados, encontrados_dia, motivo_parada)
+            if aviso_parcial:
+                self.log(f"⚠ {aviso_parcial}")
+            self.fila.put(("fim", total_processados, encontrados_dia or len(reports), motivo_parada))
 
         except Exception as e:
             import traceback
             self.log("❌ ERRO CRÍTICO DETALHADO NO BOT:\n" + traceback.format_exc())
             self.fila.put(("notificar", "Erro Crítico", "O bot parou inesperadamente. Olhe o log!"))
-            self.fila.put(("fim", 0, 0))
+            self.fila.put(("fim", total_processados, encontrados_dia, "erro"))
         finally:
             self._fechar_drive()
 
