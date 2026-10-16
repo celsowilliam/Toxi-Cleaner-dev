@@ -38,10 +38,26 @@ def _diretorio_base():
     return os.path.dirname(os.path.abspath(__file__))
 
 
+def _primeiro_existente(candidatos, padrao):
+    return next((c for c in candidatos if os.path.exists(c)), padrao)
+
+
 BASE_DIR = _diretorio_base()
-ENV_PATH = os.path.join(BASE_DIR, ".env")
 APP_DIR = os.path.join(os.path.expanduser("~"), "GargaIntelData")
 os.makedirs(APP_DIR, exist_ok=True)
+
+# .env: raiz do app (standalone: raiz do projeto; unificado: raiz do app, dois níveis acima do pacote),
+# com fallback em ~/GargaIntelData. TOXIGARGA_ENV_PATH sobrescreve. Só o caminho; valores nunca são lidos aqui.
+ENV_PATH = _primeiro_existente(
+    [p for p in (
+        os.environ.get("TOXIGARGA_ENV_PATH"),
+        os.path.join(BASE_DIR, ".env"),
+        os.path.join(BASE_DIR, "..", ".env"),
+        os.path.join(BASE_DIR, "..", "..", ".env"),
+        os.path.join(APP_DIR, ".env"),
+    ) if p],
+    os.path.join(APP_DIR, ".env"),
+)
 
 LOCAL_DATA_FILE = os.path.join(APP_DIR, "garga_data.json")
 LOCAL_PREFS_FILE = os.path.join(APP_DIR, "garga_prefs.json")
@@ -49,12 +65,14 @@ LOCAL_HISTORY_FILE = os.path.join(APP_DIR, "garga_history.json")
 LOG_PATH = os.path.join(APP_DIR, "garga_system.log")
 SESSAO_PATH = os.path.join(APP_DIR, "PerfilGarga")
 
-CRED_PATH = next(
-    (c for c in (
+# Credenciais ficam em ~/GargaIntelData (fora do repositório e da OneDrive); os locais antigos
+# (ao lado do executável e ../data) seguem como fallback de leitura.
+CRED_PATH = _primeiro_existente(
+    (
         os.path.join(APP_DIR, "credentials.json"),
         os.path.join(BASE_DIR, "credentials.json"),
         os.path.join(BASE_DIR, "..", "data", "credentials.json"),
-    ) if os.path.exists(c)),
+    ),
     os.path.join(APP_DIR, "credentials.json"),
 )
 
@@ -556,7 +574,13 @@ os.makedirs(PRINTS_DIR, exist_ok=True)
 
 # Envio dos prints ao Google Drive com o login da própria conta (igual ao Assistente de Denúncias).
 # Na primeira vez abre o navegador para entrar na conta Google; depois o login fica salvo, criptografado.
-OAUTH_CLIENT_PATH = os.path.join(BASE_DIR, "..", "data", "google-oauth-client.json")
+OAUTH_CLIENT_PATH = _primeiro_existente(
+    (
+        os.path.join(APP_DIR, "google-oauth-client.json"),
+        os.path.join(BASE_DIR, "..", "data", "google-oauth-client.json"),
+    ),
+    os.path.join(APP_DIR, "google-oauth-client.json"),
+)
 DRIVE_TOKEN_PATH = os.path.join(APP_DIR, "garga_drive.json")
 DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 DRIVE_PASTA_NOME = "Provas Garga Intel"
