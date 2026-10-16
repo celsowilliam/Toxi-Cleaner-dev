@@ -1,11 +1,28 @@
-# Dependências diretas do ToxiCleaner (versões do venv validado, Python 3.13).
-# As dependências transitivas (httpx, trio, pydantic etc.) são resolvidas pelo pip.
+# App unificado ToxiCleaner + Garga Intel: um único ambiente (.venv), Python 3.13.
+# Só dependências diretas, com versão travada; as transitivas o pip resolve (confira com `pip check`).
+#   python -m venv .venv
+#   .venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# Interface (Flet único, versão do ToxiBot)
 flet==0.28.3
 flet-desktop==0.28.3
-selenium==4.47.0
-requests==2.34.2
-plyer==2.1.0
-google-genai==2.20.0
 
-# Somente para gerar o executável (build.bat)
+# Motores dos robôs (convivem por enquanto; migração futura fora de escopo)
+selenium==4.47.0          # ToxiCleaner
+playwright==1.63.0        # Garga Intel
+
+# Integrações
+supabase==2.32.0
+gspread==6.2.1
+google-auth==2.61.0
+google-auth-oauthlib==1.5.0
+google-genai==2.20.0      # IA do ToxiCleaner (chave só por variável de ambiente, nunca no repo)
+requests==2.34.2
+cryptography==50.0.2
+python-dotenv==1.2.4
+plyer==2.1.0              # notificações do Windows
+websockets==15.0.1        # compatível com supabase/realtime (<16) e google-genai
+
+# Testes e empacotamento (desenvolvimento)
+pytest>=8
 pyinstaller==6.22.2
