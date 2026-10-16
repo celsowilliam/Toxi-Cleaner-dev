@@ -1090,7 +1090,9 @@ INFO_INVERSAO_PRINCIPAL = {"registro": "Principal (Inversão)", "status": "Punid
 INFO_INVERSAO_SMURF = {"registro": "Smurf (Inversão)", "status": "Banida", "conta": None, "historico": True}
 INFO_COMPARTILHAMENTO = {"registro": "Compartilhamento", "status": "Punida", "conta": "principal", "historico": True}
 INFO_TOX_BAN = {"registro": "Toxicidade", "status": "Banida", "conta": None, "historico": True}
-INFO_TOX_PUNICAO = {"registro": "Toxicidade", "status": "Punida", "conta": "principal", "historico": True}
+# conta=None: a punição por toxicidade NÃO entra mais em "principais punidas" (placar de smurf);
+# ela tem registros próprios (nível e prova) na tela Registros > Toxicidade.
+INFO_TOX_PUNICAO = {"registro": "Toxicidade", "status": "Punida", "conta": None, "historico": True}
 INFO_ALERTA = {"registro": "Alerta", "status": "Enviado", "conta": None, "historico": True}
 
 
@@ -1314,7 +1316,12 @@ class GargaEnforcer(threading.Thread):
         if info["historico"]:
             self.smurfs_executadas.append(alvo)
         self.fila.put(("toast", f"{info['registro']} {alvo}: {info['status'].lower()}.", "success"))
-        self.fila.put(("registro_salvo", alvo, info["registro"], info["status"]))
+        if info["registro"] == "Toxicidade":
+            # nível aplicado (1 a 5 ou ban) e link de prova: dados para a tela Registros > Toxicidade
+            extra = {"nivel": "ban" if info["status"] == "Banida" else str(self._nivel(alvo)), "prova": self.prova}
+            self.fila.put(("registro_salvo", alvo, info["registro"], info["status"], extra))
+        else:
+            self.fila.put(("registro_salvo", alvo, info["registro"], info["status"]))
 
     def _desbanir(self, pagina, alvo):
         self._ir_para(pagina, f"{GC_BASE}/player/{alvo}")

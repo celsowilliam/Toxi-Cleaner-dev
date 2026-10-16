@@ -135,6 +135,18 @@ BTN_PRIMARY = ft.ButtonStyle(
     padding=18,
 )
 
+# Botão principal "Iniciar": cinza claro, hover mais claro, desabilitado/ocupado apagado
+BTN_INICIAR = ft.ButtonStyle(
+    shape=ft.RoundedRectangleBorder(radius=10),
+    bgcolor={ft.ControlState.DEFAULT: "#e5e5e5", ft.ControlState.HOVERED: "#ffffff",
+             ft.ControlState.DISABLED: BG_INPUT},
+    color={ft.ControlState.DEFAULT: "#0a0a0a", ft.ControlState.DISABLED: "#8c8c8c"},
+    overlay_color="#14000000",
+    elevation={ft.ControlState.DEFAULT: 0, ft.ControlState.HOVERED: 2},
+    padding=ft.padding.symmetric(horizontal=28, vertical=16),
+    animation_duration=150,
+)
+
 BTN_DANGER = ft.ButtonStyle(
     shape=ft.RoundedRectangleBorder(radius=10),
     bgcolor=COLOR_DANGER,

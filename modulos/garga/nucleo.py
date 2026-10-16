@@ -102,7 +102,7 @@ def iniciar_historico():
         return _hist
 
 
-def registrar_historico(tipo, alvo, status="", admin_id=""):
+def registrar_historico(tipo, alvo, status="", admin_id="", payload_extra=None):
     """Guarda o registro na fila local e acorda o envio. Nunca levanta."""
     try:
         estado = iniciar_historico()
@@ -112,7 +112,8 @@ def registrar_historico(tipo, alvo, status="", admin_id=""):
 
         store, bg = estado
         store.adicionar(novo_registro("garga", str(tipo), admin_id=str(admin_id or ""),
-                                      alvo=str(alvo), payload={"status": str(status)}))
+                                      alvo=str(alvo),
+                                      payload={"status": str(status), **(payload_extra or {})}))
         if bg:
             bg.acordar()
         return True
