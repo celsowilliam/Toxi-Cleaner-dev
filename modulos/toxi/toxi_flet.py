@@ -40,6 +40,7 @@ except ImportError:
 from app import tema
 from modulos.toxi.caminhos import raiz_dados, recurso
 from modulos.toxi.bot.duplicados import ordenar_crescente
+from modulos.toxi.bot.runlog import FilaComRegistro, LogExecucao
 
 VERSAO_ATUAL = "2.0"
 
@@ -116,7 +117,8 @@ class BotWorker(threading.Thread):
         self.navegador = navegador
         self.modo_automatico = modo_automatico
         self.quantidade_maxima = quantidade_maxima
-        self.fila = fila_eventos
+        self._runlog = LogExecucao(self._pasta_logs(config))
+        self.fila = FilaComRegistro(fila_eventos, self._runlog)  # cada evento vira uma linha em logs/execucao_*.log
         self.headless = headless
         self.zona_teste = zona_teste
         self.lista_ids_forcados = lista_massa
@@ -126,6 +128,14 @@ class BotWorker(threading.Thread):
         self._pausar = threading.Event()
         self._pausar.set()
         self._drive = None
+
+    @staticmethod
+    def _pasta_logs(config):
+        try:
+            from modulos.toxi.bot import storage as _st
+            return os.path.dirname(_st._log_path(config))
+        except Exception:
+            return os.path.join(raiz_dados(), "logs")
 
     def parar(self):
         self._parar.set()
@@ -220,6 +230,10 @@ class BotWorker(threading.Thread):
         driver = None
         total_processados = 0
         reports = []
+        self._runlog.abrir()
+        self._runlog.escrever(f"inicio | data={self.data_str} | modo={'automatico' if self.modo_automatico else 'manual'} "
+                              f"| qtd_max={self.quantidade_maxima or 'todos'} | navegador={self.navegador} "
+                              f"| massa={'sim' if self.lista_ids_forcados else 'nao'}")
         actions.MEMORIA_REPORTS_VISTOS.clear()
         scraper.limpar_memoria_duplicados()  # a memória de duplicados não dura entre rodadas
         
