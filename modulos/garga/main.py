@@ -82,12 +82,12 @@ DATA_SEM_REGISTRO = datetime(2099, 12, 31)
 CORES_MATCH = [C.BLUE_400, C.RED_400, C.GREEN_400, C.PURPLE_400, C.CYAN_400]
 
 ICONES_ESTADO = {
-    "pendente": (ft.icons.HOURGLASS_EMPTY, C.WHITE38),
-    "executando": (ft.icons.SYNC, C.TEAL_400),
-    "concluido": (ft.icons.CHECK_CIRCLE, C.GREEN_400),
-    "ignorado": (ft.icons.SKIP_NEXT, C.AMBER_400),
-    "falhou": (ft.icons.ERROR, C.RED_400),
-    "interrompido": (ft.icons.STOP_CIRCLE, C.ORANGE_400),
+    "pendente": (ft.Icons.HOURGLASS_EMPTY, C.WHITE38),
+    "executando": (ft.Icons.SYNC, C.TEAL_400),
+    "concluido": (ft.Icons.CHECK_CIRCLE, C.GREEN_400),
+    "ignorado": (ft.Icons.SKIP_NEXT, C.AMBER_400),
+    "falhou": (ft.Icons.ERROR, C.RED_400),
+    "interrompido": (ft.Icons.STOP_CIRCLE, C.ORANGE_400),
 }
 ROTULOS_ESTADO = {
     "pendente": "Pendente",
@@ -346,7 +346,7 @@ def _chip(p, tipo, val, ctx, ja_exibiu_principal):
     if e_principal:
         if not ja:
             info = ft.IconButton(
-                icon=ft.icons.INFO_OUTLINE, icon_color=C.AMBER_400, icon_size=14,
+                icon=ft.Icons.INFO_OUTLINE, icon_color=C.AMBER_400, icon_size=14,
                 width=20, height=20, padding=0,
                 on_click=lambda e, pl=p, w=val: ctx.abrir_auditoria(e, pl, w),
             )
@@ -354,23 +354,23 @@ def _chip(p, tipo, val, ctx, ja_exibiu_principal):
             ja = True
         else:
             direita = ft.Container(content=ft.Text("👑", size=12, color=C.AMBER_400), padding=4)
-        esquerda = _linha(ft.icons.SECURITY, texto_hw, C.AMBER_400)
+        esquerda = _linha(ft.Icons.SECURITY, texto_hw, C.AMBER_400)
         bg = C.with_opacity(0.05, C.AMBER)
     elif tipo == "WINDOWS":
         if e_lan:
-            icone, direita = ft.icons.PUBLIC, _tag("🌐 LAN HOUSE", C.BLUE_900, C.WHITE)
+            icone, direita = ft.Icons.PUBLIC, _tag("🌐 LAN HOUSE", C.BLUE_900, C.WHITE)
         elif e_revenda:
-            icone, direita = ft.icons.RECYCLING, _tag("♻️ REVENDIDO", C.GREEN_900, C.WHITE)
+            icone, direita = ft.Icons.RECYCLING, _tag("♻️ REVENDIDO", C.GREEN_900, C.WHITE)
         else:
-            icone = ft.icons.LINK
+            icone = ft.Icons.LINK
             direita = _tag("POSSÍVEL VÍNCULO", C.with_opacity(0.1, C.WHITE), C.WHITE54, padding=5)
         esquerda = _linha(icone, texto_hw, cor)
         bg = C.with_opacity(0.1, cor)
     else:
         if e_lan:
-            icone, direita = ft.icons.PUBLIC, _tag("🌐 LAN HOUSE", C.BLUE_900, C.WHITE)
+            icone, direita = ft.Icons.PUBLIC, _tag("🌐 LAN HOUSE", C.BLUE_900, C.WHITE)
         else:
-            icone, direita = ft.icons.MEMORY, _tag("🤝 COMPART.", C.with_opacity(0.3, cor), C.WHITE)
+            icone, direita = ft.Icons.MEMORY, _tag("🤝 COMPART.", C.with_opacity(0.3, cor), C.WHITE)
         esquerda = _linha(icone, texto_hw, cor)
         bg = C.with_opacity(0.1, cor)
 
@@ -388,14 +388,14 @@ def _chip(p, tipo, val, ctx, ja_exibiu_principal):
 def _badges(p, e_pc, nick_sim):
     badges = []
     if p.get("verificado"):
-        badges.append(_badge("Verificado", ft.icons.VERIFIED, C.BLUE_700, C.WHITE))
+        badges.append(_badge("Verificado", ft.Icons.VERIFIED, C.BLUE_700, C.WHITE))
     assinatura = p.get("assinante_tipo", "Não")
     if assinatura != "Não":
-        badges.append(_badge(assinatura, ft.icons.STAR, C.AMBER_400, C.BLACK87))
+        badges.append(_badge(assinatura, ft.Icons.STAR, C.AMBER_400, C.BLACK87))
     if e_pc:
-        badges.append(_badge("PC Formatado", ft.icons.RESTART_ALT, C.DEEP_ORANGE_800, C.WHITE))
+        badges.append(_badge("PC Formatado", ft.Icons.RESTART_ALT, C.DEEP_ORANGE_800, C.WHITE))
     if nick_sim:
-        badges.append(_badge("Nick Similar", ft.icons.FINGERPRINT, C.PURPLE_600, C.WHITE))
+        badges.append(_badge("Nick Similar", ft.Icons.FINGERPRINT, C.PURPLE_600, C.WHITE))
     return badges
 
 
@@ -632,7 +632,7 @@ class GargaApp:
             content=ft.Column([
                 ft.Row([
                     ft.Text("ID / URL GC (PRINCIPAL)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
-                    ft.Icon(ft.icons.EDIT_NOTE, size=14, color=C.WHITE24),
+                    ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
                 self.txt_main_id,
                 self.box_obs_pri,
@@ -643,7 +643,7 @@ class GargaApp:
             content=ft.Column([
                 ft.Row([
                     ft.Text("IDs / URLs GC (SMURFS - Uma por linha)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
-                    ft.Icon(ft.icons.EDIT_NOTE, size=14, color=C.WHITE24),
+                    ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
                 self.txt_smurfs,
                 self.box_obs_smu,
@@ -674,7 +674,7 @@ class GargaApp:
             content=ft.Column([
                 ft.Row([
                     ft.Text("IDs / URLs GC (COMPARTILHAMENTO)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
-                    ft.Icon(ft.icons.EDIT_NOTE, size=14, color=C.WHITE24),
+                    ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
                 self.txt_comp_ids,
                 self.box_obs_comp,
@@ -747,7 +747,7 @@ class GargaApp:
         dd = ft.Dropdown(options=OPCOES_NIVEL_TOX, hint_text="Nível", width=170, visible=False, **DROPDOWN_STYLE)
         registro = {"txt": txt, "dd": dd}
         btn_remover = ft.IconButton(
-            ft.icons.CLOSE, icon_size=16, icon_color=C.WHITE38,
+            ft.Icons.CLOSE, icon_size=16, icon_color=C.WHITE38,
             on_click=lambda _, r=registro: self._remover_linha_tox(r),
         )
         registro["row"] = ft.Row([txt, dd, btn_remover], spacing=8)
@@ -800,7 +800,7 @@ class GargaApp:
             content=ft.Column([
                 ft.Row([
                     ft.Text("RESULTADOS", weight=ft.FontWeight.BOLD, size=12, color=C.WHITE54),
-                    ft.IconButton(ft.icons.REFRESH, on_click=self._sincronizar_placar, icon_color=C.WHITE54),
+                    ft.IconButton(ft.Icons.REFRESH, on_click=self._sincronizar_placar, icon_color=C.WHITE54),
                 ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                 ft.Container(height=10),
                 ft.Column([self.lbl_smurfs, ft.Text("SMURFS BANIDAS", size=11, weight=ft.FontWeight.BOLD, color=C.WHITE54)],
@@ -863,7 +863,7 @@ class GargaApp:
         header = ft.Container(
             content=ft.Row([
                 ft.Row([
-                    ft.Icon(ft.icons.SECURITY, color=C.TEAL_400),
+                    ft.Icon(ft.Icons.SECURITY, color=C.TEAL_400),
                     ft.Text("GARGA INTEL ENFORCEMENT", weight=ft.FontWeight.BOLD, size=18, color=C.TEAL_400),
                 ]),
                 ft.Row([self.chk_invisivel]),
@@ -1538,11 +1538,11 @@ class GargaApp:
                 ], spacing=2),
                 ft.Row([
                     ft.IconButton(
-                        ft.icons.OPEN_IN_BROWSER, tooltip="Abrir Perfil", icon_size=18,
+                        ft.Icons.OPEN_IN_BROWSER, tooltip="Abrir Perfil", icon_size=18,
                         on_click=lambda e, url=link: e.page.launch_url(url),
                     ),
                     ft.IconButton(
-                        ft.icons.COPY, tooltip="Copiar Link", icon_size=18,
+                        ft.Icons.COPY, tooltip="Copiar Link", icon_size=18,
                         on_click=lambda e, url=link: (e.page.set_clipboard(url), self._toast("Link copiado!", "success")),
                     ),
                 ], spacing=0),

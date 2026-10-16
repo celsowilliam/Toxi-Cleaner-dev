@@ -1,11 +1,11 @@
 """Tema visual do Garga Intel: preto e cinza, com cores só onde indicam estado.
 
-`C` substitui `ft.colors`. Nomes que existem aqui usam a paleta abaixo; os demais
-caem no `ft.colors` original, então nada quebra.
+`C` substitui `ft.Colors`. Nomes que existem aqui usam a paleta abaixo; os demais
+caem no `ft.Colors` original, então nada quebra.
 """
 import flet as ft
 
-_CORES_FLET = getattr(ft, "colors", None) or ft.Colors
+_CORES_FLET = ft.Colors
 
 # ==========================================
 # PALETA
