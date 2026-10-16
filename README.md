@@ -1,94 +1,114 @@
-# GC ToxiCleaner
+# ToxiCleaner (ToxiCleaner + Garga Intel)
 
-Bot de triagem de reports de toxicidade da Gamers Club. Uma interface desktop (Flet) controla um robô Selenium que lê os reports pendentes do dia, classifica cada um e aplica o veredito no painel da GC.
+App desktop único (Flet) para o setor de moderação da Gamers Club, com dois módulos na mesma janela:
 
-> Uso interno. As regras (whitelist/blacklist) e os fluxos do painel são confidenciais.
+- **ToxiCleaner**: robô Selenium que lê os reports de toxicidade pendentes do dia, classifica cada um e aplica o veredito no painel da GC.
+- **Garga Intel**: robô Playwright com scanner, enforcement, registros de punição, toxicidade e alertas.
 
-## Como funciona
+> Uso interno. As regras (whitelist/blacklist) e os fluxos do painel são confidenciais. Segredos nunca ficam no repositório nem no executável.
 
-1. **Login.** O robô abre o navegador (Edge ou Chrome) com o perfil salvo em `browser_profile/`. Se a sessão não estiver logada, pede o login manual pela interface.
-2. **Listagem.** Busca os reports pendentes da data informada.
-3. **Classificação** ([bot/evidence.py](bot/evidence.py)), a partir do campo "Provas":
-   - sem link, ou só links de partida/perfil/busca (blacklist): **inválido**;
-   - com link de domínio conhecido, como YouTube, Medal ou Streamable (whitelist): **válido**;
-   - com link de domínio desconhecido: **revisão manual**. O bot nunca decide sozinho nesse caso.
-4. **Checagens extras** ([bot/scraper.py](bot/scraper.py)):
-   - **Duplicado**: mesma combinação de reportante, reportado e partida já vista na sessão, ou referência a outro report no HTML da página. Vira inválido.
-   - **Report silencioso**: termo de hack/smurf (ex.: hack, wall, smurf, xit) no corpo da página e sem tag de toxicidade. Antes de invalidar, a IA é consultada (ver abaixo).
-   - **Tags de toxicidade**: palavras-chave da descrição (racismo, homofobia, antijogo, troll, tóxico).
-5. **Veredito** ([bot/actions.py](bot/actions.py)): seleciona "Inválido" no painel, preenche o comentário da staff e, no modo automático, clica em Notificar e Salvar. No modo manual, o robô espera a confirmação na interface.
-6. **Resultado.** Os reports aparecem em colunas (válidos, inválidos, smurfs, revisão manual).
+## Como rodar
 
-### Auditoria por IA (report silencioso)
+Pré-requisito: Python 3.13 e o ambiente único `.venv`:
 
-Quando um report cai em "silencioso", o bot pergunta ao Gemini ([bot/ia_validator.py](bot/ia_validator.py)) se a descrição traz também toxicidade, racismo, antijogo ou ameaças.
+```bat
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
 
-- Se a IA encontrar toxicidade, racismo, antijogo ou ameaças, o report vai para **revisão manual**.
-- Se a IA confirmar que é só hack/smurf, o report é invalidado.
-- Se a IA estiver indisponível (sem chave ou erro), vale a regra local: é invalidado **sem notificar** o jogador.
+| Para abrir | Use |
+|---|---|
+| App unificado (as duas áreas) | `Iniciar ToxiCleaner.bat` ou `.venv\Scripts\python.exe app\main.py` |
+| Só o ToxiCleaner (rollback) | `Iniciar ToxiCleaner (so Toxi).bat` ou `python app\main.py --toxi` |
+| Só o Garga Intel (rollback) | `Iniciar Garga Intel.bat` (usa o ambiente próprio do Garga até a migração terminar) |
 
-A chave é lida da variável de ambiente `GEMINI_API_KEY`.
-
-### Links do Google Drive
-
-Cada link do Drive na prova é checado num navegador isolado ([bot/drive_check.py](bot/drive_check.py)), sem a conta do staff e sem downloads. Regras:
-
-- Apresentação com um único slide (demo): inválido automático.
-- Pede permissão de acesso ("Você precisa ter acesso") ou redireciona para login: inválido automático.
-- Não deu para avaliar (página vazia, arquivo inexistente): revisão manual.
-
-A notificação ao jogador segue a mesma regra do resto: hack/smurf sem toxicidade invalida **sem notificar**; com toxicidade, invalida **e notifica**.
+Funciona de qualquer diretório de trabalho. Os dados do usuário (`preferencias_user.json`, `logs/`, `resumos/`, perfis de navegador) ficam na raiz do projeto ou ao lado do `.exe`.
 
 ## Estrutura
 
 ```
-app.py                Ponto de entrada (`python app.py`); chama toxi_flet.main
-toxi_flet.py          Interface (Flet) e BotWorker (thread do robô)
-config.json           Whitelist, blacklist e textos do painel
-credenciais.py        (ignorado no git) credenciais opcionais
-preferencias_user.json (ignorado) preferências salvas pela interface
-bot/
-  browser.py          Abre o navegador com o perfil salvo
-  scraper.py          Leitura de reports, duplicados, tags e consulta à IA
-  evidence.py         Classificação das provas por whitelist/blacklist
-  actions.py          Preenchimento e envio do veredito
-  ia_validator.py     Auditoria por Gemini
-  storage.py          Registro CSV dos reports processados (logs/processed_reports.csv)
-resumos/              Resumos de execução (ignorado)
-logs/                 Logs CSV (ignorado)
+app/
+  main.py            Ponto de entrada (shell; --toxi abre só o ToxiCleaner)
+  shell.py           Janela única: tema, título, menu lateral, fechamento seguro
+  contexto.py        Contrato dos módulos: Visao e Contexto
+  tema.py            Tokens de cor, nome e VERSÃO do app (fonte única da versão)
+  assets/            grade_20.png (fundo com grade sutil)
+modulos/
+  toxi/              ToxiCleaner
+    visoes.py        criar_visoes(page, ctx): Triagem, Devolver RP, Histórico GC, Configurações
+    toxi_flet.py     BotWorker (thread do robô), backend e main() standalone
+    caminhos.py      Pasta de dados independente do diretório de trabalho
+    bot/             browser, scraper, evidence, actions, drive_check, ia_validator, storage, relatorio
+  garga/             Garga Intel
+toxigarga_core/      Núcleo compartilhado: events, config, cofre (segredos), history, updater
+tests/               pytest (core e garga)
+tools/verificar_exe.py   Confere que o .exe não contém segredos
+config.json          Whitelist, blacklist e textos do painel da GC
+versao.json          Metadados de versão/release
+requirements.txt     Dependências travadas (ambiente único)
+ToxiCleaner.spec, build.bat   Empacotamento (PyInstaller)
+.env.example         Modelo das variáveis de ambiente (sem valores)
 ```
 
-A interface e o robô se comunicam por uma `queue.Queue`. O robô nunca mexe nos componentes do Flet diretamente; ele envia eventos (`log`, `resultado`, `contador`, `fim`, `pedir_login`, `pedir_ok_manual`), e a interface os consome. Para pedidos que precisam de resposta humana (login e validação manual), o robô espera um `Event` que a interface dispara ao clicar em "Confirmei" ou "Cancelar".
+Cada módulo expõe `criar_visoes(page, ctx)` e só devolve controles; o shell é dono da janela. As telas ficam montadas e só alternam a visibilidade, então o robô continua rodando ao trocar de tela. Ao fechar com um robô ativo, o app avisa e, se confirmado, chama o `ao_fechar` de cada módulo.
 
-## Configuração
+Menu: Início | ToxiCleaner (Triagem, Devolver RP, Histórico GC, Invalidação em massa) | Garga (Scanner, Enforcement, Registros, Toxicidade, Alerta) | Histórico | Configurações (modo fantasma, navegador, quantidade, interface).
 
-1. Python (o venv do projeto usa 3.14) e dependências:
-   ```bash
-   pip install -r requirements.txt
-   ```
-   A versão do Flet está fixada em `0.28.3`. **Não atualize**: a partir da 1.0 a API é assíncrona e o modelo de threads do projeto quebra.
-2. (Opcional) Chave da IA:
-   ```bash
-   set GEMINI_API_KEY=sua-chave
-   ```
-3. (Opcional) `credenciais.py` com `FIREBASE_URL` e `FIREBASE_SECRET`. Hoje o código não usa Firebase; o arquivo só é lido se existir.
+## Variáveis de ambiente e segredos
+
+Copie `.env.example` para `.env` (ignorado pelo git) e preencha localmente. Nunca versione valores reais.
+
+| Variável | Para quê |
+|---|---|
+| `GEMINI_API_KEY` | Auditoria por IA do ToxiCleaner (report silencioso). Sem ela vale a regra local. |
+| `SUPABASE_URL`, `SUPABASE_KEY` | Histórico compartilhado do setor (Garga Intel / núcleo). |
+| `TOXIGARGA_ENV_PATH` | (Opcional) caminho de um `.env` fora da raiz do app. |
+
+`credenciais.py` (opcional, ignorado no git) existe só por compatibilidade e é **excluído do executável**. Credenciais do Garga ficam em `~/GargaIntelData`, fora do repositório.
+
+## Como funciona o ToxiCleaner
+
+1. **Login.** O robô abre o navegador (Edge ou Chrome) com o perfil salvo em `browser_profile/`. Se faltar sessão, a janela abre sozinha, o robô espera o login e volta ao modo fantasma.
+2. **Listagem.** Busca os reports pendentes da data informada.
+3. **Classificação** ([modulos/toxi/bot/evidence.py](modulos/toxi/bot/evidence.py)), pelo campo "Provas":
+   - sem link, ou só links de partida/perfil/busca (blacklist): **inválido**;
+   - link de domínio conhecido (YouTube, Medal, Streamable...; whitelist): **válido**;
+   - domínio desconhecido: **revisão manual**. O robô nunca decide sozinho.
+4. **Checagens extras** ([scraper.py](modulos/toxi/bot/scraper.py)): duplicados, report silencioso (hack/smurf sem toxicidade) e tags de toxicidade (racismo, antijogo etc.).
+5. **Veredito** ([actions.py](modulos/toxi/bot/actions.py)): seleciona "Inválido", preenche a observação interna `Bot - {inicial} - {motivo}` e, no modo automático, notifica e salva. No manual, espera a confirmação na interface.
+6. **Notificação:** hack/smurf sem toxicidade invalida em silêncio; toxicidade ou antijogo invalida e notifica; sem prova, link inválido e link sem acesso também notificam.
+7. **Links do Google Drive** ([drive_check.py](modulos/toxi/bot/drive_check.py)): checados num perfil dedicado (conta Google do staff), sem downloads e sem cliques.
+8. **IA** ([ia_validator.py](modulos/toxi/bot/ia_validator.py)): consulta o Gemini no caso silencioso; se indisponível, vale a regra local.
+
+O histórico local fica em `logs/processed_reports.csv`; o dashboard "Histórico GC" filtra por dia, semana, mês, 3 meses e ano.
 
 ## Regras (`config.json`)
 
-- `whitelist_dominios`: domínios que contam como prova.
-- `blacklist_padroes`: trechos de URL que não servem como prova.
-- `resultado_invalido_texto_opcao`, `comentario_staff_template`, `texto_botao_notificar`: textos usados no painel da GC.
+`whitelist_dominios`, `blacklist_padroes` e os textos do painel da GC. Ao iniciar, o app tenta baixar o `config.json` do repositório e usa o arquivo local (ao lado do `.exe`, ou o embutido) se a busca falhar.
 
-Atenção: ao iniciar, a aplicação tenta baixar o `config.json` do repositório no GitHub e só usa o arquivo local se a busca falhar. Alterações locais só valem depois de publicadas no repositório.
+## Build (executável único)
 
-## Build (PyInstaller)
-
-```bash
-pyinstaller --noconfirm --onedir --windowed --name "GC ToxiCleaner" app.py
+```bat
+build.bat
 ```
 
-## Pendências conhecidas
+Gera `dist\ToxiCleaner.exe` (PyInstaller, `--onefile`, janela sem console). Variáveis opcionais: `TOXI_DIST` e `TOXI_WORK` para gerar fora da pasta do projeto (recomendado fora da OneDrive).
 
-- O `versao.json` ainda não é consumido pelo código e a versão da interface (`VERSAO_ATUAL`) não bate com ele. O auto-update descrito em versões anteriores não está no código atual.
-- `legado/app_prototipo.py` é o protótipo antigo da interface, mantido só como referência. Pode ser apagado.
-- Devolução de RP e histórico no Firebase não fazem parte do código atual.
+- Ponto de entrada `app\main.py`; versão e nome vêm de `app/tema.py` (metadados do `.exe` incluídos).
+- Embutidos: `config.json`, `gc_logo.png`, `versao.json`, `app/assets`, cliente do Flet, driver do Playwright e todos os módulos (o shell os carrega dinamicamente).
+- Excluídos: `credenciais.py`, `.env`, perfis de navegador, logs e preferências. `tools\verificar_exe.py` lista o conteúdo do `.exe` e **falha o build** se achar algum deles.
+- O `.exe` não inclui os navegadores do Playwright; o Garga usa o Edge instalado no Windows. O Selenium baixa o driver na primeira execução (precisa de internet).
+- Nada é publicado ou enviado pelo build.
+
+## Testes
+
+```bat
+.venv\Scripts\python.exe -m pytest
+```
+
+## Pontos de atenção
+
+- Flet fixado em `0.28.3`: não atualize (a partir da 1.0 a API é assíncrona e o modelo de threads quebra). O Garga Intel foi escrito para o Flet 0.23.2 e está sendo portado.
+- Selenium (Toxi) e Playwright (Garga) convivem no mesmo processo, cada um na sua thread e no seu perfil de navegador.
+- Canal de atualização automática (`toxigarga_core/updater`) ainda não está ligado ao app: depende da escolha do canal oficial.
+- Devolução de RP e o dashboard unificado de histórico são placeholders.
