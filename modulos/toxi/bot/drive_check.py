@@ -19,6 +19,7 @@ Segurança:
 import os
 import re
 import sys
+from modulos.toxi.caminhos import raiz_dados
 import time
 import unicodedata
 from urllib.parse import urlparse
@@ -131,9 +132,7 @@ def classificar_pagina(url, titulo, texto):
 
 
 def pasta_base():
-    if getattr(sys, "frozen", False):
-        return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return raiz_dados()
 
 
 # Perfil SEPARADO do bot e do seu Chrome: só o verificador usa esta conta Google.

@@ -8,14 +8,13 @@ linhas do CSV, ou filtrar por staff/data).
 """
 import os
 import sys
+from modulos.toxi.caminhos import raiz_dados
 import csv
 from datetime import datetime
 
 
 def _base_dir():
-    if getattr(sys, "frozen", False):
-        return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return raiz_dados()
 
 
 def _log_path(config):

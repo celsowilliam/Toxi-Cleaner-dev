@@ -30,11 +30,14 @@ except ImportError:
     FIREBASE_URL = ""
     FIREBASE_SECRET = ""
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Raiz do projeto no path: permite `modulos.*` e `credenciais` de qualquer cwd.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 try:
-    from bot import browser, scraper, evidence, actions, storage, drive_check, relatorio
+    from modulos.toxi.bot import browser, scraper, evidence, actions, storage, drive_check, relatorio
 except ImportError:
     pass
+
+from modulos.toxi.caminhos import raiz_dados
 
 VERSAO_ATUAL = "2.0"
 
@@ -61,8 +64,7 @@ COLOR_PRIMARY_BTN = "#e5e5e5"
 # BACKEND CORE (FUNÇÕES E BOT WORKER)
 # ==========================================
 def pasta_do_exe():
-    if getattr(sys, "frozen", False): return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.abspath(__file__))
+    return raiz_dados()
 
 def base_dir(): return pasta_do_exe()
 
@@ -207,7 +209,7 @@ class BotWorker(threading.Thread):
 
     def run(self):
         try:
-            from bot import browser, scraper, evidence, actions
+            from modulos.toxi.bot import browser, scraper, evidence, actions
         except ImportError:
             self.log("❌ Módulos do Bot não encontrados na pasta!")
             self.fila.put(("fim", 0, 0))

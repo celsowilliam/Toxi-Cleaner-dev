@@ -1,5 +1,6 @@
 import os
 import sys
+from modulos.toxi.caminhos import raiz_dados
 import subprocess
 from selenium import webdriver
 from selenium.webdriver.edge.options import Options as EdgeOptions
@@ -33,9 +34,7 @@ def _limpar_processos_trava(navegador, perfil):
 
 def _base_dir():
     """Funciona tanto rodando o .py quanto rodando o .exe empacotado (PyInstaller)."""
-    if getattr(sys, "frozen", False):
-        return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return raiz_dados()
 
 
 def _profile_path(config):

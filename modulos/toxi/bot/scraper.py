@@ -13,7 +13,7 @@ from selenium.common.exceptions import TimeoutException, NoSuchElementException
 
 # Importação condicional da IA Fiscalizadora
 try:
-    from bot.ia_validator import audit_smurf_hack_report
+    from modulos.toxi.bot.ia_validator import audit_smurf_hack_report
 except ImportError:
     audit_smurf_hack_report = None
 

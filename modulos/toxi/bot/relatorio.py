@@ -6,7 +6,7 @@ Cada linha do CSV tem o motivo final em "resultado" (ver CATEGORIAS abaixo).
 import csv
 from datetime import datetime
 
-from bot import storage
+from modulos.toxi.bot import storage
 
 # Motivos na ordem em que aparecem no painel de estatísticas.
 CATEGORIAS = [

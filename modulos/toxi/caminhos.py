@@ -1,0 +1,18 @@
+"""Caminhos do módulo ToxiCleaner, independentes do diretório de trabalho (cwd).
+
+Os dados do usuário (config.json, preferencias_user.json, logs/, resumos/, perfis de
+navegador) ficam na RAIZ do projeto, ao lado do executável quando empacotado. A raiz é a
+pasta que contém `app/` e `modulos/`; mover os fontes de lugar não muda onde os dados ficam.
+"""
+import os
+import sys
+
+# modulos/toxi/caminhos.py -> raiz = duas pastas acima de modulos/
+RAIZ_PROJETO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def raiz_dados():
+    """Pasta dos dados: ao lado do .exe (PyInstaller) ou a raiz do projeto (rodando o .py)."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return RAIZ_PROJETO
