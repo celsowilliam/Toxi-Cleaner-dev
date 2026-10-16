@@ -119,7 +119,8 @@ class Cofre:
             return False
 
     def carregar_arquivo(self, caminho: os.PathLike, padrao: Any = None,
-                         aceitar_legado_claro: bool = True) -> Any:
+                         aceitar_legado_claro: bool = True,
+                         copiar_se_corrompido: bool = True) -> Any:
         """Le e decifra. Nao-cifrado legivel como JSON e aceito (migracao), sem sobrescrever.
 
         Em falha devolve copia de ``padrao`` e preserva o arquivo em ``.corrompido.bak``
@@ -141,10 +142,13 @@ class Cofre:
                         return dados
                     except ValueError:
                         pass
-                bak = str(caminho) + ".corrompido.bak"
-                if not os.path.exists(bak):
-                    shutil.copy2(caminho, bak)
-                log.error("Arquivo ilegivel (chave diferente ou corrompido). Copia em %s", bak)
+                if copiar_se_corrompido:
+                    bak = str(caminho) + ".corrompido.bak"
+                    if not os.path.exists(bak):
+                        shutil.copy2(caminho, bak)
+                    log.error("Arquivo ilegivel (chave diferente ou corrompido). Copia em %s", bak)
+                else:
+                    log.error("Arquivo ilegivel (chave diferente ou corrompido): %s", caminho)
         except Exception:
             log.exception("Falha ao carregar %s", caminho)
         return copy.deepcopy(padrao)
