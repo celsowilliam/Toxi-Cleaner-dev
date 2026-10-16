@@ -35,3 +35,16 @@ browser_profile_drive/
 .env.*
 !.env.example
 *.key
+
+# === GARGA INTEL / NUCLEO (uniao das regras dos repos de origem) ===
+.venv-garga/
+.pytest_cache/
+*.egg-info/
+PerfilGarga/
+data/
+credentials*.json
+google-oauth-client.json
+.streamlit/secrets.toml
+*.db
+GargaBackup*/
+*.bak
