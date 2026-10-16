@@ -355,7 +355,7 @@ class BotWorker(threading.Thread):
 
                 if self.zona_teste:
                     if eh_duplicado: status_fmt = "Inválido - Duplicado ❌ (Simulado)"
-                    elif eh_report_silencioso: status_fmt = "Inválido - Hack/Smurf ❌ (Simulado)"
+                    elif eh_report_silencioso: status_fmt = f"Inválido - {categoria} ❌ (Simulado)"
                     elif resultado["status"] == "invalido": status_fmt = "inválido ❌ (Simulado)"
                     elif resultado["status"] in ("revisao", "ambiguo"): status_fmt = "Revisão Manual ⚠️ (Simulado)"
                     else: status_fmt = "válido ✅ (Simulado)"
@@ -377,7 +377,7 @@ class BotWorker(threading.Thread):
                             callback_aguardar_manual=lambda rid=numero: self.pedir_ok_manual(rid),
                             eh_duplicado=eh_duplicado, eh_hack=eh_report_silencioso, motivo=categoria
                         )
-                        status_card = "Inválido - Duplicado ❌" if eh_duplicado else "Inválido - Hack/Smurf ❌" if eh_report_silencioso else "inválido ❌"
+                        status_card = "Inválido - Duplicado ❌" if eh_duplicado else f"Inválido - {categoria} ❌" if eh_report_silencioso else "inválido ❌"
                         self.emitir_resultado(numero, status_card, texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria=categoria)
                     except Exception as e:
                         self.log("⚠️ Ação cancelada pelo usuário ou falhou.")

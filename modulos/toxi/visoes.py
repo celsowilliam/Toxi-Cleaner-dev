@@ -28,7 +28,7 @@ from modulos.toxi.toxi_flet import (
 MSG_NOME_OBRIGATORIO = "Informe seu nome para iniciar"
 
 
-from modulos.toxi.resumo import linha_resumo, texto_parada, totais
+from modulos.toxi.resumo import categoria_do_status, linha_resumo, texto_invalidos_detalhe, texto_parada, totais
 
 
 def construir(page: ft.Page, ctx=None):
@@ -61,7 +61,6 @@ def construir(page: ft.Page, ctx=None):
             val_nome.border_color = "transparent"
         dados = {
             "nome": val_nome.value, "inicial": val_inicial.value, "modo": val_modo.value,
-            "mostrar_smurfs": cfg_smurfs.value,
             "exibir_terminal": cfg_logs.value,
             "modo_fantasma": cfg_fantasma.value,
             "navegador": val_nav.value,
@@ -110,7 +109,6 @@ def construir(page: ft.Page, ctx=None):
     # CONFIGURAÇÕES (página própria)
     # ==========================================
     cfg_fantasma = ft.Switch(value=prefs.get("modo_fantasma", True), active_color=COLOR_BRAND, on_change=auto_salvar)
-    cfg_smurfs = ft.Switch(label="Mostrar filtro de Smurfs na lista", value=prefs.get("mostrar_smurfs", False), active_color=COLOR_BRAND, on_change=auto_salvar)
     cfg_logs = ft.Switch(label="Mostrar painel de atividade", value=prefs.get("exibir_terminal", True), active_color=COLOR_BRAND, on_change=auto_salvar)
     cfg_rp_limite = ft.TextField(value=str(rp.normalizar_limite(prefs.get("rp_limite", rp.LIMITE_PADRAO))), width=120,
                                  input_filter=ft.InputFilter(allow=True, regex_string=r"^[0-9]*$", replacement_string=""),
@@ -147,36 +145,30 @@ def construir(page: ft.Page, ctx=None):
     # LISTA DE RESULTADOS (uma só, com filtros)
     # ==========================================
     lista_resultados = ft.ListView(expand=True, spacing=8, padding=ft.padding.only(right=10))
-    contagens = {"todos": 0, "valido": 0, "invalido": 0, "smurf": 0, "revisao": 0, "erro": 0}
+    contagens = {"todos": 0, "valido": 0, "invalido": 0, "hack": 0, "smurf": 0, "hacksmurf": 0, "revisao": 0, "erro": 0}
     estado_total = {"encontrados": 0}  # reports do dia achados na listagem (M)
     chips = {}
 
     CATEGORIAS = [
         ("todos", "Todos"),
         ("valido", "Válidos"),
-        ("invalido", "Inválidos"),
-        ("smurf", "Smurfs"),
+        ("hack", "Hack"),
+        ("smurf", "Smurf"),
+        ("hacksmurf", "Hack/Smurf"),
+        ("invalido", "Outros inválidos"),
         ("revisao", "Revisão"),
         ("erro", "Erros"),
     ]
 
-    CORES_CATEGORIA = {"valido": COLOR_SUCCESS, "invalido": COLOR_DANGER, "smurf": COLOR_SMURF, "revisao": COLOR_WARN, "erro": COLOR_DANGER}
+    CORES_CATEGORIA = {"valido": COLOR_SUCCESS, "invalido": COLOR_DANGER, "hack": COLOR_DANGER, "smurf": COLOR_SMURF,
+                       "hacksmurf": COLOR_DANGER, "revisao": COLOR_WARN, "erro": COLOR_DANGER}
 
-    def categoria(status):
-        st = status.lower()
-        if "erro de leitura" in st:
-            return "erro"
-        if "smurf" in st or "hack" in st or "xit" in st:
-            return "smurf" if cfg_smurfs.value else "invalido"
-        if "inválido" in st or "duplicado" in st:
-            return "invalido"
-        if "válido" in st:
-            return "valido"
-        return "revisao"
+    categoria = categoria_do_status
 
     def cor_do_status(status):
         st = status.lower()
         if "duplicado" in st: return COLOR_WARN
+        if "smurf" in st and "hack" not in st: return COLOR_SMURF
         if "hack" in st or "xit" in st: return COLOR_DANGER
         if "inválido" in st: return "#f0a0a0"
         if "válido" in st: return COLOR_SUCCESS
@@ -205,7 +197,7 @@ def construir(page: ft.Page, ctx=None):
     def atualizar_chips():
         total_processado = contagens["todos"]
         passou = contagens["valido"]
-        nao_passou = contagens["invalido"] + contagens["smurf"]  # só os invalidados; revisão e erro têm linha própria
+        nao_passou = totais(contagens, 0)["invalido_total"]  # hack + smurf + hack/smurf + outros; revisão e erro têm linha própria
         lbl_passou.value = str(passou)
         lbl_nao_passou.value = str(nao_passou)
         lbl_passou_pct.value = _pct(passou, total_processado)
@@ -217,15 +209,12 @@ def construir(page: ft.Page, ctx=None):
             cont.bgcolor = BG_INPUT if ativo else None
             texto.color = TEXT_MAIN if ativo else TEXT_MUTED
             texto.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.NORMAL
-            if chave == "smurf":
-                cont.visible = cfg_smurfs.value
-            elif chave in ("revisao", "erro"):
-                # Revisão e erros só aparecem quando há algo a mostrar.
+            if chave in ("revisao", "erro", "hacksmurf"):
+                # Revisão, erros e Hack/Smurf (caso raro) só aparecem quando há algo a mostrar.
                 cont.visible = contagens[chave] > 0 or ativo
-        lbl_resumo.value = linha_resumo(totais(contagens, estado_total["encontrados"]))
-        if filtro["atual"] == "smurf" and not cfg_smurfs.value:
-            filtro["atual"] = "todos"
-            atualizar_chips()
+        t = totais(contagens, estado_total["encontrados"])
+        lbl_resumo.value = linha_resumo(t)
+        lbl_invalidos_detalhe.value = texto_invalidos_detalhe(t)
 
     def _estado_vazio(titulo="Nenhum report nesta categoria ainda", texto="Os resultados aparecem aqui conforme a triagem avança.", icone=ft.Icons.INBOX_ROUNDED):
         return ft.Container(
@@ -297,7 +286,7 @@ def construir(page: ft.Page, ctx=None):
 
     def atualizar_contadores():
         contagens["todos"] = len(resultados_globais)
-        for chave in ("valido", "invalido", "smurf", "revisao", "erro"):
+        for chave in ("valido", "invalido", "hack", "smurf", "hacksmurf", "revisao", "erro"):
             contagens[chave] = 0
         for res in resultados_globais:
             contagens[categoria(res[1])] += 1
@@ -592,16 +581,17 @@ def construir(page: ft.Page, ctx=None):
     lbl_nao_passou = ft.Text("0", size=22, weight=ft.FontWeight.BOLD, color=COLOR_DANGER)
     lbl_passou_pct = ft.Text("—", size=12, color=TEXT_MUTED)
     lbl_nao_passou_pct = ft.Text("—", size=12, color=TEXT_MUTED)
+    lbl_invalidos_detalhe = ft.Text("Hack 0 · Smurf 0 · Hack/Smurf 0 · Outros 0", size=10, color=TEXT_MUTED, no_wrap=True)
     lbl_resumo = ft.Text("", size=11, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
                          tooltip="Válidos + inválidos + revisão + erros + sem processar = encontrados no dia")
 
-    def _placar(titulo, valor, pct, cor, dica):
+    def _placar(titulo, valor, pct, cor, dica, extra=None, largura=140):
         return ft.Container(
             content=ft.Column([
                 ft.Row([ft.Container(width=8, height=8, border_radius=4, bgcolor=cor), ft.Text(titulo, size=12, color=TEXT_MUTED)], spacing=6),
                 ft.Row([valor, pct], spacing=8, vertical_alignment=ft.CrossAxisAlignment.END),
-            ], spacing=2),
-            width=140, tooltip=dica, bgcolor=BG_INPUT, border_radius=10,
+            ] + ([extra] if extra is not None else []), spacing=2),
+            width=largura, tooltip=dica, bgcolor=BG_INPUT, border_radius=10,
             padding=ft.padding.symmetric(horizontal=14, vertical=8),
         )
 
@@ -611,7 +601,7 @@ def construir(page: ft.Page, ctx=None):
                 ft.Container(content=icone_estado, width=40, height=40, border_radius=20, bgcolor=BG_INPUT, alignment=ft.alignment.center),
                 ft.Column([lbl_estado, lbl_detalhe], spacing=2, expand=True),
                 _placar("Válidos", lbl_passou, lbl_passou_pct, COLOR_SUCCESS, "Reports que passaram"),
-                _placar("Inválidos", lbl_nao_passou, lbl_nao_passou_pct, COLOR_DANGER, "Reports invalidados pelo robô (revisão e erros aparecem na linha de resumo)"),
+                _placar("Inválidos", lbl_nao_passou, lbl_nao_passou_pct, COLOR_DANGER, "Todos os reports invalidados pelo robô; a quebra por motivo está abaixo (revisão e erros aparecem na linha de resumo)", extra=lbl_invalidos_detalhe, largura=250),
             ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             progresso,
             lbl_resumo,
@@ -773,7 +763,7 @@ def construir(page: ft.Page, ctx=None):
         _secao_config("Devolver RP", [
             _linha_config("Limite de pontos por jogador", "Valor máximo (em módulo) aceito em cada devolução ou retirada. Padrão 100.", cfg_rp_limite),
         ]),
-        _secao_config("Interface", [cfg_smurfs, cfg_logs]),
+        _secao_config("Interface", [cfg_logs]),
     ], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO)
 
 
