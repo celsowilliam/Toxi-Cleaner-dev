@@ -46,6 +46,7 @@ from .styles import (
     BG_PANEL,
     BORDER_COLOR,
     BTN_DANGER,
+    BTN_INICIAR,
     BTN_OUTLINE,
     BTN_PRIMARY,
     COLOR_TEAL,
@@ -59,7 +60,8 @@ from .styles import (
 log = logging.getLogger("garga.ui")
 
 TITULO_APP = "🛡️ Garga Intel - Enterprise Edition (HARDWARE CLUSTERING)"
-TXT_BTN_SCAN = "INICIAR VARREDURA (TURBO)"
+TXT_BTN_SCAN = "Iniciar"
+TXT_BTN_SCAN_OCUPADO = "Varrendo..."
 TXT_BTN_LOGIN = "⚠ RESOLVER LOGIN"
 TXT_BTN_BANIR = {
     MODO_SMURF: "EXECUTAR BANIMENTO",
@@ -587,17 +589,14 @@ class GargaApp:
     def _construir_controles(self):
         # --- Scanner ---
         self.txt_ids = ft.TextField(**INPUT_STYLE_MULTI, min_lines=4, max_lines=6)
-        self.chk_busca = ft.Checkbox(label="Análise Cross-Account (HWID)", value=True, fill_color=COLOR_TEAL)
         self.txt_limite = ft.TextField(
             value="5", width=60, bgcolor=BG_INPUT, border_color="transparent", border_radius=8,
             focused_border_color=COLOR_TEAL, content_padding=10,
         )
-        self.filtro = ft.Dropdown(
-            options=[ft.dropdown.Option(FILTRO_WINDOWS), ft.dropdown.Option(FILTRO_TODOS)],
-            value=FILTRO_WINDOWS, width=210, dense=True, text_size=12, content_padding=10, **DROPDOWN_STYLE,
+        self.btn_iniciar = ft.ElevatedButton(
+            TXT_BTN_SCAN, icon=ft.Icons.PLAY_ARROW_ROUNDED, style=BTN_INICIAR, height=48,
+            tooltip="Inicia a varredura dos IDs informados", on_click=self._iniciar_varredura,
         )
-        self.filtro.on_change = lambda e: self._renderizar_resultados()
-        self.btn_iniciar = ft.ElevatedButton(TXT_BTN_SCAN, style=BTN_PRIMARY, on_click=self._iniciar_varredura)
         self.lbl_status = ft.Text("Ocioso.", color=C.TEAL_400, size=12)
         self.barra_scan = ft.ProgressBar(value=0, color=C.TEAL_500, bgcolor=BG_INPUT)
         self.matrix = ft.Row(wrap=True, spacing=20, vertical_alignment=ft.CrossAxisAlignment.START)
@@ -790,8 +789,7 @@ class GargaApp:
             self.txt_ids,
             ft.Row([
                 ft.Row([
-                    self.chk_busca, ft.Container(width=5), ft.Text("Exibir:", size=12), self.filtro,
-                    ft.Container(width=5), ft.Text("Limite:"), self.txt_limite,
+                    ft.Text("Limite:"), self.txt_limite,
                 ]),
                 self.btn_iniciar,
             ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
@@ -1009,8 +1007,7 @@ class GargaApp:
         self.lbl_status_ban.value = msg
 
     def _ev_fim_varredura(self):
-        self.btn_iniciar.disabled = False
-        self.btn_iniciar.text = TXT_BTN_SCAN
+        self._btn_iniciar_estado(TXT_BTN_SCAN, ft.Icons.PLAY_ARROW_ROUNDED, False)
         self.lbl_status.value = "Análise concluída."
         self.barra_scan.value = 1
         self._toast("Busca finalizada!", "info")
@@ -1105,6 +1102,11 @@ class GargaApp:
         registrar_historico(tipo, id_, status, self._admin_id())  # fila local + nuvem; nunca levanta
         self._renderizar_registros()
 
+    def _btn_iniciar_estado(self, texto, icone, desabilitado):
+        self.btn_iniciar.text = texto
+        self.btn_iniciar.icon = icone
+        self.btn_iniciar.disabled = desabilitado
+
     def _ev_pedir_login(self):
         for btn in (self.btn_iniciar, self.btn_banir):
             btn.text = TXT_BTN_LOGIN
@@ -1155,8 +1157,7 @@ class GargaApp:
         return TXT_BTN_BANIR.get(self.cb_modo.value, TXT_BTN_BANIR[MODO_SMURF])
 
     def _restaurar_botoes(self):
-        self.btn_iniciar.text = TXT_BTN_SCAN
-        self.btn_iniciar.disabled = False
+        self._btn_iniciar_estado(TXT_BTN_SCAN, ft.Icons.PLAY_ARROW_ROUNDED, False)
         self.btn_iniciar.on_click = self._iniciar_varredura
         self.btn_banir.text = self._texto_btn_banir()
         self.btn_banir.disabled = False
@@ -1207,8 +1208,7 @@ class GargaApp:
         limite_txt = self.txt_limite.value or ""
         limite = int(limite_txt) if limite_txt.isdigit() else 0
 
-        self.btn_iniciar.text = "VARRENDO (TURBO)..."
-        self.btn_iniciar.disabled = True
+        self._btn_iniciar_estado(TXT_BTN_SCAN_OCUPADO, ft.Icons.HOURGLASS_BOTTOM_ROUNDED, True)
         self.lbl_status.value = "A preparar terreno para nova análise..."
         self.barra_scan.value = 0
         self.resultados.clear()
@@ -1217,7 +1217,7 @@ class GargaApp:
 
         self._varredura = GargaWorker(
             ids, self.fila, self.evento_login,
-            self.chk_busca.value, limite, self.chk_invisivel.value,
+            True, limite, self.chk_invisivel.value,  # análise cross-account (HWID) sempre ativa
         )
         self._varredura.start()
 
@@ -1226,7 +1226,7 @@ class GargaApp:
         if not self.resultados:
             return
 
-        apenas_win = self.filtro.value == FILTRO_WINDOWS
+        apenas_win = True  # padrão do antigo filtro "Exibir": Matches apenas Windows (o filtro foi removido)
         hoje = datetime.now()
         freq = contar_hardware(self.resultados)
         clusters = agrupar_hardware_fisico(self.resultados)

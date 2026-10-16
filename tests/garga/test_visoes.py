@@ -264,3 +264,41 @@ def test_validacao_da_prova_por_modo(app_stub):
     app._on_mudar_modo()
     app.txt_prova.value = ""
     assert app._ler_config_banimento() is None
+
+
+def test_scanner_sem_cross_account_nem_exibir_e_botao_iniciar(app_stub):
+    app = gmain.GargaApp(app_stub)
+    assert not hasattr(app, "chk_busca") and not hasattr(app, "filtro")
+
+    def textos(c, acc):
+        acc.append(getattr(c, "label", None) or getattr(c, "value", None) or "")
+        for attr in ("content", "controls"):
+            v = getattr(c, attr, None)
+            for f in (v if isinstance(v, list) else ([v] if v is not None else [])):
+                textos(f, acc)
+        return acc
+    visivel = " | ".join(str(t) for t in textos(app._layout_scanner(), []))
+    assert "Cross-Account" not in visivel and "Exibir" not in visivel and "Limite" in visivel
+    b = app.btn_iniciar
+    assert b.text == "Iniciar" and b.icon == ft.Icons.PLAY_ARROW_ROUNDED and b.disabled is not True
+    # ocupado e volta ao normal
+    app._btn_iniciar_estado(gmain.TXT_BTN_SCAN_OCUPADO, ft.Icons.HOURGLASS_BOTTOM_ROUNDED, True)
+    assert b.text == "Varrendo..." and b.disabled is True
+    app._restaurar_botoes()
+    assert b.text == "Iniciar" and b.disabled is False and b.on_click == app._iniciar_varredura
+
+
+def test_varredura_usa_cross_account_sempre_ativa_e_lista_apenas_windows(app_stub, monkeypatch):
+    capturado = {}
+
+    class WorkerFalso:
+        def __init__(self, ids, fila, ev, busca_profunda, limite, invisivel):
+            capturado.update(busca=busca_profunda)
+
+        def start(self):
+            pass
+    monkeypatch.setattr(gmain, "GargaWorker", WorkerFalso)
+    app = gmain.GargaApp(app_stub)
+    app.txt_ids.value = "2512789"
+    app._iniciar_varredura()
+    assert capturado["busca"] is True and app.btn_iniciar.text == "Varrendo..." and app.btn_iniciar.disabled
