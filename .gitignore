@@ -48,3 +48,6 @@ google-oauth-client.json
 *.db
 GargaBackup*/
 *.bak
+
+# Fila local cifrada do historico (dados do usuario)
+*.dat
