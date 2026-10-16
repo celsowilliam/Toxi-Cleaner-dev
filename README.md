@@ -87,17 +87,19 @@ O histórico local fica em `logs/processed_reports.csv`; o dashboard "Histórico
 
 `whitelist_dominios`, `blacklist_padroes` e os textos do painel da GC. Ao iniciar, o app tenta baixar o `config.json` do repositório e usa o arquivo local (ao lado do `.exe`, ou o embutido) se a busca falhar.
 
-## Build (executável único)
+## Build (pasta `ToxiCleaner`)
 
 ```bat
 build.bat
 ```
 
-Gera `dist\ToxiCleaner.exe` (PyInstaller, `--onefile`, janela sem console). Variáveis opcionais: `TOXI_DIST` e `TOXI_WORK` para gerar fora da pasta do projeto (recomendado fora da OneDrive).
+Gera a pasta `dist\ToxiCleaner\` com `ToxiCleaner.exe` + `_internal\` (PyInstaller `--onedir`, janela sem console, ~280 MB). Distribua a pasta inteira (zip). Variáveis opcionais: `TOXI_DIST` e `TOXI_WORK` para gerar fora da pasta do projeto (recomendado fora da OneDrive) e `TOXI_ONEFILE=1` para um único `.exe`.
+
+**Por que pasta e não arquivo único:** o `.exe` único extrai ~260 MB em `%TEMP%` a cada abertura. Com o disco cheio (ou antivírus segurando o arquivo) a extração falha com o diálogo `Failed to extract ... vk_swiftshader.dll: decompression resulted in return code -1`, e encerrar o processo à força deixa `_MEI*` de lixo no `%TEMP%`. A pasta não extrai nada e abre mais rápido.
 
 - Ponto de entrada `app\main.py`; versão e nome vêm de `app/tema.py` (metadados do `.exe` incluídos).
 - Embutidos: `config.json`, `gc_logo.png`, `versao.json`, `app/assets`, cliente do Flet, driver do Playwright e todos os módulos (o shell os carrega dinamicamente).
-- Excluídos: `credenciais.py`, `.env`, perfis de navegador, logs e preferências. `tools\verificar_exe.py` lista o conteúdo do `.exe` e **falha o build** se achar algum deles.
+- Excluídos: `credenciais.py`, `.env`, perfis de navegador, logs e preferências. `tools\verificar_exe.py` lista o conteúdo do pacote e **falha o build** se achar algum deles.
 - O `.exe` não inclui os navegadores do Playwright; o Garga usa o Edge instalado no Windows. O Selenium baixa o driver na primeira execução (precisa de internet).
 - Nada é publicado ou enviado pelo build.
 

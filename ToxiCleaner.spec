@@ -81,19 +81,18 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
-exe = EXE(
-    pyz,
-    a.scripts,
-    a.binaries,
-    a.datas,
-    [],
+# Padrão: pasta (onedir). O onefile extrai ~260 MB em %TEMP% a CADA abertura (e deixa lixo se o
+# processo for encerrado à força), o que falha com pouco espaço em disco ou antivírus segurando o
+# arquivo ("Failed to extract ... decompression resulted in return code -1"). Para o modo de arquivo
+# único: defina TOXI_ONEFILE=1 antes de rodar o build.
+ONEFILE = os.environ.get("TOXI_ONEFILE") == "1"
+
+_opcoes_exe = dict(
     name=NOME_EXE,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,            # UPX aumenta falsos positivos de antivírus em .exe de PyInstaller
-    upx_exclude=[],
-    runtime_tmpdir=None,
     console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -102,3 +101,9 @@ exe = EXE(
     entitlements_file=None,
     version=versao_info,
 )
+
+if ONEFILE:
+    exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], upx_exclude=[], runtime_tmpdir=None, **_opcoes_exe)
+else:
+    exe = EXE(pyz, a.scripts, [], exclude_binaries=True, **_opcoes_exe)
+    coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, upx_exclude=[], name=NOME_EXE)
