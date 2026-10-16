@@ -112,3 +112,21 @@ Na tela por partida, o valor "Pontos ganhos na partida" negativo significa ponto
 4. O motivo deve vir por padrão em "Não definido (sem notificação)"? É o padrão da página; proponho manter.
 5. Na tela por partida, enviar só as linhas preenchidas ou todas as 10 (como a página faz, com `0` nas vazias)?
    Proponho **como a página**, para ser idêntico ao uso manual.
+
+## Como o app implementa (ETAPA 2)
+
+- **Menu:** "Devolver RP" é um item com duas sub-opções, `toxi.rp_partida` (Por partida) e `toxi.rp_jogador`
+  (Por jogador). Passar o mouse abre um flyout ao lado; clicar no item expande as opções logo abaixo (toque/teclado).
+- **Robô:** `modulos/toxi/bot/rp.py` (validação, parser das páginas, operações) e `modulos/toxi/rp_worker.py` (thread,
+  login, histórico). O robô **navega direto** para `.../partida/<id>` e `.../jogador/<id>`, relê a página antes de enviar
+  (alvo existe, IDs presentes, motivo oferecido), preenche os campos da **própria página** e clica no botão dela; depois
+  confere o resultado (alert/HTTP na partida; rating antes/depois nos jogadores).
+- **Segurança:** nada é enviado sem o diálogo de confirmação (jogadores, IDs, quantidade com sinal, motivo, ação
+  devolver/retirar, aviso de notificação); valores vazios, não numéricos, zero ou acima do limite (padrão ±100 por jogador,
+  configurável em Configurações) são bloqueados antes; repetição na sessão exige marcar "enviar de novo"; Desafio/Freeze
+  exigem digitar `confirmar`. O robô e o navegador usam o perfil do ToxiBot e não rodam junto com a triagem.
+- **Histórico:** cada jogador de cada operação vira um registro `rp_devolver` ou `rp_retirar` (alvo = ID, payload =
+  quantidade, motivo, origem, estado, rating antes/depois) na fila local cifrada (`toxi_historico_nuvem.dat`) e segue para a
+  nuvem quando houver `SUPABASE_URL`/`SUPABASE_KEY`. Desafio/Freeze: `rp_desafio_alterar` / `rp_freeze_alterar`.
+- **Testes:** `tests/toxi/` (driver e página falsos, HTML anonimizado). Nenhum teste envia algo à GC.
+- **Pendente de validação real (Celso):** textos de sucesso da GC, efeito do sinal negativo e teto do servidor.

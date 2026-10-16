@@ -15,6 +15,8 @@ from types import SimpleNamespace
 import flet as ft
 
 from app.contexto import Visao
+from modulos.toxi import rp_visoes
+from modulos.toxi.bot import rp
 from modulos.toxi.toxi_flet import (
     BG_BASE, BG_CARD, BG_INPUT, BG_SURFACE, BORDER_COLOR, BORDER_HOVER, COLOR_BRAND, COLOR_DANGER,
     COLOR_PRIMARY_BTN, COLOR_SMURF, COLOR_SUCCESS, COLOR_WARN, COR_HOVER, TEXT_MAIN, TEXT_MUTED,
@@ -54,6 +56,7 @@ def construir(page: ft.Page, ctx=None):
             "exibir_terminal": cfg_logs.value,
             "modo_fantasma": cfg_fantasma.value,
             "navegador": val_nav.value,
+            "rp_limite": cfg_rp_limite.value,
         }
         # Inicial sai do nome (primeiro nome), para o comentário da GC.
         val_inicial.value = (val_nome.value or "").strip().split(" ")[0]
@@ -100,6 +103,9 @@ def construir(page: ft.Page, ctx=None):
     cfg_fantasma = ft.Switch(value=prefs.get("modo_fantasma", True), active_color=COLOR_BRAND, on_change=auto_salvar)
     cfg_smurfs = ft.Switch(label="Mostrar filtro de Smurfs na lista", value=prefs.get("mostrar_smurfs", False), active_color=COLOR_BRAND, on_change=auto_salvar)
     cfg_logs = ft.Switch(label="Mostrar painel de atividade", value=prefs.get("exibir_terminal", True), active_color=COLOR_BRAND, on_change=auto_salvar)
+    cfg_rp_limite = ft.TextField(value=str(rp.normalizar_limite(prefs.get("rp_limite", rp.LIMITE_PADRAO))), width=120,
+                                 input_filter=ft.InputFilter(allow=True, regex_string=r"^[0-9]*$", replacement_string=""),
+                                 on_change=auto_salvar, **estilo_campo)
 
     # ==========================================
     # ESTADO DA TRIAGEM
@@ -368,6 +374,10 @@ def construir(page: ft.Page, ctx=None):
         if not val_nome.value or not val_inicial.value:
             mostrar_aviso("Preencha o nome e a inicial do staff antes de iniciar.", COLOR_DANGER)
             return
+        if rp_ui.ocupado():
+            mostrar_aviso("O Devolver RP está em uso. Aguarde terminar antes de iniciar a triagem.", COLOR_WARN)
+            return
+        rp_ui.fechar_navegador()   # o navegador do RP usa o mesmo perfil da triagem
 
         resultados_globais.clear()
         txt_logs.controls.clear()
@@ -681,7 +691,6 @@ def construir(page: ft.Page, ctx=None):
             ),
         ], spacing=16, expand=True)
 
-    pagina_rp = _pagina_em_breve(ft.Icons.PAID_ROUNDED, "Devolver RP", "Devolução de RP por partida")
 
     # ==========================================
     # PÁGINA: HISTÓRICO GC (dashboard por período)
@@ -864,9 +873,22 @@ def construir(page: ft.Page, ctx=None):
             _linha_config("Navegador", "Navegador usado pelo robô.", val_nav),
             _linha_config("Quantidade máxima", "Deixe vazio para tratar todos os reports da data.", val_qtd),
         ]),
+        _secao_config("Devolver RP", [
+            _linha_config("Limite de pontos por jogador", "Valor máximo (em módulo) aceito em cada devolução ou retirada. Padrão 100.", cfg_rp_limite),
+        ]),
         _secao_config("Interface", [cfg_smurfs, cfg_logs]),
     ], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO)
 
+
+    rp_ui = rp_visoes.construir_rp(page, ctx, SimpleNamespace(
+        config_data=config_data,
+        navegador=lambda: val_nav.value or "edge",
+        headless=lambda: bool(cfg_fantasma.value),
+        limite=lambda: cfg_rp_limite.value,
+        triagem_ocupada=lambda: worker_ativo is not None and worker_ativo.is_alive(),
+        admin=lambda: (val_inicial.value or "").strip(),
+        aviso=mostrar_aviso,
+    ))
 
     # A inicial vem do primeiro nome; garante que exista já na abertura.
     if not (val_inicial.value or "").strip():
@@ -886,7 +908,8 @@ def construir(page: ft.Page, ctx=None):
                 traceback.print_exc()
 
     return SimpleNamespace(
-        pagina_triagem=pagina_triagem, pagina_rp=pagina_rp, pagina_estatisticas=pagina_estatisticas,
+        pagina_triagem=pagina_triagem, pagina_rp_partida=rp_ui.pagina_partida, pagina_rp_jogador=rp_ui.pagina_jogador,
+        rp_ocupado=rp_ui.ocupado, rp_ao_fechar=rp_ui.ao_fechar, pagina_estatisticas=pagina_estatisticas,
         pagina_config=pagina_config, abrir_modal_massa=abrir_modal_massa,
         atualizar_estatisticas=atualizar_estatisticas, atualizar_layout_colunas=atualizar_layout_colunas,
         robo_ocupado=robo_ocupado, ao_fechar=ao_fechar,
@@ -906,8 +929,14 @@ def criar_visoes(page: ft.Page, ctx=None):
               controle=h.pagina_triagem, ao_mostrar=h.atualizar_layout_colunas,
               ao_fechar=h.ao_fechar, ocupado=h.robo_ocupado,
               dica="Limpar Toxi: reports do dia"),
-        Visao(id="toxi.rp", rotulo="Devolver RP", icone=ft.Icons.PAID_ROUNDED,
-              controle=h.pagina_rp, dica="Devolução de RP por partida (em desenvolvimento)"),
+        # Devolver RP: um item de menu com duas sub-opções (flyout ao passar o mouse; clique expande).
+        Visao(id="toxi.rp_partida", rotulo="Por partida", icone=ft.Icons.SPORTS_ESPORTS_ROUNDED,
+              controle=h.pagina_rp_partida, ao_fechar=h.rp_ao_fechar, ocupado=h.rp_ocupado,
+              grupo_menu="Devolver RP", icone_grupo=ft.Icons.PAID_ROUNDED,
+              dica="Devolver RP por partida: veja quanto cada jogador perdeu"),
+        Visao(id="toxi.rp_jogador", rotulo="Por jogador", icone=ft.Icons.PERSON_ROUNDED,
+              controle=h.pagina_rp_jogador, grupo_menu="Devolver RP", icone_grupo=ft.Icons.PAID_ROUNDED,
+              dica="Devolver ou retirar RP no perfil de um jogador"),
         Visao(id="toxi.historico", rotulo="Histórico GC", icone=ft.Icons.BAR_CHART_ROUNDED,
               controle=h.pagina_estatisticas, ao_mostrar=h.atualizar_estatisticas,
               dica="Histórico GC: resultados e motivos de invalidação"),

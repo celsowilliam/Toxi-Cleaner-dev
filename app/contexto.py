@@ -29,6 +29,8 @@ class Visao:
     acao: Optional[Callable[[], None]] = None         # item de menu que executa algo em vez de trocar de tela
     secao_config: bool = False                        # True: vai para a página Configurações, não para o menu
     dica: str = ""                                    # tooltip do item de menu
+    grupo_menu: str = ""                              # visões com o mesmo grupo viram UM item com sub-opções
+    icone_grupo: Any = None                           # ícone do item do grupo (padrão: o da primeira visão)
 
 
 @dataclass

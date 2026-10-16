@@ -409,7 +409,8 @@ def main(page: ft.Page):
     # ==========================================
     paginas = {
         "triagem": h.pagina_triagem,
-        "rp": h.pagina_rp,
+        "rp_partida": h.pagina_rp_partida,
+        "rp_jogador": h.pagina_rp_jogador,
         "historico": h.pagina_estatisticas,
         "config": h.pagina_config,
     }
@@ -448,7 +449,8 @@ def main(page: ft.Page):
                          alignment=ft.alignment.center, tooltip=f"ToxiCleaner v{VERSAO_ATUAL}"),
             _item_rail("triagem", ft.Icons.FACT_CHECK_ROUNDED, "Limpar Toxi", "Limpar Toxi: reports do dia"),
             _item_rail("historico", ft.Icons.BAR_CHART_ROUNDED, "Histórico", "Histórico GC: resultados e motivos de invalidação"),
-            _item_rail("rp", ft.Icons.PAID_ROUNDED, "Devolver RP", "Devolução de RP por partida (em desenvolvimento)"),
+            _item_rail("rp_partida", ft.Icons.PAID_ROUNDED, "RP partida", "Devolver RP por partida"),
+            _item_rail("rp_jogador", ft.Icons.PERSON_ROUNDED, "RP jogador", "Devolver ou retirar RP de um jogador"),
             _item_rail(None, ft.Icons.BOLT_ROUNDED, "Invalidação", "Invalidação em massa: cole os IDs dos reports", acao=lambda: h.abrir_modal_massa(None)),
             ft.Container(expand=True),
             _item_rail("config", ft.Icons.SETTINGS_ROUNDED, "Config", "Modo fantasma, navegador, quantidade e interface"),

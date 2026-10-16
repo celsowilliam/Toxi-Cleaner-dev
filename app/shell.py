@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import threading
 import traceback
 from typing import Callable, Dict, List, Optional
 
@@ -207,22 +208,110 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     por_id.update(fixas)
 
     # ---------------- menu lateral ----------------
-    itens: Dict[str, tuple] = {}   # id -> (container, icone, texto)
+    itens: Dict[str, List[tuple]] = {}   # id -> [(container, icone, texto)] (um item pode aparecer no menu e no flyout)
     ativo = {"id": None}
+    grupos_menu: List[dict] = []         # itens com sub-opções: {"ids", "cont", "ic", "tx"}
 
-    def _item(v: Visao) -> ft.Control:
+    def _item(v: Visao, recuo: int = 0, depois=None) -> ft.Control:
         ic = ft.Icon(v.icone, size=20, color=T.TEXT_MUTED)
         tx = ft.Text(v.rotulo, size=13, color=T.TEXT_MUTED)
         acao = _g(v, "acao")
+
+        def _clique(e, vid=v.id, a=acao):
+            if depois:
+                depois()
+            if a:
+                a()
+            else:
+                mostrar(vid)
+
         cont = ft.Container(
             content=ft.Row([ic, tx], spacing=12),
-            padding=ft.padding.symmetric(horizontal=14, vertical=10), border_radius=10, ink=True,
-            tooltip=_g(v, "dica") or v.rotulo,
-            on_click=(lambda e, a=acao: a()) if acao else (lambda e, vid=v.id: mostrar(vid)),
+            padding=ft.padding.only(left=14 + recuo, right=14, top=10, bottom=10), border_radius=10, ink=True,
+            tooltip=_g(v, "dica") or v.rotulo, on_click=_clique,
         )
         if not acao:
-            itens[v.id] = (cont, ic, tx)
+            itens.setdefault(v.id, []).append((cont, ic, tx))
         return cont
+
+    # Item de menu com sub-opções (ex.: Devolver RP): passar o mouse abre um flyout ao lado; clicar expande
+    # as opções logo abaixo (para toque/teclado). O flyout fica no overlay da página, sobre o conteúdo.
+    def _item_grupo(titulo: str, icone, filhos: List[Visao]) -> ft.Control:
+        ic = ft.Icon(icone, size=20, color=T.TEXT_MUTED)
+        tx = ft.Text(titulo, size=13, color=T.TEXT_MUTED)
+        seta = ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, size=18, color=T.TEXT_FAINT)
+        estado = {"timer": None, "aberto": False}
+
+        def _ocultar_flyout():
+            flyout.visible = False
+            try:
+                page.update()
+            except Exception:
+                pass
+
+        def _cancelar_timer():
+            t = estado["timer"]
+            if t is not None:
+                t.cancel()
+                estado["timer"] = None
+
+        def _agendar_ocultar(_=None):
+            _cancelar_timer()
+            t = threading.Timer(0.25, _ocultar_flyout)
+            t.daemon = True
+            estado["timer"] = t
+            t.start()
+
+        def _entrou_no_pai(e):
+            _cancelar_timer()
+            gy, ly = getattr(e, "global_y", None), getattr(e, "local_y", None)
+            if gy is not None and ly is not None:
+                flyout.top = max(0, gy - ly - 6)
+            flyout.visible = True
+            page.update()
+
+        def _entrou_no_flyout(_=None):
+            _cancelar_timer()
+
+        def _alternar_inline(_=None):
+            _cancelar_timer()
+            flyout.visible = False
+            estado["aberto"] = not estado["aberto"]
+            sub.visible = estado["aberto"]
+            seta.name = ft.Icons.EXPAND_MORE_ROUNDED if estado["aberto"] else ft.Icons.CHEVRON_RIGHT_ROUNDED
+            page.update()
+
+        pai = ft.Container(
+            content=ft.Row([ic, tx, ft.Container(expand=True), seta], spacing=12),
+            padding=ft.padding.symmetric(horizontal=14, vertical=10), border_radius=10, ink=True,
+            tooltip=f"{titulo}: passe o mouse ou clique para ver as opções", on_click=_alternar_inline)
+        sub = ft.Column([_item(v, recuo=22) for v in filhos], spacing=2, visible=False)
+        flyout = ft.Container(
+            content=ft.Column([_item(v, depois=lambda: _ocultar_flyout()) for v in filhos], spacing=2, tight=True),
+            left=T.LARGURA_MENU - 6, top=60, visible=False, width=210, padding=6, border_radius=12,
+            bgcolor=T.BG_SURFACE, border=ft.border.all(1, T.BORDER_COLOR),
+            shadow=ft.BoxShadow(blur_radius=12, spread_radius=0, color="#00000055", offset=ft.Offset(0, 4)))
+        page.overlay.append(flyout)
+        grupos_menu.append({"ids": {v.id for v in filhos}, "cont": pai, "ic": ic, "tx": tx})
+        pai_hover = ft.GestureDetector(content=pai, on_enter=_entrou_no_pai, on_exit=_agendar_ocultar,
+                                       mouse_cursor=ft.MouseCursor.CLICK)
+        flyout.on_hover = lambda e: (_entrou_no_flyout() if str(getattr(e, "data", "")).lower() == "true"
+                                     else _agendar_ocultar())
+        return ft.Column([pai_hover, sub], spacing=2)
+
+    def _itens_da_lista(visoes: List[Visao]) -> List[ft.Control]:
+        """Itens do menu de um módulo; visões com o mesmo `grupo_menu` viram um único item com sub-opções."""
+        saida: List[ft.Control] = []
+        vistos = set()
+        for v in visoes:
+            g = _g(v, "grupo_menu", "") or ""
+            if not g:
+                saida.append(_item(v))
+            elif g not in vistos:
+                vistos.add(g)
+                filhos = [x for x in visoes if (_g(x, "grupo_menu", "") or "") == g]
+                saida.append(_item_grupo(g, _g(v, "icone_grupo") or v.icone, filhos))
+        return saida
 
     def _grupo(titulo):
         return ft.Container(
@@ -231,9 +320,9 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             padding=ft.padding.only(left=14, top=14, bottom=4))
 
     itens_menu: List[ft.Control] = [_item(fixas["inicio"]), _grupo(GRUPO_TOXI)]
-    itens_menu += [_item(v) for v in visoes_toxi]
+    itens_menu += _itens_da_lista(visoes_toxi)
     itens_menu += [_grupo(GRUPO_GARGA)]
-    itens_menu += [_item(v) for v in visoes_garga]
+    itens_menu += _itens_da_lista(visoes_garga)
     itens_menu += [ft.Container(height=8), _item(fixas["historico"]), ft.Container(expand=True), _item(fixas["config"])]
 
     menu = ft.Container(
@@ -263,11 +352,17 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             return
         for k, w in envoltorios.items():
             w.visible = k == vid
-        for k, (cont, ic, tx) in itens.items():
+        for k, lista in itens.items():
             sel = k == vid
-            cont.bgcolor = T.BG_INPUT if sel else None
-            ic.color = T.COLOR_BRAND if sel else T.TEXT_MUTED
-            tx.color = T.TEXT_MAIN if sel else T.TEXT_MUTED
+            for cont, ic, tx in lista:
+                cont.bgcolor = T.BG_INPUT if sel else None
+                ic.color = T.COLOR_BRAND if sel else T.TEXT_MUTED
+                tx.color = T.TEXT_MAIN if sel else T.TEXT_MUTED
+        for g in grupos_menu:      # o item do grupo fica realçado enquanto uma sub-opção está aberta
+            sel = vid in g["ids"]
+            g["cont"].bgcolor = T.BG_INPUT if sel else None
+            g["ic"].color = T.COLOR_BRAND if sel else T.TEXT_MUTED
+            g["tx"].color = T.TEXT_MAIN if sel else T.TEXT_MUTED
         ativo["id"] = vid
         cb = _g(por_id[vid], "ao_mostrar")
         if cb:
