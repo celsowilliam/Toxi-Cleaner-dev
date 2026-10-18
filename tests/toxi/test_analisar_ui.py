@@ -95,11 +95,11 @@ def test_painel_usa_botoes_segmentados_e_um_cartao_por_jogador():
     segs = [j["seg"] for j in p.jogadores]
     assert len(segs) == 2 and all(isinstance(s, ft.SegmentedButton) for s in segs)
     assert [s.value for s in segs[0].segments] == ["nada", "alerta", "1", "2", "3", "4", "5", "ban"]
-    assert segs[0].selected == {"nada"}
-    # o clique no botão muda a ação e recalcula o comentário
+    assert segs[0].selected == set()      # nada vem pré-selecionado, nem "Nada"
+    # o clique no botão muda a ação e recalcula o comentário (só com quem já tem decisão)
     segs[0].selected = {"2"}
     segs[0].on_change(SimpleNamespace(control=segs[0]))
-    assert p.tf_comentario.value == "Celso - C2 no 24467, nada no 235312"
+    assert p.tf_comentario.value == "Celso - C2 no 24467"
 
 
 def test_prova_e_observacao_so_aparecem_para_quem_tem_acao():
@@ -156,7 +156,8 @@ def test_comentario_e_observacao_tem_o_mesmo_estilo():
     for campo in (p.jogadores[0]["tf_obs"], p.tf_comentario):
         assert campo.label is None and campo.multiline is True and campo.min_lines == 3
     assert p.tf_comentario.bgcolor == p.jogadores[0]["tf_obs"].bgcolor
-    assert p.tf_comentario.value.startswith("Celso - ")   # continua pré-preenchido e editável
+    p.definir_acao("24467", "1")
+    assert p.tf_comentario.value.startswith("Celso - ")   # pré-preenchido e editável
 
 
 def test_painel_adiciona_jogador_extra_sem_repetir():
@@ -168,10 +169,13 @@ def test_painel_adiciona_jogador_extra_sem_repetir():
 def test_painel_simular_valida_e_so_chama_o_callback():
     env = []
     p = _painel(env, nome="")
+    p.definir_acao("24467", "nada")
+    p.definir_acao("235312", "nada")
     p.simular(None)
     assert env == [] and "Nome do admin é obrigatório" in p.msg.value   # nada sai sem validar
     p2 = _painel(env)
     p2.definir_acao("24467", "1")
+    p2.definir_acao("235312", "nada")
     p2.simular(None)
     assert len(env) == 1 and env[0]["resultado"] == "Cartão 1"
     a, b = env[0]["jogadores"]
@@ -180,14 +184,89 @@ def test_painel_simular_valida_e_so_chama_o_callback():
     assert b["acao"] == "nada" and b["observacao"] == "" and b["prova"] == ""   # "Nada" não leva prova/obs
     p3 = _painel(env)
     p3.definir_acao("24467", "1")
+    p3.definir_acao("235312", "nada")
     p3.definir_prova("24467", "nova")   # nova prova sem link: não deixa simular
     p3.simular(None)
     assert len(env) == 1 and "link da nova prova do jogador 24467" in p3.msg.value
     p4 = _painel(env)
     p4.definir_acao("24467", "alerta")
+    p4.definir_acao("235312", "nada")
     p4.jogadores[0]["tf_obs"].value = "  "
     p4.simular(None)
-    assert len(env) == 1 and "observação do jogador 24467" in p4.msg.value
+    assert len(env) == 1 and "Faltam 1 jogador" in p4.msg.value and "24467" in p4.msg.value
+
+
+# ---- cartão recolhível, pendente x julgado, contador e ordem do painel ----
+def test_jogador_comeca_pendente_e_nada_precisa_ser_escolhido_de_proposito():
+    p = _painel([])
+    a, b = p.jogadores
+    assert a["acao"] is None and a["chip"].content.value == "Pendente" and a["selo"].value == "Sem decisão"
+    assert p.txt_contador.value == "0 de 2 jogadores julgados"
+    p.definir_acao("24467", "nada")
+    assert a["chip"].content.value == "Julgado" and a["selo"].value == "Nada"
+    assert p.txt_contador.value == "1 de 2 jogadores julgados"
+
+
+def test_botao_final_so_libera_com_todos_julgados_e_mostra_a_razao():
+    env = []
+    p = _painel(env)
+    assert p.btn_final.disabled and p.txt_faltam.value == "Faltam 2 jogadores para finalizar a análise"
+    p.definir_acao("24467", "2")
+    assert p.btn_final.disabled and p.txt_faltam.value == "Faltam 1 jogador para finalizar a análise"
+    p.simular(None)                                     # mesmo chamando direto, nada sai
+    assert env == [] and "Faltam 1 jogador" in p.msg.value and "235312" in p.msg.value
+    p.definir_acao("235312", "alerta")
+    assert not p.btn_final.disabled and p.txt_faltam.value == "" and p.txt_contador.value == "2 de 2 jogadores julgados"
+    p.simular(None)
+    assert len(env) == 1
+
+
+def test_jogador_com_acao_mas_sem_dados_continua_pendente():
+    p = _painel([])
+    a = p.jogadores[0]
+    p.definir_acao("24467", "alerta")
+    assert a["chip"].content.value == "Julgado"
+    a["tf_obs"].value = ""                    # observação apagada
+    p.recalcular()
+    assert a["chip"].content.value == "Pendente" and p.txt_contador.value == "0 de 2 jogadores julgados"
+
+
+def test_jogador_adicionado_manualmente_entra_pendente_no_contador():
+    p = _painel([])
+    p.definir_acao("24467", "nada")
+    p.definir_acao("235312", "nada")
+    assert not p.btn_final.disabled
+    p.adicionar("999")
+    p.recalcular()
+    assert p.btn_final.disabled and p.txt_contador.value == "2 de 3 jogadores julgados"
+
+
+def test_cartao_recolhe_e_reabre_e_so_conclui_quem_esta_julgado():
+    p = _painel([])
+    a = p.jogadores[0]
+    p.concluir_jogador("24467")                      # pendente: não recolhe
+    assert a["corpo"].visible and not a["recolhido"]
+    p.definir_acao("24467", "1")
+    assert a["btn_concluir"].visible
+    p.concluir_jogador("24467")
+    assert not a["corpo"].visible and a["recolhido"] and a["tx_nick"].visible   # sobra a linha fina
+    a["btn_recolher"].on_click(None)
+    assert a["corpo"].visible and not a["recolhido"]
+
+
+def test_clicar_de_novo_na_acao_escolhida_nao_desfaz():
+    p = _painel([])
+    a = p.jogadores[0]
+    p.definir_acao("24467", "3")
+    a["seg"].selected = set()
+    a["seg"].on_change(SimpleNamespace(control=a["seg"]))
+    assert a["acao"] == "3" and a["seg"].selected == {"3"}
+
+
+def test_resultado_e_comentario_ficam_logo_abaixo_do_resumo_antes_dos_jogadores():
+    p = _painel([])
+    titulos = [t.value for t in _achar(p.controle, ft.Text) if t.value in ("Resumo do report", "Resultado e Comentário da Staff", "Jogadores")]
+    assert titulos == ["Resumo do report", "Resultado e Comentário da Staff", "Jogadores"]
 
 
 def _achar(c, tipo, acc=None):
@@ -332,6 +411,7 @@ def test_simular_durante_a_limpeza_nao_mexe_no_robo(toxi):
     assert _esperar(lambda: 10 in toxi.paineis)
     p = toxi.paineis[10]
     p.definir_acao("24467", "1")
+    p.definir_acao("235312", "nada")
     p.simular(None)                  # só abre a confirmação em simulação
     assert toxi.fila_eventos.empty()  # nada foi enviado ao robô/plataforma
     assert 10 in toxi.analisados
