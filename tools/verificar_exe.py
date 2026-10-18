@@ -5,6 +5,9 @@ Uso: python tools/verificar_exe.py dist\\ToxiCleaner            (pasta onedir: e
 Lê o sumário (TOC) do arquivo PyInstaller e, na pasta, a lista de arquivos, sem executar o programa.
 Sai com código 1 se achar algo proibido, 2 se não conseguir ler. Também confere que o essencial existe.
 """
+import base64
+import json
+import marshal
 import os
 import re
 import sys
@@ -24,6 +27,82 @@ PROIBIDOS = [
     r"service_account[^\\/]*\.json$",   # chave de conta de serviço (os módulos google.oauth2.service_account são só código)
     r"google-oauth-client",
 ]
+# Padrões de CONTEÚDO (alta especificidade, para não acusar código de bibliotecas).
+PADROES_CONTEUDO = [
+    ("chave de API Google (AIza...)", re.compile(rb"AIza[0-9A-Za-z_-]{35}")),
+    ("segredo de cliente OAuth Google (GOCSPX-)", re.compile(rb"GOCSPX-[0-9A-Za-z_-]{20,}")),
+    ("chave secreta Supabase (sb_secret_)", re.compile(rb"sb_secret_[0-9A-Za-z_-]{16,}")),
+    ("chave privada PEM com corpo", re.compile(rb"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:\[rn]|\s)*[A-Za-z0-9+/]{40,}")),
+    ("JWT", re.compile(rb"eyJ[A-Za-z0-9_-]{10,}\.(eyJ[A-Za-z0-9_-]{10,})\.[A-Za-z0-9_-]{10,}")),
+    ("FIREBASE_SECRET/SERVICE_ROLE atribuído", re.compile(rb"(?i)(firebase_secret|service_role_key|supabase_service_role)[\"']?\s*[:=]\s*[\"'][^\"']{8,}")),
+]
+EXTENSOES_TEXTO = (".json", ".txt", ".py", ".env", ".cfg", ".ini", ".toml", ".yaml", ".yml", ".csv", ".md", ".html", ".js")
+LIMITE_ARQUIVO = 8 * 1024 * 1024
+
+
+def _jwt_de_servico(bruto):
+    """JWT do Supabase com role service_role (anon/authenticated são públicos por desenho)."""
+    try:
+        corpo = bruto.split(b".")[1]
+        dados = json.loads(base64.urlsafe_b64decode(corpo + b"=" * (-len(corpo) % 4)))
+        return dados.get("role") == "service_role"
+    except Exception:
+        return False
+
+
+def varrer_conteudo(nome, dados):
+    """Devolve descrições (sem o valor) dos segredos achados em `dados` (bytes)."""
+    achados = []
+    for rotulo, padrao in PADROES_CONTEUDO:
+        for m in padrao.finditer(dados):
+            if rotulo == "JWT" and not _jwt_de_servico(m.group(0)):
+                continue
+            achados.append(f"{nome}: {rotulo if rotulo != 'JWT' else 'JWT service_role'}")
+            break
+    return achados
+
+
+def conteudos_do_exe(caminho_exe):
+    """(nome, bytes) dos módulos do PYZ (constantes serializadas) para varredura."""
+    from PyInstaller.archive.readers import CArchiveReader, ZlibArchiveReader
+    leitor = CArchiveReader(caminho_exe)
+    for nome in list(leitor.toc.keys()):
+        if str(nome).endswith(".pyz"):
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".pyz") as f:
+                f.write(leitor.extract(nome))
+                tmp = f.name
+            try:
+                z = ZlibArchiveReader(tmp)
+                for modulo in z.toc.keys():
+                    try:
+                        yield str(modulo), marshal.dumps(z.extract(modulo))
+                    except Exception:
+                        continue
+            finally:
+                os.unlink(tmp)
+
+
+def conteudos_da_pasta(pasta):
+    for dirpath, _d, arquivos in os.walk(pasta):
+        for a in arquivos:
+            caminho = os.path.join(dirpath, a)
+            if a.lower().endswith(EXTENSOES_TEXTO) and os.path.getsize(caminho) <= LIMITE_ARQUIVO:
+                with open(caminho, "rb") as f:
+                    yield os.path.relpath(caminho, pasta), f.read()
+
+
+def varrer_pacote(alvo):
+    achados = []
+    exe = os.path.join(alvo, "ToxiCleaner.exe") if os.path.isdir(alvo) else alvo
+    fontes = [conteudos_do_exe(exe)]
+    if os.path.isdir(alvo):
+        fontes.append(conteudos_da_pasta(alvo))
+    for fonte in fontes:
+        for nome, dados in fonte:
+            achados += varrer_conteudo(nome, dados)
+    return achados
+
+
 ESPERADOS = ["config.json", "versao.json", "gc_logo.png", "grade_20.png", "modulos.toxi.visoes",
              "modulos.garga", "toxigarga_core", "app.shell"]
 
@@ -70,6 +149,11 @@ def main():
     faltando = [e for e in ESPERADOS if not any(e in n for n in nomes)]
     for f in faltando:
         print(f"AVISO: não encontrei '{f}' no pacote")
+    try:
+        achados += varrer_pacote(sys.argv[1])
+    except Exception as e:
+        print(f"ERRO: varredura de conteúdo falhou: {e}")
+        return 2
     if achados:
         print("PROIBIDO no pacote:")
         for a in sorted(set(achados)):
