@@ -23,7 +23,11 @@ import os
 from pathlib import Path
 from typing import Optional, Union
 
+from .assinatura import ChavePublica, verificar_manifesto
 from .atualizador import SUFIXO_META, SUFIXO_NOVO
+from .chave_publica import chave_embutida
+from .erros import ErroAtualizacao
+from .manifesto import Manifesto
 from .protegidos import exigir_nao_protegido
 
 SUFIXO_ANTIGO = ".antigo"
@@ -45,8 +49,14 @@ def _descartar(*caminhos: Path) -> None:
             pass
 
 
-def aplicar_pendente(caminho_exe: Union[str, Path]) -> Optional[str]:
-    """Aplica `<exe>.novo` se existir e estiver íntegro. Devolve a versão aplicada, ou None."""
+def aplicar_pendente(caminho_exe: Union[str, Path], chave_publica: Optional[ChavePublica] = None,
+                     exigir_assinatura: bool = True) -> Optional[str]:
+    """Aplica `<exe>.novo` se existir e estiver íntegro. Devolve a versão aplicada, ou None.
+
+    Além de tamanho/SHA-256, revalida a ASSINATURA do manifesto guardado no `.novo.json`
+    (quem só escreve ao lado do exe não consegue forjar a pendência). Sem chave pública
+    (nem embutida) e com assinatura exigida, recusa e descarta a pendência.
+    """
     exe = Path(caminho_exe)
     novo = exe.with_name(exe.name + SUFIXO_NOVO)
     meta = exe.with_name(exe.name + SUFIXO_META)
@@ -59,7 +69,16 @@ def aplicar_pendente(caminho_exe: Union[str, Path]) -> Optional[str]:
         dados = json.loads(meta.read_text(encoding="utf-8"))
         ok = (novo.stat().st_size == dados["tamanho"]
               and _sha256_arquivo(novo) == str(dados["sha256"]).lower())
-    except (OSError, ValueError, KeyError, TypeError):
+        if ok:
+            chave = chave_publica if chave_publica is not None else chave_embutida()
+            if chave is not None or exigir_assinatura:
+                if chave is None:
+                    raise ErroAtualizacao("assinatura exigida sem chave pública")
+                m = Manifesto.de_dict(dados["manifesto"])
+                verificar_manifesto(m, chave)
+                ok = (m.sha256.lower() == str(dados["sha256"]).lower() and m.tamanho == dados["tamanho"]
+                      and m.versao == str(dados.get("versao")))
+    except (OSError, ValueError, KeyError, TypeError, ErroAtualizacao):
         ok = False
     if not ok:  # pendência adulterada/incompleta: descarta e mantém o exe atual
         _descartar(novo, meta)

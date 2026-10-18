@@ -1,4 +1,4 @@
-"""Cofre de segredos por usuário/PC: nome -> valor, protegido por DPAPI.
+r"""Cofre de segredos por usuário/PC: nome -> valor, protegido por DPAPI.
 
 O arquivo fica fora da OneDrive (``%LOCALAPPDATA%\GargaIntel\cofre``) e só a mesma conta do
 Windows, na mesma máquina, consegue abri-lo. Os valores nunca aparecem em ``repr``, mensagens de

@@ -33,6 +33,13 @@ class Manifesto:
         }
         return json.dumps(corpo, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
+    def para_dict(self) -> dict:
+        """Manifesto completo (inclui a assinatura) para guardar junto do artefato baixado."""
+        d = json.loads(self.dados_assinados().decode("utf-8"))
+        if self.assinatura:
+            d["assinatura"] = self.assinatura
+        return d
+
     @classmethod
     def de_dict(cls, dados: Mapping[str, Any]) -> "Manifesto":
         if not isinstance(dados, Mapping):

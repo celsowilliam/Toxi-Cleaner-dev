@@ -81,9 +81,18 @@ class FonteHttp(Fonte):
     def _abrir(self, url: str):
         self._checar(url)
         req = urllib.request.Request(url, headers={"User-Agent": "toxigarga-updater"})
+        fonte = self
+
+        class _Redirecionamento(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                fonte._checar(newurl)  # redirecionamento https -> http (fora do local) é recusado
+                return super().redirect_request(req, fp, code, msg, headers, newurl)
+
         try:
-            return urllib.request.urlopen(req, timeout=self.timeout)  # esquema validado acima
+            return urllib.request.build_opener(_Redirecionamento).open(req, timeout=self.timeout)
         except Exception as e:
+            if isinstance(e, ErroFonte):
+                raise
             raise ErroFonte(f"falha de rede: {e}") from None
 
     def ler_manifesto(self) -> bytes:

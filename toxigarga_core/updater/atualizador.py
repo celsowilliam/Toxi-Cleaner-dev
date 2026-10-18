@@ -17,6 +17,7 @@ from ..events.contrato import MODULO_SHELL, Evento
 from .assinatura import ChavePublica, verificar_manifesto
 from .erros import ErroAssinatura, ErroIntegridade
 from .fontes import Fonte
+from .chave_publica import chave_embutida
 from .manifesto import Manifesto
 from .protegidos import exigir_nao_protegido
 from .versao import e_mais_nova
@@ -47,13 +48,15 @@ class Atualizador:
         versao_atual: str,
         caminho_exe: Union[str, Path],
         chave_publica: Optional[ChavePublica] = None,
-        exigir_assinatura: bool = False,
+        exigir_assinatura: bool = True,
         emitir: Optional[Callable[[Evento], None]] = None,
     ):
         self.fonte = fonte
         self.versao_atual = versao_atual
         self.caminho_exe = Path(caminho_exe)
-        self.chave_publica = chave_publica
+        # Sem chave informada, usa a chave pública embutida (se houver). Padrão seguro:
+        # a assinatura é OBRIGATÓRIA; só testes desligam explicitamente.
+        self.chave_publica = chave_publica if chave_publica is not None else chave_embutida()
         self.exigir_assinatura = exigir_assinatura
         self.emitir = emitir
 
@@ -99,7 +102,8 @@ class Atualizador:
             os.replace(tmp, destino)
             meta.write_text(
                 json.dumps({"versao": manifesto.versao, "sha256": manifesto.sha256.lower(),
-                            "tamanho": manifesto.tamanho}, ensure_ascii=False),
+                            "tamanho": manifesto.tamanho, "manifesto": manifesto.para_dict()},
+                           ensure_ascii=False),
                 encoding="utf-8",
             )
             return destino

@@ -10,10 +10,24 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from toxigarga_core.updater import (
-    Atualizador, ErroAssinatura, ErroFonte, ErroIntegridade, ErroManifesto, FonteArquivo,
-    FonteHttp, Manifesto, aplicar_pendente, e_mais_nova, e_protegido, limpar_antigo,
+    Atualizador as _AtualizadorReal, ErroAssinatura, ErroFonte, ErroIntegridade, ErroManifesto, FonteArquivo,
+    FonteHttp, Manifesto, aplicar_pendente as _aplicar_real, e_mais_nova, e_protegido, limpar_antigo,
     parse_versao,
 )
+
+
+
+def Atualizador(*a, **k):
+    """Fluxos sem assinatura: desliga a exigência (o padrão real é exigir)."""
+    if "chave_publica" not in k and "exigir_assinatura" not in k:
+        k["exigir_assinatura"] = False
+    return _AtualizadorReal(*a, **k)
+
+
+def aplicar_pendente(exe, **k):
+    k.setdefault("exigir_assinatura", False)
+    return _aplicar_real(exe, **k)
+
 
 CONTEUDO_NOVO = b"EXE-NOVO-v2" * 5000
 CONTEUDO_ANTIGO = b"EXE-ANTIGO-v1"
@@ -343,3 +357,76 @@ def test_fonte_http_recusa_http_nao_local():
     with pytest.raises(ErroFonte):
         FonteHttp("http://exemplo.invalid/manifesto.json")
     FonteHttp("https://exemplo.invalid/manifesto.json")  # https é aceito (sem acessar a rede)
+
+
+# ---------------------------------------------------------------- T9: padrão seguro
+def test_padrao_exige_assinatura(pasta_canal, instalacao):
+    exe, _ = instalacao
+    escrever_manifesto(pasta_canal, manifesto_dict("2.0"))
+    up = _AtualizadorReal(FonteArquivo(pasta_canal / "manifesto.json"), "1.0", exe)
+    with pytest.raises(ErroAssinatura):
+        up.verificar()
+    assert not exe.with_name(exe.name + ".novo").exists()
+
+
+def test_aplicar_revalida_assinatura_do_meta(pasta_canal, instalacao):
+    exe, _ = instalacao
+    privada = Ed25519PrivateKey.generate()
+    escrever_manifesto(pasta_canal, assinar(manifesto_dict("2.0"), privada))
+    up = _AtualizadorReal(FonteArquivo(pasta_canal / "manifesto.json"), "1.0", exe,
+                          chave_publica=privada.public_key())
+    up.atualizar()
+    assert _aplicar_real(exe, chave_publica=privada.public_key()) == "2.0"
+    assert exe.read_bytes() == CONTEUDO_NOVO
+
+
+def test_pendencia_forjada_sem_assinatura_e_descartada(pasta_canal, instalacao):
+    """Atacante escreve .novo e .novo.json coerentes (sha/tamanho), mas não sabe assinar."""
+    exe, _ = instalacao
+    falso = b"EXE-MALICIOSO" * 100
+    exe.with_name(exe.name + ".novo").write_bytes(falso)
+    exe.with_name(exe.name + ".novo.json").write_text(json.dumps(
+        {"versao": "9.9", "sha256": sha(falso), "tamanho": len(falso)}), encoding="utf-8")
+    assert _aplicar_real(exe, chave_publica=Ed25519PrivateKey.generate().public_key()) is None
+    assert exe.read_bytes() == CONTEUDO_ANTIGO
+    assert not exe.with_name(exe.name + ".novo").exists()
+
+
+def test_pendencia_com_manifesto_assinado_por_outra_chave_e_descartada(pasta_canal, instalacao):
+    exe, _ = instalacao
+    outra = Ed25519PrivateKey.generate()
+    legitima = Ed25519PrivateKey.generate()
+    escrever_manifesto(pasta_canal, assinar(manifesto_dict("2.0"), outra))
+    _AtualizadorReal(FonteArquivo(pasta_canal / "manifesto.json"), "1.0", exe,
+                     chave_publica=outra.public_key()).atualizar()
+    assert _aplicar_real(exe, chave_publica=legitima.public_key()) is None
+    assert exe.read_bytes() == CONTEUDO_ANTIGO
+
+
+def test_aplicar_sem_chave_e_exigindo_assinatura_descarta(pasta_canal, instalacao):
+    exe, _ = instalacao
+    escrever_manifesto(pasta_canal, manifesto_dict("2.0"))
+    Atualizador(FonteArquivo(pasta_canal / "manifesto.json"), "1.0", exe).atualizar()
+    assert _aplicar_real(exe) is None
+    assert exe.read_bytes() == CONTEUDO_ANTIGO
+
+
+def test_redirect_https_para_http_externo_e_recusado(monkeypatch):
+    import urllib.request
+    f = FonteHttp("https://exemplo.test/manifesto.json")
+    h = None
+
+    class Resp:  # captura o handler de redirecionamento montado em _abrir
+        pass
+
+    def fake_build_opener(*handlers):
+        nonlocal h
+        h = handlers[0]
+        raise RuntimeError("parar aqui")
+
+    monkeypatch.setattr(urllib.request, "build_opener", fake_build_opener)
+    with pytest.raises(ErroFonte):
+        f._abrir("https://exemplo.test/m.json")
+    req = urllib.request.Request("https://exemplo.test/m.json")
+    with pytest.raises(ErroFonte, match="não permitida"):
+        h().redirect_request(req, None, 302, "Found", {}, "http://malvado.test/exe")
