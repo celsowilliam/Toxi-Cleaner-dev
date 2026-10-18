@@ -77,6 +77,9 @@ def _placeholder(icone, titulo: str, descricao: str, motivo: Optional[str] = Non
     ], spacing=16, expand=True)
 
 
+INTERVALO_ARRASTO_S = 1 / 30      # o arrasto da barra atualiza no máximo ~30 vezes por segundo
+
+
 def _logo_menu(tamanho: int = 32):
     """Emblema da GC para o topo do menu; sem o arquivo, cai no escudo antigo (nunca derruba a interface)."""
     try:
@@ -377,7 +380,8 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     linha_alca = ft.Container(width=2, bgcolor=T.BORDER_COLOR, border_radius=1, animate=ft.Animation(120, ft.AnimationCurve.EASE_OUT))
     corpo_alca = ft.Container(content=linha_alca, width=MA.LARGURA_ALCA, alignment=ft.alignment.center,
                               animate=ft.Animation(160, ft.AnimationCurve.EASE_OUT))
-    arrasto = {"ativo": False, "hover": False, "largura": 0.0, "ultimo_toque": 0.0}
+    arrasto = {"ativo": False, "hover": False, "largura": 0.0, "ultimo_toque": 0.0, "x0": None, "w0": 0.0,
+               "ultimo_tick": 0.0, "pendente": False, "atualizacoes": 0}
 
     def _realcar_alca():
         ativa = arrasto["ativo"] or arrasto["hover"]
@@ -390,28 +394,69 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
     def _passou_mouse(e):
         arrasto["hover"] = True
-        _realcar_alca()
+        if not arrasto["ativo"]:
+            _realcar_alca()
 
     def _saiu_mouse(e):
         arrasto["hover"] = False
-        _realcar_alca()
+        if not arrasto["ativo"]:
+            _realcar_alca()
 
     def _arrasto_inicio(e):
         arrasto["ativo"] = True
-        arrasto["largura"] = float(menu.width or 0)
+        arrasto["w0"] = arrasto["largura"] = float(menu.width or 0)
+        arrasto["x0"] = getattr(e, "global_x", None)
+        arrasto["pendente"] = False
+        arrasto["ultimo_tick"] = 0.0
+        menu.animate = None            # sem animação a cada pixel: só o snap anima
         _realcar_alca()
 
-    def _arrasto_move(e):
-        """Redimensiona em tempo real; ao cruzar um limiar a barra encaixa (com animação) no outro modo."""
-        arrasto["largura"] = max(0.0, min(MA.LARGURA_COMPLETA_MAX + 40.0, arrasto["largura"] + float(getattr(e, "delta_x", 0) or 0)))
+    def _largura_do_evento(e):
+        """Largura alvo. Prefere a posição absoluta do mouse (não perde nada se o cliente pular eventos)."""
+        gx = getattr(e, "global_x", None)
+        if arrasto["x0"] is not None and isinstance(gx, (int, float)):
+            alvo = arrasto["w0"] + (gx - arrasto["x0"])
+        else:
+            alvo = arrasto["largura"] + float(getattr(e, "delta_x", 0) or 0)
+        return max(0.0, min(MA.LARGURA_COMPLETA_MAX + 40.0, alvo))
+
+    def _aplicar_arrasto():
+        """Aplica a última largura pedida. Dentro do mesmo modo só a largura da barra muda (menu.update()):
+        nada de page.update(), de percorrer os itens, de persistir ou de tocar na tela ativa."""
+        arrasto["pendente"] = False
+        arrasto["ultimo_tick"] = time.monotonic()
         w = arrasto["largura"]
         modo = MA.modo_para_largura(w)
-        mudou = modo != estado_menu["modo"]
-        _definir_menu(modo, salvar=False, largura=w if modo == "expandido" else None, animar=mudou)
+        if modo != estado_menu["modo"]:      # cruzou um limiar: encaixe (único momento com animação e ajuste completo)
+            _definir_menu(modo, salvar=False, largura=w if modo == "expandido" else None, animar=True)
+            arrasto["atualizacoes"] += 1
+            return
+        if modo != "expandido":
+            return
+        nova = MA.limitar_completa(w, _largura_janela())
+        if nova == menu.width:
+            return
+        menu.animate = None
+        menu.width = nova
+        estado_menu["largura"] = nova
+        arrasto["atualizacoes"] += 1
+        try:
+            menu.update()
+        except Exception:
+            pass
+
+    def _arrasto_move(e):
+        """Coalesce: guarda só a última largura e aplica no máximo ~30 vezes por segundo."""
+        arrasto["largura"] = _largura_do_evento(e)
+        arrasto["pendente"] = True
+        if time.monotonic() - arrasto["ultimo_tick"] >= INTERVALO_ARRASTO_S:
+            _aplicar_arrasto()
 
     def _arrasto_fim(e):
+        if arrasto["pendente"]:
+            _aplicar_arrasto()
         arrasto["ativo"] = False
-        _definir_menu(estado_menu["modo"], salvar=True)
+        _definir_menu(estado_menu["modo"], salvar=True)    # uma única vez: ajusta tudo, anima o assentamento e persiste
         _realcar_alca()
 
     def _clicou_na_alca(e):
@@ -424,6 +469,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     alca = ft.GestureDetector(
         content=corpo_alca, mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
         on_enter=_passou_mouse, on_exit=_saiu_mouse, on_tap=_clicou_na_alca,
+        drag_interval=int(INTERVALO_ARRASTO_S * 1000), hover_interval=100,
         on_horizontal_drag_start=_arrasto_inicio, on_horizontal_drag_update=_arrasto_move, on_horizontal_drag_end=_arrasto_fim,
     )
 
@@ -599,7 +645,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             "envoltorios": envoltorios, "itens": itens, "encerrar": encerrar,
             "ao_evento_janela": ao_evento_janela, "robo_rodando": _robo_rodando,
             "definir_menu": _definir_menu, "estado_menu": estado_menu, "alca": alca, "linha_alca": linha_alca,
-            "corpo_alca": corpo_alca, "arrasto": {"inicio": _arrasto_inicio, "move": _arrasto_move, "fim": _arrasto_fim}}
+            "corpo_alca": corpo_alca, "arrasto_estado": arrasto, "arrasto": {"inicio": _arrasto_inicio, "move": _arrasto_move, "fim": _arrasto_fim}}
 
 
 def main(page: ft.Page):

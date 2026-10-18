@@ -39,6 +39,12 @@ def test_estado_salvo_nunca_confia_no_armazenamento():
 
 
 # ---- a alça no shell ----
+@pytest.fixture(autouse=True)
+def _sem_throttle_nos_testes_de_logica(request, monkeypatch):
+    if "desempenho" not in request.node.name:
+        monkeypatch.setattr(shell, "INTERVALO_ARRASTO_S", 0.0)
+
+
 def _arrastar(h, *deltas):
     a = h["arrasto"]
     a["inicio"](None)
@@ -163,3 +169,63 @@ def test_flyout_do_devolver_rp_mostra_icone_e_rotulo_mesmo_com_a_barra_em_icones
     assert all(not isinstance(c, ft.Container) or c.tooltip is None for c in _todos(flyout))   # sem tooltip cobrindo
     icones = [c for c in _todos(flyout) if isinstance(c, ft.Icon)]
     assert len(icones) >= 2
+
+
+# ---- desempenho do arrasto: leve, coalescido e sem tocar na página ----
+def test_arrasto_desempenho_200_eventos_em_rajada_geram_poucas_atualizacoes():
+    import time
+    page, h = _montar()
+    contagem = {"menu": 0}
+    h["menu"].update = lambda: contagem.__setitem__("menu", contagem["menu"] + 1)
+    page.update.reset_mock()
+    a = h["arrasto"]
+    t0 = time.perf_counter()
+    a["inicio"](SimpleNamespace(global_x=300))
+    for i in range(200):                                              # rajada: todos dentro da mesma janela de 33 ms
+        a["move"](SimpleNamespace(global_x=300 + (i % 40), delta_x=1))
+    gasto = time.perf_counter() - t0
+    assert page.update.call_count == 0                                 # nunca a página inteira durante o arrasto
+    assert contagem["menu"] <= 3 and h["arrasto_estado"]["atualizacoes"] <= 3
+    assert gasto < 0.5
+    a["fim"](None)
+    assert page.update.call_count <= 2                                 # só ao soltar (assentamento + persistência)
+
+
+def test_arrasto_desempenho_eventos_espalhados_respeitam_30hz_e_nao_persistem_no_meio():
+    import time
+    page, h = _montar()
+    contagem = {"menu": 0}
+    h["menu"].update = lambda: contagem.__setitem__("menu", contagem["menu"] + 1)
+    page.client_storage.set.reset_mock()
+    a = h["arrasto"]
+    a["inicio"](SimpleNamespace(global_x=0))
+    t0 = time.perf_counter()
+    for i in range(200):
+        a["move"](SimpleNamespace(global_x=i % 70))                     # vai e volta dentro do modo completo
+        time.sleep(0.002)
+    decorrido = time.perf_counter() - t0
+    assert contagem["menu"] <= int(decorrido * 30) + 3                # no máximo ~30 por segundo
+    assert page.client_storage.set.call_count == 0                    # nada de I/O durante o arrasto
+    assert h["menu"].animate is None                                  # sem animação a cada pixel
+    a["fim"](None)
+    assert page.client_storage.set.call_count == 2 and h["menu"].animate is not None   # persiste e anima só ao soltar
+
+
+def test_arrasto_usa_a_posicao_absoluta_do_mouse_e_o_ultimo_evento_pendente_nao_se_perde():
+    page, h = _montar()
+    a = h["arrasto"]
+    a["inicio"](SimpleNamespace(global_x=500))
+    a["move"](SimpleNamespace(global_x=520))                           # aplica
+    shell.INTERVALO_ARRASTO_S = 10.0                                   # a partir daqui tudo é coalescido
+    try:
+        a["move"](SimpleNamespace(global_x=540))                       # fica pendente
+        assert h["menu"].width == tema.LARGURA_MENU + 20
+        a["fim"](None)                                                 # soltar aplica o último valor
+    finally:
+        shell.INTERVALO_ARRASTO_S = 1 / 30
+    assert h["menu"].width == tema.LARGURA_MENU + 40
+
+
+def test_desempenho_alca_pede_ao_cliente_para_limitar_os_eventos_de_arrasto():
+    page, h = _montar()
+    assert h["alca"].drag_interval and 16 <= h["alca"].drag_interval <= 50
