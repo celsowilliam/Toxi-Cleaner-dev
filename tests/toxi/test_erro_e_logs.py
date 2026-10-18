@@ -68,3 +68,13 @@ def test_configuracoes_abrem_a_pasta_dos_logs_do_toxi_e_do_garga(toxi, monkeypat
     for b in botoes:
         b.on_click(None)
     assert abertas[0] == BotWorker._pasta_logs({}) and abertas[1] == os.path.dirname(core.LOG_PATH)
+
+
+def test_log_de_execucao_mascara_segredos_inclusive_no_traceback(tmp_path):
+    from modulos.toxi.bot.runlog import LogExecucao
+    log = LogExecucao(str(tmp_path))
+    log.abrir()
+    log.evento(("log", TB + "RuntimeError: falhou com token=abcdef123456 e Authorization: Bearer ZZZZZZZZZZZZ\n"))
+    texto = open(log.caminho, encoding="utf-8").read()
+    assert "abcdef123456" not in texto and "ZZZZZZZZZZZZ" not in texto and "***" in texto
+    assert "driver.get(x)" in texto   # o resto do traceback segue legível

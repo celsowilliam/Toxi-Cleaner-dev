@@ -16,6 +16,10 @@ if RAIZ not in sys.path:
 
 import flet as ft  # noqa: E402
 
+from toxigarga_core.seguranca import instalar_mascara  # noqa: E402
+
+instalar_mascara()   # segredos nunca chegam aos arquivos de log (cobre os handlers já criados)
+
 
 def _alvo():
     if "--toxi" in sys.argv:
@@ -23,6 +27,16 @@ def _alvo():
         return main_toxi
     from app.shell import main as main_unificado
     return main_unificado
+
+
+def _com_mascara(alvo):
+    """Reaplica a máscara depois que o módulo montou a interface (o Garga cria o FileHandler ao abrir)."""
+    def _executar(page):
+        try:
+            return alvo(page)
+        finally:
+            instalar_mascara()
+    return _executar
 
 
 def _diagnostico() -> int:
@@ -78,4 +92,4 @@ if __name__ == "__main__":
         code = _diagnostico()
         sys.stdout.flush() if sys.stdout else None
         os._exit(code)  # encerra mesmo com threads de fundo criadas pelas visões
-    ft.app(target=_alvo())
+    ft.app(target=_com_mascara(_alvo()))
