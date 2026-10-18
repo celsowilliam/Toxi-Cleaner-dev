@@ -32,7 +32,9 @@ PADROES_CONTEUDO = [
     ("chave de API Google (AIza...)", re.compile(rb"AIza[0-9A-Za-z_-]{35}")),
     ("segredo de cliente OAuth Google (GOCSPX-)", re.compile(rb"GOCSPX-[0-9A-Za-z_-]{20,}")),
     ("chave secreta Supabase (sb_secret_)", re.compile(rb"sb_secret_[0-9A-Za-z_-]{16,}")),
-    ("chave privada PEM com corpo", re.compile(rb"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:\[rn]|\s)*[A-Za-z0-9+/]{40,}")),
+    ("chave privada PEM com corpo", re.compile(rb"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:\\[rn]|\s)*[A-Za-z0-9+/]{40,}")),
+    ("código pessoal da equipe (tg_…)", re.compile(rb"\btg_[0-9a-f]{40}\b")),
+    ("string de pareamento (TG1.…)", re.compile(rb"\bTG1\.[A-Za-z0-9_-]{40,}")),
     ("JWT", re.compile(rb"eyJ[A-Za-z0-9_-]{10,}\.(eyJ[A-Za-z0-9_-]{10,})\.[A-Za-z0-9_-]{10,}")),
     ("FIREBASE_SECRET/SERVICE_ROLE atribuído", re.compile(rb"(?i)(firebase_secret|service_role_key|supabase_service_role)[\"']?\s*[:=]\s*[\"'][^\"']{8,}")),
 ]

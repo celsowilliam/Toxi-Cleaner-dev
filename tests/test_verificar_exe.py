@@ -33,3 +33,16 @@ def test_pasta_com_arquivo_de_texto(tmp_path):
     (tmp_path / "ok.txt").write_text("nada")
     achados = [a for n, d in ve.conteudos_da_pasta(str(tmp_path)) for a in ve.varrer_conteudo(n, d)]
     assert achados == ["config.json: segredo de cliente OAuth Google (GOCSPX-)"]
+
+
+def test_detecta_codigo_da_equipe_e_string_de_pareamento():
+    codigo = b"tg_" + b"0a" * 20
+    assert ve.varrer_conteudo("m", b"CODIGO = '" + codigo + b"'")
+    assert ve.varrer_conteudo("m", b"x = 'TG1." + b"A" * 60 + b"'")
+    assert ve.varrer_conteudo("m", b"prefixo tg_ e TG1. sem corpo") == []
+    assert all(codigo.decode() not in r for r in ve.varrer_conteudo("m", codigo))
+
+
+def test_pem_com_barra_n_escapado():
+    corpo = b"-----BEGIN PRIVATE KEY-----" + bytes([92]) + b"n" + b"M" * 60
+    assert ve.varrer_conteudo("m", corpo)
