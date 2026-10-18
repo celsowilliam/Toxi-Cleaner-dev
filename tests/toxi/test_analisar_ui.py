@@ -234,3 +234,68 @@ def test_lista_recolhe_para_a_esquerda_com_selo_de_numeros(toxi):
     assert toxi.lbl_selo_total.value == "3"
     toxi.recolher_lista(False)
     assert toxi.lista_wrap.width == 400 and not toxi.selo_lista.visible
+
+
+# ---- ajustes: ordem da lista e análise liberada durante a limpeza ----
+def _esperar(cond, tentativas=50):
+    import time
+    for _ in range(tentativas):
+        if cond():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def _ids_da_lista(toxi):
+    ids = []
+    for c in toxi.lista_resultados.controls:
+        textos = [t.value for t in _achar(c, ft.Text)]
+        ids.append(next(t for t in textos if t.startswith("#")))
+    return ids
+
+
+def test_lista_ordem_de_chegada_e_o_que_esta_limpando_entra_embaixo(toxi):
+    toxi.iniciar_triagem(None)
+    q = toxi.fila_eventos
+    q.put(("resultado", 10, "válido ✅", "l", "", "5", "x", None))
+    q.put(("resultado", 11, "inválido ❌", "l", "", "5", "x", None))
+    q.put(("processando", 12))
+    assert _esperar(lambda: len(toxi.lista_resultados.controls) == 3)
+    assert _ids_da_lista(toxi) == ["#10", "#11", "#12"]       # já limpos em cima, o atual embaixo
+    textos = [t.value for t in _achar(toxi.lista_resultados.controls[-1], ft.Text)]
+    assert "limpando…" in textos
+    q.put(("resultado", 12, "válido ✅", "l", "", "5", "x", None))
+    q.put(("processando", 13))
+    assert _esperar(lambda: _ids_da_lista(toxi) == ["#10", "#11", "#12", "#13"])   # os de cima não se mexem
+
+
+def test_report_limpo_fica_analisavel_com_o_robo_rodando(toxi):
+    toxi.iniciar_triagem(None)
+    toxi.fila_eventos.put(("dados_report", 10, dict(DADOS)))
+    toxi.fila_eventos.put(("resultado", 10, "válido ✅", "gamersclub.com.br/highlight/1", "", "28066362", "x", None))
+    toxi.fila_eventos.put(("processando", 11))
+    assert _esperar(lambda: 10 in [r[0] for r in toxi.resultados_globais])
+    assert toxi.btn_init.disabled   # o robô segue rodando nos demais
+    assert any(isinstance(c, ft.SegmentedButton) for c in _achar(toxi.detalhe_corpo, ft.SegmentedButton))
+    # o que ainda está sendo processado não é clicável nem tem painel
+    assert 11 not in toxi.dados_analise and 11 not in [r[0] for r in toxi.resultados_globais]
+
+
+def test_report_sem_dados_lidos_nao_ganha_painel(toxi):
+    toxi.iniciar_triagem(None)
+    toxi.fila_eventos.put(("resultado", 10, "Erro de leitura ❌", "", "", "", "", None))
+    assert _esperar(lambda: toxi.resultados_globais)
+    assert not _achar(toxi.detalhe_corpo, ft.SegmentedButton)
+
+
+def test_simular_durante_a_limpeza_nao_mexe_no_robo(toxi):
+    toxi.iniciar_triagem(None)
+    toxi.fila_eventos.put(("dados_report", 10, dict(DADOS)))
+    toxi.fila_eventos.put(("resultado", 10, "válido ✅", "l", "", "5", "x", None))
+    assert _esperar(lambda: toxi.resultados_globais)
+    assert _esperar(lambda: 10 in toxi.paineis)
+    p = toxi.paineis[10]
+    p.definir_acao("24467", "1")
+    p.simular(None)                  # só abre a confirmação em simulação
+    assert toxi.fila_eventos.empty()  # nada foi enviado ao robô/plataforma
+    assert 10 in toxi.analisados

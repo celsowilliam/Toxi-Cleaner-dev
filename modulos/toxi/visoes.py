@@ -42,6 +42,7 @@ def construir(page: ft.Page, ctx=None):
     worker_ativo = None
     dados_analise = {}   # report_id -> dados lidos da página do report (modo Analisar)
     paineis = {}         # report_id -> painel de análise já montado (não perde o que foi digitado)
+    processando = {"id": None}   # report que o robô está limpando agora (aparece embaixo, ainda sem clique)
     aviso_dia = {"texto": ""}
     resultados_globais = []
     total_encontrados_sessao = 0
@@ -318,11 +319,25 @@ def construir(page: ft.Page, ctx=None):
             return list(resultados_globais)
         return [r for r in resultados_globais if categoria(r[1]) == chave]
 
+    def _card_processando(report_id):
+        return ft.Container(
+            content=ft.Row([
+                ft.ProgressRing(width=14, height=14, stroke_width=2, color=COLOR_BRAND),
+                ft.Text(f"#{report_id}", weight=ft.FontWeight.BOLD, size=14, color=TEXT_MAIN),
+                ft.Text("limpando…", size=12, color=TEXT_MUTED),
+            ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            bgcolor=BG_CARD, padding=ft.padding.symmetric(horizontal=14, vertical=10), border_radius=10, opacity=0.7,
+            tooltip="Em processamento: fica disponível para análise assim que terminar de ser limpo",
+        )
+
     def renderizar_lista():
         itens = _itens_filtrados()
-        if itens:
-            # Mais recente primeiro: quem acompanha a triagem vê o último report no topo.
-            lista_resultados.controls = [criar_card(r) for r in reversed(itens)]
+        em_processo = processando["id"]
+        if em_processo is not None and (filtro["atual"] != "todos" or any(r[0] == em_processo for r in resultados_globais)):
+            em_processo = None
+        if itens or em_processo is not None:
+            # Ordem de chegada: os já limpos em cima, o que está sendo limpo entra embaixo (a rolagem não pula).
+            lista_resultados.controls = [criar_card(r) for r in itens] + ([_card_processando(em_processo)] if em_processo is not None else [])
         elif resultados_globais:
             lista_resultados.controls = [_estado_vazio("Nenhum report nesta categoria ainda", "Escolha outro filtro para ver os demais reports.")]
         else:
@@ -492,12 +507,18 @@ def construir(page: ft.Page, ctx=None):
                     lbl_detalhe.value = f"{ev[1]} de {total_encontrados_sessao} processados"
                 elif tipo == "dados_report":
                     dados_analise[ev[1]] = ev[2]
+                elif tipo == "processando":
+                    processando["id"] = ev[1]
+                    renderizar_lista()
                 elif tipo == "resultado":
                     rid, st, prv, desc = ev[1], ev[2], ev[3], ev[4]
+                    if processando["id"] == rid:
+                        processando["id"] = None
                     resultados_globais.append([rid, st, prv, "", desc, ev[5] if len(ev) > 5 else "", ev[6] if len(ev) > 6 else "", ev[7] if len(ev) > 7 else None])
                     atualizar_contadores()
                     renderizar_card()
                 elif tipo == "fim":
+                    processando["id"] = None
                     btn_init.text = "Limpar"
                     btn_init.tooltip = "Limpa o dia: invalida duplicados, hack e smurf e lista os reports"
                     btn_init.disabled = False
@@ -779,6 +800,7 @@ def construir(page: ft.Page, ctx=None):
                 _painel_analise(rid, res),
             ]
             return
+        analisavel = rid in dados_analise   # já limpo e lido: a Análise usa só os dados em memória
         partida = res[5] if len(res) > 5 else ""
         nick = res[6] if len(res) > 6 else ""
         original = res[7] if len(res) > 7 else None
@@ -817,6 +839,9 @@ def construir(page: ft.Page, ctx=None):
             blocos.append(_bloco_info("Duplicado de", f"#{original}"))
         blocos.append(_bloco_info("Provas", provas or "Sem provas anexadas"))
         blocos.append(acoes)
+        if analisavel:
+            # Sem navegador do robô: lê dados da memória; Copiar/Abrir usam o navegador padrão do PC; nada é enviado.
+            blocos += [ft.Divider(height=1, color=BORDER_COLOR), _painel_analise(rid, res)]
         detalhe_corpo.controls = blocos
 
     painel_detalhe = ft.Container(
@@ -940,6 +965,7 @@ def construir(page: ft.Page, ctx=None):
         btn_pause=btn_pause, btn_stop=btn_stop, faixa_estado=faixa_estado, placar_validos=placar_validos,
         lista_wrap=lista_wrap, selo_lista=selo_lista, recolher_lista=recolher_lista, lbl_selo_total=lbl_selo_total,
         lbl_selo_analisados=lbl_selo_analisados, analisados=analisados, paineis=paineis,
+        lista_resultados=lista_resultados, detalhe_corpo=detalhe_corpo, dados_analise=dados_analise, resultados_globais=resultados_globais,
         fila_eventos=fila_eventos, chips=chips, lbl_resumo=lbl_resumo, lbl_passou=lbl_passou,
     )
 

@@ -298,6 +298,7 @@ class BotWorker(threading.Thread):
                     self.log("▶️ Bot retomado!")
 
                 self.log(f"--- Abrindo report #{numero} ---")
+                self.fila.put(("processando", numero))   # a lista mostra "limpando…" embaixo dos já limpos
                 try:
                     scraper.abrir_report_por_id(driver, self.config, numero)
                     dados = scraper.ler_report_atual(driver, report_id=numero)
@@ -325,6 +326,11 @@ class BotWorker(threading.Thread):
                 id_original = dados.get('id_original', None)
 
                 corpo_pagina_original = scraper.texto_corpo(driver)
+                try:  # o report já fica disponível para Análise quando terminar de ser limpo (só dados lidos)
+                    from modulos.toxi import analise_report
+                    self.fila.put(("dados_report", numero, analise_report.extrair_dados_report(corpo_pagina_original)))
+                except Exception:
+                    pass
                 
                 tem_palavra_smurf = bool(scraper.PADRAO_SILENCIOSO.search(corpo_pagina_original))
                 tem_toxicidade = bool(resumo_desc and resumo_desc != "Outros/Sem tags")
