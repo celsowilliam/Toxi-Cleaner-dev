@@ -129,7 +129,12 @@ def construir(page: ft.Page, ctx=None):
     # ==========================================
     # ESTADO DA TRIAGEM
     # ==========================================
+    estado_cab = {"recolhido": False}       # cabeçalho do Limpar Toxi recolhido?
+    estado_prog = {"feitos": 0, "total": 0}   # progresso da execução (para a linha compacta)
     lbl_estado = ft.Text("Pronto para iniciar", size=16, weight=ft.FontWeight.BOLD, color=TEXT_MAIN)
+    # Linha compacta do cartão de progresso (só aparece com o cabeçalho recolhido): "Triagem parcial 0/33".
+    lbl_fino = ft.Text("", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, expand=True, visible=False,
+                       max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     lbl_detalhe = ft.Text("Preencha nome, modo e data e clique em Limpar ou Analisar.", size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     progresso = ft.ProgressBar(value=0, color=COLOR_BRAND, bgcolor=BG_INPUT, height=4, border_radius=2)
     icone_estado = ft.Icon(ft.Icons.PLAY_CIRCLE_OUTLINE_ROUNDED, size=22, color=TEXT_MUTED)
@@ -149,6 +154,11 @@ def construir(page: ft.Page, ctx=None):
         progresso.color = cor if cor != TEXT_MAIN else COLOR_BRAND
         if detalhe is not None:
             lbl_detalhe.value = detalhe
+        atualizar_fino()
+
+    def atualizar_fino():
+        lbl_fino.value = lbl_estado.value + (f" {estado_prog['feitos']}/{estado_prog['total']}" if estado_prog["total"] else "")
+        lbl_fino.color = lbl_estado.color
 
     txt_logs = ft.ListView(expand=True, spacing=6, padding=ft.padding.only(right=8))
     lbl_log_ultimo = ft.Text("Nenhuma atividade ainda", size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, font_family="Consolas")
@@ -232,7 +242,7 @@ def construir(page: ft.Page, ctx=None):
         lbl_resumo.value = linha_resumo(t)
         lbl_invalidos_detalhe.value = texto_invalidos_detalhe(t)
         em_analise = contagens["analisar"] > 0
-        placar_validos.visible = placar_invalidos.visible = not em_analise   # sem placar vazio no modo Analisar
+        placar_validos.visible = placar_invalidos.visible = not em_analise and not estado_cab["recolhido"]   # sem placar vazio no modo Analisar
         if em_analise:
             lbl_invalidos_detalhe.value = ""
             lbl_resumo.value = f"Encontrados no dia {max(estado_total['encontrados'], contagens['analisar'])} · Para analisar {contagens['analisar']}"
@@ -448,6 +458,7 @@ def construir(page: ft.Page, ctx=None):
         nonlocal total_encontrados_sessao
         total_encontrados_sessao = 0
         estado_total["encontrados"] = 0
+        estado_prog.update(feitos=0, total=0)
         selecao["id"] = None
         mostrar_aviso_login(False)
         progresso.value = None
@@ -528,6 +539,7 @@ def construir(page: ft.Page, ctx=None):
                 elif tipo == "total_encontrado":
                     total_encontrados_sessao = ev[1]
                     estado_total["encontrados"] = ev[2] if len(ev) > 2 else ev[1]
+                    estado_prog.update(feitos=0, total=ev[1])
                     atualizar_chips()
                     progresso.value = 0
                     definir_estado("Em execução", COLOR_BRAND, f"{total_encontrados_sessao} reports na fila")
@@ -535,6 +547,8 @@ def construir(page: ft.Page, ctx=None):
                     if total_encontrados_sessao > 0:
                         progresso.value = ev[1] / total_encontrados_sessao
                     lbl_detalhe.value = f"{ev[1]} de {total_encontrados_sessao} processados"
+                    estado_prog["feitos"] = ev[1]
+                    atualizar_fino()
                 elif tipo == "dados_report":
                     dados_analise[ev[1]] = ev[2]
                 elif tipo == "processando":
@@ -562,6 +576,7 @@ def construir(page: ft.Page, ctx=None):
                     encontrados_fim = ev[2] if len(ev) > 2 and ev[2] else estado_total["encontrados"]
                     estado_total["encontrados"] = max(estado_total["encontrados"], encontrados_fim or 0)
                     parcial = texto_parada(ev[1], estado_total["encontrados"], ev[3] if len(ev) > 3 else "")
+                    estado_prog.update(feitos=ev[1], total=estado_total["encontrados"] or ev[1])
                     atualizar_chips()
                     if parcial:
                         definir_estado("Triagem parcial", COLOR_WARN, parcial, ft.Icons.WARNING_AMBER_ROUNDED)
@@ -628,7 +643,6 @@ def construir(page: ft.Page, ctx=None):
 
     # Cabeçalho recolhível: recolhido, os campos viram um resumo de uma linha, o aviso do dia vira um selo e a
     # faixa de progresso perde o texto de resumo; os botões Limpar/Analisar continuam à mão (formato compacto).
-    estado_cab = {"recolhido": False}
     resumo_fino = ft.Text("", size=13, color=TEXT_MAIN, expand=True, visible=False, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     icone_selo_dia = ft.Icon(ft.Icons.EVENT_AVAILABLE_ROUNDED, size=20, color=COLOR_WARN)
     selo_dia = ft.Container(content=icone_selo_dia, visible=False, padding=ft.padding.symmetric(horizontal=6), tooltip="")
@@ -699,7 +713,14 @@ def construir(page: ft.Page, ctx=None):
         selo_dia.visible = rec and tem_aviso and not decisao_pendente
         selo_dia.tooltip = aviso_dia["texto"]
         icone_selo_dia.color = icone_aviso_dia.color
+        # o cartão de progresso vira uma linha: ícone + "Triagem parcial 0/33" (sem detalhe, placares, barra nem resumo)
+        atualizar_fino()
+        coluna_estado.visible = not rec
+        lbl_fino.visible = rec
+        progresso.visible = not rec
         lbl_resumo.visible = not rec
+        em_analise = contagens["analisar"] > 0
+        placar_validos.visible = placar_invalidos.visible = not rec and not em_analise
         faixa_estado.padding = ft.padding.symmetric(horizontal=18, vertical=6 if rec else 12)
         btn_cabecalho.icon = ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED if rec else ft.Icons.KEYBOARD_ARROW_UP_ROUNDED
         btn_cabecalho.tooltip = "Expandir o cabeçalho" if rec else "Recolher o cabeçalho"
@@ -755,13 +776,15 @@ def construir(page: ft.Page, ctx=None):
 
     placar_validos = _placar("Válidos", lbl_passou, lbl_passou_pct, COLOR_SUCCESS, "Reports que passaram")
     placar_invalidos = _placar("Inválidos", lbl_nao_passou, lbl_nao_passou_pct, COLOR_DANGER, "Todos os reports invalidados pelo robô; a quebra por motivo está abaixo (revisão e erros aparecem na linha de resumo)", extra=lbl_invalidos_detalhe, largura=250)
+    coluna_estado = ft.Column([lbl_estado, lbl_detalhe], spacing=2, expand=True)
     # Em repouso a faixa some (menos ruído); aparece quando uma execução começa.
     faixa_estado = ft.Container(
         visible=False,
         content=ft.Column([
             ft.Row([
                 icone_estado,
-                ft.Column([lbl_estado, lbl_detalhe], spacing=2, expand=True),
+                coluna_estado,
+                lbl_fino,
                 placar_validos,
                 placar_invalidos,
             ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
@@ -1071,7 +1094,9 @@ def construir(page: ft.Page, ctx=None):
         btn_pause=btn_pause, btn_stop=btn_stop, faixa_estado=faixa_estado, placar_validos=placar_validos,
         cabecalho_wrap=cabecalho_wrap, recolher_cabecalho=recolher_cabecalho, estado_cab=estado_cab,
         btn_cabecalho=btn_cabecalho, resumo_fino=resumo_fino, selo_dia=selo_dia, aviso_dia_box=aviso_dia_box,
-        val_data=val_data, val_modo=val_modo, lbl_estado=lbl_estado,
+        val_data=val_data, val_modo=val_modo, lbl_estado=lbl_estado, lbl_fino=lbl_fino, coluna_estado=coluna_estado,
+        progresso=progresso, estado_prog=estado_prog, lbl_detalhe=lbl_detalhe, definir_estado=definir_estado,
+        placar_invalidos=placar_invalidos,
         lista_wrap=lista_wrap, selo_lista=selo_lista, recolher_lista=recolher_lista, lbl_selo_total=lbl_selo_total,
         lbl_selo_analisados=lbl_selo_analisados, analisados=analisados, paineis=paineis,
         lista_resultados=lista_resultados, detalhe_corpo=detalhe_corpo, dados_analise=dados_analise, resultados_globais=resultados_globais,

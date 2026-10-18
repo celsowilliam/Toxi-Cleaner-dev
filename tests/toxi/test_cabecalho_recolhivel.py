@@ -93,3 +93,38 @@ def test_data_invalida_nao_inicia_nem_limpar_nem_analisar(toxi, data):
     toxi.val_data.value = "13/10/2026"
     toxi.iniciar_triagem(None)
     assert len(WorkerFalso.criados) == 1 and not toxi.val_data.error_text
+
+
+# ---- o cartão de progresso também recolhe ----
+def _iniciar_execucao(t, encontrados=33, feitos=0):
+    t.fila_eventos.put(("total_encontrado", encontrados, encontrados))
+    if feitos:
+        t.fila_eventos.put(("contador", feitos))
+
+
+def test_cartao_de_progresso_vira_uma_linha_com_estado_e_progresso(toxi):
+    from tests.toxi.test_analisar_ui import _esperar
+    toxi.val_nome.value = "Celso"
+    toxi.iniciar_triagem(None)
+    _iniciar_execucao(toxi, 33, 0)
+    assert _esperar(lambda: toxi.estado_prog["total"] == 33)
+    toxi.definir_estado("Triagem parcial", "#e0c27a", "parou")
+    toxi.recolher_cabecalho(True)
+    assert toxi.lbl_fino.visible and toxi.lbl_fino.value == "Triagem parcial 0/33"
+    assert toxi.coluna_estado.visible is False and toxi.progresso.visible is False and toxi.lbl_resumo.visible is False
+    assert toxi.placar_validos.visible is False and toxi.placar_invalidos.visible is False   # contadores saem da linha
+    assert toxi.faixa_estado.padding.top < 12                                                # recuou de verdade
+    toxi.recolher_cabecalho(False)
+    assert not toxi.lbl_fino.visible and toxi.coluna_estado.visible and toxi.progresso.visible and toxi.placar_validos.visible
+
+
+def test_linha_compacta_acompanha_o_progresso_enquanto_recolhido(toxi):
+    from tests.toxi.test_analisar_ui import _esperar
+    toxi.val_nome.value = "Celso"
+    toxi.iniciar_triagem(None)
+    toxi.recolher_cabecalho(True)
+    _iniciar_execucao(toxi, 10, 4)
+    assert _esperar(lambda: toxi.lbl_fino.value.endswith("4/10"))
+    assert toxi.placar_validos.visible is False     # os eventos de resultado não trazem os placares de volta
+    toxi.fila_eventos.put(("fim", 10, 10, ""))
+    assert _esperar(lambda: toxi.lbl_fino.value == "Triagem concluída 10/10")
