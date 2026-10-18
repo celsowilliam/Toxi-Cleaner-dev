@@ -1,0 +1,156 @@
+"""Alça arrastável da barra lateral: limiares de snap, arrasto em tempo real, clique, estado lembrado e flyout com rótulos."""
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import flet as ft
+import pytest
+
+from app import menu_arrasto as MA
+from app import shell, tema
+from tests.toxi.test_shell_submenu import _carregador, _montar, _todos
+
+
+# ---- regras puras ----
+def test_limiares_de_snap():
+    assert MA.modo_para_largura(300) == "expandido" and MA.modo_para_largura(MA.LIMIAR_ICONES) == "expandido"
+    assert MA.modo_para_largura(MA.LIMIAR_ICONES - 1) == "icones" and MA.modo_para_largura(MA.LIMIAR_OCULTO) == "icones"
+    assert MA.modo_para_largura(MA.LIMIAR_OCULTO - 1) == "oculto" and MA.modo_para_largura(0) == "oculto"
+    assert MA.LIMIAR_OCULTO < tema.LARGURA_MENU_ICONES < MA.LIMIAR_ICONES < MA.LARGURA_COMPLETA_MIN
+
+
+def test_largura_completa_respeita_minimo_maximo_e_janela_estreita():
+    assert MA.limitar_completa(100) == MA.LARGURA_COMPLETA_MIN and MA.limitar_completa(9999) == MA.LARGURA_COMPLETA_MAX
+    assert MA.limitar_completa(300) == 300 and MA.limitar_completa("lixo") == MA.LARGURA_COMPLETA_MIN
+    assert MA.limitar_completa(360, 700) == max(MA.LARGURA_COMPLETA_MIN, int(700 * 0.4))   # janela estreita
+    assert MA.largura_do_modo("oculto") == 0 and MA.largura_do_modo("icones") == tema.LARGURA_MENU_ICONES
+
+
+def test_estado_salvo_nunca_confia_no_armazenamento():
+    assert MA.estado_salvo("icones", 300) == ("icones", 300)
+    assert MA.estado_salvo("qualquer", None) == ("expandido", MA.LARGURA_COMPLETA_MIN)
+    assert MA.estado_salvo("expandido", -5)[1] == MA.LARGURA_COMPLETA_MIN
+    assert MA.alternar("expandido") == "icones" and MA.alternar("icones") == "expandido" and MA.alternar("oculto") == "expandido"
+
+
+# ---- a alça no shell ----
+def _arrastar(h, *deltas):
+    a = h["arrasto"]
+    a["inicio"](None)
+    for d in deltas:
+        a["move"](SimpleNamespace(delta_x=d))
+    a["fim"](None)
+
+
+def test_alca_tem_cursor_de_redimensionar_e_realce_no_hover():
+    page, h = _montar()
+    alca = h["alca"]
+    assert alca.mouse_cursor == ft.MouseCursor.RESIZE_LEFT_RIGHT
+    assert h["linha_alca"].bgcolor == tema.BORDER_COLOR
+    alca.on_enter(None)
+    assert h["linha_alca"].bgcolor == tema.COLOR_ACCENT
+    alca.on_exit(None)
+    assert h["linha_alca"].bgcolor == tema.BORDER_COLOR
+
+
+def test_arrastar_redimensiona_em_tempo_real_dentro_dos_limites():
+    page, h = _montar()
+    a = h["arrasto"]
+    a["inicio"](None)
+    a["move"](SimpleNamespace(delta_x=40))
+    assert h["menu"].width == tema.LARGURA_MENU + 40 and h["estado_menu"]["modo"] == "expandido"
+    a["move"](SimpleNamespace(delta_x=500))
+    assert h["menu"].width == MA.LARGURA_COMPLETA_MAX                  # teto
+    a["fim"](None)
+    page.client_storage.set.assert_any_call("shell.menu_largura", MA.LARGURA_COMPLETA_MAX)
+
+
+def test_arrastar_para_a_esquerda_encaixa_em_icones_depois_oculta_e_volta():
+    page, h = _montar()
+    a = h["arrasto"]
+    a["inicio"](None)
+    a["move"](SimpleNamespace(delta_x=-(tema.LARGURA_MENU - MA.LIMIAR_ICONES + 1)))
+    assert h["estado_menu"]["modo"] == "icones" and h["menu"].width == tema.LARGURA_MENU_ICONES   # snap
+    a["move"](SimpleNamespace(delta_x=-(MA.LIMIAR_ICONES - MA.LIMIAR_OCULTO + 1)))
+    assert h["estado_menu"]["modo"] == "oculto" and h["menu"].width == 0
+    assert h["corpo_alca"].width == MA.LARGURA_ALCA_OCULTA            # a aba fina continua na borda
+    a["move"](SimpleNamespace(delta_x=MA.LIMIAR_ICONES + 10))         # arrastar de volta expande
+    assert h["estado_menu"]["modo"] == "expandido" and h["menu"].width >= tema.LARGURA_MENU
+    a["fim"](None)
+
+
+def test_snap_anima_e_o_arrasto_livre_nao():
+    page, h = _montar()
+    a = h["arrasto"]
+    a["inicio"](None)
+    a["move"](SimpleNamespace(delta_x=30))
+    assert h["menu"].animate is None                                   # em tempo real, sem atraso
+    a["move"](SimpleNamespace(delta_x=-200))                           # cruza o limiar: encaixe animado
+    assert h["menu"].animate is not None and h["estado_menu"]["modo"] == "icones"
+    a["fim"](None)
+
+
+def test_clique_na_alca_alterna_completo_e_icones_e_duplo_clique_conta_uma_vez():
+    page, h = _montar()
+    h["alca"].on_tap(None)
+    assert h["estado_menu"]["modo"] == "icones"
+    h["alca"].on_tap(None)                                             # segundo toque do duplo clique
+    assert h["estado_menu"]["modo"] == "icones"
+    h["arrasto"]  # noqa: B018
+    h["definir_menu"]("oculto")
+    import time
+    time.sleep(0.45)
+    h["alca"].on_tap(None)                                             # oculta: clique reabre no completo
+    assert h["estado_menu"]["modo"] == "expandido"
+
+
+def test_nao_ha_mais_setinhas_de_recolher_no_menu():
+    page, h = _montar()
+    botoes = [c for c in _todos(h["menu"]) if isinstance(c, ft.IconButton)]
+    assert botoes == []
+    assert not any(isinstance(c, ft.Icon) and c.name in (ft.Icons.KEYBOARD_DOUBLE_ARROW_LEFT_ROUNDED,)
+                   for c in _todos(h["menu"]))
+
+
+def test_estado_e_largura_ficam_salvos_e_voltam_ao_reabrir():
+    page, h = _montar()
+    _arrastar(h, 50)
+    page.client_storage.set.assert_any_call("shell.menu", "expandido")
+    page.client_storage.set.assert_any_call("shell.menu_largura", tema.LARGURA_MENU + 50)
+    p2 = MagicMock()
+    p2.overlay = []
+    valores = {"shell.menu": "expandido", "shell.menu_largura": 300}
+    p2.client_storage.get.side_effect = lambda k: valores.get(k)
+    h2 = shell.montar(p2, carregador=_carregador)
+    assert h2["menu"].width == 300 and h2["estado_menu"]["modo"] == "expandido"
+    valores.update({"shell.menu": "oculto", "shell.menu_largura": "lixo"})
+    p3 = MagicMock()
+    p3.overlay = []
+    p3.client_storage.get.side_effect = lambda k: valores.get(k)
+    h3 = shell.montar(p3, carregador=_carregador)
+    assert h3["menu"].width == 0 and h3["estado_menu"]["largura"] == MA.LARGURA_COMPLETA_MIN   # valor inválido não quebra
+
+
+def test_janela_estreita_limita_a_largura_do_menu_completo():
+    page = MagicMock()
+    page.overlay = []
+    page.width = 700
+    page.client_storage.get.side_effect = lambda k: {"shell.menu": "expandido", "shell.menu_largura": 360}.get(k)
+    h = shell.montar(page, carregador=_carregador)
+    assert h["menu"].width == max(MA.LARGURA_COMPLETA_MIN, int(700 * 0.4))
+    page.width = 1600
+    h["definir_menu"]("expandido", largura=360)
+    assert h["menu"].width == 360
+    page.width = 700
+    page.on_resized(None)                                              # janela encolhida: o menu acompanha
+    assert h["menu"].width == max(MA.LARGURA_COMPLETA_MIN, int(700 * 0.4))
+
+
+def test_flyout_do_devolver_rp_mostra_icone_e_rotulo_mesmo_com_a_barra_em_icones():
+    page, h = _montar()
+    h["definir_menu"]("icones", salvar=False)
+    flyout = page.overlay[0]
+    textos = {t.value: t.visible for t in _todos(flyout) if isinstance(t, ft.Text)}
+    assert textos.get("Devolver RP") is not False and textos["Por partida"] is not False and textos["Por jogador"] is not False
+    assert all(not isinstance(c, ft.Container) or c.tooltip is None for c in _todos(flyout))   # sem tooltip cobrindo
+    icones = [c for c in _todos(flyout) if isinstance(c, ft.Icon)]
+    assert len(icones) >= 2

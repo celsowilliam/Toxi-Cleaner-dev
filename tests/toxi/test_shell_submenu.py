@@ -113,13 +113,13 @@ def test_menu_recolhe_para_icones_oculta_e_volta_lembrando_o_estado():
     assert menu.width == tema.LARGURA_MENU and menu.animate is not None   # largura animada (desliza)
     h["definir_menu"]("icones")
     assert menu.width == tema.LARGURA_MENU_ICONES and h["estado_menu"]["modo"] == "icones"
-    page.client_storage.set.assert_called_with("shell.menu", "icones")
+    page.client_storage.set.assert_any_call("shell.menu", "icones")
     flyout = page.overlay[0]
-    assert flyout.left == tema.LARGURA_MENU_ICONES - 6                    # o flyout acompanha a largura
+    assert flyout.left == tema.LARGURA_MENU_ICONES + h["corpo_alca"].width - 6   # o flyout acompanha a largura
     h["definir_menu"]("oculto")
-    assert menu.width == tema.LARGURA_MENU_OCULTO
+    assert menu.width == 0                                                     # some; sobra a alça na borda
     h["definir_menu"]("expandido")
-    assert menu.width == tema.LARGURA_MENU and flyout.left == tema.LARGURA_MENU - 6
+    assert menu.width == tema.LARGURA_MENU and flyout.left == tema.LARGURA_MENU + h["corpo_alca"].width - 6
 
 
 def test_menu_reabre_no_modo_salvo():

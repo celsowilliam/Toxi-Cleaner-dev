@@ -10,11 +10,13 @@ import base64
 import importlib
 import logging
 import threading
+import time
 import traceback
 from typing import Callable, Dict, List, Optional
 
 import flet as ft
 
+from app import menu_arrasto as MA
 from app import tema as T
 from app.contexto import Contexto, Visao
 
@@ -230,7 +232,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     flyouts_menu: List[ft.Container] = []
     cabecalhos_grupo: List[ft.Control] = []  # títulos "TOXICLEANER" / "GARGA"
 
-    def _item(v: Visao, recuo: int = 0, depois=None) -> ft.Control:
+    def _item(v: Visao, recuo: int = 0, depois=None, flyout: bool = False) -> ft.Control:
         ic = ft.Icon(v.icone, size=20, color=T.TEXT_MUTED)
         tx = ft.Text(v.rotulo, size=13, color=T.TEXT_MUTED)
         acao = _g(v, "acao")
@@ -246,12 +248,13 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         cont = ft.Container(
             content=ft.Row([ic, tx], spacing=12),
             padding=ft.padding.only(left=14 + recuo, right=14, top=10, bottom=10), border_radius=10, ink=True,
-            tooltip=_g(v, "dica") or v.rotulo, on_click=_clique,
+            tooltip=None if flyout else (_g(v, "dica") or v.rotulo), on_click=_clique,
         )
         if not acao:
             itens.setdefault(v.id, []).append((cont, ic, tx))
-        rotulos_menu.append(tx)
-        conts_menu.append((cont, recuo))
+        if not flyout:   # o flyout é o próprio rótulo: ícone + texto sempre à mostra, mesmo com a barra só em ícones
+            rotulos_menu.append(tx)
+            conts_menu.append((cont, recuo))
         return cont
 
     # Item de menu com sub-opções (ex.: Devolver RP): passar o mouse abre um flyout ao lado; clicar expande
@@ -311,7 +314,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         sub = ft.Column([_item(v, recuo=22) for v in filhos], spacing=2, visible=False)
         flyout = ft.Container(
             content=ft.Column([ft.Text(titulo, size=10, weight=ft.FontWeight.BOLD, color=T.TEXT_FAINT)] +
-                              [_item(v, depois=lambda: _ocultar_flyout()) for v in filhos], spacing=2, tight=True),
+                              [_item(v, depois=lambda: _ocultar_flyout(), flyout=True) for v in filhos], spacing=2, tight=True),
             left=T.LARGURA_MENU - 6, top=60, visible=False, width=210, padding=6, border_radius=12,
             bgcolor=T.BG_SURFACE, border=ft.border.all(1, T.BORDER_COLOR),
             shadow=ft.BoxShadow(blur_radius=12, spread_radius=0, color="#00000055", offset=ft.Offset(0, 4)))
@@ -358,40 +361,92 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     logo = ft.Container(content=_logo_menu(32), tooltip="ToxiCleaner", ink=False)
     titulo_menu = ft.Column([ft.Text("ToxiCleaner", size=14, weight=ft.FontWeight.BOLD, color=T.TEXT_MAIN),
                              ft.Text(f"+ Garga Intel · v{T.VERSAO_APP}", size=11, color=T.TEXT_MUTED)], spacing=0, expand=True)
-    btn_recolher = ft.IconButton(icon=ft.Icons.CHEVRON_LEFT_ROUNDED, icon_size=20, icon_color=T.TEXT_MUTED,
-                                 tooltip="Recolher o menu (só ícones)", on_click=lambda e: _definir_menu(
-                                     "icones" if estado_menu["modo"] == "expandido" else "expandido"))
-    btn_ocultar = ft.IconButton(icon=ft.Icons.KEYBOARD_DOUBLE_ARROW_LEFT_ROUNDED, icon_size=18, icon_color=T.TEXT_FAINT,
-                                tooltip="Ocultar o menu", on_click=lambda e: _definir_menu("oculto"))
-    btn_abrir = ft.IconButton(icon=ft.Icons.MENU_ROUNDED, icon_size=20, icon_color=T.TEXT_MUTED, visible=False,
-                              tooltip="Mostrar o menu", on_click=lambda e: _definir_menu("expandido"))
-    cabecalho_menu = ft.Row([logo, titulo_menu, btn_ocultar, btn_recolher], spacing=6,
-                            vertical_alignment=ft.CrossAxisAlignment.CENTER)
-    # Só ícones (72 px): não cabe a linha inteira; o emblema e os DOIS controles ficam empilhados e sempre visíveis.
-    btn_expandir_i = ft.IconButton(icon=ft.Icons.CHEVRON_RIGHT_ROUNDED, icon_size=20, icon_color=T.TEXT_MUTED,
-                                   tooltip="Expandir o menu", on_click=lambda e: _definir_menu("expandido"))
-    btn_ocultar_i = ft.IconButton(icon=ft.Icons.KEYBOARD_DOUBLE_ARROW_LEFT_ROUNDED, icon_size=18, icon_color=T.TEXT_FAINT,
-                                  tooltip="Ocultar o menu", on_click=lambda e: _definir_menu("oculto"))
-    cabecalho_icones = ft.Column([ft.Container(content=_logo_menu(32), tooltip="ToxiCleaner"), btn_expandir_i, btn_ocultar_i],
-                                 spacing=0, horizontal_alignment=ft.CrossAxisAlignment.CENTER, visible=False)
+    cabecalho_menu = ft.Row([logo, titulo_menu], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
     lista_menu = ft.Column(itens_menu, spacing=2, expand=True)
 
+    _anim_menu = ft.Animation(220, ft.AnimationCurve.EASE_OUT)
     menu = ft.Container(
-        content=ft.Column([cabecalho_menu, cabecalho_icones, btn_abrir, lista_menu], spacing=2),
+        content=ft.Column([cabecalho_menu, lista_menu], spacing=6),
         width=T.LARGURA_MENU, bgcolor=T.BG_SURFACE, padding=ft.padding.symmetric(vertical=12, horizontal=10),
-        border=ft.border.only(right=ft.border.BorderSide(1, T.BORDER_COLOR)),
-        clip_behavior=ft.ClipBehavior.HARD_EDGE, animate=ft.Animation(220, ft.AnimationCurve.EASE_OUT),
+        clip_behavior=ft.ClipBehavior.HARD_EDGE, animate=_anim_menu,
     )
 
-    def _definir_menu(modo: str, salvar: bool = True):
-        """Desliza a largura do menu entre expandido, só ícones e oculto; o estado fica lembrado."""
-        if modo not in ("expandido", "icones", "oculto"):
+    # Alça na borda direita da barra: arrastar redimensiona (com snap em só ícones / oculto); clique alterna
+    # completo <-> ícones. Com a barra oculta ela fica na borda esquerda da janela e reabre com clique ou arrasto.
+    estado_menu.setdefault("largura", MA.LARGURA_COMPLETA_MIN)
+    linha_alca = ft.Container(width=2, bgcolor=T.BORDER_COLOR, border_radius=1, animate=ft.Animation(120, ft.AnimationCurve.EASE_OUT))
+    corpo_alca = ft.Container(content=linha_alca, width=MA.LARGURA_ALCA, alignment=ft.alignment.center,
+                              animate=ft.Animation(160, ft.AnimationCurve.EASE_OUT))
+    arrasto = {"ativo": False, "hover": False, "largura": 0.0, "ultimo_toque": 0.0}
+
+    def _realcar_alca():
+        ativa = arrasto["ativo"] or arrasto["hover"]
+        linha_alca.bgcolor = T.COLOR_ACCENT if ativa else T.BORDER_COLOR
+        linha_alca.width = 3 if ativa else (4 if estado_menu["modo"] == "oculto" else 2)
+        try:
+            linha_alca.update()
+        except Exception:
+            pass
+
+    def _passou_mouse(e):
+        arrasto["hover"] = True
+        _realcar_alca()
+
+    def _saiu_mouse(e):
+        arrasto["hover"] = False
+        _realcar_alca()
+
+    def _arrasto_inicio(e):
+        arrasto["ativo"] = True
+        arrasto["largura"] = float(menu.width or 0)
+        _realcar_alca()
+
+    def _arrasto_move(e):
+        """Redimensiona em tempo real; ao cruzar um limiar a barra encaixa (com animação) no outro modo."""
+        arrasto["largura"] = max(0.0, min(MA.LARGURA_COMPLETA_MAX + 40.0, arrasto["largura"] + float(getattr(e, "delta_x", 0) or 0)))
+        w = arrasto["largura"]
+        modo = MA.modo_para_largura(w)
+        mudou = modo != estado_menu["modo"]
+        _definir_menu(modo, salvar=False, largura=w if modo == "expandido" else None, animar=mudou)
+
+    def _arrasto_fim(e):
+        arrasto["ativo"] = False
+        _definir_menu(estado_menu["modo"], salvar=True)
+        _realcar_alca()
+
+    def _clicou_na_alca(e):
+        agora = time.monotonic()
+        if agora - arrasto["ultimo_toque"] < 0.4:   # duplo clique = um só toque (não volta ao estado anterior)
+            return
+        arrasto["ultimo_toque"] = agora
+        _definir_menu(MA.alternar(estado_menu["modo"]))
+
+    alca = ft.GestureDetector(
+        content=corpo_alca, mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
+        on_enter=_passou_mouse, on_exit=_saiu_mouse, on_tap=_clicou_na_alca,
+        on_horizontal_drag_start=_arrasto_inicio, on_horizontal_drag_update=_arrasto_move, on_horizontal_drag_end=_arrasto_fim,
+    )
+
+    def _largura_janela():
+        v = getattr(page, "width", None)
+        return v if isinstance(v, (int, float)) else None
+
+    def _definir_menu(modo: str, salvar: bool = True, largura=None, animar: bool = True):
+        """Ajusta a barra (completo com largura própria, só ícones ou oculta); o estado fica lembrado."""
+        if modo not in MA.MODOS:
             modo = "expandido"
         estado_menu["modo"] = modo
+        if modo == "expandido":
+            estado_menu["largura"] = MA.limitar_completa(largura if largura is not None else estado_menu["largura"], _largura_janela())
         compacto = modo != "expandido"
-        larg = {"expandido": T.LARGURA_MENU, "icones": T.LARGURA_MENU_ICONES, "oculto": T.LARGURA_MENU_OCULTO}[modo]
+        oculto = modo == "oculto"
+        larg = MA.largura_do_modo(modo, estado_menu["largura"])
+        menu.animate = _anim_menu if animar else None
         menu.width = larg
-        menu.padding = ft.padding.symmetric(vertical=12, horizontal=10 if modo != "oculto" else 2)
+        menu.padding = ft.padding.symmetric(vertical=12, horizontal=0 if oculto else 10)
+        corpo_alca.width = MA.LARGURA_ALCA_OCULTA if oculto else MA.LARGURA_ALCA
+        corpo_alca.bgcolor = T.BG_SURFACE if oculto else None   # oculta: vira uma aba fina visível na borda
+        alca.content.tooltip = "Arraste para abrir o menu (ou clique)" if oculto else None
         for c in rotulos_menu + cabecalhos_grupo:
             c.visible = not compacto
         for cont, recuo in conts_menu:
@@ -401,18 +456,15 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             sub.visible = (not compacto) and est["aberto"]
         for fl in flyouts_menu:
             fl.visible = False
-            fl.left = larg - 6
-        titulo_menu.visible = btn_ocultar.visible = modo == "expandido"
-        logo.visible = modo == "expandido"
-        cabecalho_menu.visible = modo == "expandido"
-        cabecalho_icones.visible = modo == "icones"     # recolher/expandir e ocultar sempre à mão
-        btn_recolher.icon = ft.Icons.CHEVRON_LEFT_ROUNDED if modo == "expandido" else ft.Icons.CHEVRON_RIGHT_ROUNDED
-        btn_recolher.tooltip = "Recolher o menu (só ícones)" if modo == "expandido" else "Expandir o menu"
-        btn_abrir.visible = modo == "oculto"
-        lista_menu.visible = modo != "oculto"
+            fl.left = larg + corpo_alca.width - 6
+        titulo_menu.visible = modo == "expandido"
+        cabecalho_menu.alignment = ft.MainAxisAlignment.CENTER if modo == "icones" else ft.MainAxisAlignment.START
+        cabecalho_menu.visible = lista_menu.visible = not oculto
+        _realcar_alca()
         if salvar:
             try:
                 page.client_storage.set("shell.menu", modo)
+                page.client_storage.set("shell.menu_largura", int(estado_menu["largura"]))
             except Exception:
                 pass  # sem armazenamento (teste/primeira execução): o estado só vale nesta sessão
         try:
@@ -422,10 +474,25 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
     try:
         _modo_salvo = page.client_storage.get("shell.menu")
+        _larg_salva = page.client_storage.get("shell.menu_largura")
     except Exception:
-        _modo_salvo = None
-    if _modo_salvo in ("icones", "oculto"):
-        _definir_menu(_modo_salvo, salvar=False)
+        _modo_salvo = _larg_salva = None
+    _modo_salvo, _larg_salva = MA.estado_salvo(_modo_salvo, _larg_salva, _largura_janela())
+    estado_menu["largura"] = _larg_salva
+    if _modo_salvo in ("icones", "oculto") or _larg_salva != MA.LARGURA_COMPLETA_MIN:
+        _definir_menu(_modo_salvo, salvar=False, animar=False)
+
+    def _ao_redimensionar(e=None):
+        """Janela encolheu: o menu completo não pode ocupar mais do que cabe."""
+        if estado_menu["modo"] == "expandido":
+            novo = MA.limitar_completa(estado_menu["largura"], _largura_janela())
+            if novo != estado_menu["largura"]:
+                _definir_menu("expandido", salvar=False, largura=novo, animar=False)
+
+    try:
+        page.on_resized = _ao_redimensionar
+    except Exception:
+        pass
 
     # ---------------- área de conteúdo: tudo montado, só alterna 'visible' ----------------
     envoltorios: Dict[str, ft.Container] = {}
@@ -526,12 +593,13 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
     # Fundo com grade sutil atrás do conteúdo; cards e campos têm superfícies sólidas por cima.
     fundo = ft.Container(content=area, expand=True, bgcolor=T.BG_BASE, image=T.fundo_grade())
-    page.add(ft.Row([menu, fundo], expand=True, spacing=0))
+    page.add(ft.Row([menu, alca, fundo], expand=True, spacing=0, vertical_alignment=ft.CrossAxisAlignment.STRETCH))
     mostrar("inicio")
     return {"ctx": ctx, "modulos": modulos, "por_id": por_id, "mostrar": mostrar, "menu": menu, "area": area,
             "envoltorios": envoltorios, "itens": itens, "encerrar": encerrar,
             "ao_evento_janela": ao_evento_janela, "robo_rodando": _robo_rodando,
-            "definir_menu": _definir_menu, "estado_menu": estado_menu}
+            "definir_menu": _definir_menu, "estado_menu": estado_menu, "alca": alca, "linha_alca": linha_alca,
+            "corpo_alca": corpo_alca, "arrasto": {"inicio": _arrasto_inicio, "move": _arrasto_move, "fim": _arrasto_fim}}
 
 
 def main(page: ft.Page):
