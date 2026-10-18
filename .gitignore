@@ -54,3 +54,17 @@ GargaBackup*/
 
 # Gerado por app/main.py --diagnostico
 diagnostico.txt
+
+# === SEGURANCA (Aegis): nada disto vai para o repositorio ===
+docs/amostras/
+*.claro.bak
+*.dpapi
+*.dpapi.bak
+segredos.dat
+*.pem
+*.p12
+*.pfx
+*.ed25519
+update*.key
+backup_cofre/
+.pgdata/

@@ -15,7 +15,7 @@ def _jwt(role):
 
 def test_detecta_segredos_sinteticos_sem_vazar_valor():
     casos = [b"k='AIza" + b"A" * 35 + b"'", b"GOCSPX-" + b"a" * 24, b"sb_secret_" + b"b" * 20,
-             _jwt("service_role"), b'FIREBASE_SECRET = "abcdefghijk"',
+             _jwt("service_role"), b'FIREBASE_SECRET = "abcdefghijk"',  # aegis:ok (valor sintético)
              b"-----BEGIN PRIVATE KEY-----\n" + b"M" * 60]
     for c in casos:
         r = ve.varrer_conteudo("mod", c)
