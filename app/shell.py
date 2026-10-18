@@ -209,6 +209,13 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     itens: Dict[str, List[tuple]] = {}   # id -> [(container, icone, texto)] (um item pode aparecer no menu e no flyout)
     ativo = {"id": None}
     grupos_menu: List[dict] = []         # itens com sub-opções: {"ids", "cont", "ic", "tx"}
+    # Barra lateral recolhível: expandido (textos) | icones (só ícones) | oculto (só o botão de reabrir).
+    estado_menu = {"modo": "expandido"}
+    rotulos_menu: List[ft.Control] = []      # textos e setas que somem no modo só ícones
+    conts_menu: List[tuple] = []             # (container do item, recuo) para ajustar o padding
+    subs_menu: List[tuple] = []              # (coluna de sub-opções, estado do grupo)
+    flyouts_menu: List[ft.Container] = []
+    cabecalhos_grupo: List[ft.Control] = []  # títulos "TOXICLEANER" / "GARGA"
 
     def _item(v: Visao, recuo: int = 0, depois=None) -> ft.Control:
         ic = ft.Icon(v.icone, size=20, color=T.TEXT_MUTED)
@@ -230,6 +237,8 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         )
         if not acao:
             itens.setdefault(v.id, []).append((cont, ic, tx))
+        rotulos_menu.append(tx)
+        conts_menu.append((cont, recuo))
         return cont
 
     # Item de menu com sub-opções (ex.: Devolver RP): passar o mouse abre um flyout ao lado; clicar expande
@@ -271,8 +280,11 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         def _entrou_no_flyout(_=None):
             _cancelar_timer()
 
-        def _alternar_inline(_=None):
+        def _alternar_inline(e=None):
             _cancelar_timer()
+            if estado_menu["modo"] != "expandido":   # só ícones: as opções abrem no flyout, ao lado
+                _entrou_no_pai(e) if e is not None else None
+                return
             flyout.visible = False
             estado["aberto"] = not estado["aberto"]
             sub.visible = estado["aberto"]
@@ -290,6 +302,10 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             bgcolor=T.BG_SURFACE, border=ft.border.all(1, T.BORDER_COLOR),
             shadow=ft.BoxShadow(blur_radius=12, spread_radius=0, color="#00000055", offset=ft.Offset(0, 4)))
         page.overlay.append(flyout)
+        flyouts_menu.append(flyout)
+        rotulos_menu.extend([tx, seta])
+        conts_menu.append((pai, 0))
+        subs_menu.append((sub, estado))
         grupos_menu.append({"ids": {v.id for v in filhos}, "cont": pai, "ic": ic, "tx": tx})
         pai_hover = ft.GestureDetector(content=pai, on_enter=_entrou_no_pai, on_exit=_agendar_ocultar,
                                        mouse_cursor=ft.MouseCursor.CLICK)
@@ -312,10 +328,12 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         return saida
 
     def _grupo(titulo):
-        return ft.Container(
+        cab = ft.Container(
             content=ft.Text(titulo, size=10, weight=ft.FontWeight.BOLD, color=T.TEXT_FAINT,
                             style=ft.TextStyle(letter_spacing=1.6)),
             padding=ft.padding.only(left=14, top=14, bottom=4))
+        cabecalhos_grupo.append(cab)
+        return cab
 
     itens_menu: List[ft.Control] = [_item(fixas["inicio"]), _grupo(GRUPO_TOXI)]
     itens_menu += _itens_da_lista(visoes_toxi)
@@ -323,18 +341,69 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     itens_menu += _itens_da_lista(visoes_garga)
     itens_menu += [ft.Container(height=8), _item(fixas["historico"]), ft.Container(expand=True), _item(fixas["config"])]
 
+    logo = ft.Icon(ft.Icons.SHIELD_ROUNDED, color=T.COLOR_BRAND, size=26)
+    titulo_menu = ft.Column([ft.Text("ToxiCleaner", size=14, weight=ft.FontWeight.BOLD, color=T.TEXT_MAIN),
+                             ft.Text(f"+ Garga Intel · v{T.VERSAO_APP}", size=11, color=T.TEXT_MUTED)], spacing=0, expand=True)
+    btn_recolher = ft.IconButton(icon=ft.Icons.CHEVRON_LEFT_ROUNDED, icon_size=20, icon_color=T.TEXT_MUTED,
+                                 tooltip="Recolher o menu (só ícones)", on_click=lambda e: _definir_menu(
+                                     "icones" if estado_menu["modo"] == "expandido" else "expandido"))
+    btn_ocultar = ft.IconButton(icon=ft.Icons.KEYBOARD_DOUBLE_ARROW_LEFT_ROUNDED, icon_size=18, icon_color=T.TEXT_FAINT,
+                                tooltip="Ocultar o menu", on_click=lambda e: _definir_menu("oculto"))
+    btn_abrir = ft.IconButton(icon=ft.Icons.MENU_ROUNDED, icon_size=20, icon_color=T.TEXT_MUTED, visible=False,
+                              tooltip="Mostrar o menu", on_click=lambda e: _definir_menu("expandido"))
+    cabecalho_menu = ft.Row([logo, titulo_menu, btn_ocultar, btn_recolher], spacing=6,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER)
+    lista_menu = ft.Column(itens_menu, spacing=2, expand=True)
+
     menu = ft.Container(
-        content=ft.Column([
-            ft.Container(
-                content=ft.Row([ft.Icon(ft.Icons.SHIELD_ROUNDED, color=T.COLOR_BRAND, size=26),
-                                ft.Column([ft.Text("ToxiCleaner", size=14, weight=ft.FontWeight.BOLD, color=T.TEXT_MAIN),
-                                           ft.Text(f"+ Garga Intel · v{T.VERSAO_APP}", size=11, color=T.TEXT_MUTED)],
-                                          spacing=0)], spacing=10),
-                padding=ft.padding.symmetric(horizontal=14, vertical=8), tooltip=f"{T.NOME_APP} v{T.VERSAO_APP}"),
-        ] + itens_menu, spacing=2),
+        content=ft.Column([cabecalho_menu, btn_abrir, lista_menu], spacing=2),
         width=T.LARGURA_MENU, bgcolor=T.BG_SURFACE, padding=ft.padding.symmetric(vertical=12, horizontal=10),
         border=ft.border.only(right=ft.border.BorderSide(1, T.BORDER_COLOR)),
+        clip_behavior=ft.ClipBehavior.HARD_EDGE, animate=ft.Animation(220, ft.AnimationCurve.EASE_OUT),
     )
+
+    def _definir_menu(modo: str, salvar: bool = True):
+        """Desliza a largura do menu entre expandido, só ícones e oculto; o estado fica lembrado."""
+        if modo not in ("expandido", "icones", "oculto"):
+            modo = "expandido"
+        estado_menu["modo"] = modo
+        compacto = modo != "expandido"
+        larg = {"expandido": T.LARGURA_MENU, "icones": T.LARGURA_MENU_ICONES, "oculto": T.LARGURA_MENU_OCULTO}[modo]
+        menu.width = larg
+        menu.padding = ft.padding.symmetric(vertical=12, horizontal=10 if modo != "oculto" else 2)
+        for c in rotulos_menu + cabecalhos_grupo:
+            c.visible = not compacto
+        for cont, recuo in conts_menu:
+            cont.padding = (ft.padding.symmetric(horizontal=16, vertical=10) if compacto
+                            else ft.padding.only(left=14 + recuo, right=14, top=10, bottom=10))
+        for sub, est in subs_menu:
+            sub.visible = (not compacto) and est["aberto"]
+        for fl in flyouts_menu:
+            fl.visible = False
+            fl.left = larg - 6
+        titulo_menu.visible = btn_ocultar.visible = modo == "expandido"
+        logo.visible = modo == "expandido"
+        cabecalho_menu.visible = modo != "oculto"
+        btn_recolher.icon = ft.Icons.CHEVRON_LEFT_ROUNDED if modo == "expandido" else ft.Icons.CHEVRON_RIGHT_ROUNDED
+        btn_recolher.tooltip = "Recolher o menu (só ícones)" if modo == "expandido" else "Expandir o menu"
+        btn_abrir.visible = modo == "oculto"
+        lista_menu.visible = modo != "oculto"
+        if salvar:
+            try:
+                page.client_storage.set("shell.menu", modo)
+            except Exception:
+                pass  # sem armazenamento (teste/primeira execução): o estado só vale nesta sessão
+        try:
+            page.update()
+        except Exception:
+            pass
+
+    try:
+        _modo_salvo = page.client_storage.get("shell.menu")
+    except Exception:
+        _modo_salvo = None
+    if _modo_salvo in ("icones", "oculto"):
+        _definir_menu(_modo_salvo, salvar=False)
 
     # ---------------- área de conteúdo: tudo montado, só alterna 'visible' ----------------
     envoltorios: Dict[str, ft.Container] = {}
@@ -439,7 +508,8 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     mostrar("inicio")
     return {"ctx": ctx, "modulos": modulos, "por_id": por_id, "mostrar": mostrar, "menu": menu, "area": area,
             "envoltorios": envoltorios, "itens": itens, "encerrar": encerrar,
-            "ao_evento_janela": ao_evento_janela, "robo_rodando": _robo_rodando}
+            "ao_evento_janela": ao_evento_janela, "robo_rodando": _robo_rodando,
+            "definir_menu": _definir_menu, "estado_menu": estado_menu}
 
 
 def main(page: ft.Page):

@@ -104,3 +104,28 @@ def test_menu_e_inicio_do_garga_so_tem_scanner_punicao_e_registros():
     assert rotulos == ["Scanner", "Punição", "Registros"]
     inicio = " ".join(str(getattr(c, "text", "") or "") for c in _todos(h["por_id"]["inicio"].controle))
     assert "Toxicidade" not in inicio and "Alerta" not in inicio
+
+
+def test_menu_recolhe_para_icones_oculta_e_volta_lembrando_o_estado():
+    from app import tema
+    page, h = _montar()
+    menu = h["menu"]
+    assert menu.width == tema.LARGURA_MENU and menu.animate is not None   # largura animada (desliza)
+    h["definir_menu"]("icones")
+    assert menu.width == tema.LARGURA_MENU_ICONES and h["estado_menu"]["modo"] == "icones"
+    page.client_storage.set.assert_called_with("shell.menu", "icones")
+    flyout = page.overlay[0]
+    assert flyout.left == tema.LARGURA_MENU_ICONES - 6                    # o flyout acompanha a largura
+    h["definir_menu"]("oculto")
+    assert menu.width == tema.LARGURA_MENU_OCULTO
+    h["definir_menu"]("expandido")
+    assert menu.width == tema.LARGURA_MENU and flyout.left == tema.LARGURA_MENU - 6
+
+
+def test_menu_reabre_no_modo_salvo():
+    page = MagicMock()
+    page.overlay = []
+    page.client_storage.get.return_value = "icones"
+    from app import tema
+    h = shell.montar(page, carregador=_carregador)
+    assert h["menu"].width == tema.LARGURA_MENU_ICONES

@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import flet as ft
 
 from app.contexto import Visao
+from app.tema import COLOR_ACCENT
 from modulos.toxi import analise_painel, analise_report, historico_visoes, rp_visoes
 from modulos.toxi import toxi_flet as _tf
 from modulos.toxi.bot import rp
@@ -153,6 +154,9 @@ def construir(page: ft.Page, ctx=None):
     contagens = {"todos": 0, "analisar": 0, "valido": 0, "invalido": 0, "hack": 0, "smurf": 0, "hacksmurf": 0, "revisao": 0, "erro": 0}
     estado_total = {"encontrados": 0}  # reports do dia achados na listagem (M)
     chips = {}
+    analisados = set()   # reports cuja análise já foi revisada/simulada nesta sessão
+    lbl_selo_total = ft.Text("0", size=20, weight=ft.FontWeight.BOLD, color=TEXT_MAIN)
+    lbl_selo_analisados = ft.Text("0", size=20, weight=ft.FontWeight.BOLD, color=COLOR_ACCENT)
 
     CATEGORIAS = [
         ("todos", "Todos"),
@@ -221,12 +225,15 @@ def construir(page: ft.Page, ctx=None):
         t = totais(contagens, estado_total["encontrados"])
         lbl_resumo.value = linha_resumo(t)
         lbl_invalidos_detalhe.value = texto_invalidos_detalhe(t)
-        if contagens["analisar"]:
-            # Modo Analisar: ainda não há válido/inválido; o placar mostra só quantos esperam análise.
-            lbl_passou.value = lbl_nao_passou.value = "—"
-            lbl_passou_pct.value = lbl_nao_passou_pct.value = ""
+        em_analise = contagens["analisar"] > 0
+        placar_validos.visible = placar_invalidos.visible = not em_analise   # sem placar vazio no modo Analisar
+        if em_analise:
             lbl_invalidos_detalhe.value = ""
             lbl_resumo.value = f"Encontrados no dia {max(estado_total['encontrados'], contagens['analisar'])} · Para analisar {contagens['analisar']}"
+        feitos = len([r for r in resultados_globais if r[0] in analisados])
+        lbl_selo_total.value = str(len(resultados_globais))
+        lbl_selo_analisados.value = str(feitos)
+        coluna_selo_analisados.visible = em_analise
 
     def _estado_vazio(titulo="Nenhum report nesta categoria ainda", texto="Os resultados aparecem aqui conforme a triagem avança.", icone=ft.Icons.INBOX_ROUNDED):
         return ft.Container(
@@ -279,7 +286,7 @@ def construir(page: ft.Page, ctx=None):
                 ft.Column([
                     ft.Row([
                         ft.Text(f"#{report_id}", weight=ft.FontWeight.BOLD, size=14, color=TEXT_MAIN),
-                        ft.Text(status, color=cor_st, size=12, weight=ft.FontWeight.W_500, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True),
+                        ft.Text(status + (" · analisado ✔" if report_id in analisados else ""), color=cor_st, size=12, weight=ft.FontWeight.W_500, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True),
                     ], spacing=10),
                     ft.Text(_motivo(resumo_desc), size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
                 ], spacing=2, expand=True),
@@ -407,6 +414,10 @@ def construir(page: ft.Page, ctx=None):
         btn_analisar.disabled = True
         btn_pause.disabled = False
         btn_stop.disabled = False
+        btn_pause.visible = btn_stop.visible = True     # só aparecem enquanto há execução
+        faixa_estado.visible = True
+        analisados.clear()
+        placar_validos.visible = placar_invalidos.visible = modo != "analisar"
         _bloquear_setup(True)
         page.update()
 
@@ -493,6 +504,7 @@ def construir(page: ft.Page, ctx=None):
                     btn_analisar.disabled = False
                     btn_pause.disabled = True
                     btn_stop.disabled = True
+                    btn_pause.visible = btn_stop.visible = False
                     _bloquear_setup(False)
                     progresso.value = 1
                     mostrar_aviso_login(False)
@@ -544,17 +556,19 @@ def construir(page: ft.Page, ctx=None):
         return ft.ButtonStyle(color=cor, shape=ft.RoundedRectangleBorder(radius=10), side=ft.BorderSide(1, BORDER_COLOR),
                               padding=ft.padding.symmetric(horizontal=16, vertical=12))
 
-    # Iniciar é o único botão preenchido da tela. Texto escuro sobre o azul claro da marca.
-    btn_init = ft.ElevatedButton("Limpar", icon=ft.Icons.PLAY_ARROW_ROUNDED, on_click=iniciar_triagem, tooltip="Limpa o dia: invalida duplicados, hack e smurf e lista os reports",
-                                 height=48, width=164, bgcolor=COLOR_PRIMARY_BTN, color=BG_BASE,
-                                 style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10), padding=ft.padding.symmetric(horizontal=20, vertical=12)))
-    btn_analisar = ft.OutlinedButton("Analisar", icon=ft.Icons.FACT_CHECK_ROUNDED, on_click=iniciar_analise, height=48, width=150,
+    # Duas ações principais, ambas preenchidas: Analisar (azul de destaque) e Limpar (claro).
+    # Pausar/Parar só aparecem quando há execução.
+    _forma_botao = ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10), padding=ft.padding.symmetric(horizontal=20, vertical=12))
+    btn_init = ft.ElevatedButton("Limpar", icon=ft.Icons.CLEANING_SERVICES_ROUNDED, on_click=iniciar_triagem,
+                                 tooltip="Limpa o dia: invalida duplicados, hack e smurf e lista os reports",
+                                 height=48, width=160, bgcolor=COLOR_PRIMARY_BTN, color=BG_BASE, style=_forma_botao)
+    btn_analisar = ft.ElevatedButton("Analisar", icon=ft.Icons.FACT_CHECK_ROUNDED, on_click=iniciar_analise,
                                      tooltip="Só lê e lista os reports do dia, sem invalidar nada, e abre a análise",
-                                     style=_estilo_contorno(TEXT_MAIN))
+                                     height=48, width=160, bgcolor=COLOR_ACCENT, color=BG_BASE, style=_forma_botao)
     btn_pause = ft.OutlinedButton("Pausar", icon=ft.Icons.PAUSE_ROUNDED, disabled=True, on_click=toggle_pausa, tooltip="Pausa ou retoma o robô",
-                                  height=48, style=_estilo_contorno(COLOR_WARN))
+                                  height=48, visible=False, style=_estilo_contorno(COLOR_WARN))
     btn_stop = ft.OutlinedButton("Parar", icon=ft.Icons.STOP_ROUNDED, disabled=True, on_click=parar_triagem, tooltip="Interrompe a triagem após o report atual",
-                                 height=48, style=_estilo_contorno(COLOR_DANGER))
+                                 height=48, visible=False, style=_estilo_contorno(COLOR_DANGER))
 
     def _campo_linha(rotulo, controle, peso):
         controle.label = rotulo
@@ -570,10 +584,10 @@ def construir(page: ft.Page, ctx=None):
             ft.Container(width=6),
             btn_pause,
             btn_stop,
-            btn_analisar,
             btn_init,
+            btn_analisar,
         ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-        bgcolor=BG_SURFACE, padding=ft.padding.symmetric(horizontal=16, vertical=14), border_radius=14, shadow=SOMBRA,
+        bgcolor=BG_SURFACE, padding=ft.padding.symmetric(horizontal=16, vertical=12), border_radius=14,
     )
 
     # 1b) Aviso de dia limpo (só informa): aparece ao clicar em Analisar.
@@ -637,22 +651,25 @@ def construir(page: ft.Page, ctx=None):
                 ft.Row([ft.Container(width=8, height=8, border_radius=4, bgcolor=cor), ft.Text(titulo, size=12, color=TEXT_MUTED)], spacing=6),
                 ft.Row([valor, pct], spacing=8, vertical_alignment=ft.CrossAxisAlignment.END),
             ] + ([extra] if extra is not None else []), spacing=2),
-            width=largura, tooltip=dica, bgcolor=BG_INPUT, border_radius=10,
-            padding=ft.padding.symmetric(horizontal=14, vertical=8),
+            width=largura, tooltip=dica, padding=ft.padding.symmetric(horizontal=10, vertical=2),
         )
 
+    placar_validos = _placar("Válidos", lbl_passou, lbl_passou_pct, COLOR_SUCCESS, "Reports que passaram")
+    placar_invalidos = _placar("Inválidos", lbl_nao_passou, lbl_nao_passou_pct, COLOR_DANGER, "Todos os reports invalidados pelo robô; a quebra por motivo está abaixo (revisão e erros aparecem na linha de resumo)", extra=lbl_invalidos_detalhe, largura=250)
+    # Em repouso a faixa some (menos ruído); aparece quando uma execução começa.
     faixa_estado = ft.Container(
+        visible=False,
         content=ft.Column([
             ft.Row([
-                ft.Container(content=icone_estado, width=40, height=40, border_radius=20, bgcolor=BG_INPUT, alignment=ft.alignment.center),
+                icone_estado,
                 ft.Column([lbl_estado, lbl_detalhe], spacing=2, expand=True),
-                _placar("Válidos", lbl_passou, lbl_passou_pct, COLOR_SUCCESS, "Reports que passaram"),
-                _placar("Inválidos", lbl_nao_passou, lbl_nao_passou_pct, COLOR_DANGER, "Todos os reports invalidados pelo robô; a quebra por motivo está abaixo (revisão e erros aparecem na linha de resumo)", extra=lbl_invalidos_detalhe, largura=250),
+                placar_validos,
+                placar_invalidos,
             ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             progresso,
             lbl_resumo,
-        ], spacing=12),
-        bgcolor=BG_SURFACE, padding=ft.padding.symmetric(horizontal=18, vertical=14), border_radius=14,
+        ], spacing=10),
+        bgcolor=BG_SURFACE, padding=ft.padding.symmetric(horizontal=18, vertical=12), border_radius=14,
     )
 
     # 4) Lista (esquerda, largura fixa) e detalhe do report selecionado (direita).
@@ -660,14 +677,37 @@ def construir(page: ft.Page, ctx=None):
         content=ft.Column([
             ft.Row([
                 _rotulo_secao("Reports da sessão"),
-                ft.Text("Duplo clique abre na GC", size=11, color=TEXT_MUTED),
-            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                ft.Row([ft.Text("Duplo clique abre na GC", size=11, color=TEXT_MUTED),
+                        ft.IconButton(icon=ft.Icons.CHEVRON_LEFT_ROUNDED, icon_size=20, icon_color=TEXT_MUTED,
+                                      tooltip="Recolher a lista", on_click=lambda e: recolher_lista(True))], spacing=4),
+            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             linha_filtros,
             lista_resultados,
         ], spacing=12),
         width=400, bgcolor=BG_SURFACE, border_radius=14,
         padding=ft.padding.only(left=14, right=6, top=16, bottom=12),
     )
+
+    # A lista desliza para a esquerda (largura animada); recolhida, sobra um selo fino com os números.
+    LARGURA_LISTA = 400
+    lista_wrap = ft.Container(content=secao_resultados, width=LARGURA_LISTA, clip_behavior=ft.ClipBehavior.HARD_EDGE,
+                              animate=ft.Animation(240, ft.AnimationCurve.EASE_OUT))
+    coluna_selo_analisados = ft.Column([
+        ft.Divider(height=1, color=BORDER_COLOR), lbl_selo_analisados, ft.Text("analisados", size=10, color=TEXT_MUTED),
+    ], spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER, visible=False)
+    selo_lista = ft.Container(
+        visible=False, width=72, bgcolor=BG_SURFACE, border_radius=14, ink=True, on_click=lambda e: recolher_lista(False),
+        tooltip="Reabrir a lista de reports", padding=ft.padding.symmetric(horizontal=6, vertical=14),
+        content=ft.Column([
+            ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, size=20, color=TEXT_MUTED),
+            lbl_selo_total, ft.Text("reports", size=10, color=TEXT_MUTED), coluna_selo_analisados,
+        ], spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+    )
+
+    def recolher_lista(recolher):
+        lista_wrap.width = 0 if recolher else LARGURA_LISTA
+        selo_lista.visible = recolher
+        page.update()
 
     detalhe_corpo = ft.ListView(expand=True, spacing=18, padding=ft.padding.only(right=8))
 
@@ -681,8 +721,16 @@ def construir(page: ft.Page, ctx=None):
         if rid not in paineis:
             dados = dados_analise.get(rid) or {"provas": res[2], "id_partida": res[5] if len(res) > 5 else "", "jogadores": []}
             paineis[rid] = analise_painel.construir_painel(
-                rid, dados, lambda: (val_inicial.value or "").strip(), estilo_campo, abrir_simulacao, aviso_dia["texto"])
+                rid, dados, lambda: (val_inicial.value or "").strip(), estilo_campo, abrir_simulacao, aviso_dia["texto"],
+                copiar=copiar_link, abrir=abrir_link)
         return paineis[rid].controle
+
+    def copiar_link(texto):
+        page.set_clipboard(texto)
+        mostrar_aviso("Link copiado", COLOR_BRAND)
+
+    def abrir_link(url):
+        page.launch_url(url)   # navegador padrão do PC
 
     def abrir_simulacao(p):
         """Confirmação em modo SIMULAÇÃO: mostra o que seria enviado, por jogador. Não envia nada."""
@@ -696,6 +744,9 @@ def construir(page: ft.Page, ctx=None):
             linhas.append(_linha(f"Jogador {j['id']}: {rotulo}"))
         linhas += [_linha(f"Observação: {p['observacao']}"), _linha(f"Resultado: {p['resultado']}"), _linha(f"Comentário: {p['comentario']}")]
         add_log(f"🧪 Simulação da análise do report #{p['report_id']}: nada enviado.")
+        analisados.add(p["report_id"])
+        atualizar_contadores()
+        renderizar_lista()
 
         def _fechar(e):
             dlg.open = False
@@ -774,7 +825,7 @@ def construir(page: ft.Page, ctx=None):
     )
 
     # Sem rolagem na coluna da página: só a linha lista/detalhe tem expand vertical.
-    corpo_triagem = ft.Row([secao_resultados, painel_detalhe], spacing=14, expand=True,
+    corpo_triagem = ft.Row([lista_wrap, selo_lista, painel_detalhe], spacing=14, expand=True,
                            vertical_alignment=ft.CrossAxisAlignment.START)
 
     log_tile = ft.ExpansionTile(
@@ -886,6 +937,9 @@ def construir(page: ft.Page, ctx=None):
         iniciar_triagem=iniciar_triagem, iniciar_analise=iniciar_analise, val_nome=val_nome,
         btn_init=btn_init, btn_analisar=btn_analisar, txt_aviso_dia=txt_aviso_dia,
         btn_limpar_agora=btn_limpar_agora, btn_analisar_assim=btn_analisar_assim,
+        btn_pause=btn_pause, btn_stop=btn_stop, faixa_estado=faixa_estado, placar_validos=placar_validos,
+        lista_wrap=lista_wrap, selo_lista=selo_lista, recolher_lista=recolher_lista, lbl_selo_total=lbl_selo_total,
+        lbl_selo_analisados=lbl_selo_analisados, analisados=analisados, paineis=paineis,
         fila_eventos=fila_eventos, chips=chips, lbl_resumo=lbl_resumo, lbl_passou=lbl_passou,
     )
 

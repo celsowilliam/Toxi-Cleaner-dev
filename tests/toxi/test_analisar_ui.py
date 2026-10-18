@@ -1,8 +1,12 @@
 """Limpar Toxi com dois botões (Limpar | Analisar), aviso de dia limpo e painel de análise em simulação.
 Página falsa, worker falso, sem navegador e sem rede."""
 import queue
+from types import SimpleNamespace
 
+import flet as ft
 import pytest
+
+from app.tema import COLOR_ACCENT
 
 from modulos.toxi import analise_painel, visoes
 from modulos.toxi.toxi_flet import BotWorker
@@ -74,19 +78,57 @@ def test_painel_sugere_resultado_comentario_e_rep():
     env = []
     p = _painel(env)
     assert p.tf_obs.value == "gamersclub.com.br/highlight/1 - xingou todos 1412514"
-    p.jogadores[0]["dd"].value = "5"
-    p.jogadores[1]["dd"].value = "alerta"
-    p.recalcular()
+    p.definir_acao("24467", "5")
+    p.definir_acao("235312", "alerta")
     assert p.dd_resultado.value == "Cartão 3"   # C5 fica em Cartão 3; o comentário especifica
     assert p.tf_comentario.value == "Celso - C5 no 24467, alerta no 235312"
     assert p.jogadores[0]["rep"].value == "45" and p.jogadores[0]["rep"].visible
-    p.jogadores[0]["dd"].value = "ban"
-    p.recalcular()
+    p.definir_acao("24467", "ban")
     assert p.dd_resultado.value == "Banido" and p.tf_comentario.value == "Celso - Ban no 24467, alerta no 235312"
-    p.sw_compacto.value = True
-    p.jogadores[1]["dd"].value = "nada"
-    p.recalcular()
+    p.definir_modo_comentario("compacto")
+    p.definir_acao("235312", "nada")
     assert p.tf_comentario.value == "Celso - Ban no 24467, nada no 235312"
+
+
+def test_painel_usa_botoes_segmentados_e_um_cartao_por_jogador():
+    p = _painel([])
+    segs = [j["seg"] for j in p.jogadores]
+    assert len(segs) == 2 and all(isinstance(s, ft.SegmentedButton) for s in segs)
+    assert [s.value for s in segs[0].segments] == ["nada", "alerta", "1", "2", "3", "4", "5", "ban"]
+    assert segs[0].selected == {"nada"}
+    # o clique no botão muda a ação e recalcula o comentário
+    segs[0].selected = {"2"}
+    segs[0].on_change(SimpleNamespace(control=segs[0]))
+    assert p.tf_comentario.value == "Celso - C2 no 24467, nada no 235312"
+
+
+def test_prova_exclusiva_com_contorno_no_selecionado_e_links_com_copiar_abrir():
+    copiados, abertos = [], []
+    p = analise_painel.construir_painel(1, DADOS, lambda: "Celso", {}, lambda x: None,
+                                        copiar=copiados.append, abrir=abertos.append)
+    assert p.prova["modo"] == "report"
+    assert p.card_report.border.top.width == 2 and p.card_report.border.top.color == COLOR_ACCENT
+    assert p.card_nova.border.top.width == 1
+    botoes = [b for b in _achar(p.card_report, ft.TextButton)]
+    assert [b.text for b in botoes] == ["Copiar", "Abrir"]
+    botoes[0].on_click(None)
+    botoes[1].on_click(None)
+    assert copiados == ["gamersclub.com.br/highlight/1"] and abertos == ["https://gamersclub.com.br/highlight/1"]
+    # escolher a nova prova troca a seleção e a observação passa a usar só o link novo
+    p.tf_nova_prova.value = "youtu.be/abc"
+    p.tf_nova_prova.on_change(None)
+    p.definir_prova("nova")
+    assert p.card_nova.border.top.width == 2 and p.card_report.border.top.width == 1
+    assert p.tf_obs.value == "youtu.be/abc - xingou todos 1412514"
+    assert not any(o for o in ("ambas",) if o in str(p.prova))   # sem a opção de usar as duas
+
+
+def test_comentario_e_observacao_tem_o_mesmo_estilo():
+    p = _painel([])
+    for campo in (p.tf_obs, p.tf_comentario):
+        assert campo.label is None and campo.multiline is True and campo.min_lines == 3
+    assert p.tf_comentario.bgcolor == p.tf_obs.bgcolor and p.tf_comentario.border_radius == p.tf_obs.border_radius
+    assert p.tf_comentario.value.startswith("Celso - ")   # continua pré-preenchido e editável
 
 
 def test_painel_adiciona_jogador_extra_sem_repetir():
@@ -101,11 +143,28 @@ def test_painel_simular_valida_e_so_chama_o_callback():
     p.simular(None)
     assert env == [] and "Nome do admin é obrigatório" in p.msg.value   # nada sai sem validar
     p2 = _painel(env)
-    p2.jogadores[0]["dd"].value = "1"
-    p2.recalcular()
+    p2.definir_acao("24467", "1")
     p2.simular(None)
-    assert len(env) == 1 and env[0]["resultado"] == "Cartão 1"
+    assert len(env) == 1 and env[0]["resultado"] == "Cartão 1" and env[0]["prova"] == "report"
     assert env[0]["jogadores"][0] == {"id": "24467", "acao": 1, "rep": 15}
+    p3 = _painel(env)
+    p3.definir_prova("nova")   # nova prova sem link: não deixa simular
+    p3.definir_acao("24467", "1")
+    p3.simular(None)
+    assert len(env) == 1 and "link da nova prova" in p3.msg.value
+
+
+def _achar(c, tipo, acc=None):
+    acc = [] if acc is None else acc
+    if isinstance(c, tipo):
+        acc.append(c)
+    for f in getattr(c, "controls", None) or []:
+        _achar(f, tipo, acc)
+    f = getattr(c, "content", None)
+    if f is not None and not isinstance(f, str):
+        _achar(f, tipo, acc)
+    return acc
+
 
 
 # ---- worker: o modo Analisar só lê ----
@@ -135,4 +194,43 @@ def test_contador_para_analisar_substitui_o_placar(toxi):
         time.sleep(0.1)
     assert toxi.chips["analisar"][1].value == "Para analisar  2"
     assert toxi.lbl_resumo.value == "Encontrados no dia 2 · Para analisar 2"
-    assert toxi.lbl_passou.value == "—"
+    assert toxi.placar_validos.visible is False   # sem placar vazio no modo Analisar
+
+
+# ---- rodada de UX: hierarquia dos botões, lista recolhível e selo ----
+def test_pausar_e_parar_so_aparecem_com_execucao(toxi):
+    assert toxi.btn_pause.visible is False and toxi.btn_stop.visible is False and toxi.faixa_estado.visible is False
+    toxi.iniciar_triagem(None)
+    assert toxi.btn_pause.visible and toxi.btn_stop.visible and toxi.faixa_estado.visible
+    assert toxi.placar_validos.visible   # no Limpar o placar aparece
+    toxi.fila_eventos.put(("fim", 0, 0))
+    import time
+    for _ in range(50):
+        if not toxi.btn_pause.visible:
+            break
+        time.sleep(0.1)
+    assert not toxi.btn_pause.visible and not toxi.btn_stop.visible
+
+
+def test_analisar_e_limpar_sao_botoes_primarios_preenchidos(toxi):
+    assert toxi.btn_analisar.bgcolor == COLOR_ACCENT and toxi.btn_init.bgcolor
+    assert toxi.btn_analisar.height == toxi.btn_init.height == 48
+
+
+def test_lista_recolhe_para_a_esquerda_com_selo_de_numeros(toxi):
+    import time
+    assert toxi.lista_wrap.width == 400 and toxi.lista_wrap.animate is not None and not toxi.selo_lista.visible
+    toxi.iniciar_analise(None)
+    toxi.btn_analisar_assim.on_click(None)
+    for rid in (10, 11, 12):
+        toxi.fila_eventos.put(("resultado", rid, "Para analisar", "link", "", "55", "x", None))
+    for _ in range(50):
+        if toxi.lbl_selo_total.value == "3":
+            break
+        time.sleep(0.1)
+    toxi.analisados.add(10)
+    toxi.recolher_lista(True)
+    assert toxi.lista_wrap.width == 0 and toxi.selo_lista.visible
+    assert toxi.lbl_selo_total.value == "3"
+    toxi.recolher_lista(False)
+    assert toxi.lista_wrap.width == 400 and not toxi.selo_lista.visible

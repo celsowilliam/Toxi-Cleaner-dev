@@ -240,3 +240,24 @@ def texto_aviso_dia(limpeza, data_str):
     quem, quando = limpeza
     por = f" por {quem}" if quem else " (autor não identificado)"
     return f"Dia {data_str} já foi limpo{por}" + (f" em {quando}." if quando else ".")
+
+
+# ---- Links de prova (Copiar / Abrir) ----
+_RE_LINK = re.compile(r"https?://\S+|www\.\S+|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/\S*", re.IGNORECASE)
+
+
+def extrair_links(texto):
+    """Links do campo Provas, na ordem e sem repetir. Aceita com ou sem https:// (ex.: gamersclub.com.br/highlight/1)."""
+    vistos, saida = set(), []
+    for m in _RE_LINK.findall(texto or ""):
+        link = m.rstrip(".,;)")
+        if link and link.lower() not in vistos:
+            vistos.add(link.lower())
+            saida.append(link)
+    return saida
+
+
+def url_abrivel(link):
+    """Link -> URL que o navegador abre (acrescenta https:// quando falta)."""
+    link = (link or "").strip()
+    return link if re.match(r"https?://", link, re.IGNORECASE) else f"https://{link.lstrip('/')}"

@@ -148,3 +148,13 @@ def test_texto_aviso_dia_nao_inventa_autor():
     assert texto_aviso_dia(("Celso", "02/10/2026 10:30"), "01/10/2026") == "Dia 01/10/2026 já foi limpo por Celso em 02/10/2026 10:30."
     assert "autor não identificado" in texto_aviso_dia(("", "02/10/2026 10:30"), "01/10/2026")
     assert "AINDA NÃO" in texto_aviso_dia(None, "03/10/2026")
+
+
+def test_extrair_links_e_url_abrivel():
+    from modulos.toxi.analise_report import extrair_links, url_abrivel
+    t = "gamersclub.com.br/highlight/54289559 e https://youtu.be/abc, www.x.com/a. fulano@email.com ok"
+    assert extrair_links(t) == ["gamersclub.com.br/highlight/54289559", "https://youtu.be/abc", "www.x.com/a"]
+    assert extrair_links("") == [] and extrair_links(None) == []
+    assert extrair_links("a/b a/b") == []   # sem domínio: não é link
+    assert url_abrivel("gamersclub.com.br/x") == "https://gamersclub.com.br/x"
+    assert url_abrivel("http://a.com/x") == "http://a.com/x"

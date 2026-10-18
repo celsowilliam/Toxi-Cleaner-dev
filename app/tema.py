@@ -18,12 +18,15 @@ COLOR_BRAND = "#d4d4d4"
 COLOR_SUCCESS = "#9fd3b0"
 COLOR_DANGER = "#e07070"
 COLOR_WARN = "#e0c27a"
+COLOR_ACCENT = "#8ab4e8"   # destaque com propósito: ação de análise e item selecionado
 
 TEXT_MAIN = "#fafafa"
 TEXT_MUTED = "#8c8c8c"
 TEXT_FAINT = "#5e5e5e"
 
 LARGURA_MENU = 236
+LARGURA_MENU_ICONES = 72
+LARGURA_MENU_OCULTO = 44
 
 
 def fundo_grade():
