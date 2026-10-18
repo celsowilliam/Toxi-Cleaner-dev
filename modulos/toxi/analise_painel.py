@@ -1,7 +1,7 @@
 """Painel "Análise" do Limpar Toxi (um por report), em passos numerados:
 
-1 Resumo do report · 2 Jogadores (um cartão por jogador) · 3 Prova (escolha exclusiva) ·
-4 Observação interna · 5 Resultado e Comentário da Staff · 6 Revisar e simular envio.
+1 Resumo do report · 2 Jogadores (um cartão por jogador, com prova, observação e -REP próprios quando
+há ação) · 3 Resultado e Comentário da Staff (únicos do report) · 4 Revisar e simular envio.
 
 Só monta controles e calcula textos (via analise_report). NÃO envia nada à plataforma: o botão final só
 chama `ao_simular(payload)`, que na primeira versão abre a tela de confirmação em modo simulação.
@@ -67,20 +67,17 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
     `copiar(link)` e `abrir(url)` são dos botões dos links de prova (a página real faz a cópia e abre o navegador)."""
     copiar = copiar or (lambda texto: None)
     abrir = abrir or (lambda url: None)
-    jogadores = []  # {"id","nick","acao","seg","rep","cartao"}
+    jogadores = []  # um por jogador: ver `adicionar`
     cartoes_jogadores = ft.Column(spacing=10)
     msg = ft.Text("", size=13, color=COLOR_DANGER)
     links_report = ar.extrair_links(dados.get("provas", ""))
-    prova = {"modo": PROVA_REPORT if links_report else PROVA_NOVA}
     comentario_modo = {"modo": ar.MODO_DETALHADO}
 
     # Observação e Comentário da Staff usam o MESMO estilo: caixa de texto simples, sem rótulo flutuante.
     estilo_texto = dict(estilo_campo, multiline=True, min_lines=3, max_lines=6)
-    tf_obs = ft.TextField(**estilo_texto)
     tf_comentario = ft.TextField(**estilo_texto)
     dd_resultado = ft.Dropdown(options=[ft.dropdown.Option(o) for o in OPCOES_RESULTADO], width=240, **estilo_campo)
     tf_extra = ft.TextField(hint_text="ID do jogador", width=200, **estilo_campo)
-    tf_nova_prova = ft.TextField(hint_text="Cole o link da nova prova", **estilo_campo)
 
     def _atualizar(*controles):
         for c in controles:
@@ -92,14 +89,71 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
     def _pares():
         return [(j["id"], _acao_de(j["acao"])) for j in jogadores]
 
+    def _botoes_link(link_fn):
+        return ft.Row([
+            ft.TextButton("Copiar", icon=ft.Icons.CONTENT_COPY_ROUNDED, tooltip="Copia o link",
+                          on_click=lambda e: link_fn() and copiar(link_fn())),
+            ft.TextButton("Abrir", icon=ft.Icons.OPEN_IN_NEW_ROUNDED, tooltip="Abre no navegador padrão",
+                          on_click=lambda e: link_fn() and abrir(ar.url_abrivel(link_fn()))),
+        ], spacing=0)
+
+    def _link_clicavel(link):
+        return ft.Container(
+            content=ft.Text(link, size=13, color=COLOR_ACCENT, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
+                            style=ft.TextStyle(decoration=ft.TextDecoration.UNDERLINE)),
+            on_click=lambda e, l=link: abrir(ar.url_abrivel(l)), ink=True, tooltip="Abrir no navegador", expand=True)
+
+    # ---- observação e prova de UM jogador ----
+    def _obs_do_jogador(j):
+        if j["prova"] == PROVA_REPORT:
+            return ar.montar_observacao(dados.get("provas", ""), dados.get("descricao", ""),
+                                        dados.get("perfil_reportante", ""), ar.OBS_PROVA_REPORT)
+        return ar.montar_observacao(dados.get("provas", ""), dados.get("descricao", ""),
+                                    dados.get("perfil_reportante", ""), ar.OBS_PROVA_OUTRA, j["tf_nova"].value)
+
+    def _marcar_prova(j):
+        for card, chave in ((j["card_report"], PROVA_REPORT), (j["card_nova"], PROVA_NOVA)):
+            sel = j["prova"] == chave
+            card.border = ft.border.all(2 if sel else 1, COLOR_ACCENT if sel else BORDER_COLOR)
+
+    def recalcular_obs(j):
+        try:
+            j["tf_obs"].value = _obs_do_jogador(j)
+        except ValueError:
+            pass  # nova prova ainda sem link: mantém o texto atual
+        _marcar_prova(j)
+        _atualizar(j["tf_obs"], j["card_report"], j["card_nova"])
+
+    def definir_prova(jid, modo):
+        j = _jogador(jid)
+        j["prova"] = modo
+        recalcular_obs(j)
+
+    def _jogador(jid):
+        return next(x for x in jogadores if x["id"] == str(jid))
+
+    def usar_nas_demais(jid):
+        """Copia prova escolhida, link da nova prova e observação deste jogador para os outros com ação."""
+        origem = _jogador(jid)
+        for j in jogadores:
+            if j is origem or j["acao"] == "nada":
+                continue
+            j["prova"] = origem["prova"]
+            j["tf_nova"].value = origem["tf_nova"].value
+            j["tf_obs"].value = origem["tf_obs"].value
+            _marcar_prova(j)
+            _atualizar(j["tf_obs"], j["tf_nova"], j["card_report"], j["card_nova"])
+
     # ---- passo 2: jogadores ----
     def recalcular(*_):
         for j in jogadores:
             nivel = _acao_de(j["acao"])
+            com_acao = j["acao"] != "nada"
+            j["detalhes"].visible = com_acao      # prova, observação e -REP só aparecem com ação
             j["rep"].visible = isinstance(nivel, int)
             if isinstance(nivel, int) and not j["rep"].data:  # -REP automático até o admin editar
                 j["rep"].value = str(ar.rep_automatico(nivel))
-            j["cartao"].border = ft.border.all(1, COLOR_ACCENT if nivel not in ("nada",) else BORDER_COLOR)
+            j["cartao"].border = ft.border.all(1, COLOR_ACCENT if com_acao else BORDER_COLOR)
         sugerido = ar.resultado_sugerido([a for _, a in _pares()])
         if sugerido:
             dd_resultado.value = sugerido
@@ -111,7 +165,7 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         _atualizar(cartoes_jogadores, dd_resultado, tf_comentario, msg)
 
     def definir_acao(jid, valor):
-        j = next(x for x in jogadores if x["id"] == str(jid))
+        j = _jogador(jid)
         j["acao"] = str(valor)
         j["seg"].selected = {str(valor)}
         recalcular()
@@ -122,27 +176,52 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
             return False
         rep = ft.TextField(label="-REP %", value="", width=100, visible=False, data=False, **estilo_campo)
         rep.on_change = lambda e, r=rep: setattr(r, "data", True)  # editado à mão: não sobrescrever
-        item = {"id": jid, "nick": nick, "acao": "nada", "rep": rep}
+        j = {"id": jid, "nick": nick, "acao": "nada", "rep": rep, "prova": PROVA_REPORT if links_report else PROVA_NOVA,
+             "tf_nova": ft.TextField(hint_text="Cole o link da nova prova", **estilo_campo),
+             "tf_obs": ft.TextField(**estilo_texto)}
 
-        def _mudou(e, it=item):
+        def _mudou(e, it=j):
             v = _selecionado(e)
             if v is not None:
                 it["acao"] = v
                 recalcular()
 
-        item["seg"] = _segmentado(ACOES, "nada", _mudou)
-        item["cartao"] = ft.Container(
+        j["seg"] = _segmentado(ACOES, "nada", _mudou)
+        linhas_report = [ft.Row([_link_clicavel(l), _botoes_link(lambda l=l: l)], spacing=4) for l in links_report] or \
+            [ft.Text("O report não trouxe prova.", size=13, color=TEXT_MUTED)]
+        j["card_report"] = ft.Container(
+            content=ft.Column([ft.Text("Prova do report", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN)] + linhas_report, spacing=6),
+            expand=1, padding=14, border_radius=12, bgcolor=BG_INPUT, on_click=lambda e, i=jid: definir_prova(i, PROVA_REPORT))
+        j["card_nova"] = ft.Container(
+            content=ft.Column([
+                ft.Text("Nova prova", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN), j["tf_nova"],
+                _botoes_link(lambda it=j: (it["tf_nova"].value or "").strip()),
+            ], spacing=6),
+            expand=1, padding=14, border_radius=12, bgcolor=BG_INPUT, on_click=lambda e, i=jid: definir_prova(i, PROVA_NOVA))
+        j["tf_nova"].on_change = lambda e, it=j: recalcular_obs(it)
+        j["tf_nova"].on_focus = lambda e, it=j: definir_prova(it["id"], PROVA_NOVA) if it["prova"] != PROVA_NOVA else None
+        j["detalhes"] = ft.Column([
+            ft.Text("Prova", size=13, weight=ft.FontWeight.BOLD, color=TEXT_MAIN),
+            ft.Row([j["card_report"], j["card_nova"]], spacing=12, vertical_alignment=ft.CrossAxisAlignment.START),
+            ft.Text("Observação interna", size=13, weight=ft.FontWeight.BOLD, color=TEXT_MAIN),
+            j["tf_obs"],
+            ft.TextButton("Usar a mesma nos demais", icon=ft.Icons.CONTENT_PASTE_GO_ROUNDED,
+                          tooltip="Copia a prova e a observação deste jogador para os outros com ação",
+                          on_click=lambda e, i=jid: usar_nas_demais(i)),
+        ], spacing=10, visible=False)
+        j["cartao"] = ft.Container(
             content=ft.Column([
                 ft.Row([ft.Text(jid, size=15, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
                         ft.Text(nick, size=13, color=TEXT_MUTED, expand=True), rep],
                        spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                item["seg"],
+                j["seg"], j["detalhes"],
             ], spacing=10),
             bgcolor=BG_INPUT, border_radius=12, padding=ft.padding.symmetric(horizontal=16, vertical=12),
             border=ft.border.all(1, BORDER_COLOR),
         )
-        jogadores.append(item)
-        cartoes_jogadores.controls.append(item["cartao"])
+        jogadores.append(j)
+        cartoes_jogadores.controls.append(j["cartao"])
+        recalcular_obs(j)
         return True
 
     def ao_adicionar_extra(e):
@@ -150,63 +229,10 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
             tf_extra.value = ""
             recalcular()
 
-    for j in dados.get("jogadores", []):
-        adicionar(j["id"], j.get("nick", ""))
+    for jog in dados.get("jogadores", []):
+        adicionar(jog["id"], jog.get("nick", ""))
 
-    # ---- passo 3: prova (exposta e exclusiva) ----
-    def _botoes_link(link_fn, habilitado_fn=lambda: True):
-        return ft.Row([
-            ft.TextButton("Copiar", icon=ft.Icons.CONTENT_COPY_ROUNDED, tooltip="Copia o link",
-                          on_click=lambda e: link_fn() and copiar(link_fn())),
-            ft.TextButton("Abrir", icon=ft.Icons.OPEN_IN_NEW_ROUNDED, tooltip="Abre no navegador padrão",
-                          on_click=lambda e: link_fn() and abrir(ar.url_abrivel(link_fn()))),
-        ], spacing=0)
-
-    def _link_clicavel(link):
-        return ft.Container(
-            content=ft.Text(link, size=13, color=COLOR_ACCENT, selectable=False, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
-                            style=ft.TextStyle(decoration=ft.TextDecoration.UNDERLINE)),
-            on_click=lambda e, l=link: abrir(ar.url_abrivel(l)), ink=True, tooltip="Abrir no navegador", expand=True)
-
-    linhas_report = [ft.Row([_link_clicavel(l), _botoes_link(lambda l=l: l)], spacing=4) for l in links_report] or \
-        [ft.Text("O report não trouxe prova.", size=13, color=TEXT_MUTED)]
-    card_report = ft.Container(
-        content=ft.Column([ft.Text("Prova do report", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN)] + linhas_report, spacing=6),
-        expand=1, padding=14, border_radius=12, bgcolor=BG_INPUT,
-        on_click=lambda e: definir_prova(PROVA_REPORT))
-    card_nova = ft.Container(
-        content=ft.Column([
-            ft.Text("Nova prova", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN), tf_nova_prova,
-            _botoes_link(lambda: (tf_nova_prova.value or "").strip()),
-        ], spacing=6),
-        expand=1, padding=14, border_radius=12, bgcolor=BG_INPUT, on_click=lambda e: definir_prova(PROVA_NOVA))
-
-    def _marcar_prova():
-        for card, chave in ((card_report, PROVA_REPORT), (card_nova, PROVA_NOVA)):
-            sel = prova["modo"] == chave
-            card.border = ft.border.all(2 if sel else 1, COLOR_ACCENT if sel else BORDER_COLOR)
-
-    def recalcular_obs(*_):
-        try:
-            if prova["modo"] == PROVA_REPORT:
-                tf_obs.value = ar.montar_observacao(dados.get("provas", ""), dados.get("descricao", ""),
-                                                    dados.get("perfil_reportante", ""), ar.OBS_PROVA_REPORT)
-            else:
-                tf_obs.value = ar.montar_observacao(dados.get("provas", ""), dados.get("descricao", ""),
-                                                    dados.get("perfil_reportante", ""), ar.OBS_PROVA_OUTRA, tf_nova_prova.value)
-        except ValueError:
-            pass  # nova prova ainda sem link: mantém o texto atual
-        _marcar_prova()
-        _atualizar(tf_obs, card_report, card_nova)
-
-    def definir_prova(modo):
-        prova["modo"] = modo
-        recalcular_obs()
-
-    tf_nova_prova.on_change = recalcular_obs
-    tf_nova_prova.on_focus = lambda e: definir_prova(PROVA_NOVA) if prova["modo"] != PROVA_NOVA else None
-
-    # ---- passo 5: resultado e comentário ----
+    # ---- passo 3: resultado e comentário ----
     def definir_modo_comentario(modo):
         comentario_modo["modo"] = modo
         seg_modo.selected = {modo}
@@ -219,19 +245,22 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
 
     seg_modo = _segmentado([(ar.MODO_DETALHADO, "Detalhado"), (ar.MODO_COMPACTO, "Compacto")], ar.MODO_DETALHADO, _mudou_modo)
 
-    # ---- passo 6: ação final ----
+    # ---- passo 4: ação final ----
     def payload():
-        reps = {}
+        itens = []
         for j in jogadores:
             nivel = _acao_de(j["acao"])
-            reps[j["id"]] = int(j["rep"].value) if isinstance(nivel, int) and str(j["rep"].value).isdigit() else None
+            com_acao = j["acao"] != "nada"
+            itens.append({
+                "id": j["id"], "acao": nivel,
+                "rep": int(j["rep"].value) if isinstance(nivel, int) and str(j["rep"].value).isdigit() else None,
+                "prova": j["prova"] if com_acao else "", "nova_prova": (j["tf_nova"].value or "").strip() if com_acao else "",
+                "observacao": (j["tf_obs"].value or "") if com_acao else "",
+            })
         return {
             "report_id": report_id, "nome": (nome_admin() or "").strip(), "motivo": dados.get("tipo_report", ""),
-            "partida": dados.get("id_partida", ""),
-            "jogadores": [{"id": j["id"], "acao": _acao_de(j["acao"]), "rep": reps[j["id"]]} for j in jogadores],
-            "prova": prova["modo"], "nova_prova": (tf_nova_prova.value or "").strip(),
-            "observacao": tf_obs.value or "", "resultado": dd_resultado.value,
-            "comentario": tf_comentario.value or "",
+            "partida": dados.get("id_partida", ""), "jogadores": itens,
+            "resultado": dd_resultado.value, "comentario": tf_comentario.value or "",
         }
 
     def simular(e):
@@ -239,10 +268,15 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         erros = ar.validar_envio(p["nome"], p["comentario"], report_id, [(j["id"], j["acao"]) for j in p["jogadores"]])
         if not p["resultado"]:
             erros.append("Escolha o resultado da análise")
-        if any(isinstance(j["acao"], int) and not j["rep"] for j in p["jogadores"]):
-            erros.append("Informe o -REP de cada jogador punido")
-        if p["prova"] == PROVA_NOVA and not p["nova_prova"]:
-            erros.append("Informe o link da nova prova ou escolha a prova do report")
+        for j in p["jogadores"]:
+            if j["acao"] == "nada":
+                continue
+            if isinstance(j["acao"], int) and not j["rep"]:
+                erros.append(f"Informe o -REP do jogador {j['id']}")
+            if j["prova"] == PROVA_NOVA and not j["nova_prova"]:
+                erros.append(f"Informe o link da nova prova do jogador {j['id']} ou use a prova do report")
+            if not j["observacao"].strip():
+                erros.append(f"Informe a observação do jogador {j['id']}")
         if erros:
             msg.value = " · ".join(erros)
             _atualizar(msg)
@@ -250,7 +284,6 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         msg.value = ""
         ao_simular(p)
 
-    recalcular_obs()
     recalcular()
 
     resumo = ft.Column([
@@ -269,21 +302,17 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
             cartoes_jogadores,
             ft.Row([tf_extra, ft.OutlinedButton("Adicionar jogador", icon=ft.Icons.PERSON_ADD_ROUNDED, on_click=ao_adicionar_extra,
                                                 tooltip="Infrator que não estava no report")], spacing=10),
-        ], dica="escolha a ação de cada um"),
-        _passo(3, "Prova", [ft.Row([card_report, card_nova], spacing=12, vertical_alignment=ft.CrossAxisAlignment.START)],
-               dica="use só uma"),
-        _passo(4, "Observação interna", [tf_obs]),
-        _passo(5, "Resultado e Comentário da Staff", [
+        ], dica="escolha a ação; prova e observação são de cada jogador"),
+        _passo(3, "Resultado e Comentário da Staff", [
             dd_resultado,
             ft.Row([ft.Text("Comentário", size=13, color=TEXT_MUTED), seg_modo], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             tf_comentario, msg,
-        ]),
+        ], dica="um só por report"),
         ft.FilledButton("Revisar e simular envio", icon=ft.Icons.FACT_CHECK_ROUNDED, on_click=simular, height=50,
                         bgcolor=COLOR_ACCENT, color=BG_BASE,
                         tooltip="Modo simulação: mostra o que seria enviado. Nada é enviado à plataforma."),
     ], spacing=16)
     return SimpleNamespace(controle=controle, payload=payload, simular=simular, adicionar=adicionar,
-                           dd_resultado=dd_resultado, tf_comentario=tf_comentario, tf_obs=tf_obs,
-                           tf_nova_prova=tf_nova_prova, jogadores=jogadores, msg=msg, recalcular=recalcular,
-                           definir_acao=definir_acao, definir_prova=definir_prova, prova=prova,
-                           definir_modo_comentario=definir_modo_comentario, card_report=card_report, card_nova=card_nova)
+                           dd_resultado=dd_resultado, tf_comentario=tf_comentario, jogadores=jogadores, msg=msg,
+                           recalcular=recalcular, definir_acao=definir_acao, definir_prova=definir_prova,
+                           usar_nas_demais=usar_nas_demais, definir_modo_comentario=definir_modo_comentario)

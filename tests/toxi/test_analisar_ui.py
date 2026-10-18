@@ -77,7 +77,7 @@ def _painel(enviados, nome="Celso"):
 def test_painel_sugere_resultado_comentario_e_rep():
     env = []
     p = _painel(env)
-    assert p.tf_obs.value == "gamersclub.com.br/highlight/1 - xingou todos 1412514"
+    assert p.jogadores[0]["tf_obs"].value == "gamersclub.com.br/highlight/1 - xingou todos 1412514"
     p.definir_acao("24467", "5")
     p.definir_acao("235312", "alerta")
     assert p.dd_resultado.value == "Cartão 3"   # C5 fica em Cartão 3; o comentário especifica
@@ -102,32 +102,60 @@ def test_painel_usa_botoes_segmentados_e_um_cartao_por_jogador():
     assert p.tf_comentario.value == "Celso - C2 no 24467, nada no 235312"
 
 
-def test_prova_exclusiva_com_contorno_no_selecionado_e_links_com_copiar_abrir():
+def test_prova_e_observacao_so_aparecem_para_quem_tem_acao():
+    p = _painel([])
+    a, b = p.jogadores
+    assert not a["detalhes"].visible and not b["detalhes"].visible       # todos em "Nada": nada de prova/obs
+    p.definir_acao("24467", "2")
+    assert a["detalhes"].visible and not b["detalhes"].visible
+    p.definir_acao("24467", "nada")
+    assert not a["detalhes"].visible
+
+
+def test_prova_exclusiva_por_jogador_com_contorno_e_links_copiar_abrir():
     copiados, abertos = [], []
     p = analise_painel.construir_painel(1, DADOS, lambda: "Celso", {}, lambda x: None,
                                         copiar=copiados.append, abrir=abertos.append)
-    assert p.prova["modo"] == "report"
-    assert p.card_report.border.top.width == 2 and p.card_report.border.top.color == COLOR_ACCENT
-    assert p.card_nova.border.top.width == 1
-    botoes = [b for b in _achar(p.card_report, ft.TextButton)]
-    assert [b.text for b in botoes] == ["Copiar", "Abrir"]
+    a, b = p.jogadores
+    assert a["prova"] == "report"
+    assert a["card_report"].border.top.width == 2 and a["card_report"].border.top.color == COLOR_ACCENT
+    assert a["card_nova"].border.top.width == 1
+    botoes = _achar(a["card_report"], ft.TextButton)
+    assert [x.text for x in botoes] == ["Copiar", "Abrir"]
     botoes[0].on_click(None)
     botoes[1].on_click(None)
     assert copiados == ["gamersclub.com.br/highlight/1"] and abertos == ["https://gamersclub.com.br/highlight/1"]
-    # escolher a nova prova troca a seleção e a observação passa a usar só o link novo
-    p.tf_nova_prova.value = "youtu.be/abc"
-    p.tf_nova_prova.on_change(None)
-    p.definir_prova("nova")
-    assert p.card_nova.border.top.width == 2 and p.card_report.border.top.width == 1
-    assert p.tf_obs.value == "youtu.be/abc - xingou todos 1412514"
-    assert not any(o for o in ("ambas",) if o in str(p.prova))   # sem a opção de usar as duas
+    # a escolha de um jogador não mexe na do outro
+    a["tf_nova"].value = "youtu.be/abc"
+    a["tf_nova"].on_change(None)
+    p.definir_prova("24467", "nova")
+    assert a["card_nova"].border.top.width == 2 and a["card_report"].border.top.width == 1
+    assert a["tf_obs"].value == "youtu.be/abc - xingou todos 1412514"
+    assert b["prova"] == "report" and b["tf_obs"].value.startswith("gamersclub.com.br/highlight/1")
+
+
+def test_cada_jogador_tem_a_sua_observacao_e_o_botao_copia_para_os_demais():
+    p = _painel([])
+    a, b = p.jogadores
+    p.definir_acao("24467", "1")
+    p.definir_acao("235312", "alerta")
+    a["tf_obs"].value = "obs só do A"
+    b["tf_obs"].value = "obs só do B"
+    assert a["tf_obs"].value != b["tf_obs"].value
+    p.usar_nas_demais("24467")
+    assert b["tf_obs"].value == "obs só do A" and b["prova"] == a["prova"]
+    # quem está em "Nada" não recebe a cópia
+    p.definir_acao("235312", "nada")
+    a["tf_obs"].value = "outra"
+    p.usar_nas_demais("24467")
+    assert b["tf_obs"].value == "obs só do A"
 
 
 def test_comentario_e_observacao_tem_o_mesmo_estilo():
     p = _painel([])
-    for campo in (p.tf_obs, p.tf_comentario):
+    for campo in (p.jogadores[0]["tf_obs"], p.tf_comentario):
         assert campo.label is None and campo.multiline is True and campo.min_lines == 3
-    assert p.tf_comentario.bgcolor == p.tf_obs.bgcolor and p.tf_comentario.border_radius == p.tf_obs.border_radius
+    assert p.tf_comentario.bgcolor == p.jogadores[0]["tf_obs"].bgcolor
     assert p.tf_comentario.value.startswith("Celso - ")   # continua pré-preenchido e editável
 
 
@@ -145,13 +173,21 @@ def test_painel_simular_valida_e_so_chama_o_callback():
     p2 = _painel(env)
     p2.definir_acao("24467", "1")
     p2.simular(None)
-    assert len(env) == 1 and env[0]["resultado"] == "Cartão 1" and env[0]["prova"] == "report"
-    assert env[0]["jogadores"][0] == {"id": "24467", "acao": 1, "rep": 15}
+    assert len(env) == 1 and env[0]["resultado"] == "Cartão 1"
+    a, b = env[0]["jogadores"]
+    assert a["id"] == "24467" and a["acao"] == 1 and a["rep"] == 15 and a["prova"] == "report"
+    assert a["observacao"].startswith("gamersclub.com.br/highlight/1 - ")
+    assert b["acao"] == "nada" and b["observacao"] == "" and b["prova"] == ""   # "Nada" não leva prova/obs
     p3 = _painel(env)
-    p3.definir_prova("nova")   # nova prova sem link: não deixa simular
     p3.definir_acao("24467", "1")
+    p3.definir_prova("24467", "nova")   # nova prova sem link: não deixa simular
     p3.simular(None)
-    assert len(env) == 1 and "link da nova prova" in p3.msg.value
+    assert len(env) == 1 and "link da nova prova do jogador 24467" in p3.msg.value
+    p4 = _painel(env)
+    p4.definir_acao("24467", "alerta")
+    p4.jogadores[0]["tf_obs"].value = "  "
+    p4.simular(None)
+    assert len(env) == 1 and "observação do jogador 24467" in p4.msg.value
 
 
 def _achar(c, tipo, acc=None):
@@ -299,3 +335,26 @@ def test_simular_durante_a_limpeza_nao_mexe_no_robo(toxi):
     p.simular(None)                  # só abre a confirmação em simulação
     assert toxi.fila_eventos.empty()  # nada foi enviado ao robô/plataforma
     assert 10 in toxi.analisados
+
+
+def test_confirmacao_lista_a_observacao_de_cada_jogador(monkeypatch):
+    monkeypatch.setattr(visoes, "carregar_preferencias_usuario", lambda: {"nome": "Celso", "inicial": "Celso"})
+    monkeypatch.setattr(visoes, "salvar_preferencias_usuario", lambda dados: None)
+    monkeypatch.setattr(visoes, "carregar_config", lambda fila: {})
+    monkeypatch.setattr(visoes, "BotWorker", WorkerFalso)
+    pagina = PaginaFalsa()
+    h = visoes.construir(pagina)
+    h.iniciar_triagem(None)
+    h.fila_eventos.put(("dados_report", 10, dict(DADOS)))
+    h.fila_eventos.put(("resultado", 10, "válido ✅", "l", "", "5", "x", None))
+    assert _esperar(lambda: 10 in h.paineis)
+    p = h.paineis[10]
+    p.definir_acao("24467", "1")
+    p.definir_acao("235312", "alerta")
+    p.jogadores[0]["tf_obs"].value = "obs do primeiro"
+    p.jogadores[1]["tf_obs"].value = "obs do segundo"
+    p.simular(None)
+    dlg = pagina.abertos[-1]
+    textos = [t.value for t in _achar(dlg.content, ft.Text)]
+    assert any("obs do primeiro" in t for t in textos) and any("obs do segundo" in t for t in textos)
+    assert any("SIMULAÇÃO" in t for t in textos)

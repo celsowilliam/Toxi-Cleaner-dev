@@ -762,8 +762,12 @@ def construir(page: ft.Page, ctx=None):
         for j in p["jogadores"]:
             a = j["acao"]
             rotulo = f"Cartão {a} (-REP {j['rep']}%)" if isinstance(a, int) else {"ban": "Ban", "alerta": "Alerta", "nada": "Nada"}.get(a, str(a))
-            linhas.append(_linha(f"Jogador {j['id']}: {rotulo}"))
-        linhas += [_linha(f"Observação: {p['observacao']}"), _linha(f"Resultado: {p['resultado']}"), _linha(f"Comentário: {p['comentario']}")]
+            linhas.append(_linha(f"Jogador {j['id']}: {rotulo}", weight=ft.FontWeight.BOLD))
+            if a != "nada":   # cada jogador com ação tem a sua própria prova e observação
+                prova = f"nova prova: {j['nova_prova']}" if j["prova"] == "nova" else "prova do report"
+                linhas.append(_linha(f"    Prova: {prova}", color=TEXT_MUTED))
+                linhas.append(_linha(f"    Observação: {j['observacao']}"))
+        linhas += [_linha(f"Resultado: {p['resultado']}", weight=ft.FontWeight.BOLD), _linha(f"Comentário: {p['comentario']}")]
         add_log(f"🧪 Simulação da análise do report #{p['report_id']}: nada enviado.")
         analisados.add(p["report_id"])
         atualizar_contadores()
