@@ -7,6 +7,7 @@ Authorization/Bearer, pares ``apikey=``/``key=``/``token=``/``senha=``/``passwor
 from __future__ import annotations
 
 import logging
+import os
 import re
 from typing import Iterable
 
@@ -24,9 +25,20 @@ _PADROES = [
 ]
 
 
+def _pasta_pessoal():
+    try:
+        return os.path.expanduser("~")
+    except Exception:
+        return ""
+
+
 def mascarar(texto: str) -> str:
     for padrao, subst in _PADROES:
         texto = padrao.sub(subst, texto)
+    casa = _pasta_pessoal()
+    if len(casa) > 3:   # caminhos de tracebacks não expõem o nome do usuário do Windows
+        for variante in {casa, casa.replace("\\", "/")}:
+            texto = re.sub(re.escape(variante), "~", texto, flags=re.IGNORECASE)
     return texto
 
 

@@ -38,3 +38,10 @@ def test_handler_mascara_args_e_traceback():
         log.exception("erro %s", f"Bearer {JWT}")
     saida = buf.getvalue()
     assert JWT not in saida and "zzzzzzzz" not in saida and "***" in saida
+
+
+def test_caminho_do_usuario_vira_til(monkeypatch):
+    import os
+    casa = os.path.expanduser("~")
+    saida = mascarar(f'File "{casa}\\app\\x.py", line 3 e {casa.replace(chr(92), "/")}/y')
+    assert casa not in saida and "~" in saida
