@@ -279,15 +279,48 @@ def construir(page: ft.Page, ctx=None):
     def abrir_report(report_id):
         webbrowser.open(_url_report(report_id))
 
+    # Cartões da lista guardados por report: selecionar NÃO reconstrói a lista nem atualiza a página inteira.
+    cards = {}   # id -> {"sig": (...), "gesture": GestureDetector, "conteudo": Container}
+
+    def _marcar_selecao(conteudo, report_id):
+        sel = selecao["id"] == report_id
+        conteudo.bgcolor = COR_HOVER if sel else BG_CARD
+        conteudo.border = ft.border.only(left=ft.border.BorderSide(3, COLOR_BRAND)) if sel else None
+
+    def _atualizar_detalhe_local():
+        """Troca só o painel da direita (topo, miolo e rodapé); a página e a lista ficam quietas."""
+        renderizar_detalhe()
+        for c in (topo_slot, detalhe_corpo, rodape_slot):
+            try:
+                c.update()
+            except Exception:
+                pass  # fora da página (testes)
+
     def selecionar_report(report_id):
+        anterior = selecao["id"]
+        if anterior == report_id:
+            return   # clique repetido / segundo toque do duplo clique: nada a fazer
         selecao["id"] = report_id
-        renderizar_lista()
+        for rid in (anterior, report_id):   # só os dois cartões afetados mudam de aparência
+            entrada = cards.get(rid)
+            if entrada is not None:
+                _marcar_selecao(entrada["conteudo"], rid)
+                try:
+                    entrada["conteudo"].update()
+                except Exception:
+                    pass
+        _atualizar_detalhe_local()
 
     def _motivo(resumo_desc):
         return resumo_desc if resumo_desc and resumo_desc.strip() not in ["", "Outros/Sem tags"] else "Sem motivo detalhado"
 
     def criar_card(resultado):
         report_id, status, resumo_desc = resultado[0], resultado[1], resultado[4]
+        sig = (status, resumo_desc, report_id in analisados)
+        entrada = cards.get(report_id)
+        if entrada is not None and entrada["sig"] == sig:   # nada mudou neste report: reaproveita o cartão
+            _marcar_selecao(entrada["conteudo"], report_id)
+            return entrada["gesture"]
         cor_st = cor_do_status(status)
         selecionado = selecao["id"] == report_id
         fundo = COR_HOVER if selecionado else BG_CARD
@@ -314,21 +347,24 @@ def construir(page: ft.Page, ctx=None):
             tooltip="Clique: ver detalhe · Duplo clique: abrir na GC · Botão direito: copiar URL",
             on_hover=_hover,
         )
-        return ft.GestureDetector(
+        gesto = ft.GestureDetector(
             content=conteudo, mouse_cursor=ft.MouseCursor.CLICK,
             on_tap=lambda e: selecionar_report(report_id),
             on_double_tap=lambda e: abrir_report(report_id),
             on_secondary_tap=lambda e: copiar_url(report_id),
         )
+        cards[report_id] = {"sig": sig, "gesture": gesto, "conteudo": conteudo}
+        return gesto
 
-    def atualizar_contadores():
+    def atualizar_contadores(pagina=True):
         contagens["todos"] = len(resultados_globais)
         for chave in ("analisar", "valido", "invalido", "hack", "smurf", "hacksmurf", "revisao", "erro"):
             contagens[chave] = 0
         for res in resultados_globais:
             contagens[categoria(res[1])] += 1
         atualizar_chips()
-        page.update()
+        if pagina:   # o poller junta várias atualizações e faz um único page.update() por lote
+            page.update()
 
     def _itens_filtrados():
         chave = filtro["atual"]
@@ -347,7 +383,10 @@ def construir(page: ft.Page, ctx=None):
             tooltip="Em processamento: fica disponível para análise assim que terminar de ser limpo",
         )
 
-    def renderizar_lista():
+    def renderizar_lista(pagina=True):
+        vivos = {r[0] for r in resultados_globais}
+        for rid in [k for k in cards if k not in vivos]:   # nova rodada: descarta os cartões antigos
+            del cards[rid]
         itens = _itens_filtrados()
         em_processo = processando["id"]
         if em_processo is not None and (filtro["atual"] != "todos" or any(r[0] == em_processo for r in resultados_globais)):
@@ -360,11 +399,12 @@ def construir(page: ft.Page, ctx=None):
         else:
             lista_resultados.controls = [_estado_vazio("Nenhum report ainda", "Clique em Limpar ou Analisar. Os reports aparecem aqui conforme a triagem avança.")]
         renderizar_detalhe()
-        page.update()
+        if pagina:
+            page.update()
 
     def renderizar_card(*args):
-        # Mantido para compatibilidade com o poller: qualquer novo resultado reconstrói a lista.
-        renderizar_lista()
+        # Novo resultado: refaz a lista (os cartões prontos são reaproveitados); o page.update() é do poller.
+        renderizar_lista(pagina=False)
 
     def atualizar_layout_colunas(*args):
         txt_logs_visivel = cfg_logs.value
@@ -531,6 +571,7 @@ def construir(page: ft.Page, ctx=None):
 
     def _poll_backend():
         nonlocal total_encontrados_sessao
+        ultimo_update = 0.0
         while True:
             try:
                 ev = fila_eventos.get_nowait()
@@ -561,7 +602,7 @@ def construir(page: ft.Page, ctx=None):
                     if processando["id"] == rid:
                         processando["id"] = None
                     resultados_globais.append([rid, st, prv, "", desc, ev[5] if len(ev) > 5 else "", ev[6] if len(ev) > 6 else "", ev[7] if len(ev) > 7 else None])
-                    atualizar_contadores()
+                    atualizar_contadores(pagina=False)
                     renderizar_card()
                 elif tipo == "fim":
                     processando["id"] = None
@@ -598,13 +639,17 @@ def construir(page: ft.Page, ctx=None):
                     mostrar_aviso_login(False)
                 elif tipo == "pedir_ok_manual":
                     abrir_modal_login(f"Valide o report #{ev[1]} manualmente no navegador e confirme aqui.", ev[2], ev[3])
-                page.update()
+                # lote: só atualiza a tela quando a fila esvaziou ou a cada 250 ms (nada de um update por evento)
+                if fila_eventos.empty() or time.monotonic() - ultimo_update > 0.25:
+                    page.update()
+                    ultimo_update = time.monotonic()
             except queue.Empty:
                 pass
             except Exception:
                 # Um erro em um evento não pode parar a atualização da interface.
                 traceback.print_exc()
-            time.sleep(0.1)
+            if fila_eventos.empty():
+                time.sleep(0.1)   # só espera quando não há nada pendente (antes: 0,1 s depois de CADA evento)
 
     threading.Thread(target=_poll_backend, daemon=True).start()
 
@@ -1139,7 +1184,8 @@ def construir(page: ft.Page, ctx=None):
         lista_wrap=lista_wrap, selo_lista=selo_lista, recolher_lista=recolher_lista, lbl_selo_total=lbl_selo_total,
         lbl_selo_analisados=lbl_selo_analisados, analisados=analisados, paineis=paineis,
         lista_resultados=lista_resultados, detalhe_corpo=detalhe_corpo, topo_slot=topo_slot, rodape_slot=rodape_slot,
-        painel_detalhe=painel_detalhe, renderizar_detalhe=renderizar_detalhe, selecao=selecao, dados_analise=dados_analise, resultados_globais=resultados_globais,
+        painel_detalhe=painel_detalhe, renderizar_detalhe=renderizar_detalhe, selecao=selecao,
+        renderizar_lista=renderizar_lista, selecionar_report=selecionar_report, cards=cards, criar_card=criar_card, dados_analise=dados_analise, resultados_globais=resultados_globais,
         fila_eventos=fila_eventos, chips=chips, lbl_resumo=lbl_resumo, lbl_passou=lbl_passou,
     )
 
