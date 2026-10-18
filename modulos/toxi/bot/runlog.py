@@ -9,6 +9,8 @@ import re
 import threading
 from datetime import datetime
 
+from toxigarga_core.seguranca import mascarar
+
 _LIMITE_MSG = 240
 _LIMITE_TRACEBACK = 8000   # só o erro crítico grava o traceback inteiro
 
@@ -83,7 +85,7 @@ class LogExecucao:
             return
         try:
             with self._lock, open(self._arquivo, "a", encoding="utf-8") as f:
-                f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} | {texto}\n")
+                f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} | {mascarar(texto)}\n")
         except Exception:
             pass  # o log nunca pode derrubar o robô
 
