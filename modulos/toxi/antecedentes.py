@@ -60,14 +60,44 @@ def _tabelas(html):
 
 
 def parse_data(txt):
-    """'dd/mm/aaaa' (aceita hora depois) -> date. Qualquer outra coisa -> None (não presume formato)."""
-    m = re.search(r"\b(\d{2})/(\d{2})/(\d{4})\b", txt or "")
-    if not m:
-        return None
+    """'dd/mm/aaaa' (a tabela de Punições, com ou sem hora) ou 'aaaa-mm-dd' (a aba Observações) -> date.
+    Qualquer outra coisa -> None (não presume formato)."""
+    txt = txt or ""
     try:
-        return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        m = re.search(r"\b(\d{2})/(\d{2})/(\d{4})\b", txt)
+        if m:
+            return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        m = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", txt)
+        if m:
+            return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
     except ValueError:
         return None
+    return None
+
+
+def parse_nick(html):
+    """Nick do membro: o <h2> do cabeçalho da página (div.page-heading), logo acima do breadcrumb."""
+    m = re.search(r'class="[^"]*page-heading[^"]*"[^>]*>.*?<h2[^>]*>(.*?)</h2>', html or "", re.S)
+    if not m:
+        return None
+    nick = re.sub(r"<[^>]+>", "", m.group(1))
+    nick = re.sub(r"\s+", " ", nick).strip()
+    return nick or None
+
+
+def tabela_carregada(html, exigidas):
+    """A tabela já está renderizada na página (e não só o modelo mustache dentro de <script>)?
+    Serve para NÃO confundir 'ainda carregando' com 'sem registros'."""
+    return _tabela_por_colunas(html, exigidas)[0] is not None
+
+
+COLUNAS_PUNICOES = ("punido ate", "visivel ate")
+COLUNAS_OBSERVACOES = ("data", "por", "obs")
+
+
+def ler_membro(html):
+    """HTML renderizado da página do membro -> {"nick", "punicoes", "observacoes"}."""
+    return {"nick": parse_nick(html), "punicoes": parse_punicoes(html), "observacoes": parse_observacoes(html)}
 
 
 def _nivel(txt):
@@ -81,7 +111,8 @@ def _tabela_por_colunas(html, exigidas):
         for i, cab in enumerate(linhas):
             nomes = [_norm(c) for c in cab]
             if all(any(e in n for n in nomes) for e in exigidas):
-                return nomes, [l for l in linhas[i + 1:] if len(l) == len(nomes)]  # linhas de detalhe têm outra largura
+                corpo = [l for l in linhas[i + 1:] if len(l) == len(nomes)]  # linhas de detalhe têm outra largura
+                return nomes, [l for l in corpo if not any("{{" in c for c in l)]   # nunca modelo mustache
     return None, []
 
 

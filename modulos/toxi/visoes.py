@@ -16,7 +16,7 @@ import flet as ft
 
 from app.contexto import Visao
 from app.tema import COLOR_ACCENT
-from modulos.toxi import analise_painel, analise_report, antecedentes, historico_visoes, rp_visoes
+from modulos.toxi import analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
 from modulos.toxi import toxi_flet as _tf
 from modulos.toxi.bot import rp
 from modulos.toxi.bot.runlog import ultima_limpeza_completa
@@ -43,8 +43,9 @@ def construir(page: ft.Page, ctx=None):
     dados_analise = {}   # report_id -> dados lidos da página do report (modo Analisar)
     paineis = {}         # report_id -> painel de análise já montado (não perde o que foi digitado)
     # Nick e antecedentes (punições, alertas, punição ativa): leitura em segundo plano, só leitura, cache por ID.
-    # `buscar` ainda não está ligado à página do membro; sem ele o card avisa em vez de ficar carregando.
-    leitor_antecedentes = antecedentes.LeitorAntecedentes(buscar=None)
+    # A leitura (leitor_membro.buscar) usa o navegador do Garga, nunca o do robô; se estiver ocupado ou a
+    # sessão expirar, o card mostra só o ID com aviso.
+    leitor_antecedentes = antecedentes.LeitorAntecedentes(buscar=lambda jid: leitor_membro.buscar(jid))
     processando = {"id": None}   # report que o robô está limpando agora (aparece embaixo, ainda sem clique)
     aviso_dia = {"texto": ""}
     resultados_globais = []

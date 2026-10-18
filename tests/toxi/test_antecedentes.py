@@ -47,7 +47,9 @@ def test_pagina_sem_a_tabela_ou_vazia_nao_quebra():
 
 
 def test_data_fora_do_formato_nao_e_presumida():
-    assert ant.parse_data("2026-10-19") is None and ant.parse_data("31/02/2026") is None and ant.parse_data("") is None
+    assert ant.parse_data("19-10-2026") is None and ant.parse_data("31/02/2026") is None and ant.parse_data("") is None
+    assert ant.parse_data("2026-13-40") is None and ant.parse_data("ontem") is None
+    assert ant.parse_data("2026-10-17 23:35:51") == date(2026, 10, 17)   # a aba Observações usa aaaa-mm-dd
     assert ant.parse_data("19/10/2026 14:30") == date(2026, 10, 19)
 
 
