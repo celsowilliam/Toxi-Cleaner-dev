@@ -16,11 +16,44 @@ create table if not exists public.equipe_membros (
     nome        text        not null check (char_length(nome) between 1 and 80),
     admin_id    text        not null unique check (char_length(admin_id) between 1 and 40),
     codigo_hash bytea       not null unique,          -- sha256 do código; o código em si nunca é guardado
-    papel       text        not null default 'membro' check (papel in ('membro', 'admin')),
+    papel       text        not null default 'membro' check (papel in ('membro', 'admin', 'dono')),
     ativo       boolean     not null default true,    -- sem validade: vale até ser revogado
     criado_em   timestamptz not null default now(),
     ultimo_uso  timestamptz
 );
+
+-- DONO IMUTÁVEL: no máximo UM dono (o Celso). Nem RPC nem admin comum mexem nele: sem revogar, rebaixar,
+-- regerar código, apagar ou desativar. Só por SQL manual (função dono_regerar_codigo ou set_config, abaixo).
+create unique index if not exists equipe_um_dono on public.equipe_membros ((papel)) where papel = 'dono';
+
+create or replace function public._proteger_dono()
+returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+    if coalesce(current_setting('app.permitir_dono', true), '') = 'sim' then
+        if tg_op = 'DELETE' then return old; end if;
+        return new;
+    end if;
+    if tg_op = 'DELETE' then
+        if old.papel = 'dono' then raise exception 'o dono não pode ser apagado' using errcode = 'P0001'; end if;
+        return old;
+    end if;
+    if tg_op = 'UPDATE' and old.papel = 'dono' then
+        if new.papel <> 'dono' or new.ativo is not true or new.codigo_hash <> old.codigo_hash
+           or new.admin_id <> old.admin_id then
+            raise exception 'o dono não pode ser alterado, rebaixado, desativado nem ter o código trocado' using errcode = 'P0001';
+        end if;
+    end if;
+    if tg_op = 'UPDATE' and new.papel = 'dono' and old.papel <> 'dono' then
+        raise exception 'o papel dono só é atribuído por SQL manual' using errcode = 'P0001';
+    end if;
+    return new;
+end $$;
+
+drop trigger if exists equipe_proteger_dono on public.equipe_membros;
+create trigger equipe_proteger_dono before update or delete on public.equipe_membros
+    for each row execute function public._proteger_dono();
+revoke all on function public._proteger_dono() from public, anon, authenticated;
 
 -- Uma execução de limpeza. Quem iniciou e quem concluiu ficam registrados (podem ser pessoas diferentes).
 create table if not exists public.execucoes_limpeza (
@@ -81,6 +114,11 @@ alter table public.limite_uso        enable row level security;
 revoke all on public.equipe_membros, public.execucoes_limpeza, public.placar_dia,
     public.auditoria_admin, public.limite_uso from public, anon, authenticated;
 
+-- Reforço: a leitura do histórico detalhado NUNCA é aberta (mesmo que a 0001 original, com SELECT, tenha sido
+-- aplicada por engano). O INSERT anônimo antigo segue até o bloco D.
+drop policy if exists historico_select_anon on public.historico;
+revoke select, update, delete on public.historico from public, anon, authenticated;
+
 -- Contador por janela fixa. Devolve true enquanto estiver dentro do limite.
 create or replace function public._limite(p_chave text, p_max integer, p_janela_seg integer, p_incrementa boolean default true)
 returns boolean
@@ -128,7 +166,7 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare v_id uuid := public._autenticar(p_codigo);
 begin
     if v_id is null then return null; end if;
-    if not exists (select 1 from public.equipe_membros where id = v_id and papel = 'admin') then
+    if not exists (select 1 from public.equipe_membros where id = v_id and papel in ('admin', 'dono')) then
         return null;
     end if;
     return v_id;
@@ -464,6 +502,10 @@ begin
     if not public._limite('admin:' || v_id, 60, 3600) then
         return jsonb_build_object('ok', false, 'erro', 'limite_excedido');
     end if;
+    if exists (select 1 from public.equipe_membros where admin_id = p_admin_id and papel = 'dono') then
+        perform public._auditar(v_id, 'tentativa_contra_dono:regerar_codigo', p_admin_id);
+        return jsonb_build_object('ok', false, 'erro', 'dono_protegido');
+    end if;
     update public.equipe_membros set codigo_hash = digest(v_novo, 'sha256'), ativo = true where admin_id = p_admin_id;
     if not found then return jsonb_build_object('ok', false, 'erro', 'nao_encontrado'); end if;
     perform public._auditar(v_id, 'regerar_codigo', p_admin_id);
@@ -480,11 +522,15 @@ begin
     if not public._limite('admin:' || v_id, 60, 3600) then
         return jsonb_build_object('ok', false, 'erro', 'limite_excedido');
     end if;
-    perform 1 from public.equipe_membros where papel = 'admin' and ativo for update;   -- serializa a regra do último admin
+    perform 1 from public.equipe_membros where papel in ('admin', 'dono') and ativo for update;   -- serializa a regra do último admin
     select id, papel, ativo into v_alvo from public.equipe_membros where admin_id = p_admin_id;
     if not found then return jsonb_build_object('ok', false, 'erro', 'nao_encontrado'); end if;
+    if v_alvo.papel = 'dono' then
+        perform public._auditar(v_id, 'tentativa_contra_dono:revogar', p_admin_id);
+        return jsonb_build_object('ok', false, 'erro', 'dono_protegido');
+    end if;
     if v_alvo.papel = 'admin' and v_alvo.ativo then
-        select count(*) into v_outros from public.equipe_membros where papel = 'admin' and ativo and admin_id <> p_admin_id;
+        select count(*) into v_outros from public.equipe_membros where papel in ('admin', 'dono') and ativo and admin_id <> p_admin_id;
         if v_outros = 0 then return jsonb_build_object('ok', false, 'erro', 'ultimo_admin'); end if;
     end if;
     update public.equipe_membros set ativo = false where id = v_alvo.id;
@@ -503,11 +549,15 @@ begin
         return jsonb_build_object('ok', false, 'erro', 'limite_excedido');
     end if;
     if p_papel not in ('membro', 'admin') then return jsonb_build_object('ok', false, 'erro', 'papel_invalido'); end if;
-    perform 1 from public.equipe_membros where papel = 'admin' and ativo for update;
+    perform 1 from public.equipe_membros where papel in ('admin', 'dono') and ativo for update;
     select id, papel, ativo into v_alvo from public.equipe_membros where admin_id = p_admin_id;
     if not found then return jsonb_build_object('ok', false, 'erro', 'nao_encontrado'); end if;
+    if v_alvo.papel = 'dono' then
+        perform public._auditar(v_id, 'tentativa_contra_dono:definir_papel', p_admin_id);
+        return jsonb_build_object('ok', false, 'erro', 'dono_protegido');
+    end if;
     if p_papel = 'membro' and v_alvo.papel = 'admin' and v_alvo.ativo then
-        select count(*) into v_outros from public.equipe_membros where papel = 'admin' and ativo and admin_id <> p_admin_id;
+        select count(*) into v_outros from public.equipe_membros where papel in ('admin', 'dono') and ativo and admin_id <> p_admin_id;
         if v_outros = 0 then return jsonb_build_object('ok', false, 'erro', 'ultimo_admin'); end if;
     end if;
     update public.equipe_membros set papel = p_papel where id = v_alvo.id;
@@ -547,25 +597,41 @@ grant execute on function public.quem_sou_eu(text), public.registrar_execucoes(t
 -- =====================================================================================
 -- Cria o primeiro admin e devolve o código UMA vez. Só funciona enquanto NÃO existir admin ativo.
 -- Nunca exposta à API. Anote o código num gerenciador de senhas; não cole em chat nem em arquivo do projeto.
-create or replace function public.bootstrap_primeiro_admin(p_nome text, p_admin_id text)
+create or replace function public.bootstrap_dono(p_nome text, p_admin_id text)
 returns text
 language plpgsql security definer set search_path = public, extensions as $$
 declare v_codigo text := 'tg_' || encode(gen_random_bytes(20), 'hex');
 begin
-    if exists (select 1 from public.equipe_membros where papel = 'admin' and ativo) then
-        raise exception 'já existe admin ativo; use o painel admin do app';
+    if exists (select 1 from public.equipe_membros where papel = 'dono') then
+        raise exception 'o dono já existe; ele só muda por SQL manual (dono_regerar_codigo)';
     end if;
+    perform set_config('app.permitir_dono', 'sim', true);   -- só nesta transação
     insert into public.equipe_membros (nome, admin_id, codigo_hash, papel)
-    values (p_nome, p_admin_id, digest(v_codigo, 'sha256'), 'admin')
-    on conflict (admin_id) do update set codigo_hash = excluded.codigo_hash, papel = 'admin', ativo = true;
+    values (p_nome, p_admin_id, digest(v_codigo, 'sha256'), 'dono')
+    on conflict (admin_id) do update set codigo_hash = excluded.codigo_hash, papel = 'dono', ativo = true;
     insert into public.auditoria_admin (ator_admin_id, acao, alvo_admin_id)
-    values ('sql-editor', 'bootstrap_primeiro_admin', p_admin_id);
+    values ('sql-editor', 'bootstrap_dono', p_admin_id);
     return v_codigo;
 end $$;
-revoke all on function public.bootstrap_primeiro_admin(text, text) from public, anon, authenticated;
 
--- Uso (rodar UMA vez, trocando pelo seu nome e seu ID de admin da GC; o resultado aparece uma única vez):
---   select public.bootstrap_primeiro_admin('Celso', '<SEU_ADMIN_ID>');
+-- Troca o código do dono (perdeu/vazou). Só por SQL manual, como o próprio postgres; devolve o código UMA vez.
+create or replace function public.dono_regerar_codigo()
+returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_codigo text := 'tg_' || encode(gen_random_bytes(20), 'hex');
+begin
+    perform set_config('app.permitir_dono', 'sim', true);
+    update public.equipe_membros set codigo_hash = digest(v_codigo, 'sha256'), ativo = true where papel = 'dono';
+    if not found then raise exception 'não há dono; use bootstrap_dono'; end if;
+    insert into public.auditoria_admin (ator_admin_id, acao) values ('sql-editor', 'dono_regerar_codigo');
+    return v_codigo;
+end $$;
+revoke all on function public.bootstrap_dono(text, text), public.dono_regerar_codigo() from public, anon, authenticated;
+
+-- Uso (o Celso, UMA vez, trocando pelo seu nome e seu ID de admin da GC; o resultado aparece uma única vez):
+--   select public.bootstrap_dono('Celso', '<SEU_ADMIN_ID>');
+-- Se perder/vazar o código do dono:   select public.dono_regerar_codigo();
+-- Qualquer outra mudança no dono exige, na MESMA execução:  select set_config('app.permitir_dono','sim',true);  + o UPDATE.
 
 -- =====================================================================================
 -- BLOCO D - APLICAR SÓ DEPOIS que todos os PCs estiverem com a versão nova do app
@@ -598,6 +664,6 @@ revoke all on function public.bootstrap_primeiro_admin(text, text) from public, 
 --     public.placar_ler(text, date, date, text), public.admin_listar_pessoas(text),
 --     public.admin_criar_pessoa(text, text, text, text), public.admin_regerar_codigo(text, text),
 --     public.admin_revogar(text, text), public.admin_definir_papel(text, text, text), public.admin_auditoria(text, integer),
---     public.bootstrap_primeiro_admin(text, text), public._auditar(uuid, text, text, jsonb),
+--     public.bootstrap_dono(text, text), public.dono_regerar_codigo(), public._proteger_dono(), public._auditar(uuid, text, text, jsonb),
 --     public._autenticar_admin(text), public._autenticar(text), public._limite(text, integer, integer, boolean);
 --   drop table public.execucoes_limpeza, public.placar_dia, public.auditoria_admin, public.limite_uso, public.equipe_membros;
