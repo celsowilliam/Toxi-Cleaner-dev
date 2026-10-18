@@ -10,6 +10,7 @@ Se o navegador do Garga estiver em uso, a sessão tiver expirado ou a tabela nã
 import time
 
 from modulos.toxi import antecedentes as ant
+from toxigarga_core.seguranca import checar_href_permitido
 
 URL_MEMBRO = "https://gamersclub.com.br/admins/membros/view/{id}"
 ABA_PUNICOES = "#historicoPunicoes"
@@ -23,6 +24,7 @@ class LeituraIndisponivel(RuntimeError):
 
 def _clicar_aba(pagina, href):
     # Só abre a aba (link de navegação da própria página); não envia nada.
+    checar_href_permitido(href, (ABA_PUNICOES, ABA_OBSERVACOES))
     pagina.evaluate("(h) => { const a = document.querySelector('a[href=\"' + h + '\"]'); if (a) a.click(); }", href)
 
 

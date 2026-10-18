@@ -1,4 +1,5 @@
 import time
+from toxigarga_core.seguranca import checar_elemento
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait, Select
@@ -70,6 +71,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
                     )
                     driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", botao_notificar)
                     time.sleep(0.5)
+                    checar_elemento(botao_notificar)  # trava: nunca "Remover Última Punição"
                     driver.execute_script("arguments[0].click();", botao_notificar)
                     
                     sucesso_notificar = True
@@ -88,6 +90,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
             )
             driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", botao_salvar)
             time.sleep(0.5)
+            checar_elemento(botao_salvar)  # trava: nunca "Remover Última Punição"
             driver.execute_script("arguments[0].click();", botao_salvar)
             time.sleep(1)
         except Exception as e:
