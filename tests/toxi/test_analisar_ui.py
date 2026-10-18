@@ -93,7 +93,7 @@ def test_painel_sugere_resultado_comentario_e_rep():
 def test_painel_usa_botoes_segmentados_e_um_cartao_por_jogador():
     p = _painel([])
     segs = [j["seg"] for j in p.jogadores]
-    assert len(segs) == 2 and all(isinstance(s, ft.SegmentedButton) for s in segs)
+    assert len(segs) == 2 and all(isinstance(s, analise_painel.Segmentos) for s in segs)
     assert [s.value for s in segs[0].segments] == ["nada", "alerta", "1", "2", "3", "4", "5", "ban"]
     assert segs[0].selected == set()      # nada vem pré-selecionado, nem "Nada"
     # o clique no botão muda a ação e recalcula o comentário (só com quem já tem decisão)
@@ -120,8 +120,8 @@ def test_prova_exclusiva_por_jogador_com_contorno_e_links_copiar_abrir():
     assert a["prova"] == "report"
     assert a["card_report"].border.top.width == 2 and a["card_report"].border.top.color == COLOR_ACCENT
     assert a["card_nova"].border.top.width == 1
-    botoes = _achar(a["card_report"], ft.TextButton)
-    assert [x.text for x in botoes] == ["Copiar", "Abrir"]
+    botoes = [b for b in _achar(a["card_report"], ft.IconButton)]
+    assert [x.tooltip for x in botoes] == ["Copiar o link", "Abrir no navegador padrão"]
     botoes[0].on_click(None)
     botoes[1].on_click(None)
     assert copiados == ["gamersclub.com.br/highlight/1"] and abertos == ["https://gamersclub.com.br/highlight/1"]
@@ -250,7 +250,7 @@ def test_cartao_recolhe_e_reabre_e_so_conclui_quem_esta_julgado():
     assert a["corpo"].visible and not a["recolhido"]
     p.definir_acao("24467", "1")
     assert a["btn_concluir"].visible
-    p.concluir_jogador("24467")
+    p.concluir_jogador("24467", atraso=0)
     assert not a["corpo"].visible and a["recolhido"] and a["tx_nick"].visible   # sobra a linha fina
     a["btn_recolher"].on_click(None)
     assert a["corpo"].visible and not a["recolhido"]

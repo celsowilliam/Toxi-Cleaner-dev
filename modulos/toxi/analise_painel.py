@@ -6,11 +6,14 @@ jogadores julgados). `controle` junta as três áreas (compatibilidade); a tela 
 Só monta controles e calcula textos (via analise_report). NÃO envia nada à plataforma: o botão final só
 chama `ao_simular(payload)`, que na primeira versão abre a tela de confirmação em modo simulação.
 """
+import math
+import threading
 from types import SimpleNamespace
 
 import flet as ft
 
-from app.tema import BTN_OFF_BG, BTN_OFF_FG, COLOR_ACCENT, DANGER_BG, WARN_BG
+from app.tema import (ACCENT_BG, BG_HOVER_CAMPO, BTN_OFF_BG, BTN_OFF_FG, COLOR_ACCENT, COLOR_BAN, COLOR_NADA, DANGER_BG,
+                      SUCCESS_BG, WARN_BG)
 from modulos.toxi import analise_report as ar
 from modulos.toxi import antecedentes as ant
 from modulos.toxi.toxi_flet import (
@@ -41,8 +44,74 @@ def _selo_acao(acao):
     return f"C{acao}"
 
 
+def _cores_acao(valor):
+    """(fundo, texto) do segmento selecionado: Nada cinza, Alerta amarelo, C1..C5 vermelho, Ban vermelho escuro."""
+    if valor == "nada":
+        return COLOR_NADA, TEXT_MAIN
+    if valor == "alerta":
+        return COLOR_WARN, BG_BASE
+    if valor == "ban":
+        return COLOR_BAN, "#ffffff"
+    return COLOR_DANGER, BG_BASE
+
+
+class Segmentos(ft.Row):
+    """Botões de decisão (um Container por ação, cada um com a sua cor quando selecionado).
+    Compatível com o SegmentedButton usado antes: `.selected` (conjunto de 1 valor), `.segments` e `.on_change(e)`."""
+
+    def __init__(self, opcoes, selecionado, ao_mudar):
+        super().__init__(spacing=6)
+        self.segments = [SimpleNamespace(value=v, label=t) for v, t in opcoes]
+        self.on_change = ao_mudar
+        self._selected = set() if selecionado is None else {selecionado}
+        self._caixas = {}
+        for v, t in opcoes:
+            self._caixas[v] = ft.Container(
+                content=ft.Text(t, size=14, weight=ft.FontWeight.W_600, color=TEXT_MAIN, text_align=ft.TextAlign.CENTER),
+                expand=1, height=40, alignment=ft.alignment.center, border_radius=8, bgcolor=BG_INPUT, tooltip=t,
+                animate=ft.Animation(120, ft.AnimationCurve.EASE_OUT), ink=False,
+                on_click=lambda e, val=v: self._clicou(val), on_hover=lambda e, val=v: self._hover(e, val))
+        self.controls = list(self._caixas.values())
+        self._pintar()
+
+    @property
+    def selected(self):
+        return self._selected
+
+    @selected.setter
+    def selected(self, valor):
+        self._selected = set(valor or ())
+        self._pintar()
+
+    def _pintar(self):
+        for v, caixa in self._caixas.items():
+            if v in self._selected:
+                caixa.bgcolor, caixa.content.color = _cores_acao(v)
+            else:
+                caixa.bgcolor, caixa.content.color = BG_INPUT, TEXT_MAIN
+
+    def _hover(self, e, valor):
+        if valor in self._selected:
+            return
+        self._caixas[valor].bgcolor = BG_HOVER_CAMPO if e.data == "true" else BG_INPUT
+        try:
+            self._caixas[valor].update()
+        except Exception:
+            pass
+
+    def _clicou(self, valor):
+        self._selected = {valor}
+        self._pintar()
+        try:
+            self.update()
+        except Exception:
+            pass
+        if self.on_change:
+            self.on_change(SimpleNamespace(control=self))
+
+
 def _segmentado(opcoes, selecionado, ao_mudar):
-    """`selecionado=None` = nada escolhido ainda (o jogador começa pendente)."""
+    """`selecionado=None` = nada escolhido ainda (o jogador começa pendente). Usado só pelo seletor Detalhado/Compacto."""
     return ft.SegmentedButton(
         segments=[ft.Segment(value=v, label=ft.Text(t, size=13)) for v, t in opcoes],
         selected=set() if selecionado is None else {selecionado},
@@ -80,14 +149,16 @@ def _dado(rotulo, valor):
 
 
 def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, aviso_dia="", copiar=None, abrir=None,
-                     consultar=None, hoje=None, abrir_report=None, copiar_url=None):
+                     consultar=None, hoje=None, abrir_report=None, copiar_url=None, ao_rolar=None):
     """`dados` = extrair_dados_report(...). `nome_admin()` devolve o nome atual (primeiro nome do staff).
     `copiar(link)` e `abrir(url)` são dos botões dos links de prova (a página real faz a cópia e abre o navegador).
     `consultar(jid, entregar)` lê nick e antecedentes em segundo plano (antecedentes.LeitorAntecedentes).
-    `abrir_report()` abre o report na GC e `copiar_url()` copia o link dele (botões de ícone no topo)."""
+    `abrir_report()` abre o report na GC e `copiar_url()` copia o link dele (botões de ícone no topo).
+    `ao_rolar(chave)` rola a lista até o cartão com essa `key` (ex.: o próximo jogador pendente)."""
     copiar = copiar or (lambda texto: None)
     abrir = abrir or (lambda url: None)
     abrir_report = abrir_report or (lambda: None)
+    ao_rolar = ao_rolar or (lambda chave: None)
     copiar_url = copiar_url or (lambda: None)
     jogadores = []  # um por jogador: ver `adicionar`
     cartoes_jogadores = ft.Column(spacing=10)
@@ -136,6 +207,14 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
                           on_click=lambda e: link_fn() and abrir(ar.url_abrivel(link_fn()))),
         ], spacing=0)
 
+    def _botoes_link_icones(link_fn):
+        return ft.Row([
+            ft.IconButton(ft.Icons.CONTENT_COPY_ROUNDED, icon_size=16, width=32, height=32, tooltip="Copiar o link",
+                          icon_color=TEXT_MUTED, on_click=lambda e: link_fn() and copiar(link_fn())),
+            ft.IconButton(ft.Icons.OPEN_IN_NEW_ROUNDED, icon_size=16, width=32, height=32, tooltip="Abrir no navegador padrão",
+                          icon_color=TEXT_MUTED, on_click=lambda e: link_fn() and abrir(ar.url_abrivel(link_fn()))),
+        ], spacing=0)
+
     def _link_clicavel(link):
         return ft.Container(
             content=ft.Text(link, size=13, color=COLOR_ACCENT, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
@@ -151,9 +230,12 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
                                     dados.get("perfil_reportante", ""), ar.OBS_PROVA_OUTRA, j["tf_nova"].value)
 
     def _marcar_prova(j):
-        for card, chave in ((j["card_report"], PROVA_REPORT), (j["card_nova"], PROVA_NOVA)):
+        for card, radio, chave in ((j["card_report"], j["radio_report"], PROVA_REPORT), (j["card_nova"], j["radio_nova"], PROVA_NOVA)):
             sel = j["prova"] == chave
-            card.border = ft.border.all(2 if sel else 1, COLOR_ACCENT if sel else BORDER_COLOR)
+            card.border = ft.border.all(2 if sel else 1, COLOR_ACCENT if sel else "transparent")
+            card.bgcolor = ACCENT_BG if sel else BG_INPUT
+            radio.name = ft.Icons.RADIO_BUTTON_CHECKED_ROUNDED if sel else ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED
+            radio.color = COLOR_ACCENT if sel else TEXT_MUTED
 
     def recalcular_obs(j):
         try:
@@ -161,7 +243,7 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         except ValueError:
             pass  # nova prova ainda sem link: mantém o texto atual
         _marcar_prova(j)
-        _atualizar(j["tf_obs"], j["card_report"], j["card_nova"])
+        _atualizar(j["tf_obs"], j["card_report"], j["card_nova"], j["radio_report"], j["radio_nova"])
 
     def definir_prova(jid, modo):
         j = _jogador(jid)
@@ -203,14 +285,20 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         return not _faltas(j)
 
     def _estado_do_jogador(j):
-        """Linha fina do cartão: selo da decisão, pendente x julgado e borda."""
+        """Linha do cartão: barra lateral de 4 px (amarelo pendente / verde julgado), ícone, selo da decisão e chip."""
         julgado = _julgado(j)
+        cor = COLOR_SUCCESS if julgado else COLOR_WARN
         j["selo"].value = _selo_acao(j["acao"])
         j["selo"].color = TEXT_MAIN if j["acao"] is not None else TEXT_MUTED
         j["chip"].content.value = "Julgado" if julgado else "Pendente"
-        j["chip"].bgcolor = COLOR_SUCCESS if julgado else COLOR_WARN
-        j["cartao"].border = ft.border.all(1, COLOR_SUCCESS if julgado else BORDER_COLOR)
-        j["btn_concluir"].visible = j["acao"] is not None and julgado
+        j["chip"].bgcolor = cor
+        j["icone_estado"].name = ft.Icons.CHECK_CIRCLE_ROUNDED if julgado else ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED
+        j["icone_estado"].color = cor
+        j["cartao"].border = ft.border.only(left=ft.border.BorderSide(4, cor))
+        j["btn_concluir"].disabled = not julgado
+        j["btn_concluir"].visible = j["acao"] is not None
+        j["motivo_bloqueio"].value = "" if julgado else "Falta: " + _faltas(j)[0].split(" do jogador")[0].replace("Informe ", "").replace("Escolha ", "")
+        j["motivo_bloqueio"].visible = not julgado and j["acao"] is not None
 
     def _atualizar_contador():
         """Fonte única do "N de M julgados" (topo e bloco Jogadores), da barra, do motivo e do botão final."""
@@ -246,16 +334,48 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
 
     def recolher(jid, recolhido=True):
         j = _jogador(jid)
+        if not recolhido:
+            j["cancelar"].set()   # reabrir antes do prazo cancela o auto-recolher
         j["recolhido"] = bool(recolhido)
         j["corpo"].visible = not j["recolhido"]
-        j["btn_recolher"].icon = ft.Icons.EXPAND_MORE_ROUNDED if j["recolhido"] else ft.Icons.EXPAND_LESS_ROUNDED
+        j["btn_recolher"].rotate = ft.Rotate(angle=0 if not j["recolhido"] else math.pi)   # seta gira 180 graus
         j["btn_recolher"].tooltip = "Expandir jogador" if j["recolhido"] else "Recolher jogador"
-        _atualizar(j["cartao"])
+        _atualizar(j["cartao"], j["btn_recolher"])
 
-    def concluir_jogador(jid):
-        """Recolhe o cartão de um jogador já julgado (dá para reabrir pela seta)."""
-        if _julgado(_jogador(jid)):
+    def _alternar_cartao(jid):
+        recolher(jid, not _jogador(jid)["recolhido"])
+
+    def _abrir_proximo_pendente(depois_de):
+        ids = [x["id"] for x in jogadores]
+        ordem = ids[ids.index(depois_de) + 1:] + ids[:ids.index(depois_de)]
+        prox = next((i for i in ordem if not _julgado(_jogador(i))), None)
+        if prox is not None:
+            recolher(prox, False)
+            try:
+                ao_rolar(f"jog-{prox}")
+            except Exception:
+                pass  # fora da página (testes) ou sem rolagem: só expande
+
+    def concluir_jogador(jid, atraso=0.35):
+        """Jogador julgado: o chip já mostra "Julgado"; após `atraso` o cartão recolhe e o próximo pendente abre.
+        Reabrir o cartão antes do prazo cancela o recolhimento."""
+        j = _jogador(jid)
+        if not _julgado(j):
+            return
+
+        def _fazer():
+            if j["cancelar"].is_set() or not _julgado(j):
+                return
             recolher(jid, True)
+            _abrir_proximo_pendente(jid)
+
+        j["cancelar"].clear()
+        if atraso and atraso > 0:
+            t = threading.Timer(atraso, _fazer)
+            t.daemon = True
+            t.start()
+        else:
+            _fazer()
 
     def recalcular(*_):
         for j in jogadores:
@@ -306,12 +426,22 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         punicoes, observacoes = info.get("punicoes", []), info.get("observacoes", [])
         r = ant.resumo(punicoes, observacoes, hoje)
         j["ant"] = r
-        linhas = [ft.Container(  # punição ativa: em destaque e separada do histórico
-            content=ft.Column([ft.Text(ant.texto_ativa(a), size=14, weight=ft.FontWeight.BOLD, color=COLOR_DANGER)] + (
-                [ft.Text(ant.explicacao_divergencia(a), size=12, color=TEXT_MUTED)] if a["diverge"] else []), spacing=2),
-            bgcolor=BG_BASE, border=ft.border.all(2, COLOR_DANGER), border_radius=10,
-            padding=ft.padding.symmetric(horizontal=12, vertical=8),
-        ) for a in r["ativas"]] or [ft.Text("Nenhuma punição ativa", size=13, weight=ft.FontWeight.BOLD, color=COLOR_SUCCESS)]
+        ativas = sorted(r["ativas"], key=lambda a: -(a.get("nivel") or 0))   # maior nível primeiro
+
+        def _bloco_ativa(a):
+            cabeca, _, resto = ant.texto_ativa(a).partition(" · ")
+            nivel = cabeca.replace("Punição ativa: ", "")
+            linhas = [ft.Text(f"PUNIÇÃO ATIVA  {nivel}", size=14, weight=ft.FontWeight.BOLD, color=COLOR_DANGER),
+                      ft.Text(resto, size=13, color=TEXT_MAIN)]
+            if a["diverge"]:
+                linhas.append(ft.Text(ant.explicacao_divergencia(a), size=12, color=TEXT_MUTED))
+            return ft.Container(
+                content=ft.Row([ft.Icon(ft.Icons.GAVEL_ROUNDED, size=20, color=COLOR_DANGER), ft.Column(linhas, spacing=2, expand=True)],
+                               spacing=10, vertical_alignment=ft.CrossAxisAlignment.START),
+                bgcolor=DANGER_BG, border=ft.border.only(left=ft.border.BorderSide(4, COLOR_DANGER)), border_radius=8,
+                padding=ft.padding.symmetric(horizontal=12, vertical=8))
+
+        linhas = [_bloco_ativa(a) for a in ativas] or [ft.Text("Nenhuma punição ativa", size=13, color=COLOR_SUCCESS)]
         historico = ft.Column([ft.Text(t, size=12, color=TEXT_MAIN, selectable=True)
                                for t in ant.linhas_historico(punicoes, observacoes)] or
                               [ft.Text("Sem registros.", size=12, color=TEXT_MUTED)], spacing=4, visible=False)
@@ -323,14 +453,21 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
 
         cor = COLOR_WARN if r["reincidente"] else COLOR_SUCCESS
         selo = [ft.Container(content=ft.Text(ant.texto_selo(r), size=12, weight=ft.FontWeight.BOLD, color=BG_BASE),
-                             bgcolor=cor, border_radius=14, padding=ft.padding.symmetric(horizontal=10, vertical=3))]
+                             bgcolor=cor, border_radius=999, padding=ft.padding.symmetric(horizontal=10, vertical=3))]
         if r["reincidente"]:
-            selo.append(ft.Container(content=ft.Text("reincidente", size=12, weight=ft.FontWeight.BOLD, color=BG_BASE),
-                                     bgcolor=COLOR_DANGER, border_radius=14, padding=ft.padding.symmetric(horizontal=10, vertical=3),
-                                     tooltip="Só uma sugestão: considere os antecedentes ao escolher o nível"))
+            selo.append(ft.Text("reincidente", size=12, weight=ft.FontWeight.BOLD, color=COLOR_DANGER,
+                                tooltip="Só uma sugestão: considere os antecedentes ao escolher o nível"))
             selo.append(ft.TextButton("Ver histórico", on_click=alternar))
         j["ant_box"].content = ft.Column(linhas + [ft.Row(selo, spacing=8, wrap=True), historico], spacing=8)
-        _atualizar(j["ant_box"], j["tx_nick"], j["tx_id"])
+        # a decisão fica à vista com o cartão recolhido: punição ativa e antecedentes na linha do jogador
+        if ativas:
+            maior = ativas[0]
+            j["chip_ativa"].content.controls[1].value = f"PUNIÇÃO ATIVA {('C' + str(maior['nivel'])) if maior.get('nivel') else ''} · {('faltam ' + str(maior['faltam']) + ' dias') if maior['faltam'] > 1 else ('falta 1 dia' if maior['faltam'] == 1 else 'termina hoje')}"
+        j["chip_ativa"].visible = bool(ativas)
+        j["chip_ant"].content.value = ant.texto_selo(r)
+        j["chip_ant"].bgcolor = cor
+        j["chip_ant"].visible = True
+        _atualizar(j["ant_box"], j["tx_nick"], j["tx_id"], j["chip_ativa"], j["chip_ant"])
 
     def adicionar(jid, nick=""):
         jid = str(jid).strip()
@@ -354,18 +491,24 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
                 it["seg"].selected = {str(it["acao"])}
                 _atualizar(it["seg"])
 
-        j["seg"] = _segmentado(ACOES, None, _mudou)
-        linhas_report = [ft.Row([_link_clicavel(l), _botoes_link(lambda l=l: l)], spacing=4) for l in links_report] or \
+        j["seg"] = Segmentos(ACOES, None, _mudou)
+        j["cancelar"] = threading.Event()
+        j["radio_report"] = ft.Icon(ft.Icons.RADIO_BUTTON_CHECKED_ROUNDED, size=18, color=COLOR_ACCENT)
+        j["radio_nova"] = ft.Icon(ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED, size=18, color=TEXT_MUTED)
+        linhas_report = [ft.Row([_link_clicavel(l), _botoes_link_icones(lambda l=l: l)], spacing=4) for l in links_report] or \
             [ft.Text("O report não trouxe prova.", size=13, color=TEXT_MUTED)]
         j["card_report"] = ft.Container(
-            content=ft.Column([ft.Text("Prova do report", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN)] + linhas_report, spacing=6),
-            expand=1, padding=14, border_radius=12, bgcolor=BG_INPUT, on_click=lambda e, i=jid: definir_prova(i, PROVA_REPORT))
+            content=ft.Column([ft.Row([j["radio_report"], ft.Text("Prova do report", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN)],
+                                      spacing=8)] + linhas_report, spacing=6),
+            expand=1, padding=14, border_radius=12, bgcolor=BG_INPUT, animate=ft.Animation(150, ft.AnimationCurve.EASE_OUT),
+            on_click=lambda e, i=jid: definir_prova(i, PROVA_REPORT))
         j["card_nova"] = ft.Container(
             content=ft.Column([
-                ft.Text("Nova prova", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN), j["tf_nova"],
-                _botoes_link(lambda it=j: (it["tf_nova"].value or "").strip()),
+                ft.Row([j["radio_nova"], ft.Text("Nova prova", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN)], spacing=8),
+                j["tf_nova"], _botoes_link_icones(lambda it=j: (it["tf_nova"].value or "").strip()),
             ], spacing=6),
-            expand=1, padding=14, border_radius=12, bgcolor=BG_INPUT, on_click=lambda e, i=jid: definir_prova(i, PROVA_NOVA))
+            expand=1, padding=14, border_radius=12, bgcolor=BG_INPUT, animate=ft.Animation(150, ft.AnimationCurve.EASE_OUT),
+            on_click=lambda e, i=jid: definir_prova(i, PROVA_NOVA))
         j["tf_nova"].on_change = lambda e, it=j: recalcular_obs(it)
         j["tf_nova"].on_focus = lambda e, it=j: definir_prova(it["id"], PROVA_NOVA) if it["prova"] != PROVA_NOVA else None
         j["detalhes"] = ft.Column([
@@ -379,21 +522,46 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         ], spacing=10, visible=False)
         j["selo"] = ft.Text("Sem decisão", size=13, weight=ft.FontWeight.BOLD, color=TEXT_MUTED)
         j["chip"] = ft.Container(content=ft.Text("Pendente", size=12, weight=ft.FontWeight.BOLD, color=BG_BASE),
-                                 bgcolor=COLOR_WARN, border_radius=14, padding=ft.padding.symmetric(horizontal=10, vertical=2))
-        j["btn_recolher"] = ft.IconButton(ft.Icons.EXPAND_LESS_ROUNDED, tooltip="Recolher jogador", icon_size=20,
-                                          on_click=lambda e, i=jid: recolher(i, not _jogador(i)["recolhido"]))
-        j["btn_concluir"] = ft.FilledTonalButton("Concluir jogador", icon=ft.Icons.CHECK_ROUNDED, visible=False,
-                                                 tooltip="Recolhe este jogador (dá para reabrir)",
+                                 bgcolor=COLOR_WARN, border_radius=999, padding=ft.padding.symmetric(horizontal=10, vertical=2),
+                                 animate=ft.Animation(200, ft.AnimationCurve.EASE_IN_OUT))
+        j["icone_estado"] = ft.Icon(ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED, size=20, color=COLOR_WARN)
+        j["btn_recolher"] = ft.IconButton(ft.Icons.EXPAND_MORE_ROUNDED, tooltip="Recolher jogador", icon_size=20, rotate=ft.Rotate(angle=0),
+                                          animate_rotation=ft.Animation(180, ft.AnimationCurve.EASE_OUT),
+                                          on_click=lambda e, i=jid: _alternar_cartao(i))
+        j["chip_ativa"] = ft.Container(
+            content=ft.Row([ft.Icon(ft.Icons.GAVEL_ROUNDED, size=14, color=COLOR_DANGER),
+                            ft.Text("", size=12, weight=ft.FontWeight.BOLD, color=COLOR_DANGER)], spacing=4),
+            bgcolor=DANGER_BG, border_radius=999, padding=ft.padding.symmetric(horizontal=10, vertical=2), visible=False)
+        j["chip_ant"] = ft.Container(content=ft.Text("", size=12, weight=ft.FontWeight.BOLD, color=BG_BASE), bgcolor=COLOR_SUCCESS,
+                                     border_radius=999, padding=ft.padding.symmetric(horizontal=10, vertical=2), visible=False)
+        j["motivo_bloqueio"] = ft.Text("", size=12, color=COLOR_WARN, visible=False)
+        j["btn_concluir"] = ft.FilledTonalButton("Concluir jogador", icon=ft.Icons.CHECK_ROUNDED, visible=False, disabled=True,
+                                                 tooltip="Recolhe este jogador e abre o próximo pendente (dá para reabrir)",
                                                  on_click=lambda e, i=jid: concluir_jogador(i))
-        j["corpo"] = ft.Column([j["ant_box"], j["seg"], rep, j["detalhes"], j["btn_concluir"]], spacing=10)
+        j["rodape_card"] = ft.Row([
+            ft.TextButton("Usar a mesma nos demais", icon=ft.Icons.CONTENT_PASTE_GO_ROUNDED,
+                          tooltip="Copia a prova e a observação deste jogador para os outros com ação",
+                          on_click=lambda e, i=jid: usar_nas_demais(i)),
+            ft.Row([j["motivo_bloqueio"], j["btn_concluir"]], spacing=12),
+        ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        j["detalhes"] = ft.Column([
+            ft.Text("PROVA", size=12, weight=ft.FontWeight.BOLD, color=TEXT_MUTED, style=ft.TextStyle(letter_spacing=1.2)),
+            ft.Row([j["card_report"], j["card_nova"]], spacing=12, vertical_alignment=ft.CrossAxisAlignment.START),
+            ft.Text("OBSERVAÇÃO INTERNA", size=12, weight=ft.FontWeight.BOLD, color=TEXT_MUTED, style=ft.TextStyle(letter_spacing=1.2)),
+            j["tf_obs"],
+        ], spacing=8, visible=False)
+        j["corpo"] = ft.Column([j["ant_box"], ft.Text("DECISÃO", size=12, weight=ft.FontWeight.BOLD, color=TEXT_MUTED,
+                                                      style=ft.TextStyle(letter_spacing=1.2)),
+                                j["seg"], rep, j["detalhes"], j["rodape_card"]], spacing=12)
+        j["cabeca"] = ft.Container(
+            content=ft.Row([j["btn_recolher"], j["icone_estado"], j["tx_nick"], j["tx_id"], j["chip_ativa"], j["chip_ant"],
+                            ft.Container(expand=True), j["selo"], j["chip"]],
+                           spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            height=56, ink=True, border_radius=8, on_click=lambda e, i=jid: _alternar_cartao(i))
         j["cartao"] = ft.Container(
-            content=ft.Column([
-                ft.Row([j["btn_recolher"], j["tx_nick"], ft.Container(j["tx_id"], expand=True), j["selo"], j["chip"]],
-                       spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                j["corpo"],
-            ], spacing=6),
-            bgcolor=BG_INPUT, border_radius=12, padding=ft.padding.symmetric(horizontal=16, vertical=12),
-            border=ft.border.all(1, BORDER_COLOR),
+            content=ft.Column([j["cabeca"], j["corpo"]], spacing=0),
+            bgcolor=BG_CARD, border_radius=12, padding=ft.padding.only(left=12, right=16, top=0, bottom=12), key=f"jog-{jid}",
+            border=ft.border.only(left=ft.border.BorderSide(4, COLOR_WARN)),
         )
         jogadores.append(j)
         cartoes_jogadores.controls.append(j["cartao"])

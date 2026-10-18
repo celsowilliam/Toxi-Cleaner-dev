@@ -4,6 +4,7 @@ from datetime import date
 
 import flet as ft
 
+from app import tema
 from modulos.toxi import analise_painel
 from modulos.toxi import antecedentes as ant
 from tests.toxi.test_analisar_ui import DADOS, _achar
@@ -45,13 +46,14 @@ def test_punicao_ativa_em_destaque_separada_do_historico_e_selo_reincidente():
     a = p.jogadores[0]
     p.aplicar_antecedentes("24467", _info())
     t = _textos(a["ant_box"])
-    assert "Punição ativa: C2 · punido até 20/10/2026 · visível até 30/10/2026 · faltam 13 dias" in t
-    assert "Punição ativa: C1 · punido até 19/10/2026 · visível até 26/10/2026 · faltam 9 dias" in t
-    assert t.index(next(x for x in t if "C2" in x and "ativa" in x)) < t.index(next(x for x in t if "C1" in x and "ativa" in x))
+    assert "PUNIÇÃO ATIVA  C2" in t and "punido até 20/10/2026 · visível até 30/10/2026 · faltam 13 dias" in t
+    assert "PUNIÇÃO ATIVA  C1" in t and "punido até 19/10/2026 · visível até 26/10/2026 · faltam 9 dias" in t
+    assert t.index("PUNIÇÃO ATIVA  C2") < t.index("PUNIÇÃO ATIVA  C1")                 # maior nível primeiro
     assert "3 punição(ões) · 1 alerta(s) · última em 16/10/2026" in t and "reincidente" in t
     assert any("divergem" in x for x in t)                           # explica qual data usou
-    destaque = [c for c in _achar(a["ant_box"], ft.Container) if c.border is not None and c.border.top.width == 2]
-    assert len(destaque) == 2                                        # um destaque por punição ativa
+    destaque = [c for c in _achar(a["ant_box"], ft.Container) if c.bgcolor == tema.DANGER_BG]
+    assert len(destaque) == 2                                        # um bloco DANGER_BG por punição ativa
+    assert a["chip_ativa"].visible and "C2" in a["chip_ativa"].content.controls[1].value   # visível com o cartão recolhido
     # histórico fica recolhido até pedir; mostra data, quem, nível/tipo e trecho original
     hist = [c for c in _achar(a["ant_box"], ft.Column) if any("punição C1" in x for x in _textos(c))][-1]
     assert hist.visible is False

@@ -893,7 +893,8 @@ def construir(page: ft.Page, ctx=None):
             paineis[rid] = analise_painel.construir_painel(
                 rid, dados, lambda: (val_inicial.value or "").strip(), estilo_campo, abrir_simulacao, aviso_dia["texto"],
                 copiar=copiar_link, abrir=abrir_link, consultar=leitor_antecedentes.consultar,
-                abrir_report=lambda r=rid: abrir_report(r), copiar_url=lambda r=rid: copiar_url(r))
+                abrir_report=lambda r=rid: abrir_report(r), copiar_url=lambda r=rid: copiar_url(r),
+                ao_rolar=lambda chave: detalhe_corpo.scroll_to(key=chave, duration=240, curve=ft.AnimationCurve.EASE_OUT))
         return paineis[rid]
 
     def _detalhe_erro_seguro(exc):
