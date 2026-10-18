@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import base64
 import importlib
+import os
+import subprocess
 import logging
 import threading
 import time
@@ -75,6 +77,23 @@ def _placeholder(icone, titulo: str, descricao: str, motivo: Optional[str] = Non
             alignment=ft.alignment.center, expand=True,
         ),
     ], spacing=16, expand=True)
+
+
+TEMPO_LIMITE_FECHAR = 3.0         # prazo da limpeza em segundo plano ao fechar a janela
+
+
+def finalizar_processo():
+    """Garante o fim do processo: encerra esta árvore (inclui driver/navegador do robô e o cliente do Flet) sem esperar.
+    Fora do Windows ou sob o pytest só encerra o interpretador / não faz nada."""
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    try:
+        subprocess.Popen(["taskkill", "/F", "/T", "/PID", str(os.getpid())], creationflags=0x08000000,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    except Exception:
+        pass
+    time.sleep(1.0)
+    os._exit(0)
 
 
 INTERVALO_ARRASTO_S = 1 / 30      # o arrasto da barra atualiza no máximo ~30 vezes por segundo
@@ -589,18 +608,44 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
                 pass
         return nomes
 
+    fechando = {"iniciado": False}
+
     def encerrar(*_):
-        for v in _todas_visoes():
-            f = _g(v, "ao_fechar")
-            if callable(f):
-                try:
-                    f()
-                except Exception:
-                    log.error("ao_fechar(%s) falhou:\n%s", v.id, traceback.format_exc())
+        """Fecha na hora: esconde a janela e só então limpa em segundo plano (prazo curto, threads daemon),
+        encerrando o processo e seus filhos (driver/navegador do robô). Nenhum update de UI depois de esconder."""
+        if fechando["iniciado"]:
+            return
+        fechando["iniciado"] = True
         try:
-            page.window.destroy()
-        except AttributeError:
-            page.window_destroy()
+            page.window.visible = False
+            page.update()
+        except Exception:
+            pass   # sem janela (teste) ou já fechada
+
+        def _fechar_visao(v, f):
+            try:
+                f()
+            except Exception:
+                log.error("ao_fechar(%s) falhou:\n%s", v.id, traceback.format_exc())
+
+        def _limpar():
+            prazo = time.monotonic() + TEMPO_LIMITE_FECHAR
+            threads = []
+            for v in _todas_visoes():
+                f = _g(v, "ao_fechar")
+                if callable(f):
+                    t = threading.Thread(target=_fechar_visao, args=(v, f), daemon=True)
+                    t.start()
+                    threads.append(t)
+            for t in threads:
+                t.join(max(0.0, prazo - time.monotonic()))
+            try:
+                page.window.destroy()
+            except Exception:
+                pass
+            finalizar_processo()
+
+        threading.Thread(target=_limpar, daemon=True).start()
 
     def ao_evento_janela(e):
         if getattr(e, "data", None) != "close":
@@ -615,9 +660,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             page.update()
 
         def _fechar(_):
-            dlg.open = False
-            page.update()
-            encerrar()
+            encerrar()   # confirmado: fecha sem mais atualizações de tela
 
         dlg = ft.AlertDialog(
             modal=True,
