@@ -109,7 +109,7 @@ def disparar_notificacao(titulo, mensagem):
         except: pass
 
 class BotWorker(threading.Thread):
-    def __init__(self, config, staff_nome, staff_inicial, data_str, navegador, modo_automatico, quantidade_maxima, fila_eventos, headless=False, zona_teste=False):
+    def __init__(self, config, staff_nome, staff_inicial, data_str, navegador, modo_automatico, quantidade_maxima, fila_eventos, headless=False, zona_teste=False, modo="limpar"):
         super().__init__(daemon=True)
         self.config = config
         self.staff_nome = staff_nome
@@ -122,6 +122,7 @@ class BotWorker(threading.Thread):
         self.fila = FilaComRegistro(fila_eventos, self._runlog)  # cada evento vira uma linha em logs/execucao_*.log
         self.headless = headless
         self.zona_teste = zona_teste
+        self.modo = modo  # "limpar" (fluxo atual) ou "analisar" (só lê/lista: não invalida nem grava nada)
         self.navegador_instance = None  
         self._parar = threading.Event()
         self._pausar = threading.Event()
@@ -162,6 +163,14 @@ class BotWorker(threading.Thread):
             )
         except Exception as e:
             self.log(f"⚠️ Não foi possível gravar o histórico do report #{numero}: {e}")
+
+    def _emitir_para_analisar(self, numero, dados, scraper, driver):
+        """Modo Analisar: o card leva só os dados lidos do report (sem palpite do robô)."""
+        from modulos.toxi import analise_report
+        extraidos = analise_report.extrair_dados_report(scraper.texto_corpo(driver))
+        self.fila.put(("dados_report", numero, extraidos))
+        self.fila.put(("resultado", numero, "Para analisar", dados.get("texto_provas", ""), dados.get("resumo_desc", ""),
+                       dados.get("id_partida", ""), dados.get("nick_reportado", ""), dados.get("id_original")))
 
     def _avaliar_drive(self, texto_provas, resultado, numero):
         """Checa todos os links do Drive da prova. Demo de 1 slide e sem permissão viram inválido."""
@@ -233,7 +242,9 @@ class BotWorker(threading.Thread):
         motivo_parada = ""
         self._runlog.abrir()
         self._runlog.escrever(f"inicio | data={self.data_str} | modo={'automatico' if self.modo_automatico else 'manual'} "
-                              f"| qtd_max={self.quantidade_maxima or 'todos'} | navegador={self.navegador}")
+                              f"| qtd_max={self.quantidade_maxima or 'todos'} | navegador={self.navegador} "
+                              f"| staff={self.staff_inicial}" + (" | acao=analisar" if self.modo == "analisar" else "")
+                              + (" | teste=1" if self.zona_teste else ""))
         actions.MEMORIA_REPORTS_VISTOS.clear()
         scraper.limpar_memoria_duplicados()  # a memória de duplicados não dura entre rodadas
         
@@ -290,6 +301,13 @@ class BotWorker(threading.Thread):
                 try:
                     scraper.abrir_report_por_id(driver, self.config, numero)
                     dados = scraper.ler_report_atual(driver, report_id=numero)
+                    if self.modo == "analisar":
+                        # Somente leitura: sem classificar, sem IA, sem invalidar e sem gravar histórico.
+                        self._emitir_para_analisar(numero, dados, scraper, driver)
+                        total_processados += 1
+                        self.fila.put(("contador", total_processados))
+                        scraper.ir_para_pendentes(driver, self.config)
+                        continue
                     resultado = evidence.classificar_provas(dados["texto_provas"], self.config["whitelist_dominios"], self.config["blacklist_padroes"])
                     resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero)
                 except Exception as e:

@@ -11,6 +11,8 @@ CATEGORIAS_INVALIDAS = ("hack", "smurf", "hacksmurf", "invalido")
 def categoria_do_status(status):
     """Texto do card (ex.: 'Inválido - Smurf ❌', 'válido ✅') -> chave da categoria do Limpar Toxi."""
     st = (status or "").lower()
+    if "para analisar" in st:
+        return "analisar"   # modo Analisar: só leitura, ainda sem resultado
     if "erro de leitura" in st:
         return "erro"
     if "hack/smurf" in st:

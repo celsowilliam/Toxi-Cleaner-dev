@@ -15,8 +15,10 @@ from types import SimpleNamespace
 import flet as ft
 
 from app.contexto import Visao
-from modulos.toxi import historico_visoes, rp_visoes
+from modulos.toxi import analise_painel, analise_report, historico_visoes, rp_visoes
+from modulos.toxi import toxi_flet as _tf
 from modulos.toxi.bot import rp
+from modulos.toxi.bot.runlog import ultima_limpeza_completa
 from modulos.toxi.toxi_flet import (
     BG_BASE, BG_CARD, BG_INPUT, BG_SURFACE, BORDER_COLOR, BORDER_HOVER, COLOR_BRAND, COLOR_DANGER,
     COLOR_PRIMARY_BTN, COLOR_SMURF, COLOR_SUCCESS, COLOR_WARN, COR_HOVER, TEXT_MAIN, TEXT_MUTED,
@@ -37,6 +39,9 @@ def construir(page: ft.Page, ctx=None):
     config_data = carregar_config(fila_eventos)
     prefs = carregar_preferencias_usuario()
     worker_ativo = None
+    dados_analise = {}   # report_id -> dados lidos da página do report (modo Analisar)
+    paineis = {}         # report_id -> painel de análise já montado (não perde o que foi digitado)
+    aviso_dia = {"texto": ""}
     resultados_globais = []
     total_encontrados_sessao = 0
     filtro = {"atual": "todos"}
@@ -118,7 +123,7 @@ def construir(page: ft.Page, ctx=None):
     # ESTADO DA TRIAGEM
     # ==========================================
     lbl_estado = ft.Text("Pronto para iniciar", size=16, weight=ft.FontWeight.BOLD, color=TEXT_MAIN)
-    lbl_detalhe = ft.Text("Preencha nome, modo e data e clique em Iniciar.", size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+    lbl_detalhe = ft.Text("Preencha nome, modo e data e clique em Limpar ou Analisar.", size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     progresso = ft.ProgressBar(value=0, color=COLOR_BRAND, bgcolor=BG_INPUT, height=4, border_radius=2)
     icone_estado = ft.Icon(ft.Icons.PLAY_CIRCLE_OUTLINE_ROUNDED, size=22, color=TEXT_MUTED)
 
@@ -145,12 +150,13 @@ def construir(page: ft.Page, ctx=None):
     # LISTA DE RESULTADOS (uma só, com filtros)
     # ==========================================
     lista_resultados = ft.ListView(expand=True, spacing=8, padding=ft.padding.only(right=10))
-    contagens = {"todos": 0, "valido": 0, "invalido": 0, "hack": 0, "smurf": 0, "hacksmurf": 0, "revisao": 0, "erro": 0}
+    contagens = {"todos": 0, "analisar": 0, "valido": 0, "invalido": 0, "hack": 0, "smurf": 0, "hacksmurf": 0, "revisao": 0, "erro": 0}
     estado_total = {"encontrados": 0}  # reports do dia achados na listagem (M)
     chips = {}
 
     CATEGORIAS = [
         ("todos", "Todos"),
+        ("analisar", "Para analisar"),
         ("valido", "Válidos"),
         ("hack", "Hack"),
         ("smurf", "Smurf"),
@@ -209,12 +215,18 @@ def construir(page: ft.Page, ctx=None):
             cont.bgcolor = BG_INPUT if ativo else None
             texto.color = TEXT_MAIN if ativo else TEXT_MUTED
             texto.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.NORMAL
-            if chave in ("revisao", "erro", "hacksmurf"):
+            if chave in ("analisar", "revisao", "erro", "hacksmurf"):
                 # Revisão, erros e Hack/Smurf (caso raro) só aparecem quando há algo a mostrar.
                 cont.visible = contagens[chave] > 0 or ativo
         t = totais(contagens, estado_total["encontrados"])
         lbl_resumo.value = linha_resumo(t)
         lbl_invalidos_detalhe.value = texto_invalidos_detalhe(t)
+        if contagens["analisar"]:
+            # Modo Analisar: ainda não há válido/inválido; o placar mostra só quantos esperam análise.
+            lbl_passou.value = lbl_nao_passou.value = "—"
+            lbl_passou_pct.value = lbl_nao_passou_pct.value = ""
+            lbl_invalidos_detalhe.value = ""
+            lbl_resumo.value = f"Encontrados no dia {max(estado_total['encontrados'], contagens['analisar'])} · Para analisar {contagens['analisar']}"
 
     def _estado_vazio(titulo="Nenhum report nesta categoria ainda", texto="Os resultados aparecem aqui conforme a triagem avança.", icone=ft.Icons.INBOX_ROUNDED):
         return ft.Container(
@@ -286,7 +298,7 @@ def construir(page: ft.Page, ctx=None):
 
     def atualizar_contadores():
         contagens["todos"] = len(resultados_globais)
-        for chave in ("valido", "invalido", "hack", "smurf", "hacksmurf", "revisao", "erro"):
+        for chave in ("analisar", "valido", "invalido", "hack", "smurf", "hacksmurf", "revisao", "erro"):
             contagens[chave] = 0
         for res in resultados_globais:
             contagens[categoria(res[1])] += 1
@@ -307,7 +319,7 @@ def construir(page: ft.Page, ctx=None):
         elif resultados_globais:
             lista_resultados.controls = [_estado_vazio("Nenhum report nesta categoria ainda", "Escolha outro filtro para ver os demais reports.")]
         else:
-            lista_resultados.controls = [_estado_vazio("Nenhum report ainda", "Clique em Iniciar. Os reports aparecem aqui conforme a triagem avança.")]
+            lista_resultados.controls = [_estado_vazio("Nenhum report ainda", "Clique em Limpar ou Analisar. Os reports aparecem aqui conforme a triagem avança.")]
         renderizar_detalhe()
         page.update()
 
@@ -360,18 +372,23 @@ def construir(page: ft.Page, ctx=None):
         mostrar_aviso(MSG_NOME_OBRIGATORIO, COLOR_DANGER)
         return False
 
-    def iniciar_triagem(e):
+    def _pode_iniciar():
         if not exigir_nome():
-            return
+            return False
         if not val_inicial.value:
             mostrar_aviso("Preencha o nome e a inicial do staff antes de iniciar.", COLOR_DANGER)
-            return
+            return False
         if rp_ui.ocupado():
             mostrar_aviso("O Devolver RP está em uso. Aguarde terminar antes de iniciar a triagem.", COLOR_WARN)
-            return
+            return False
+        return True
+
+    def _iniciar(modo):
         rp_ui.fechar_navegador()   # o navegador do RP usa o mesmo perfil da triagem
 
         resultados_globais.clear()
+        dados_analise.clear()
+        paineis.clear()
         txt_logs.controls.clear()
         atualizar_contadores()
         renderizar_lista()
@@ -387,6 +404,7 @@ def construir(page: ft.Page, ctx=None):
         btn_init.text = "Em andamento"
         btn_init.tooltip = "A triagem está em andamento"
         btn_init.disabled = True
+        btn_analisar.disabled = True
         btn_pause.disabled = False
         btn_stop.disabled = False
         _bloquear_setup(True)
@@ -398,9 +416,28 @@ def construir(page: ft.Page, ctx=None):
         worker_ativo = BotWorker(
             config_data, val_nome.value.strip(), val_inicial.value.strip(), val_data.value.strip(),
             val_nav.value, "auto" in val_modo.value.lower(), qtd, fila_eventos,
-            headless=cfg_fantasma.value, zona_teste=False,
+            headless=cfg_fantasma.value, zona_teste=False, **({"modo": "analisar"} if modo == "analisar" else {}),
         )
         worker_ativo.start()
+
+    def iniciar_triagem(e):
+        """Botão Limpar: o fluxo de sempre (invalida, notifica e lista)."""
+        if _pode_iniciar():
+            esconder_decisao_dia()
+            _iniciar("limpar")
+
+    def iniciar_analise(e, forcar=False):
+        """Botão Analisar: só lê e lista os reports, sem invalidar nada. Antes avisa se o dia já foi limpo
+        por este software; o aviso só informa ("Analisar mesmo assim" continua disponível)."""
+        if not _pode_iniciar():
+            return
+        if not forcar:
+            limpeza = ultima_limpeza_completa(_tf.BotWorker._pasta_logs(config_data), val_data.value.strip())
+            mostrar_aviso_dia(limpeza)
+            if limpeza is None:
+                return   # espera a escolha: Limpar agora | Analisar mesmo assim
+        esconder_decisao_dia()
+        _iniciar("analisar")
 
     def toggle_pausa(e):
         if not worker_ativo: return
@@ -442,15 +479,18 @@ def construir(page: ft.Page, ctx=None):
                     if total_encontrados_sessao > 0:
                         progresso.value = ev[1] / total_encontrados_sessao
                     lbl_detalhe.value = f"{ev[1]} de {total_encontrados_sessao} processados"
+                elif tipo == "dados_report":
+                    dados_analise[ev[1]] = ev[2]
                 elif tipo == "resultado":
                     rid, st, prv, desc = ev[1], ev[2], ev[3], ev[4]
                     resultados_globais.append([rid, st, prv, "", desc, ev[5] if len(ev) > 5 else "", ev[6] if len(ev) > 6 else "", ev[7] if len(ev) > 7 else None])
                     atualizar_contadores()
                     renderizar_card()
                 elif tipo == "fim":
-                    btn_init.text = "Nova triagem"
-                    btn_init.tooltip = "Inicia uma nova rodada de triagem"
+                    btn_init.text = "Limpar"
+                    btn_init.tooltip = "Limpa o dia: invalida duplicados, hack e smurf e lista os reports"
                     btn_init.disabled = False
+                    btn_analisar.disabled = False
                     btn_pause.disabled = True
                     btn_stop.disabled = True
                     _bloquear_setup(False)
@@ -505,9 +545,12 @@ def construir(page: ft.Page, ctx=None):
                               padding=ft.padding.symmetric(horizontal=16, vertical=12))
 
     # Iniciar é o único botão preenchido da tela. Texto escuro sobre o azul claro da marca.
-    btn_init = ft.ElevatedButton("Iniciar", icon=ft.Icons.PLAY_ARROW_ROUNDED, on_click=iniciar_triagem, tooltip="Começa a triagem dos reports do dia",
+    btn_init = ft.ElevatedButton("Limpar", icon=ft.Icons.PLAY_ARROW_ROUNDED, on_click=iniciar_triagem, tooltip="Limpa o dia: invalida duplicados, hack e smurf e lista os reports",
                                  height=48, width=164, bgcolor=COLOR_PRIMARY_BTN, color=BG_BASE,
                                  style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10), padding=ft.padding.symmetric(horizontal=20, vertical=12)))
+    btn_analisar = ft.OutlinedButton("Analisar", icon=ft.Icons.FACT_CHECK_ROUNDED, on_click=iniciar_analise, height=48, width=150,
+                                     tooltip="Só lê e lista os reports do dia, sem invalidar nada, e abre a análise",
+                                     style=_estilo_contorno(TEXT_MAIN))
     btn_pause = ft.OutlinedButton("Pausar", icon=ft.Icons.PAUSE_ROUNDED, disabled=True, on_click=toggle_pausa, tooltip="Pausa ou retoma o robô",
                                   height=48, style=_estilo_contorno(COLOR_WARN))
     btn_stop = ft.OutlinedButton("Parar", icon=ft.Icons.STOP_ROUNDED, disabled=True, on_click=parar_triagem, tooltip="Interrompe a triagem após o report atual",
@@ -527,10 +570,39 @@ def construir(page: ft.Page, ctx=None):
             ft.Container(width=6),
             btn_pause,
             btn_stop,
+            btn_analisar,
             btn_init,
         ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
         bgcolor=BG_SURFACE, padding=ft.padding.symmetric(horizontal=16, vertical=14), border_radius=14, shadow=SOMBRA,
     )
+
+    # 1b) Aviso de dia limpo (só informa): aparece ao clicar em Analisar.
+    txt_aviso_dia = ft.Text("", size=13, color=TEXT_MAIN, expand=True)
+    btn_limpar_agora = ft.FilledButton("Limpar agora", on_click=lambda e: iniciar_triagem(e), bgcolor=COLOR_PRIMARY_BTN, color=BG_BASE)
+    btn_analisar_assim = ft.OutlinedButton("Analisar mesmo assim", on_click=lambda e: iniciar_analise(e, forcar=True),
+                                           style=_estilo_contorno(TEXT_MAIN))
+    icone_aviso_dia = ft.Icon(ft.Icons.EVENT_AVAILABLE_ROUNDED, size=22, color=COLOR_WARN)
+    aviso_dia_box = ft.Container(
+        visible=False,
+        content=ft.Row([icone_aviso_dia, txt_aviso_dia, btn_limpar_agora, btn_analisar_assim],
+                       spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        bgcolor=BG_CARD, border=ft.border.all(1, COLOR_WARN), border_radius=12, padding=ft.padding.symmetric(horizontal=18, vertical=12),
+    )
+
+    def mostrar_aviso_dia(limpeza):
+        aviso_dia["texto"] = analise_report.texto_aviso_dia(limpeza, val_data.value.strip())
+        txt_aviso_dia.value = aviso_dia["texto"]
+        limpo = limpeza is not None
+        aviso_dia_box.border = ft.border.all(1, COLOR_SUCCESS if limpo else COLOR_WARN)
+        icone_aviso_dia.color = COLOR_SUCCESS if limpo else COLOR_WARN
+        btn_limpar_agora.visible = btn_analisar_assim.visible = not limpo
+        aviso_dia_box.visible = True
+        page.update()
+
+    def esconder_decisao_dia():
+        btn_limpar_agora.visible = btn_analisar_assim.visible = False
+        if not aviso_dia["texto"]:
+            aviso_dia_box.visible = False
 
     # 2) Aviso de login: só aparece quando o robô pede login.
     aviso_login = ft.Container(
@@ -605,6 +677,36 @@ def construir(page: ft.Page, ctx=None):
             ft.Text(str(valor) if valor not in (None, "") else "—", size=14, color=cor, selectable=True),
         ], spacing=6)
 
+    def _painel_analise(rid, res):
+        if rid not in paineis:
+            dados = dados_analise.get(rid) or {"provas": res[2], "id_partida": res[5] if len(res) > 5 else "", "jogadores": []}
+            paineis[rid] = analise_painel.construir_painel(
+                rid, dados, lambda: (val_inicial.value or "").strip(), estilo_campo, abrir_simulacao, aviso_dia["texto"])
+        return paineis[rid].controle
+
+    def abrir_simulacao(p):
+        """Confirmação em modo SIMULAÇÃO: mostra o que seria enviado, por jogador. Não envia nada."""
+        def _linha(txt, **kw):
+            return ft.Text(txt, size=13, color=kw.pop("color", TEXT_MAIN), selectable=True, **kw)
+        linhas = [_linha("🧪 MODO SIMULAÇÃO: nada foi enviado à plataforma.", color=COLOR_WARN, weight=ft.FontWeight.BOLD),
+                  _linha(f"Report #{p['report_id']} · Partida {p['partida'] or '—'} · Motivo (tipo do report): {p['motivo'] or '—'}")]
+        for j in p["jogadores"]:
+            a = j["acao"]
+            rotulo = f"Cartão {a} (-REP {j['rep']}%)" if isinstance(a, int) else {"ban": "Ban", "alerta": "Alerta", "nada": "Nada"}.get(a, str(a))
+            linhas.append(_linha(f"Jogador {j['id']}: {rotulo}"))
+        linhas += [_linha(f"Observação: {p['observacao']}"), _linha(f"Resultado: {p['resultado']}"), _linha(f"Comentário: {p['comentario']}")]
+        add_log(f"🧪 Simulação da análise do report #{p['report_id']}: nada enviado.")
+
+        def _fechar(e):
+            dlg.open = False
+            page.update()
+
+        dlg = ft.AlertDialog(modal=True, title=ft.Text("Revisar análise (simulação)", weight=ft.FontWeight.BOLD),
+                             content=ft.Column(linhas, spacing=8, tight=True, width=520, scroll=ft.ScrollMode.AUTO),
+                             actions=[ft.TextButton("Fechar", on_click=_fechar)], bgcolor=BG_SURFACE,
+                             shape=ft.RoundedRectangleBorder(radius=12))
+        page.open(dlg)
+
     def renderizar_detalhe():
         res = None
         if selecao["id"] is not None:
@@ -620,6 +722,12 @@ def construir(page: ft.Page, ctx=None):
             )]
             return
         rid, status, provas, desc = res[0], res[1], res[2], res[4]
+        if str(status).startswith("Para analisar"):
+            detalhe_corpo.controls = [
+                ft.Text(f"#{rid}", size=26, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
+                _painel_analise(rid, res),
+            ]
+            return
         partida = res[5] if len(res) > 5 else ""
         nick = res[6] if len(res) > 6 else ""
         original = res[7] if len(res) > 7 else None
@@ -680,6 +788,7 @@ def construir(page: ft.Page, ctx=None):
 
     pagina_triagem = ft.Column([
         barra_comando,
+        aviso_dia_box,
         aviso_login,
         faixa_estado,
         corpo_triagem,
@@ -774,7 +883,10 @@ def construir(page: ft.Page, ctx=None):
         pagina_config=pagina_config,
         atualizar_estatisticas=atualizar_estatisticas, atualizar_layout_colunas=atualizar_layout_colunas,
         robo_ocupado=robo_ocupado, ao_fechar=ao_fechar,
-        iniciar_triagem=iniciar_triagem, val_nome=val_nome,
+        iniciar_triagem=iniciar_triagem, iniciar_analise=iniciar_analise, val_nome=val_nome,
+        btn_init=btn_init, btn_analisar=btn_analisar, txt_aviso_dia=txt_aviso_dia,
+        btn_limpar_agora=btn_limpar_agora, btn_analisar_assim=btn_analisar_assim,
+        fila_eventos=fila_eventos, chips=chips, lbl_resumo=lbl_resumo, lbl_passou=lbl_passou,
     )
 
 

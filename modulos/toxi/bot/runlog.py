@@ -96,3 +96,41 @@ class FilaComRegistro:
 
     def __getattr__(self, nome):
         return getattr(self._fila, nome)
+
+
+def ultima_limpeza_completa(pasta, data_str):
+    """Lê os logs de execução e devolve (staff, 'dd/mm/aaaa hh:mm') da última limpeza COMPLETA do dia, ou None.
+
+    Completa = rodada de limpeza (não de análise, nem de teste) do dia, que terminou sem motivo de parada
+    (`fim` sem 'parada pelo usuário'/'quantidade máxima'/'erro') e chegou a "Processo concluído" ou
+    "Nenhum report pendente". Somente leitura; qualquer falha de leitura conta como "não limpo".
+    """
+    melhor = None
+    try:
+        nomes = sorted(n for n in os.listdir(pasta) if n.startswith("execucao_") and n.endswith(".log"))
+    except OSError:
+        return None
+    alvo = f"| inicio | data={str(data_str).strip()} |"
+    for nome in nomes:
+        try:
+            with open(os.path.join(pasta, nome), encoding="utf-8") as f:
+                linhas = f.read().splitlines()
+        except OSError:
+            continue
+        inicio = next((l for l in linhas if "| inicio |" in l), "")
+        if alvo not in inicio or "acao=analisar" in inicio or "teste=1" in inicio:
+            continue
+        concluiu = any("Processo concluído" in l or "Nenhum report pendente" in l for l in linhas)
+        fim = next((l for l in reversed(linhas) if "| fim |" in l), None)
+        if not concluiu or fim is None:
+            continue
+        partes = [p.strip() for p in fim.split("|")]  # [ts, 'fim', processados, encontrados, (motivo)]
+        if len(partes) > 4 and partes[4]:
+            continue
+        m = re.search(r"staff=([^|]*?)\s*(?:\||$)", inicio)
+        try:
+            quando = datetime.strptime(partes[0], "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %H:%M")
+        except ValueError:
+            quando = ""
+        melhor = ((m.group(1).strip() if m else ""), quando)  # os nomes ordenam por data: o último vence
+    return melhor
