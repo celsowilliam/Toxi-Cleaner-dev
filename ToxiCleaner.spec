@@ -100,6 +100,7 @@ _opcoes_exe = dict(
     codesign_identity=None,
     entitlements_file=None,
     version=versao_info,
+    icon=os.path.join(RAIZ, "app", "assets", "logo", "app_icone_gc.ico"),   # ícone do .exe (onedir e onefile)
 )
 
 if ONEFILE:

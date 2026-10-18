@@ -6,6 +6,7 @@ visibilidade, então um robô em segundo plano continua rodando e o estado da te
 """
 from __future__ import annotations
 
+import base64
 import importlib
 import logging
 import threading
@@ -74,6 +75,17 @@ def _placeholder(icone, titulo: str, descricao: str, motivo: Optional[str] = Non
     ], spacing=16, expand=True)
 
 
+def _logo_menu(tamanho: int = 32):
+    """Emblema da GC para o topo do menu; sem o arquivo, cai no escudo antigo (nunca derruba a interface)."""
+    try:
+        from modulos.toxi.caminhos import recurso
+        with open(recurso(T.LOGO_MENU), "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("ascii")
+        return ft.Image(src_base64=b64, width=tamanho, height=tamanho, fit=ft.ImageFit.CONTAIN)
+    except Exception:
+        return ft.Icon(ft.Icons.SHIELD_ROUNDED, color=T.COLOR_BRAND, size=tamanho - 6)
+
+
 def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     """Configura a janela e monta toda a interface. Devolve handles (úteis em testes)."""
     # ---------------- janela, tema, título ----------------
@@ -88,6 +100,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         page.window.min_width = 1040
         page.window.min_height = 680
         page.window.prevent_close = True
+        page.window.icon = T.ICONE_JANELA   # janela e barra de tarefas (o Flet resolve dentro de app/assets)
     except AttributeError:
         page.window_width = 1280
         page.window_height = 860
@@ -341,7 +354,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     itens_menu += _itens_da_lista(visoes_garga)
     itens_menu += [ft.Container(height=8), _item(fixas["historico"]), ft.Container(expand=True), _item(fixas["config"])]
 
-    logo = ft.Icon(ft.Icons.SHIELD_ROUNDED, color=T.COLOR_BRAND, size=26)
+    logo = ft.Container(content=_logo_menu(32), tooltip="ToxiCleaner", ink=False)
     titulo_menu = ft.Column([ft.Text("ToxiCleaner", size=14, weight=ft.FontWeight.BOLD, color=T.TEXT_MAIN),
                              ft.Text(f"+ Garga Intel · v{T.VERSAO_APP}", size=11, color=T.TEXT_MUTED)], spacing=0, expand=True)
     btn_recolher = ft.IconButton(icon=ft.Icons.CHEVRON_LEFT_ROUNDED, icon_size=20, icon_color=T.TEXT_MUTED,
@@ -382,8 +395,13 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             fl.visible = False
             fl.left = larg - 6
         titulo_menu.visible = btn_ocultar.visible = modo == "expandido"
-        logo.visible = modo == "expandido"
+        # só ícones: o emblema fica sozinho e vira o botão de expandir; ocultar esconde o cabeçalho todo
+        logo.visible = modo != "oculto"
+        logo.on_click = (lambda e: _definir_menu("expandido")) if modo == "icones" else None
+        logo.tooltip = "Expandir o menu" if modo == "icones" else "ToxiCleaner"
+        cabecalho_menu.alignment = ft.MainAxisAlignment.CENTER if modo == "icones" else ft.MainAxisAlignment.START
         cabecalho_menu.visible = modo != "oculto"
+        btn_recolher.visible = modo == "expandido"
         btn_recolher.icon = ft.Icons.CHEVRON_LEFT_ROUNDED if modo == "expandido" else ft.Icons.CHEVRON_RIGHT_ROUNDED
         btn_recolher.tooltip = "Recolher o menu (só ícones)" if modo == "expandido" else "Expandir o menu"
         btn_abrir.visible = modo == "oculto"

@@ -21,6 +21,21 @@ from toxigarga_core.seguranca import instalar_mascara  # noqa: E402
 instalar_mascara()   # segredos nunca chegam aos arquivos de log (cobre os handlers já criados)
 
 
+def _identidade_windows():
+    """Agrupa janela e barra de tarefas sob a identidade do app (não sob o python.exe) e usa o ícone dele."""
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ToxiCleaner.GamersClub.App")
+    except Exception:
+        pass  # fora do Windows ou sem permissão: só perde o agrupamento
+
+
+def _pasta_assets():
+    from app import tema
+    from modulos.toxi.caminhos import recurso
+    return recurso(tema.PASTA_ASSETS)
+
+
 def _alvo():
     if "--toxi" in sys.argv:
         from modulos.toxi.toxi_flet import main as main_toxi
@@ -92,4 +107,5 @@ if __name__ == "__main__":
         code = _diagnostico()
         sys.stdout.flush() if sys.stdout else None
         os._exit(code)  # encerra mesmo com threads de fundo criadas pelas visões
-    ft.app(target=_com_mascara(_alvo()))
+    _identidade_windows()
+    ft.app(target=_com_mascara(_alvo()), assets_dir=_pasta_assets())

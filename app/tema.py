@@ -18,6 +18,10 @@ COLOR_BRAND = "#d4d4d4"
 COLOR_SUCCESS = "#9fd3b0"
 COLOR_DANGER = "#e07070"
 COLOR_WARN = "#e0c27a"
+# Logo e ícone do app (emblema "G" da GamersClub). Ficam em app/assets/logo e entram no pacote (spec: datas).
+PASTA_ASSETS = "app/assets"
+ICONE_JANELA = "logo/app_icone_gc.ico"      # relativo a PASTA_ASSETS (é assim que o Flet resolve window.icon)
+LOGO_MENU = "app/assets/logo/gc_logo_64.png"
 COLOR_ACCENT = "#8ab4e8"   # destaque com propósito: ação de análise e item selecionado
 
 TEXT_MAIN = "#fafafa"

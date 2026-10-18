@@ -105,7 +105,7 @@ def varrer_pacote(alvo):
     return achados
 
 
-ESPERADOS = ["config.json", "versao.json", "gc_logo.png", "grade_20.png", "modulos.toxi.visoes",
+ESPERADOS = ["config.json", "versao.json", "gc_logo.png", "gc_logo_64.png", "app_icone_gc.ico", "grade_20.png", "modulos.toxi.visoes",
              "modulos.garga", "toxigarga_core", "app.shell"]
 
 
