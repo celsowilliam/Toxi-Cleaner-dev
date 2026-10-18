@@ -601,17 +601,29 @@ def construir(page: ft.Page, ctx=None):
         controle.expand = peso
         return controle
 
+    # Cabeçalho recolhível: recolhido, os campos viram um resumo de uma linha, o aviso do dia vira um selo e a
+    # faixa de progresso perde o texto de resumo; os botões Limpar/Analisar continuam à mão (formato compacto).
+    estado_cab = {"recolhido": False}
+    resumo_fino = ft.Text("", size=13, color=TEXT_MAIN, expand=True, visible=False, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+    icone_selo_dia = ft.Icon(ft.Icons.EVENT_AVAILABLE_ROUNDED, size=20, color=COLOR_WARN)
+    selo_dia = ft.Container(content=icone_selo_dia, visible=False, padding=ft.padding.symmetric(horizontal=6), tooltip="")
+    btn_cabecalho = ft.IconButton(icon=ft.Icons.KEYBOARD_ARROW_UP_ROUNDED, icon_size=22, icon_color=TEXT_MUTED,
+                                  tooltip="Recolher o cabeçalho", on_click=lambda e: recolher_cabecalho(not estado_cab["recolhido"]))
+
     # 1) Barra de comando: os três campos da triagem e as ações, numa linha só.
     barra_comando = ft.Container(
         content=ft.Row([
             _campo_linha("Nome", val_nome, 3),
             _campo_linha("Modo", val_modo, 2),
             _campo_linha("Data para limpar", val_data, 2),
+            resumo_fino,
+            selo_dia,
             ft.Container(width=6),
             btn_pause,
             btn_stop,
             btn_init,
             btn_analisar,
+            btn_cabecalho,
         ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
         bgcolor=BG_SURFACE, padding=ft.padding.symmetric(horizontal=16, vertical=12), border_radius=14,
     )
@@ -637,12 +649,48 @@ def construir(page: ft.Page, ctx=None):
         icone_aviso_dia.color = COLOR_SUCCESS if limpo else COLOR_WARN
         btn_limpar_agora.visible = btn_analisar_assim.visible = not limpo
         aviso_dia_box.visible = True
-        page.update()
+        aplicar_cabecalho()
 
     def esconder_decisao_dia():
         btn_limpar_agora.visible = btn_analisar_assim.visible = False
         if not aviso_dia["texto"]:
             aviso_dia_box.visible = False
+        aplicar_cabecalho()
+
+    def aplicar_cabecalho():
+        """Mostra o cabeçalho completo ou a barra fina, conforme `estado_cab`."""
+        rec = estado_cab["recolhido"]
+        for campo in (val_nome, val_modo, val_data):
+            campo.visible = not rec
+        resumo_fino.visible = rec
+        resumo_fino.value = " · ".join(t for t in ((val_nome.value or "").strip(), (val_data.value or "").strip(), val_modo.value or "") if t)
+        for b, larg in ((btn_init, 120), (btn_analisar, 120)):
+            b.width = larg if rec else 160
+            b.height = 36 if rec else 48
+        tem_aviso = bool(aviso_dia["texto"])
+        decisao_pendente = bool(btn_limpar_agora.visible)
+        # recolhido, o aviso vira um selo; só fica a caixa inteira se ainda houver uma decisão (botões) a tomar
+        aviso_dia_box.visible = tem_aviso and (not rec or decisao_pendente)
+        selo_dia.visible = rec and tem_aviso and not decisao_pendente
+        selo_dia.tooltip = aviso_dia["texto"]
+        icone_selo_dia.color = icone_aviso_dia.color
+        lbl_resumo.visible = not rec
+        faixa_estado.padding = ft.padding.symmetric(horizontal=18, vertical=6 if rec else 12)
+        btn_cabecalho.icon = ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED if rec else ft.Icons.KEYBOARD_ARROW_UP_ROUNDED
+        btn_cabecalho.tooltip = "Expandir o cabeçalho" if rec else "Recolher o cabeçalho"
+        try:
+            page.update()
+        except Exception:
+            pass
+
+    def recolher_cabecalho(recolher, salvar=True):
+        estado_cab["recolhido"] = bool(recolher)
+        aplicar_cabecalho()
+        if salvar:
+            try:
+                page.client_storage.set("toxi.cabecalho", "recolhido" if recolher else "completo")
+            except Exception:
+                pass  # sem armazenamento (teste/primeira execução): só vale nesta sessão
 
     # 2) Aviso de login: só aparece quando o robô pede login.
     aviso_login = ft.Container(
@@ -871,11 +919,13 @@ def construir(page: ft.Page, ctx=None):
         shape=ft.RoundedRectangleBorder(radius=14), collapsed_shape=ft.RoundedRectangleBorder(radius=14),
     )
 
+    # O cabeçalho (barra de comando, aviso do dia, login e progresso) desliza para cima ao recolher.
+    cabecalho_wrap = ft.Container(
+        content=ft.Column([barra_comando, aviso_dia_box, aviso_login, faixa_estado], spacing=12),
+        animate_size=ft.Animation(240, ft.AnimationCurve.EASE_OUT), clip_behavior=ft.ClipBehavior.HARD_EDGE)
+
     pagina_triagem = ft.Column([
-        barra_comando,
-        aviso_dia_box,
-        aviso_login,
-        faixa_estado,
+        cabecalho_wrap,
         corpo_triagem,
         log_tile,
     ], spacing=12, expand=True)
@@ -979,6 +1029,11 @@ def construir(page: ft.Page, ctx=None):
             except Exception:
                 traceback.print_exc()
 
+    try:   # lembra a escolha do cabeçalho entre aberturas
+        if page.client_storage.get("toxi.cabecalho") == "recolhido":
+            recolher_cabecalho(True, salvar=False)
+    except Exception:
+        pass
     return SimpleNamespace(
         pagina_triagem=pagina_triagem, pagina_rp_partida=rp_ui.pagina_partida, pagina_rp_jogador=rp_ui.pagina_jogador,
         rp_ocupado=rp_ui.ocupado, rp_ao_fechar=rp_ui.ao_fechar, pagina_estatisticas=pagina_estatisticas,
@@ -989,6 +1044,9 @@ def construir(page: ft.Page, ctx=None):
         btn_init=btn_init, btn_analisar=btn_analisar, txt_aviso_dia=txt_aviso_dia,
         btn_limpar_agora=btn_limpar_agora, btn_analisar_assim=btn_analisar_assim,
         btn_pause=btn_pause, btn_stop=btn_stop, faixa_estado=faixa_estado, placar_validos=placar_validos,
+        cabecalho_wrap=cabecalho_wrap, recolher_cabecalho=recolher_cabecalho, estado_cab=estado_cab,
+        btn_cabecalho=btn_cabecalho, resumo_fino=resumo_fino, selo_dia=selo_dia, aviso_dia_box=aviso_dia_box,
+        val_data=val_data, val_modo=val_modo, lbl_estado=lbl_estado,
         lista_wrap=lista_wrap, selo_lista=selo_lista, recolher_lista=recolher_lista, lbl_selo_total=lbl_selo_total,
         lbl_selo_analisados=lbl_selo_analisados, analisados=analisados, paineis=paineis,
         lista_resultados=lista_resultados, detalhe_corpo=detalhe_corpo, dados_analise=dados_analise, resultados_globais=resultados_globais,
