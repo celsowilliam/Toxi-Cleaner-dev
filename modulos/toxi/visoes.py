@@ -16,7 +16,7 @@ import flet as ft
 
 from app.contexto import Visao
 from app.tema import COLOR_ACCENT
-from modulos.toxi import analise_painel, analise_report, historico_visoes, rp_visoes
+from modulos.toxi import analise_painel, analise_report, antecedentes, historico_visoes, rp_visoes
 from modulos.toxi import toxi_flet as _tf
 from modulos.toxi.bot import rp
 from modulos.toxi.bot.runlog import ultima_limpeza_completa
@@ -42,6 +42,9 @@ def construir(page: ft.Page, ctx=None):
     worker_ativo = None
     dados_analise = {}   # report_id -> dados lidos da página do report (modo Analisar)
     paineis = {}         # report_id -> painel de análise já montado (não perde o que foi digitado)
+    # Nick e antecedentes (punições, alertas, punição ativa): leitura em segundo plano, só leitura, cache por ID.
+    # `buscar` ainda não está ligado à página do membro; sem ele o card avisa em vez de ficar carregando.
+    leitor_antecedentes = antecedentes.LeitorAntecedentes(buscar=None)
     processando = {"id": None}   # report que o robô está limpando agora (aparece embaixo, ainda sem clique)
     aviso_dia = {"texto": ""}
     resultados_globais = []
@@ -743,7 +746,7 @@ def construir(page: ft.Page, ctx=None):
             dados = dados_analise.get(rid) or {"provas": res[2], "id_partida": res[5] if len(res) > 5 else "", "jogadores": []}
             paineis[rid] = analise_painel.construir_painel(
                 rid, dados, lambda: (val_inicial.value or "").strip(), estilo_campo, abrir_simulacao, aviso_dia["texto"],
-                copiar=copiar_link, abrir=abrir_link)
+                copiar=copiar_link, abrir=abrir_link, consultar=leitor_antecedentes.consultar)
         return paineis[rid].controle
 
     def copiar_link(texto):

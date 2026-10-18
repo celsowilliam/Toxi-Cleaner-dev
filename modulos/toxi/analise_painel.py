@@ -12,8 +12,10 @@ import flet as ft
 
 from app.tema import COLOR_ACCENT
 from modulos.toxi import analise_report as ar
+from modulos.toxi import antecedentes as ant
 from modulos.toxi.toxi_flet import (
-    BG_BASE, BG_CARD, BG_INPUT, BORDER_COLOR, BORDER_HOVER, COLOR_DANGER, COLOR_WARN, TEXT_MAIN, TEXT_MUTED,
+    BG_BASE, BG_CARD, BG_INPUT, BORDER_COLOR, BORDER_HOVER, COLOR_DANGER, COLOR_SUCCESS, COLOR_WARN, TEXT_MAIN,
+    TEXT_MUTED,
 )
 
 ACOES = [("nada", "Nada"), ("alerta", "Alerta"), ("1", "C1"), ("2", "C2"), ("3", "C3"), ("4", "C4"), ("5", "C5"), ("ban", "Ban")]
@@ -62,9 +64,11 @@ def _dado(rotulo, valor):
     ], spacing=2)
 
 
-def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, aviso_dia="", copiar=None, abrir=None):
+def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, aviso_dia="", copiar=None, abrir=None,
+                     consultar=None, hoje=None):
     """`dados` = extrair_dados_report(...). `nome_admin()` devolve o nome atual (primeiro nome do staff).
-    `copiar(link)` e `abrir(url)` são dos botões dos links de prova (a página real faz a cópia e abre o navegador)."""
+    `copiar(link)` e `abrir(url)` são dos botões dos links de prova (a página real faz a cópia e abre o navegador).
+    `consultar(jid, entregar)` lê nick e antecedentes em segundo plano (antecedentes.LeitorAntecedentes)."""
     copiar = copiar or (lambda texto: None)
     abrir = abrir or (lambda url: None)
     jogadores = []  # um por jogador: ver `adicionar`
@@ -170,13 +174,57 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         j["seg"].selected = {str(valor)}
         recalcular()
 
+    def aplicar_antecedentes(jid, info):
+        """Preenche nick e antecedentes do card. `info` = dict da leitura, ou {"erro": ...} (fica só o ID)."""
+        j = _jogador(jid)
+        if info.get("erro"):
+            j["ant_box"].content = ft.Text(f"Antecedentes indisponíveis ({info['erro']}). Confira na página do membro.",
+                                           size=12, color=TEXT_MUTED)
+            _atualizar(j["ant_box"])
+            return
+        if info.get("nick"):
+            j["nick"] = info["nick"]
+            j["tx_nick"].value = info["nick"]
+            j["tx_id"].value = f"ID {jid}"
+        punicoes, observacoes = info.get("punicoes", []), info.get("observacoes", [])
+        r = ant.resumo(punicoes, observacoes, hoje)
+        j["ant"] = r
+        linhas = [ft.Container(  # punição ativa: em destaque e separada do histórico
+            content=ft.Column([ft.Text(ant.texto_ativa(a), size=14, weight=ft.FontWeight.BOLD, color=COLOR_DANGER)] + (
+                [ft.Text(ant.explicacao_divergencia(a), size=12, color=TEXT_MUTED)] if a["diverge"] else []), spacing=2),
+            bgcolor=BG_BASE, border=ft.border.all(2, COLOR_DANGER), border_radius=10,
+            padding=ft.padding.symmetric(horizontal=12, vertical=8),
+        ) for a in r["ativas"]] or [ft.Text("Nenhuma punição ativa", size=13, weight=ft.FontWeight.BOLD, color=COLOR_SUCCESS)]
+        historico = ft.Column([ft.Text(t, size=12, color=TEXT_MAIN, selectable=True)
+                               for t in ant.linhas_historico(punicoes, observacoes)] or
+                              [ft.Text("Sem registros.", size=12, color=TEXT_MUTED)], spacing=4, visible=False)
+
+        def alternar(e):
+            historico.visible = not historico.visible
+            e.control.text = "Ocultar histórico" if historico.visible else "Ver histórico"
+            _atualizar(historico, e.control)
+
+        cor = COLOR_WARN if r["reincidente"] else COLOR_SUCCESS
+        selo = [ft.Container(content=ft.Text(ant.texto_selo(r), size=12, weight=ft.FontWeight.BOLD, color=BG_BASE),
+                             bgcolor=cor, border_radius=14, padding=ft.padding.symmetric(horizontal=10, vertical=3))]
+        if r["reincidente"]:
+            selo.append(ft.Container(content=ft.Text("reincidente", size=12, weight=ft.FontWeight.BOLD, color=BG_BASE),
+                                     bgcolor=COLOR_DANGER, border_radius=14, padding=ft.padding.symmetric(horizontal=10, vertical=3),
+                                     tooltip="Só uma sugestão: considere os antecedentes ao escolher o nível"))
+            selo.append(ft.TextButton("Ver histórico", on_click=alternar))
+        j["ant_box"].content = ft.Column(linhas + [ft.Row(selo, spacing=8, wrap=True), historico], spacing=8)
+        _atualizar(j["ant_box"], j["tx_nick"], j["tx_id"])
+
     def adicionar(jid, nick=""):
         jid = str(jid).strip()
         if not jid or any(j["id"] == jid for j in jogadores):
             return False
         rep = ft.TextField(label="-REP %", value="", width=100, visible=False, data=False, **estilo_campo)
         rep.on_change = lambda e, r=rep: setattr(r, "data", True)  # editado à mão: não sobrescrever
-        j = {"id": jid, "nick": nick, "acao": "nada", "rep": rep, "prova": PROVA_REPORT if links_report else PROVA_NOVA,
+        j = {"id": jid, "nick": nick, "acao": "nada", "rep": rep, "ant": None,
+             "tx_nick": ft.Text(nick or jid, size=15, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
+             "tx_id": ft.Text(f"ID {jid}" if nick else "", size=13, color=TEXT_MUTED, selectable=True),
+             "ant_box": ft.Container(content=ft.Text("Carregando antecedentes…", size=12, color=TEXT_MUTED)), "prova": PROVA_REPORT if links_report else PROVA_NOVA,
              "tf_nova": ft.TextField(hint_text="Cole o link da nova prova", **estilo_campo),
              "tf_obs": ft.TextField(**estilo_texto)}
 
@@ -211,10 +259,9 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         ], spacing=10, visible=False)
         j["cartao"] = ft.Container(
             content=ft.Column([
-                ft.Row([ft.Text(jid, size=15, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
-                        ft.Text(nick, size=13, color=TEXT_MUTED, expand=True), rep],
+                ft.Row([j["tx_nick"], ft.Container(j["tx_id"], expand=True), rep],
                        spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                j["seg"], j["detalhes"],
+                j["ant_box"], j["seg"], j["detalhes"],
             ], spacing=10),
             bgcolor=BG_INPUT, border_radius=12, padding=ft.padding.symmetric(horizontal=16, vertical=12),
             border=ft.border.all(1, BORDER_COLOR),
@@ -222,6 +269,8 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         jogadores.append(j)
         cartoes_jogadores.controls.append(j["cartao"])
         recalcular_obs(j)
+        if consultar is not None:   # nick e antecedentes chegam em segundo plano; o painel não espera
+            consultar(jid, lambda info, i=jid: aplicar_antecedentes(i, info))
         return True
 
     def ao_adicionar_extra(e):
@@ -315,4 +364,5 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
     return SimpleNamespace(controle=controle, payload=payload, simular=simular, adicionar=adicionar,
                            dd_resultado=dd_resultado, tf_comentario=tf_comentario, jogadores=jogadores, msg=msg,
                            recalcular=recalcular, definir_acao=definir_acao, definir_prova=definir_prova,
-                           usar_nas_demais=usar_nas_demais, definir_modo_comentario=definir_modo_comentario)
+                           usar_nas_demais=usar_nas_demais, definir_modo_comentario=definir_modo_comentario,
+                           aplicar_antecedentes=aplicar_antecedentes)
