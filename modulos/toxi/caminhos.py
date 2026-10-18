@@ -18,6 +18,16 @@ def raiz_dados():
     return RAIZ_PROJETO
 
 
+def abrir_pasta(caminho):
+    """Abre a pasta no Explorer (cria se não existir). Devolve (ok, texto): nunca levanta."""
+    try:
+        os.makedirs(caminho, exist_ok=True)
+        os.startfile(caminho)   # só existe no Windows
+        return True, caminho
+    except Exception as e:
+        return False, f"{caminho} ({type(e).__name__})"
+
+
 def recurso(nome):
     """Caminho de um arquivo de dados: o da pasta de dados (editável) ou, no .exe, o embutido."""
     externo = os.path.join(raiz_dados(), nome)

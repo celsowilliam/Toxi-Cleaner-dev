@@ -4,6 +4,7 @@ O código da interface é o mesmo que vivia em toxi_flet.main(); aqui ele só DE
 Quem é dono de janela, tema, título e fechamento é app/shell.py (ou toxi_flet.main(), no modo
 standalone de rollback). Este módulo não toca em page.title/window/theme/bgcolor nem faz page.add.
 """
+import os
 import queue
 import threading
 import time
@@ -16,7 +17,7 @@ import flet as ft
 
 from app.contexto import Visao
 from app.tema import COLOR_ACCENT
-from modulos.toxi import analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
+from modulos.toxi import caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
 from modulos.toxi import toxi_flet as _tf
 from modulos.toxi.bot import rp
 from modulos.toxi.bot.runlog import ultima_limpeza_completa
@@ -903,6 +904,17 @@ def construir(page: ft.Page, ctx=None):
     # ==========================================
     # PÁGINA: CONFIGURAÇÕES
     # ==========================================
+    def abrir_logs(qual):
+        """Abre a pasta de logs do Toxi (a mesma onde o robô grava) ou a do Garga (~/GargaIntelData)."""
+        if qual == "garga":
+            from modulos.garga import core as _gcore
+            pasta = os.path.dirname(_gcore.LOG_PATH)
+        else:
+            pasta = _tf.BotWorker._pasta_logs(config_data)
+        ok, texto = caminhos.abrir_pasta(pasta)
+        mostrar_aviso(f"Pasta de logs aberta: {texto}" if ok else f"Não consegui abrir a pasta: {texto}",
+                      COLOR_SUCCESS if ok else COLOR_DANGER)
+
     def _linha_config(titulo, descricao, controle):
         return ft.Row([
             ft.Column([
@@ -931,6 +943,12 @@ def construir(page: ft.Page, ctx=None):
             _linha_config("Limite de pontos por jogador", "Valor máximo (em módulo) aceito em cada devolução ou retirada. Padrão 100.", cfg_rp_limite),
         ]),
         _secao_config("Interface", [cfg_logs]),
+        _secao_config("Logs", [
+            _linha_config("Logs do Limpar Toxi", "Uma execução por arquivo (execucao_*.log), com o erro completo quando o robô para.",
+                          ft.OutlinedButton("Abrir pasta", icon=ft.Icons.FOLDER_OPEN_ROUNDED, on_click=lambda e: abrir_logs("toxi"))),
+            _linha_config("Logs do Garga", "garga_system.log, na pasta de dados do Garga.",
+                          ft.OutlinedButton("Abrir pasta", icon=ft.Icons.FOLDER_OPEN_ROUNDED, on_click=lambda e: abrir_logs("garga"))),
+        ]),
     ], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO)
 
 

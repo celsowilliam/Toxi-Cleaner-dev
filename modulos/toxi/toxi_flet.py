@@ -255,6 +255,13 @@ class BotWorker(threading.Thread):
             self.log(f"Iniciando abertura do {self.navegador} {msg_head}...")
             driver = browser.abrir_navegador(self.navegador, self.config, headless=self.headless)
             self.navegador_instance = driver
+            if driver is None:   # abrir_navegador engole a falha e devolve None: sem isto o erro aparecia como "'NoneType'.get"
+                motivo = getattr(browser, "ULTIMO_ERRO", "") or "motivo desconhecido"
+                self.log(f"❌ ERRO CRÍTICO: não foi possível abrir o navegador ({self.navegador}). "
+                         f"Feche janelas do robô presas e tente de novo.\n{motivo}")
+                self.fila.put(("notificar", "Erro Crítico", "Não consegui abrir o navegador. Olhe o log!"))
+                self.fila.put(("fim", 0, 0, "erro"))
+                return
 
             self.log("Verificando status de login na Gamers Club...")
             if not scraper.esta_logado(driver, self.config, timeout=6):

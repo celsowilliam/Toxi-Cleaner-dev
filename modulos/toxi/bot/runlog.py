@@ -10,6 +10,7 @@ import threading
 from datetime import datetime
 
 _LIMITE_MSG = 240
+_LIMITE_TRACEBACK = 8000   # só o erro crítico grava o traceback inteiro
 
 
 def limpar_mensagem(msg) -> str:
@@ -26,12 +27,22 @@ def limpar_mensagem(msg) -> str:
     return texto[:_LIMITE_MSG]
 
 
+def texto_erro_critico(msg):
+    """Traceback completo (várias linhas, indentação preservada) de um ERRO CRÍTICO; None se a mensagem for outra."""
+    texto = str(msg)
+    if "ERRO CRÍTICO" not in texto or "Traceback" not in texto:
+        return None
+    linhas = [l.rstrip() for l in texto.splitlines() if l.strip()]
+    return "\n".join(linhas)[:_LIMITE_TRACEBACK]
+
+
 def linha_do_evento(item) -> str:
     """Tupla da fila do robô -> texto do log, sem dados pessoais."""
     nome = item[0]
     args = item[1:]
     if nome == "log":
-        return f"log | {limpar_mensagem(args[0]) if args else ''}"
+        completo = texto_erro_critico(args[0]) if args else None
+        return f"log | {completo if completo else limpar_mensagem(args[0]) if args else ''}"
     if nome == "resultado":
         numero = args[0] if args else ""
         status = args[1] if len(args) > 1 else ""

@@ -43,6 +43,9 @@ def _profile_path(config):
     return path
 
 
+ULTIMO_ERRO = ""   # motivo da última falha ao abrir o navegador (traceback), para o log do robô
+
+
 def abrir_navegador(navegador, config, headless=False):
     navegador = navegador.lower().strip()
     
@@ -175,5 +178,8 @@ def abrir_navegador(navegador, config, headless=False):
             raise ValueError(f"Navegador não suportado: {navegador}")
 
     except Exception as e:
+        global ULTIMO_ERRO
+        import traceback
+        ULTIMO_ERRO = traceback.format_exc()
         print(f"Erro crítico ao abrir navegador: {e}")
         return None
