@@ -69,14 +69,21 @@ class EnviadorSupabase:
                  transporte: Optional[Transporte] = None, timeout: float = 30.0,
                  tentativas: int = 4, espera_base: float = 1.0, espera_max: float = 30.0,
                  dormir: Callable[[float], None] = time.sleep,
-                 aleatorio: Callable[[], float] = random.random) -> None:
+                 aleatorio: Callable[[], float] = random.random,
+                 codigo: Optional[str] = None) -> None:
+        """Com ``codigo`` (código pessoal da equipe) envia pela RPC ``registrar_eventos``; sem ele,
+        usa o INSERT direto antigo (só enquanto a escrita anônima não for fechada no servidor)."""
         url = (url or "").strip().rstrip("/")
         if not chave or not url:
             raise ValueError("URL e chave sao obrigatorias")
         local = url.startswith("http://localhost") or url.startswith("http://127.0.0.1")
         if not (url.startswith("https://") or local):
             raise ValueError("a URL do Supabase deve usar https")
-        self._url = f"{url}/rest/v1/{tabela}?on_conflict=id"
+        self._codigo = codigo or None
+        if self._codigo:
+            self._url = f"{url}/rest/v1/rpc/registrar_eventos"
+        else:
+            self._url = f"{url}/rest/v1/{tabela}?on_conflict=id"
         self._chave = chave
         self._transporte = transporte or transporte_urllib
         self._timeout = timeout
@@ -101,23 +108,47 @@ class EnviadorSupabase:
     def _espera(self, tentativa: int) -> float:
         return min(self._espera_max, self._espera_base * (2 ** tentativa)) * (0.5 + self._aleatorio())
 
+    @staticmethod
+    def _interpretar_rpc(texto: str) -> str:
+        """Resposta 200 da RPC: 'ok' | 'rejeitado' | 'temporario'; acesso negado é erro permanente."""
+        try:
+            dados = json.loads(texto)
+        except ValueError:
+            raise ErroPermanente("resposta inválida do servidor") from None
+        if isinstance(dados, dict) and dados.get("ok") is True:
+            return "ok"
+        erro = str(dados.get("erro")) if isinstance(dados, dict) else ""
+        if erro == "acesso_negado":
+            raise ErroPermanente("código da equipe inválido ou revogado")
+        if erro == "limite_excedido":
+            return "temporario"
+        return "rejeitado"
+
     def _post(self, linhas: List[Dict[str, Any]]) -> str:
         """'ok' | 'duplicado' | 'rejeitado'. Levanta ErroTemporario/ErroPermanente."""
-        corpo = json.dumps(linhas, ensure_ascii=False).encode("utf-8")
+        if self._codigo:
+            corpo = json.dumps({"p_codigo": self._codigo, "p_eventos": linhas}, ensure_ascii=False).encode("utf-8")
+        else:
+            corpo = json.dumps(linhas, ensure_ascii=False).encode("utf-8")
         ultimo = "sem resposta"
         for tentativa in range(self._tentativas):
             try:
-                status, _texto = self._transporte("POST", self._url, self._cabecalhos(), corpo, self._timeout)
+                status, texto = self._transporte("POST", self._url, self._cabecalhos(), corpo, self._timeout)
             except ErroTemporario as e:
                 ultimo = str(e)
             else:
-                if 200 <= status < 300:
+                if self._codigo and status == 200:
+                    veredito = self._interpretar_rpc(texto)
+                    if veredito != "temporario":
+                        return veredito
+                    ultimo = "limite de uso do servidor"
+                elif 200 <= status < 300:
                     return "ok"
-                if status == 409:
+                elif status == 409:
                     return "duplicado"
-                if status in (400, 422):
+                elif status in (400, 422):
                     return "rejeitado"
-                if status in _TEMPORARIOS or status >= 500:
+                elif status in _TEMPORARIOS or status >= 500:
                     ultimo = f"HTTP {status}"
                 else:
                     raise ErroPermanente(f"HTTP {status}: credencial ou politica recusada")

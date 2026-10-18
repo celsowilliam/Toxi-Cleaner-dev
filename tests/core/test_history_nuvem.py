@@ -191,3 +191,51 @@ def test_segundo_plano_iniciar_duas_vezes_usa_uma_thread(store):
         assert bg._thread is t1
     finally:
         bg.parar()
+
+
+# ---------------------------------------------------------------- modo RPC (código pessoal da equipe)
+CODIGO_FALSO = "tg_" + "cd" * 20
+
+
+def enviador_rpc(t, **kw):
+    kw.setdefault("dormir", lambda s: None)
+    kw.setdefault("aleatorio", lambda: 0.5)
+    return EnviadorSupabase(URL, CHAVE_FALSA, transporte=t, codigo=CODIGO_FALSO, **kw)
+
+
+def _ok():
+    return (200, json.dumps({"ok": True, "recebidos": 1}))
+
+
+def test_rpc_envia_codigo_no_corpo_e_nao_na_url():
+    t = Transporte(padrao=_ok())
+    l = linha()
+    assert enviador_rpc(t)([l]) == [l["id"]]
+    c = t.chamadas[0]
+    assert c["url"] == f"{URL}/rest/v1/rpc/registrar_eventos" and CODIGO_FALSO not in c["url"]
+    assert c["corpo"]["p_codigo"] == CODIGO_FALSO and c["corpo"]["p_eventos"][0]["id"] == l["id"]
+    assert CODIGO_FALSO not in repr(enviador_rpc(t))
+
+
+def test_rpc_acesso_negado_e_permanente_sem_vazar_codigo():
+    t = Transporte(padrao=(200, json.dumps({"ok": False, "erro": "acesso_negado"})))
+    with pytest.raises(ErroPermanente) as e:
+        enviador_rpc(t)([linha()])
+    assert CODIGO_FALSO not in str(e.value) and len(t.chamadas) == 1
+
+
+def test_rpc_limite_excedido_tenta_de_novo_e_depois_vira_temporario():
+    limite = (200, json.dumps({"ok": False, "erro": "limite_excedido"}))
+    t = Transporte(limite, _ok())
+    l = linha()
+    assert enviador_rpc(t)([l]) == [l["id"]] and len(t.chamadas) == 2
+    t2 = Transporte(padrao=limite)
+    with pytest.raises(ErroTemporario):
+        enviador_rpc(t2, tentativas=2)([linha()])
+
+
+def test_rpc_formato_invalido_isola_o_registro_ruim():
+    ruim = (200, json.dumps({"ok": False, "erro": "formato_invalido"}))
+    a, b = linha(), linha()
+    t = Transporte(ruim, ruim, _ok())  # lote recusado; a recusado; b aceito
+    assert enviador_rpc(t)([a, b]) == [b["id"]]
