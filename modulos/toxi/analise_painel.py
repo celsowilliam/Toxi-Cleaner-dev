@@ -524,14 +524,15 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
     # ---- áreas do painel: topo fixo, corpo que rola, rodapé fixo ----
     topo = ft.Container(
         content=ft.Row([
-            ft.Text(f"#{report_id}", size=24, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
-            *([_chip_neutro(dados["tipo_report"])] if dados.get("tipo_report") else []),
-            *([_chip_neutro(dados["modo_jogo"])] if dados.get("modo_jogo") else []),
-            ft.Container(expand=True),
+            ft.Row([
+                ft.Text(f"#{report_id}", size=24, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
+                *([_chip_neutro(dados["tipo_report"])] if dados.get("tipo_report") else []),
+                *([_chip_neutro(dados["modo_jogo"])] if dados.get("modo_jogo") else []),
+            ], spacing=12, run_spacing=4, wrap=True, expand=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Column([txt_contador_topo, barra_prog], spacing=4, horizontal_alignment=ft.CrossAxisAlignment.END),
             _icone(ft.Icons.OPEN_IN_NEW_ROUNDED, "Abrir este report na GC", lambda e: abrir_report()),
             _icone(ft.Icons.LINK_ROUNDED, "Copiar o link deste report", lambda e: copiar_url()),
-        ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True),
+        ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
         padding=ft.padding.symmetric(horizontal=24, vertical=16))
 
     corpo = ft.Column([
@@ -539,9 +540,11 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
                      bgcolor=WARN_BG, border_radius=8, padding=ft.padding.symmetric(horizontal=12, vertical=8)),
         _bloco("Report", [resumo]),
         _bloco("Resultado e Comentário da Staff", [
-            ft.Row([dd_resultado, chip_sugerido, ft.Container(expand=True),
-                    ft.Text("Comentário", size=12, color=TEXT_MUTED), seg_modo],
-                   spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True),
+            ft.Row([
+                ft.Row([dd_resultado, chip_sugerido], spacing=12, wrap=True, expand=True,
+                       vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                ft.Text("Comentário", size=12, color=TEXT_MUTED), seg_modo,
+            ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             tf_comentario, aviso_nivel,
         ], direita=ft.Text("automático · atualiza com as decisões", size=12, color=TEXT_MUTED)),
         _bloco("Jogadores", [

@@ -39,7 +39,7 @@ def test_recolhido_vira_resumo_de_uma_linha_e_botoes_compactos_continuam(toxi):
     assert toxi.val_nome.visible is False and toxi.val_modo.visible is False and toxi.val_data.visible is False
     assert toxi.resumo_fino.visible and "Celso Ferreira" in toxi.resumo_fino.value and toxi.val_data.value in toxi.resumo_fino.value
     assert toxi.btn_init.visible is not False and toxi.btn_analisar.visible is not False     # Limpar/Analisar à mão
-    assert toxi.btn_init.height < 48 and toxi.btn_analisar.width < 160                       # formato compacto
+    assert toxi.btn_init.height < 48 and toxi.btn_analisar.width < 168                       # formato compacto
     assert toxi.lbl_resumo.visible is False                                                  # progresso em uma linha
     assert toxi.btn_cabecalho.tooltip == "Expandir o cabeçalho"          # o botão não some recolhido
     toxi.recolher_cabecalho(False)

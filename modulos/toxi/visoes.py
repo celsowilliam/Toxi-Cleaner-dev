@@ -6,6 +6,7 @@ standalone de rollback). Este módulo não toca em page.title/window/theme/bgcol
 """
 import os
 import queue
+import re
 import threading
 import time
 import traceback
@@ -17,6 +18,7 @@ import flet as ft
 
 from app.contexto import Visao
 from app.tema import COLOR_ACCENT
+from toxigarga_core.seguranca import mascarar
 from modulos.toxi import caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
 from modulos.toxi import toxi_flet as _tf
 from modulos.toxi.bot import rp
@@ -627,10 +629,10 @@ def construir(page: ft.Page, ctx=None):
     _forma_botao = ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10), padding=ft.padding.symmetric(horizontal=20, vertical=12))
     btn_init = ft.ElevatedButton("Limpar", icon=ft.Icons.CLEANING_SERVICES_ROUNDED, on_click=iniciar_triagem,
                                  tooltip="Limpa o dia: invalida duplicados, hack e smurf e lista os reports",
-                                 height=48, width=160, bgcolor=COLOR_PRIMARY_BTN, color=BG_BASE, style=_forma_botao)
+                                 height=48, width=168, bgcolor=COLOR_PRIMARY_BTN, color=BG_BASE, style=_forma_botao)
     btn_analisar = ft.ElevatedButton("Analisar", icon=ft.Icons.FACT_CHECK_ROUNDED, on_click=iniciar_analise,
                                      tooltip="Só lê e lista os reports do dia, sem invalidar nada, e abre a análise",
-                                     height=48, width=160, bgcolor=COLOR_ACCENT, color=BG_BASE, style=_forma_botao)
+                                     height=48, width=168, bgcolor=COLOR_ACCENT, color=BG_BASE, style=_forma_botao)
     btn_pause = ft.OutlinedButton("Pausar", icon=ft.Icons.PAUSE_ROUNDED, disabled=True, on_click=toggle_pausa, tooltip="Pausa ou retoma o robô",
                                   height=48, visible=False, style=_estilo_contorno(COLOR_WARN))
     btn_stop = ft.OutlinedButton("Parar", icon=ft.Icons.STOP_ROUNDED, disabled=True, on_click=parar_triagem, tooltip="Interrompe a triagem após o report atual",
@@ -703,8 +705,8 @@ def construir(page: ft.Page, ctx=None):
             campo.visible = not rec
         resumo_fino.visible = rec
         resumo_fino.value = " · ".join(t for t in ((val_nome.value or "").strip(), (val_data.value or "").strip(), val_modo.value or "") if t)
-        for b, larg in ((btn_init, 120), (btn_analisar, 120)):
-            b.width = larg if rec else 160
+        for b, larg in ((btn_init, 160), (btn_analisar, 160)):
+            b.width = larg if rec else 168
             b.height = 36 if rec else 48
         tem_aviso = bool(aviso_dia["texto"])
         decisao_pendente = bool(btn_limpar_agora.visible)
@@ -849,6 +851,27 @@ def construir(page: ft.Page, ctx=None):
                 abrir_report=lambda r=rid: abrir_report(r), copiar_url=lambda r=rid: copiar_url(r))
         return paineis[rid]
 
+    def _detalhe_erro_seguro(exc):
+        texto = mascarar(f"{type(exc).__name__}: {exc}")
+        texto = re.sub(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", "***", texto)     # e-mails
+        return texto[:200]
+
+    def _montar_painel_seguro(rid, res):
+        """Monta o painel; se algo falhar, mostra o erro de forma legível (nunca uma área vazia) e devolve None."""
+        try:
+            return _painel_analise(rid, res)
+        except Exception as exc:
+            paineis.pop(rid, None)
+            # a exceção pode trazer dados do report (e-mail, link, token) ou caminhos locais: mascara e limita antes de
+            # mostrar na tela e no painel de atividade (que não passam pela máscara do log de arquivo)
+            detalhe = _detalhe_erro_seguro(exc)
+            add_log(f"❌ Não foi possível montar a análise do report #{rid}: {detalhe}")
+            _fixar_painel(None)
+            detalhe_corpo.controls = [_estado_vazio(
+                "Não foi possível montar a análise deste report",
+                f"{detalhe}. Selecione outro report ou tente de novo.", ft.Icons.ERROR_OUTLINE_ROUNDED)]
+            return None
+
     def _fixar_painel(painel):
         """Topo e rodapé do painel ficam fora da rolagem (o botão final e o motivo sempre à vista)."""
         topo_slot.content, topo_slot.visible = (painel.topo, True) if painel is not None else (None, False)
@@ -908,7 +931,9 @@ def construir(page: ft.Page, ctx=None):
             return
         rid, status, provas, desc = res[0], res[1], res[2], res[4]
         if str(status).startswith("Para analisar"):
-            painel = _painel_analise(rid, res)
+            painel = _montar_painel_seguro(rid, res)
+            if painel is None:
+                return
             _fixar_painel(painel)
             detalhe_corpo.controls = [painel.corpo]
             return
@@ -953,7 +978,9 @@ def construir(page: ft.Page, ctx=None):
         blocos.append(acoes)
         if analisavel:
             # Sem navegador do robô: lê dados da memória; Copiar/Abrir usam o navegador padrão do PC; nada é enviado.
-            painel = _painel_analise(rid, res)
+            painel = _montar_painel_seguro(rid, res)
+            if painel is None:
+                return
             _fixar_painel(painel)
             blocos += [ft.Divider(height=1, color=BORDER_COLOR), painel.corpo]
         detalhe_corpo.controls = blocos
