@@ -210,13 +210,15 @@ def test_jogador_comeca_pendente_e_nada_precisa_ser_escolhido_de_proposito():
 def test_botao_final_so_libera_com_todos_julgados_e_mostra_a_razao():
     env = []
     p = _painel(env)
-    assert p.btn_final.disabled and p.txt_faltam.value == "Faltam 2 jogadores para finalizar a análise"
+    assert p.btn_final.disabled and p.txt_faltam.value == "Faltam 2 jogadores: 24467, 235312"
+    assert p.btn_final.tooltip == "Julgue todos os jogadores para liberar"
     p.definir_acao("24467", "2")
-    assert p.btn_final.disabled and p.txt_faltam.value == "Faltam 1 jogador para finalizar a análise"
+    assert p.btn_final.disabled and p.txt_faltam.value == "Faltam 1 jogador: 235312"
     p.simular(None)                                     # mesmo chamando direto, nada sai
     assert env == [] and "Faltam 1 jogador" in p.msg.value and "235312" in p.msg.value
     p.definir_acao("235312", "alerta")
-    assert not p.btn_final.disabled and p.txt_faltam.value == "" and p.txt_contador.value == "2 de 2 jogadores julgados"
+    assert not p.btn_final.disabled and p.txt_faltam.value == "Todos os 2 jogadores julgados"
+    assert p.txt_contador.value == p.txt_contador_topo.value == "2 de 2 jogadores julgados"
     p.simular(None)
     assert len(env) == 1
 
@@ -265,8 +267,9 @@ def test_clicar_de_novo_na_acao_escolhida_nao_desfaz():
 
 def test_resultado_e_comentario_ficam_logo_abaixo_do_resumo_antes_dos_jogadores():
     p = _painel([])
-    titulos = [t.value for t in _achar(p.controle, ft.Text) if t.value in ("Resumo do report", "Resultado e Comentário da Staff", "Jogadores")]
-    assert titulos == ["Resumo do report", "Resultado e Comentário da Staff", "Jogadores"]
+    titulos = [t.value for t in _achar(p.corpo, ft.Text) if t.value in ("REPORT", "RESULTADO E COMENTÁRIO DA STAFF", "JOGADORES")]
+    assert titulos == ["REPORT", "RESULTADO E COMENTÁRIO DA STAFF", "JOGADORES"]
+    assert not [c for c in _achar(p.controle, ft.Container) if c.width == 26 and c.height == 26]   # sem círculo numerado
 
 
 def _achar(c, tipo, acc=None):

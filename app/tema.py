@@ -25,8 +25,21 @@ LOGO_MENU = "app/assets/logo/gc_logo_64.png"
 COLOR_ACCENT = "#8ab4e8"   # destaque com propósito: ação de análise e item selecionado
 
 TEXT_MAIN = "#fafafa"
-TEXT_MUTED = "#8c8c8c"
-TEXT_FAINT = "#5e5e5e"
+TEXT_MUTED = "#9a9a9a"    # AA sobre BG_CARD e BG_INPUT (era #8c8c8c)
+TEXT_FAINT = "#5e5e5e"    # só decorativo / desabilitado; nunca informação
+
+# Análise de reports: cor só com significado (amarelo = pendente/alerta, verde = julgado/ok, vermelho = punição ativa/erro,
+# azul = ação principal e seleção, cinza = o resto). Os *_BG são os fundos tintados das faixas.
+BG_HOVER_CAMPO = "#323232"   # hover de segmento / card de prova / botão neutro
+ACCENT_BG = "#343a41"        # prova selecionada, item da lista com foco de teclado
+WARN_BG = "#403c32"          # faixa de aviso
+SUCCESS_BG = "#373e39"       # faixa de concluído
+DANGER_BG = "#403030"        # punição ativa e erro
+COLOR_BAN = "#c25050"        # segmento Ban selecionado (texto branco)
+COLOR_NADA = "#4a4a4a"       # segmento Nada selecionado
+BTN_OFF_BG = "#333333"       # botão desabilitado
+BTN_OFF_FG = "#707070"
+BORDER_FOCUS = "#a3a3a3"     # foco de campo
 
 LARGURA_MENU = 236
 LARGURA_MENU_ICONES = 72

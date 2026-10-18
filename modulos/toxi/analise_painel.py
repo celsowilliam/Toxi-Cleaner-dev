@@ -1,8 +1,7 @@
-"""Painel "Análise" do Limpar Toxi (um por report), em passos numerados:
-
-1 Resumo do report · 2 Resultado e Comentário da Staff (únicos do report, atualizam ao vivo) · 3 Jogadores
-(um cartão recolhível por jogador, começa "Pendente"; com prova, observação e -REP próprios quando há ação) ·
-4 Revisar e simular envio (só com TODOS os jogadores julgados).
+"""Painel "Análise" do Limpar Toxi (um por report), em três áreas: TOPO fixo (id, tipo, contador), CORPO que rola
+(Report · Resultado e Comentário da Staff, que atualizam ao vivo · Jogadores, um cartão recolhível por jogador que
+começa "Pendente") e RODAPÉ fixo (motivo do bloqueio, erros e o botão "Revisar e simular envio", só com TODOS os
+jogadores julgados). `controle` junta as três áreas (compatibilidade); a tela usa `topo`, `corpo` e `rodape`.
 
 Só monta controles e calcula textos (via analise_report). NÃO envia nada à plataforma: o botão final só
 chama `ao_simular(payload)`, que na primeira versão abre a tela de confirmação em modo simulação.
@@ -11,7 +10,7 @@ from types import SimpleNamespace
 
 import flet as ft
 
-from app.tema import COLOR_ACCENT
+from app.tema import BTN_OFF_BG, BTN_OFF_FG, COLOR_ACCENT, DANGER_BG, WARN_BG
 from modulos.toxi import analise_report as ar
 from modulos.toxi import antecedentes as ant
 from modulos.toxi.toxi_flet import (
@@ -58,46 +57,61 @@ def _selecionado(e):
     return sel[0] if sel else None
 
 
-def _passo(numero, titulo, filhos, dica=None):
-    """Cartão de um passo: número em destaque, título legível e o conteúdo logo abaixo."""
-    cabeca = [
-        ft.Container(content=ft.Text(str(numero), size=13, weight=ft.FontWeight.BOLD, color=BG_BASE),
-                     width=26, height=26, border_radius=13, bgcolor=COLOR_ACCENT, alignment=ft.alignment.center),
-        ft.Text(titulo, size=16, weight=ft.FontWeight.BOLD, color=TEXT_MAIN),
-    ]
-    if dica:
-        cabeca.append(ft.Text(dica, size=12, color=TEXT_MUTED))
-    return ft.Container(
-        content=ft.Column([ft.Row(cabeca, spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)] + filhos, spacing=14),
-        bgcolor=BG_CARD, border_radius=14, padding=ft.padding.symmetric(horizontal=20, vertical=18),
-    )
+def _bloco(titulo, filhos, direita=None):
+    """Bloco do painel: título de 12 px em maiúsculas (muted) e o conteúdo logo abaixo, sem cartão nem número."""
+    cabeca = [ft.Text(titulo.upper(), size=12, weight=ft.FontWeight.BOLD, color=TEXT_MUTED,
+                      style=ft.TextStyle(letter_spacing=1.2))]
+    if direita is not None:
+        cabeca.append(direita)
+    return ft.Column([ft.Row(cabeca, alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                             vertical_alignment=ft.CrossAxisAlignment.CENTER)] + filhos, spacing=8)
+
+
+def _chip_neutro(texto):
+    return ft.Container(content=ft.Text(str(texto), size=12, weight=ft.FontWeight.BOLD, color=TEXT_MAIN),
+                        bgcolor=BG_INPUT, border_radius=999, padding=ft.padding.symmetric(horizontal=10, vertical=3))
 
 
 def _dado(rotulo, valor):
     return ft.Column([
-        ft.Text(rotulo, size=11, color=TEXT_MUTED),
+        ft.Text(rotulo, size=12, color=TEXT_MUTED),
         ft.Text(str(valor) if valor else "—", size=14, color=TEXT_MAIN, selectable=True),
     ], spacing=2)
 
 
 def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, aviso_dia="", copiar=None, abrir=None,
-                     consultar=None, hoje=None):
+                     consultar=None, hoje=None, abrir_report=None, copiar_url=None):
     """`dados` = extrair_dados_report(...). `nome_admin()` devolve o nome atual (primeiro nome do staff).
     `copiar(link)` e `abrir(url)` são dos botões dos links de prova (a página real faz a cópia e abre o navegador).
-    `consultar(jid, entregar)` lê nick e antecedentes em segundo plano (antecedentes.LeitorAntecedentes)."""
+    `consultar(jid, entregar)` lê nick e antecedentes em segundo plano (antecedentes.LeitorAntecedentes).
+    `abrir_report()` abre o report na GC e `copiar_url()` copia o link dele (botões de ícone no topo)."""
     copiar = copiar or (lambda texto: None)
     abrir = abrir or (lambda url: None)
+    abrir_report = abrir_report or (lambda: None)
+    copiar_url = copiar_url or (lambda: None)
     jogadores = []  # um por jogador: ver `adicionar`
     cartoes_jogadores = ft.Column(spacing=10)
-    msg = ft.Text("", size=13, color=COLOR_DANGER)
+    msg = ft.Text("", size=13, color=COLOR_DANGER, selectable=True)
+    faixa_erro = ft.Container(
+        content=ft.Row([ft.Icon(ft.Icons.ERROR_OUTLINE_ROUNDED, size=18, color=COLOR_DANGER), msg], spacing=8,
+                       vertical_alignment=ft.CrossAxisAlignment.START),
+        visible=False, bgcolor=DANGER_BG, border=ft.border.only(left=ft.BorderSide(4, COLOR_DANGER)), border_radius=8,
+        padding=ft.padding.symmetric(horizontal=12, vertical=8))
     links_report = ar.extrair_links(dados.get("provas", ""))
     comentario_modo = {"modo": ar.MODO_DETALHADO}
 
     # Observação e Comentário da Staff usam o MESMO estilo: caixa de texto simples, sem rótulo flutuante.
     estilo_texto = dict(estilo_campo, multiline=True, min_lines=3, max_lines=6)
-    tf_comentario = ft.TextField(**estilo_texto)
-    dd_resultado = ft.Dropdown(options=[ft.dropdown.Option(o) for o in OPCOES_RESULTADO], width=240, **estilo_campo)
-    tf_extra = ft.TextField(hint_text="ID do jogador", width=200, **estilo_campo)
+    tf_comentario = ft.TextField(**dict(estilo_texto, hint_text="Preenchido automaticamente quando você julgar os jogadores"))
+    dd_resultado = ft.Dropdown(options=[ft.dropdown.Option(o) for o in OPCOES_RESULTADO], width=200, **estilo_campo)
+    chip_sugerido = ft.Container(content=ft.Text("", size=12, color=TEXT_MUTED), bgcolor=BG_INPUT, border_radius=999,
+                                 padding=ft.padding.symmetric(horizontal=10, vertical=3), visible=False,
+                                 tooltip="Resultado sugerido pelas decisões; você pode trocar")
+    aviso_nivel = ft.Container(
+        content=ft.Row([ft.Icon(ft.Icons.WARNING_AMBER_ROUNDED, size=16, color=COLOR_WARN),
+                        ft.Text("Cartão 3 no dropdown: o comentário precisa citar C4/C5", size=12, color=COLOR_WARN)], spacing=6),
+        bgcolor=WARN_BG, border_radius=8, padding=ft.padding.symmetric(horizontal=10, vertical=6), visible=False)
+    tf_extra = ft.TextField(hint_text="ID do jogador", width=160, **estilo_campo)
 
     def _atualizar(*controles):
         for c in controles:
@@ -105,6 +119,11 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
                 c.update()
             except Exception:
                 pass  # controle ainda fora da página (montagem/testes)
+
+    def _definir_msg(texto):
+        msg.value = texto
+        faixa_erro.visible = bool(texto)
+        _atualizar(msg, faixa_erro)
 
     def _pares():
         return [(j["id"], _acao_de(j["acao"])) for j in jogadores if j["acao"] is not None]
@@ -194,14 +213,36 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
         j["btn_concluir"].visible = j["acao"] is not None and julgado
 
     def _atualizar_contador():
+        """Fonte única do "N de M julgados" (topo e bloco Jogadores), da barra, do motivo e do botão final."""
         total = len(jogadores)
-        feitos = sum(1 for j in jogadores if _julgado(j))
-        faltam = total - feitos
-        txt_contador.value = f"{feitos} de {total} jogadores julgados"
-        txt_contador.color = COLOR_SUCCESS if faltam == 0 and total else COLOR_WARN
-        txt_faltam.value = "" if faltam == 0 else f"Faltam {faltam} jogador{'es' if faltam > 1 else ''} para finalizar a análise"
-        btn_final.disabled = faltam > 0 or total == 0
-        _atualizar(txt_contador, txt_faltam, btn_final)
+        pendentes = [j for j in jogadores if not _julgado(j)]
+        feitos = total - len(pendentes)
+        completo = not pendentes and total > 0
+        cor = COLOR_SUCCESS if completo else COLOR_WARN
+        for t in (txt_contador, txt_contador_topo):
+            t.value = f"{feitos} de {total} jogadores julgados"
+            t.color = cor
+        barra_prog.value = (feitos / total) if total else 0
+        barra_prog.color = cor
+        if completo:
+            txt_faltam.value = "Todos os jogadores julgados" if total == 1 else f"Todos os {total} jogadores julgados"
+            txt_faltam.color = COLOR_SUCCESS
+            icone_motivo.name, icone_motivo.color = ft.Icons.CHECK_CIRCLE_ROUNDED, COLOR_SUCCESS
+        else:
+            ids = ", ".join(j["id"] for j in pendentes)
+            txt_faltam.value = (f"Faltam {len(pendentes)} jogador{'es' if len(pendentes) > 1 else ''}: {ids}"
+                                if pendentes else "Informe ao menos um jogador")
+            txt_faltam.color = COLOR_WARN
+            icone_motivo.name, icone_motivo.color = ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED, COLOR_WARN
+        btn_final.disabled = not completo
+        btn_final.tooltip = ("Modo simulação: mostra o que seria enviado. Nada é enviado à plataforma." if completo
+                             else "Julgue todos os jogadores para liberar")
+        _atualizar(txt_contador, txt_contador_topo, barra_prog, txt_faltam, icone_motivo, btn_final)
+
+    def ir_ao_primeiro_pendente(e=None):
+        j = next((x for x in jogadores if not _julgado(x)), None)
+        if j is not None:
+            recolher(j["id"], False)
 
     def recolher(jid, recolhido=True):
         j = _jogador(jid)
@@ -232,9 +273,17 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
             tf_comentario.value = ar.gerar_comentario(nome_admin() or "", _pares(), comentario_modo["modo"]) if _pares() else ""
         except ValueError:
             tf_comentario.value = ""
-        msg.value = ""
-        _atualizar(cartoes_jogadores, dd_resultado, tf_comentario, msg)
+        _definir_msg("")
+        aviso_nivel.visible = any(isinstance(a, int) and a > 3 for _, a in _pares())
+        _atualizar_sugestao()
+        _atualizar(cartoes_jogadores, dd_resultado, tf_comentario, aviso_nivel)
         _atualizar_contador()
+
+    def _atualizar_sugestao(*_):
+        sugerido = ar.resultado_sugerido([a for _, a in _pares()])
+        chip_sugerido.visible = bool(sugerido) and dd_resultado.value == sugerido   # só enquanto vale a sugestão
+        chip_sugerido.content.value = f"sugerido: {sugerido}" if sugerido else ""
+        _atualizar(chip_sugerido)
 
     def definir_acao(jid, valor):
         j = _jogador(jid)
@@ -359,11 +408,18 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
             tf_extra.value = ""
             recalcular()
 
-    txt_contador = ft.Text("", size=13, weight=ft.FontWeight.BOLD, color=COLOR_WARN)
+    txt_contador = ft.Text("", size=12, weight=ft.FontWeight.BOLD, color=COLOR_WARN)
+    txt_contador_topo = ft.Text("", size=12, weight=ft.FontWeight.BOLD, color=COLOR_WARN)
+    barra_prog = ft.ProgressBar(value=0, width=160, height=4, color=COLOR_WARN, bgcolor=BG_INPUT, border_radius=2)
     txt_faltam = ft.Text("", size=13, color=COLOR_WARN)
-    btn_final = ft.FilledButton("Revisar e simular envio", icon=ft.Icons.FACT_CHECK_ROUNDED, height=50,
-                                bgcolor=COLOR_ACCENT, color=BG_BASE, disabled=True,
-                                tooltip="Modo simulação: mostra o que seria enviado. Nada é enviado à plataforma.")
+    icone_motivo = ft.Icon(ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED, size=18, color=COLOR_WARN)
+    btn_final = ft.FilledButton(
+        "Revisar e simular envio", icon=ft.Icons.FACT_CHECK_ROUNDED, height=48, width=260, disabled=True,
+        tooltip="Julgue todos os jogadores para liberar",
+        style=ft.ButtonStyle(
+            bgcolor={ft.ControlState.DISABLED: BTN_OFF_BG, ft.ControlState.DEFAULT: COLOR_ACCENT},
+            color={ft.ControlState.DISABLED: BTN_OFF_FG, ft.ControlState.DEFAULT: BG_BASE},
+            shape=ft.RoundedRectangleBorder(radius=12)))
 
     for jog in dados.get("jogadores", []):
         adicionar(jog["id"], jog.get("nick", ""))
@@ -402,8 +458,7 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
     def simular(e):
         pendentes = [j for j in jogadores if not _julgado(j)]
         if pendentes:   # só finaliza com todos julgados
-            msg.value = f"Faltam {len(pendentes)} jogador(es) para julgar: " + " · ".join(f for j in pendentes for f in _faltas(j))
-            _atualizar(msg)
+            _definir_msg(f"Faltam {len(pendentes)} jogador(es) para julgar:\n" + "\n".join(f for j in pendentes for f in _faltas(j)))
             return
         p = payload()
         erros = ar.validar_envio(p["nome"], p["comentario"], report_id, [(j["id"], j["acao"]) for j in p["jogadores"]])
@@ -419,46 +474,107 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
             if not j["observacao"].strip():
                 erros.append(f"Informe a observação do jogador {j['id']}")
         if erros:
-            msg.value = " · ".join(erros)
-            _atualizar(msg)
+            _definir_msg("\n".join(erros))
             return
-        msg.value = ""
+        _definir_msg("")
         ao_simular(p)
 
     recalcular()
 
+    # ---- bloco Report: resumo compacto (partida e reportante com copiar, descrição em 3 linhas, provas) ----
+    def _icone(icone, dica, ao_clicar):
+        return ft.IconButton(icon=icone, icon_size=16, tooltip=dica, on_click=ao_clicar, width=32, height=32,
+                             icon_color=TEXT_MUTED, style=ft.ButtonStyle(padding=0))
+
+    def _dado_copiavel(rotulo, valor, dica=None):
+        texto = ft.Text(str(valor) if valor else "—", size=14, color=TEXT_MAIN, selectable=True, tooltip=dica)
+        return ft.Column([ft.Text(rotulo, size=12, color=TEXT_MUTED),
+                          ft.Row([texto] + ([_icone(ft.Icons.CONTENT_COPY_ROUNDED, f"Copiar {rotulo.lower()}",
+                                                    lambda e, v=str(valor): copiar(v))] if valor else []), spacing=0)], spacing=2)
+
+    descricao = ft.Text(dados.get("descricao") or "Sem descrição.", size=14, color=TEXT_MAIN, selectable=True,
+                        max_lines=3, overflow=ft.TextOverflow.ELLIPSIS)
+    ver_mais = ft.TextButton("ver mais", visible=len(dados.get("descricao") or "") > 160)
+
+    desc_aberta = {"sim": False}   # o Flet devolve '' no lugar de None em max_lines: o estado fica aqui
+
+    def _alternar_descricao(e):
+        desc_aberta["sim"] = not desc_aberta["sim"]
+        descricao.max_lines = None if desc_aberta["sim"] else 3
+        ver_mais.text = "ver menos" if desc_aberta["sim"] else "ver mais"
+        _atualizar(descricao, ver_mais)
+
+    ver_mais.on_click = _alternar_descricao
+    linhas_provas = [ft.Row([_link_clicavel(l),
+                             _icone(ft.Icons.CONTENT_COPY_ROUNDED, "Copiar o link", lambda e, l=l: copiar(l)),
+                             _icone(ft.Icons.OPEN_IN_NEW_ROUNDED, "Abrir no navegador padrão", lambda e, l=l: abrir(ar.url_abrivel(l)))],
+                            spacing=0) for l in links_report]
     resumo = ft.Column([
-        ft.Row([_dado("Tipo de report", dados.get("tipo_report")), _dado("Modo de jogo", dados.get("modo_jogo")),
-                _dado("Partida", dados.get("id_partida")), _dado("Reportante", dados.get("perfil_reportante")),
-                _dado("Email do reportante", dados.get("email_reportante"))], wrap=True, spacing=28, run_spacing=10),
-        ft.Container(content=ft.Text(dados.get("descricao") or "Sem descrição.", size=13, color=TEXT_MAIN, selectable=True),
-                     bgcolor=BG_INPUT, border_radius=10, padding=ft.padding.symmetric(horizontal=14, vertical=10)),
-    ], spacing=12)
+        ft.Row([_dado_copiavel("Partida", dados.get("id_partida")),
+                _dado_copiavel("Reportante", dados.get("perfil_reportante"), dica=dados.get("email_reportante") or None)],
+               wrap=True, spacing=32, run_spacing=8),
+        descricao, ver_mais,
+        ft.Column(linhas_provas, spacing=0) if linhas_provas else ft.Text("O report não trouxe prova.", size=13, color=TEXT_MUTED),
+    ], spacing=8)
 
     btn_final.on_click = simular
+    dd_resultado.on_change = _atualizar_sugestao
     _atualizar_contador()
 
-    controle = ft.Column([
+    # ---- áreas do painel: topo fixo, corpo que rola, rodapé fixo ----
+    topo = ft.Container(
+        content=ft.Row([
+            ft.Text(f"#{report_id}", size=24, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
+            *([_chip_neutro(dados["tipo_report"])] if dados.get("tipo_report") else []),
+            *([_chip_neutro(dados["modo_jogo"])] if dados.get("modo_jogo") else []),
+            ft.Container(expand=True),
+            ft.Column([txt_contador_topo, barra_prog], spacing=4, horizontal_alignment=ft.CrossAxisAlignment.END),
+            _icone(ft.Icons.OPEN_IN_NEW_ROUNDED, "Abrir este report na GC", lambda e: abrir_report()),
+            _icone(ft.Icons.LINK_ROUNDED, "Copiar o link deste report", lambda e: copiar_url()),
+        ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True),
+        padding=ft.padding.symmetric(horizontal=24, vertical=16))
+
+    corpo = ft.Column([
         ft.Container(visible=bool(aviso_dia), content=ft.Text(aviso_dia, size=13, color=COLOR_WARN),
-                     bgcolor=BG_CARD, border_radius=12, padding=ft.padding.symmetric(horizontal=16, vertical=10)),
-        _passo(1, "Resumo do report", [resumo]),
-        _passo(2, "Resultado e Comentário da Staff", [
-            dd_resultado,
-            ft.Row([ft.Text("Comentário", size=13, color=TEXT_MUTED), seg_modo], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            tf_comentario, msg,
-        ], dica="um só por report · atualiza conforme as decisões dos jogadores"),
-        _passo(3, "Jogadores", [
-            txt_contador,
+                     bgcolor=WARN_BG, border_radius=8, padding=ft.padding.symmetric(horizontal=12, vertical=8)),
+        _bloco("Report", [resumo]),
+        _bloco("Resultado e Comentário da Staff", [
+            ft.Row([dd_resultado, chip_sugerido, ft.Container(expand=True),
+                    ft.Text("Comentário", size=12, color=TEXT_MUTED), seg_modo],
+                   spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True),
+            tf_comentario, aviso_nivel,
+        ], direita=ft.Text("automático · atualiza com as decisões", size=12, color=TEXT_MUTED)),
+        _bloco("Jogadores", [
             cartoes_jogadores,
             ft.Row([tf_extra, ft.OutlinedButton("Adicionar jogador", icon=ft.Icons.PERSON_ADD_ROUNDED, on_click=ao_adicionar_extra,
                                                 tooltip="Infrator que não estava no report")], spacing=10),
-        ], dica="escolha a ação de cada jogador; prova e observação são de cada um"),
-        txt_faltam,
-        btn_final,
-    ], spacing=16)
+        ], direita=txt_contador),
+    ], spacing=24)
+    tf_extra.on_submit = ao_adicionar_extra
+
+    chip_simulacao = ft.Container(content=ft.Text("SIMULAÇÃO", size=11, weight=ft.FontWeight.BOLD, color=COLOR_WARN),
+                                  bgcolor=WARN_BG, border_radius=999, padding=ft.padding.symmetric(horizontal=10, vertical=3),
+                                  tooltip="Nada é enviado à plataforma")
+    rodape = ft.Container(
+        content=ft.Column([
+            faixa_erro,
+            ft.Row([
+                ft.Container(content=ft.Row([icone_motivo, txt_faltam], spacing=8), on_click=ir_ao_primeiro_pendente, ink=True,
+                             border_radius=8, expand=True, tooltip="Ir ao primeiro jogador pendente",
+                             padding=ft.padding.symmetric(horizontal=4, vertical=6)),
+                chip_simulacao, btn_final,
+            ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        ], spacing=12),
+        bgcolor=BG_CARD, padding=ft.padding.symmetric(horizontal=24, vertical=16),
+        shadow=ft.BoxShadow(blur_radius=16, offset=ft.Offset(0, -4), color="#00000040"))
+
+    controle = ft.Column([topo, corpo, rodape], spacing=0)
     return SimpleNamespace(controle=controle, payload=payload, simular=simular, adicionar=adicionar,
                            dd_resultado=dd_resultado, tf_comentario=tf_comentario, jogadores=jogadores, msg=msg,
                            recalcular=recalcular, definir_acao=definir_acao, recolher=recolher, concluir_jogador=concluir_jogador,
+                           topo=topo, corpo=corpo, rodape=rodape, faixa_erro=faixa_erro, barra_prog=barra_prog,
+                           txt_contador_topo=txt_contador_topo, ir_ao_primeiro_pendente=ir_ao_primeiro_pendente,
+                           chip_sugerido=chip_sugerido, aviso_nivel=aviso_nivel, icone_motivo=icone_motivo,
                            btn_final=btn_final, txt_contador=txt_contador, txt_faltam=txt_faltam, definir_prova=definir_prova,
                            usar_nas_demais=usar_nas_demais, definir_modo_comentario=definir_modo_comentario,
                            aplicar_antecedentes=aplicar_antecedentes)

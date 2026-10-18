@@ -831,7 +831,7 @@ def construir(page: ft.Page, ctx=None):
         selo_lista.visible = recolher
         page.update()
 
-    detalhe_corpo = ft.ListView(expand=True, spacing=18, padding=ft.padding.only(right=8))
+    detalhe_corpo = ft.ListView(expand=True, spacing=24, padding=ft.padding.symmetric(horizontal=24, vertical=16))
 
     def _bloco_info(rotulo, valor, cor=TEXT_MAIN):
         return ft.Column([
@@ -840,12 +840,19 @@ def construir(page: ft.Page, ctx=None):
         ], spacing=6)
 
     def _painel_analise(rid, res):
+        """Painel (um por report) com as áreas `topo`, `corpo` e `rodape`."""
         if rid not in paineis:
             dados = dados_analise.get(rid) or {"provas": res[2], "id_partida": res[5] if len(res) > 5 else "", "jogadores": []}
             paineis[rid] = analise_painel.construir_painel(
                 rid, dados, lambda: (val_inicial.value or "").strip(), estilo_campo, abrir_simulacao, aviso_dia["texto"],
-                copiar=copiar_link, abrir=abrir_link, consultar=leitor_antecedentes.consultar)
-        return paineis[rid].controle
+                copiar=copiar_link, abrir=abrir_link, consultar=leitor_antecedentes.consultar,
+                abrir_report=lambda r=rid: abrir_report(r), copiar_url=lambda r=rid: copiar_url(r))
+        return paineis[rid]
+
+    def _fixar_painel(painel):
+        """Topo e rodapé do painel ficam fora da rolagem (o botão final e o motivo sempre à vista)."""
+        topo_slot.content, topo_slot.visible = (painel.topo, True) if painel is not None else (None, False)
+        rodape_slot.content, rodape_slot.visible = (painel.rodape, True) if painel is not None else (None, False)
 
     def copiar_link(texto):
         page.set_clipboard(texto)
@@ -891,6 +898,7 @@ def construir(page: ft.Page, ctx=None):
         acompanhando = res is None
         if res is None and resultados_globais:
             res = resultados_globais[-1]
+        _fixar_painel(None)
         if res is None:
             detalhe_corpo.controls = [_estado_vazio(
                 "Nenhum report selecionado",
@@ -900,10 +908,9 @@ def construir(page: ft.Page, ctx=None):
             return
         rid, status, provas, desc = res[0], res[1], res[2], res[4]
         if str(status).startswith("Para analisar"):
-            detalhe_corpo.controls = [
-                ft.Text(f"#{rid}", size=26, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
-                _painel_analise(rid, res),
-            ]
+            painel = _painel_analise(rid, res)
+            _fixar_painel(painel)
+            detalhe_corpo.controls = [painel.corpo]
             return
         analisavel = rid in dados_analise   # já limpo e lido: a Análise usa só os dados em memória
         partida = res[5] if len(res) > 5 else ""
@@ -946,12 +953,17 @@ def construir(page: ft.Page, ctx=None):
         blocos.append(acoes)
         if analisavel:
             # Sem navegador do robô: lê dados da memória; Copiar/Abrir usam o navegador padrão do PC; nada é enviado.
-            blocos += [ft.Divider(height=1, color=BORDER_COLOR), _painel_analise(rid, res)]
+            painel = _painel_analise(rid, res)
+            _fixar_painel(painel)
+            blocos += [ft.Divider(height=1, color=BORDER_COLOR), painel.corpo]
         detalhe_corpo.controls = blocos
 
+    # Três áreas: topo fixo, miolo que rola (único ListView) e rodapé fixo; sem rolagem na coluna externa.
+    topo_slot = ft.Container(visible=False)
+    rodape_slot = ft.Container(visible=False)
     painel_detalhe = ft.Container(
-        content=ft.Column([detalhe_corpo], spacing=0),
-        expand=True, bgcolor=BG_SURFACE, border_radius=14, padding=ft.padding.only(left=22, right=12, top=20, bottom=16),
+        content=ft.Column([topo_slot, detalhe_corpo, rodape_slot], spacing=0, expand=True),
+        expand=True, bgcolor=BG_SURFACE, border_radius=16, padding=0, clip_behavior=ft.ClipBehavior.HARD_EDGE,
     )
 
     # Sem rolagem na coluna da página: só a linha lista/detalhe tem expand vertical.
@@ -1099,7 +1111,8 @@ def construir(page: ft.Page, ctx=None):
         placar_invalidos=placar_invalidos,
         lista_wrap=lista_wrap, selo_lista=selo_lista, recolher_lista=recolher_lista, lbl_selo_total=lbl_selo_total,
         lbl_selo_analisados=lbl_selo_analisados, analisados=analisados, paineis=paineis,
-        lista_resultados=lista_resultados, detalhe_corpo=detalhe_corpo, dados_analise=dados_analise, resultados_globais=resultados_globais,
+        lista_resultados=lista_resultados, detalhe_corpo=detalhe_corpo, topo_slot=topo_slot, rodape_slot=rodape_slot,
+        painel_detalhe=painel_detalhe, renderizar_detalhe=renderizar_detalhe, selecao=selecao, dados_analise=dados_analise, resultados_globais=resultados_globais,
         fila_eventos=fila_eventos, chips=chips, lbl_resumo=lbl_resumo, lbl_passou=lbl_passou,
     )
 
