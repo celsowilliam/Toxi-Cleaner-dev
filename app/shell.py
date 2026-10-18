@@ -307,10 +307,11 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         pai = ft.Container(
             content=ft.Row([ic, tx, ft.Container(expand=True), seta], spacing=12),
             padding=ft.padding.symmetric(horizontal=14, vertical=10), border_radius=10, ink=True,
-            tooltip=f"{titulo}: passe o mouse ou clique para ver as opções", on_click=_alternar_inline)
+            on_click=_alternar_inline)
         sub = ft.Column([_item(v, recuo=22) for v in filhos], spacing=2, visible=False)
         flyout = ft.Container(
-            content=ft.Column([_item(v, depois=lambda: _ocultar_flyout()) for v in filhos], spacing=2, tight=True),
+            content=ft.Column([ft.Text(titulo, size=10, weight=ft.FontWeight.BOLD, color=T.TEXT_FAINT)] +
+                              [_item(v, depois=lambda: _ocultar_flyout()) for v in filhos], spacing=2, tight=True),
             left=T.LARGURA_MENU - 6, top=60, visible=False, width=210, padding=6, border_radius=12,
             bgcolor=T.BG_SURFACE, border=ft.border.all(1, T.BORDER_COLOR),
             shadow=ft.BoxShadow(blur_radius=12, spread_radius=0, color="#00000055", offset=ft.Offset(0, 4)))
@@ -366,10 +367,17 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
                               tooltip="Mostrar o menu", on_click=lambda e: _definir_menu("expandido"))
     cabecalho_menu = ft.Row([logo, titulo_menu, btn_ocultar, btn_recolher], spacing=6,
                             vertical_alignment=ft.CrossAxisAlignment.CENTER)
+    # Só ícones (72 px): não cabe a linha inteira; o emblema e os DOIS controles ficam empilhados e sempre visíveis.
+    btn_expandir_i = ft.IconButton(icon=ft.Icons.CHEVRON_RIGHT_ROUNDED, icon_size=20, icon_color=T.TEXT_MUTED,
+                                   tooltip="Expandir o menu", on_click=lambda e: _definir_menu("expandido"))
+    btn_ocultar_i = ft.IconButton(icon=ft.Icons.KEYBOARD_DOUBLE_ARROW_LEFT_ROUNDED, icon_size=18, icon_color=T.TEXT_FAINT,
+                                  tooltip="Ocultar o menu", on_click=lambda e: _definir_menu("oculto"))
+    cabecalho_icones = ft.Column([ft.Container(content=_logo_menu(32), tooltip="ToxiCleaner"), btn_expandir_i, btn_ocultar_i],
+                                 spacing=0, horizontal_alignment=ft.CrossAxisAlignment.CENTER, visible=False)
     lista_menu = ft.Column(itens_menu, spacing=2, expand=True)
 
     menu = ft.Container(
-        content=ft.Column([cabecalho_menu, btn_abrir, lista_menu], spacing=2),
+        content=ft.Column([cabecalho_menu, cabecalho_icones, btn_abrir, lista_menu], spacing=2),
         width=T.LARGURA_MENU, bgcolor=T.BG_SURFACE, padding=ft.padding.symmetric(vertical=12, horizontal=10),
         border=ft.border.only(right=ft.border.BorderSide(1, T.BORDER_COLOR)),
         clip_behavior=ft.ClipBehavior.HARD_EDGE, animate=ft.Animation(220, ft.AnimationCurve.EASE_OUT),
@@ -395,13 +403,9 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             fl.visible = False
             fl.left = larg - 6
         titulo_menu.visible = btn_ocultar.visible = modo == "expandido"
-        # só ícones: o emblema fica sozinho e vira o botão de expandir; ocultar esconde o cabeçalho todo
-        logo.visible = modo != "oculto"
-        logo.on_click = (lambda e: _definir_menu("expandido")) if modo == "icones" else None
-        logo.tooltip = "Expandir o menu" if modo == "icones" else "ToxiCleaner"
-        cabecalho_menu.alignment = ft.MainAxisAlignment.CENTER if modo == "icones" else ft.MainAxisAlignment.START
-        cabecalho_menu.visible = modo != "oculto"
-        btn_recolher.visible = modo == "expandido"
+        logo.visible = modo == "expandido"
+        cabecalho_menu.visible = modo == "expandido"
+        cabecalho_icones.visible = modo == "icones"     # recolher/expandir e ocultar sempre à mão
         btn_recolher.icon = ft.Icons.CHEVRON_LEFT_ROUNDED if modo == "expandido" else ft.Icons.CHEVRON_RIGHT_ROUNDED
         btn_recolher.tooltip = "Recolher o menu (só ícones)" if modo == "expandido" else "Expandir o menu"
         btn_abrir.visible = modo == "oculto"

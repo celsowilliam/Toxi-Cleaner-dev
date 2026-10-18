@@ -83,7 +83,7 @@ def test_escolher_opcao_no_flyout_troca_de_tela_e_realca_o_grupo():
     page, h = _montar()
     flyout = page.overlay[0]
     flyout.visible = True
-    botao = flyout.content.controls[1]          # "Por jogador"
+    botao = flyout.content.controls[2]          # "Por jogador" (o 0 é o título do grupo)
     botao.on_click(None)
     assert flyout.visible is False
     assert [k for k, w in h["envoltorios"].items() if w.visible] == ["toxi.rp_jogador"]
