@@ -82,3 +82,14 @@ def test_estado_do_cabecalho_e_lembrado_entre_aberturas(monkeypatch):
 def test_cabecalho_desliza_com_animacao_de_tamanho(toxi):
     assert toxi.cabecalho_wrap.animate_size is not None
     assert toxi.pagina_triagem.controls[0] is toxi.cabecalho_wrap
+
+
+@pytest.mark.parametrize("data", ["", "abc", "32/13/2026", "2026-10-13", "13/10/26", "  "])
+def test_data_invalida_nao_inicia_nem_limpar_nem_analisar(toxi, data):
+    toxi.val_data.value = data
+    toxi.iniciar_triagem(None)
+    toxi.iniciar_analise(None)
+    assert WorkerFalso.criados == [] and toxi.val_data.error_text == "Use dd/mm/aaaa"
+    toxi.val_data.value = "13/10/2026"
+    toxi.iniciar_triagem(None)
+    assert len(WorkerFalso.criados) == 1 and not toxi.val_data.error_text

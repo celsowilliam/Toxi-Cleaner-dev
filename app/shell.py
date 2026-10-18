@@ -440,7 +440,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             estado_menu["largura"] = MA.limitar_completa(largura if largura is not None else estado_menu["largura"], _largura_janela())
         compacto = modo != "expandido"
         oculto = modo == "oculto"
-        larg = MA.largura_do_modo(modo, estado_menu["largura"])
+        larg = MA.largura_do_modo(modo, estado_menu["largura"], _largura_janela())
         menu.animate = _anim_menu if animar else None
         menu.width = larg
         menu.padding = ft.padding.symmetric(vertical=12, horizontal=0 if oculto else 10)

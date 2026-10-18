@@ -100,7 +100,7 @@ def construir(page: ft.Page, ctx=None):
 
     val_nome = ft.TextField(value=prefs.get("nome", ""), on_change=auto_salvar, **estilo_campo)
     val_inicial = ft.TextField(value=prefs.get("inicial", ""), on_change=auto_salvar, **estilo_campo)
-    val_data = ft.TextField(value=datetime.now().strftime("%d/%m/%Y"), on_change=None, **estilo_campo)
+    val_data = ft.TextField(value=datetime.now().strftime("%d/%m/%Y"), on_change=lambda e: _limpar_erro_data(e), **estilo_campo)
     nav_salvo = prefs.get("navegador", "edge")
     val_nav = ft.Dropdown(options=[ft.dropdown.Option("edge"), ft.dropdown.Option("chrome")], value=nav_salvo if nav_salvo in ("edge", "chrome") else "edge", on_change=auto_salvar, **estilo_campo)
     # Rótulos curtos; o BotWorker recebe "auto" in valor.lower(), então "Automático" continua valendo.
@@ -399,8 +399,33 @@ def construir(page: ft.Page, ctx=None):
         mostrar_aviso(MSG_NOME_OBRIGATORIO, COLOR_DANGER)
         return False
 
+    def exigir_data():
+        """A data precisa ser um dia real no formato dd/mm/aaaa (o robô busca os reports por ela)."""
+        texto = (val_data.value or "").strip()
+        try:
+            datetime.strptime(texto, "%d/%m/%Y")
+            val_data.error_text = None
+            return True
+        except ValueError:
+            val_data.error_text = "Use dd/mm/aaaa"
+            mostrar_aviso("Data inválida: use o formato dd/mm/aaaa (ex.: 13/10/2026).", COLOR_DANGER)
+            return False
+
+    def _limpar_erro_data(e=None):
+        if val_data.error_text:
+            val_data.error_text = None
+            _atualizar_campo(val_data)
+
+    def _atualizar_campo(c):
+        try:
+            c.update()
+        except Exception:
+            pass  # fora da página (testes)
+
     def _pode_iniciar():
         if not exigir_nome():
+            return False
+        if not exigir_data():
             return False
         if not val_inicial.value:
             mostrar_aviso("Preencha o nome e a inicial do staff antes de iniciar.", COLOR_DANGER)

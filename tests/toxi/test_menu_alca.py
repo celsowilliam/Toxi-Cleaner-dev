@@ -19,9 +19,15 @@ def test_limiares_de_snap():
 
 
 def test_largura_completa_respeita_minimo_maximo_e_janela_estreita():
-    assert MA.limitar_completa(100) == MA.LARGURA_COMPLETA_MIN and MA.limitar_completa(9999) == MA.LARGURA_COMPLETA_MAX
+    assert MA.limitar_completa(100) == MA.LARGURA_COMPLETA_MIN and MA.limitar_completa(9999) == MA.LARGURA_COMPLETA_MAX == 320
     assert MA.limitar_completa(300) == 300 and MA.limitar_completa("lixo") == MA.LARGURA_COMPLETA_MIN
-    assert MA.limitar_completa(360, 700) == max(MA.LARGURA_COMPLETA_MIN, int(700 * 0.4))   # janela estreita
+    assert MA.limitar_completa(9999, 1600) == 320                       # janela grande: vale o teto de 320
+    assert MA.limitar_completa(9999, 1040) == 320 and MA.largura_maxima(1040) == 320   # 35% = 364 > 320
+    assert MA.largura_maxima(800) == 200 and MA.limitar_completa(9999, 800) == 200     # janela estreita: ainda menor
+    assert MA.largura_maxima(700) == 200                               # nunca abaixo do mínimo da janela estreita
+    for larg in (700, 800, 1040, 1280, 1920):                          # o conteúdo principal sempre tem espaço utilizável
+        assert larg - MA.largura_maxima(larg) >= min(MA.LARGURA_CONTEUDO_MIN, larg - MA.LARGURA_COMPLETA_MIN_ESTREITA)
+        assert MA.largura_maxima(larg) <= max(MA.LARGURA_COMPLETA_MIN_ESTREITA, int(larg * MA.FRACAO_JANELA_MAX))
     assert MA.largura_do_modo("oculto") == 0 and MA.largura_do_modo("icones") == tema.LARGURA_MENU_ICONES
 
 
@@ -59,9 +65,9 @@ def test_arrastar_redimensiona_em_tempo_real_dentro_dos_limites():
     a["move"](SimpleNamespace(delta_x=40))
     assert h["menu"].width == tema.LARGURA_MENU + 40 and h["estado_menu"]["modo"] == "expandido"
     a["move"](SimpleNamespace(delta_x=500))
-    assert h["menu"].width == MA.LARGURA_COMPLETA_MAX                  # teto
+    assert h["menu"].width == MA.LARGURA_COMPLETA_MAX == 320           # esticar mais não passa do teto
     a["fim"](None)
-    page.client_storage.set.assert_any_call("shell.menu_largura", MA.LARGURA_COMPLETA_MAX)
+    page.client_storage.set.assert_any_call("shell.menu_largura", 320)
 
 
 def test_arrastar_para_a_esquerda_encaixa_em_icones_depois_oculta_e_volta():
@@ -134,15 +140,18 @@ def test_janela_estreita_limita_a_largura_do_menu_completo():
     page = MagicMock()
     page.overlay = []
     page.width = 700
-    page.client_storage.get.side_effect = lambda k: {"shell.menu": "expandido", "shell.menu_largura": 360}.get(k)
+    page.client_storage.get.side_effect = lambda k: {"shell.menu": "expandido", "shell.menu_largura": 600}.get(k)
     h = shell.montar(page, carregador=_carregador)
-    assert h["menu"].width == max(MA.LARGURA_COMPLETA_MIN, int(700 * 0.4))
+    assert h["menu"].width == MA.largura_maxima(700) == 200            # valor salvo maior que o máximo atual: reduz
     page.width = 1600
-    h["definir_menu"]("expandido", largura=360)
-    assert h["menu"].width == 360
-    page.width = 700
+    h["definir_menu"]("expandido", largura=310)
+    assert h["menu"].width == 310
+    page.width = 800
     page.on_resized(None)                                              # janela encolhida: o menu acompanha
-    assert h["menu"].width == max(MA.LARGURA_COMPLETA_MIN, int(700 * 0.4))
+    assert h["menu"].width == MA.largura_maxima(800)
+    page.width = 1600
+    h["definir_menu"]("expandido", largura=9999)
+    assert h["menu"].width == 320
 
 
 def test_flyout_do_devolver_rp_mostra_icone_e_rotulo_mesmo_com_a_barra_em_icones():
