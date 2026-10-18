@@ -82,3 +82,44 @@ def aplicar_protecao(caminho, confirmar: bool = False) -> str:
         _escrever_atomico(caminho, claro)  # restaura o original
         raise ErroMigracao("validação da leitura de volta falhou; original restaurado") from None
     return PROTEGIDA
+
+
+def arquivo_em_claro(caminho) -> bool:
+    """True se o arquivo existe e é JSON legível sem chave (Fernet começa com ``gAAAA``)."""
+    import json
+    caminho = Path(caminho)
+    if not caminho.exists():
+        return False
+    bruto = caminho.read_bytes()
+    if bruto.startswith(b"gAAAA"):
+        return False
+    try:
+        json.loads(bruto.decode("utf-8-sig"))
+        return True
+    except ValueError:
+        return False
+
+
+def cifrar_arquivo_json(caminho, cofre: Cofre, sufixo_backup: str = ".claro.bak") -> bool:
+    """JSON em claro -> Fernet, sem perder dados.
+
+    Cria backup em claro ao lado (``.claro.bak``; é segredo-equivalente: apague só com OK do dono),
+    grava cifrado de forma atômica, lê de volta e compara. Falha => original intacto.
+    Devolve False se o arquivo já estava cifrado ou não existe.
+    """
+    import json
+    caminho = Path(caminho)
+    if not arquivo_em_claro(caminho):
+        return False
+    original = caminho.read_bytes()
+    dados = json.loads(original.decode("utf-8-sig"))
+    backup = caminho.with_name(caminho.name + sufixo_backup)
+    if not backup.exists():
+        _escrever_atomico(backup, original)
+    if not cofre.salvar_arquivo(caminho, dados):
+        _escrever_atomico(caminho, original)
+        raise ErroMigracao("falha ao gravar cifrado; original mantido")
+    if cofre.carregar_arquivo(caminho, aceitar_legado_claro=False, copiar_se_corrompido=False) != dados:
+        _escrever_atomico(caminho, original)
+        raise ErroMigracao("leitura de volta divergiu; original restaurado")
+    return True

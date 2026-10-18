@@ -39,3 +39,22 @@ def test_ja_protegida_recusa(tmp_path):
     Cofre.criar(k)
     with pytest.raises(m.ErroMigracao):
         m.preparar_protecao(k)
+
+
+def test_cifrar_arquivo_json_preserva_dados_e_faz_backup(tmp_path):
+    c = Cofre(Fernet.generate_key())
+    f = tmp_path / "h.json"
+    f.write_text('{"nick": "é", "n": [1, 2]}', encoding="utf-8")
+    assert m.arquivo_em_claro(f)
+    assert m.cifrar_arquivo_json(f, c) is True
+    assert not m.arquivo_em_claro(f) and b"nick" not in f.read_bytes()
+    assert c.carregar_arquivo(f, aceitar_legado_claro=False) == {"nick": "é", "n": [1, 2]}
+    assert (tmp_path / "h.json.claro.bak").exists()
+    assert m.cifrar_arquivo_json(f, c) is False  # idempotente
+
+
+def test_cifrar_arquivo_inexistente_ou_nao_json(tmp_path):
+    c = Cofre(Fernet.generate_key())
+    assert m.cifrar_arquivo_json(tmp_path / "nada.json", c) is False
+    (tmp_path / "x.csv").write_text("a,b\n1,2\n")
+    assert m.cifrar_arquivo_json(tmp_path / "x.csv", c) is False
