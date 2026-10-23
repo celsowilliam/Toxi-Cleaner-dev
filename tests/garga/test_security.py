@@ -73,3 +73,31 @@ def test_json_escalar_nao_e_aceito_como_legado(pasta):
 
 def test_arquivo_ausente_devolve_padrao(pasta):
     assert security.carregar_criptografado(os.path.join(pasta, "nada"), pasta, {"p": 2}) == {"p": 2}
+
+
+def test_trava_remover_ultima_punicao_no_garga():
+    """Aegis: o clique do Garga (_clicar) nunca aciona 'Remover Última Punição'."""
+    import pytest
+    from modulos.garga import core
+    from toxigarga_core.seguranca import AcaoProibida
+
+    class Loc:
+        def __init__(self, partes):
+            self.partes, self.cliques = partes, 0
+
+        def evaluate(self, js, *a):
+            return self.partes if "getAttribute" in js else None
+
+        def click(self, **k):
+            self.cliques += 1
+
+    perigoso = Loc(["Remover Última Punição", None, None, None, "btn", None, None, None, None, None, None])
+    with pytest.raises(AcaoProibida):
+        core._clicar(perigoso)
+    assert perigoso.cliques == 0
+    ok = Loc(["Adicionar punição", None, None, None, "addPunishment", None, None, None, None, None, None])
+    core._clicar(ok)
+    assert ok.cliques == 1
+    with pytest.raises(AcaoProibida):
+        import asyncio
+        asyncio.run(core._clicar_texto(None, "Remover Última Punição"))

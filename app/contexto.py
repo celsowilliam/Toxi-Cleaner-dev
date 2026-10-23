@@ -31,6 +31,13 @@ class Visao:
     dica: str = ""                                    # tooltip do item de menu
     grupo_menu: str = ""                              # visões com o mesmo grupo viram UM item com sub-opções
     icone_grupo: Any = None                           # ícone do item do grupo (padrão: o da primeira visão)
+    # Aba de uma página do shell (ex.: aba_de="historico"): sem item próprio no menu; a tela aparece como aba
+    # da página e o id continua valendo em mostrar(id). `badge` devolve um número (ou None) para o contador.
+    aba_de: str = ""
+    rotulo_aba: str = ""
+    icone_aba: Any = None
+    ordem_aba: int = 0
+    badge: Optional[Callable[[], Optional[int]]] = None
 
 
 @dataclass

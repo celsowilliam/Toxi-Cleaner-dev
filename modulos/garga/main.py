@@ -4,6 +4,7 @@ Toda a automação roda nas threads do `core`; a interface só lê a fila de eve
 e atualiza os controles a partir dela.
 """
 import logging
+import math
 import queue
 import re
 import threading
@@ -18,6 +19,7 @@ from .core import (
     MODO_INVERSAO,
     MODO_ALERTA,
     MODO_SMURF,
+    MODO_SMURF_SEM_PUNICAO,
     MODO_TOXICIDADE,
     MOTIVOS_PUNICAO,
     NIVEIS_PUNICAO,
@@ -25,6 +27,8 @@ from .core import (
     NIVEL_PADRAO,
     GargaEnforcer,
     GargaSheetAPIWorker,
+    calcular_delta_planilha,
+    get_planilha_enviado,
     GargaWorker,
     configurar_logs,
     extrair_id_limpo,
@@ -65,6 +69,7 @@ TXT_BTN_SCAN_OCUPADO = "Varrendo..."
 TXT_BTN_LOGIN = "⚠ RESOLVER LOGIN"
 TXT_BTN_BANIR = {
     MODO_SMURF: "EXECUTAR BANIMENTO",
+    MODO_SMURF_SEM_PUNICAO: "EXECUTAR BAN (SEM PUNIR A PRINCIPAL)",
     MODO_INVERSAO: "EXECUTAR INVERSÃO",
     MODO_COMPARTILHAMENTO: "PUNIR POR COMPARTILHAMENTO",
     MODO_TOXICIDADE: "EXECUTAR PUNIÇÕES DE TOXICIDADE",
@@ -496,40 +501,111 @@ def _montar_card(p, ctx, e_pc, nick_sim):
 
 
 class RevelarObs:
-    """Mostra o campo de observação ao passar o mouse ou focar; destaca o campo principal quando há texto."""
+    """Observação opcional atrás de um botão ">" ao lado do campo de IDs (o campo de IDs sozinho não abre nada).
+
+    - Passar o mouse no botão abre a caixa embaixo; ao sair, ela espera `ATRASO_FECHAR` antes de fechar, para dar tempo
+      de descer devagar até a caixa e digitar. Fica aberta também enquanto o mouse estiver na caixa ou ela tiver foco.
+    - CLICAR no botão fixa a caixa aberta; clicar de novo recolhe (mesmo com o mouse em cima).
+    - Recolhida com texto escrito, o botão fica com contorno branco e seta clara: sinal de que há observação ali."""
     ALTURA = 70
+    ATRASO_FECHAR = 0.6   # s de folga ao tirar o mouse, antes de recolher
 
     def __init__(self, page, principal, obs, caixa):
         self.page = page
         self.principal = principal
         self.obs = obs
         self.caixa = caixa
-        self.hover = False
+        self.sobre_botao = False
+        self.sobre_caixa = False
         self.focus = False
-        for campo in (principal, obs):
-            campo.on_focus = self._ao_focar
-            campo.on_blur = self._ao_desfocar
+        self.fixo = False
+        self._timer = None
+        self.seta = ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, size=22, color=C.WHITE54,
+                            animate_rotation=ft.Animation(180, ft.AnimationCurve.EASE_OUT))
+        self.botao = ft.Container(
+            content=self.seta, width=38, height=56, alignment=ft.alignment.center, border_radius=8,
+            border=ft.border.all(1, C.WHITE24), tooltip="Observação (opcional): passe o mouse ou clique para fixar aberta",
+            on_hover=self.ao_hover_botao, on_click=self.ao_clicar_botao, animate=ft.Animation(150, ft.AnimationCurve.EASE_OUT),
+        )
+        self.caixa.on_hover = self.ao_hover_caixa
+        obs.on_focus = self._ao_focar
+        obs.on_blur = self._ao_desfocar
 
-    def ao_hover(self, e):
-        self.hover = e.data == "true"
+    def linha(self, altura):
+        """Campo de IDs com o botão ">" à direita, os dois com a MESMA altura (`altura` fixa, em px)."""
+        self.principal.height = altura
+        self.botao.height = altura
+        return ft.Row([ft.Container(self.principal, expand=True), self.botao], spacing=8,
+                      vertical_alignment=ft.CrossAxisAlignment.START)
+
+    def aberta(self):
+        return self.fixo or self.sobre_botao or self.sobre_caixa or self.focus
+
+    def _cancelar_timer(self):
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def _mudou_presenca(self):
+        """Mouse/foco entrou: abre já. Saiu: só recolhe após a folga, se continuar sem motivo para ficar aberta."""
+        self._cancelar_timer()
+        if self.aberta():
+            self.atualizar()
+            return
+        if self.ATRASO_FECHAR <= 0:
+            self.atualizar()
+            return
+        self._timer = threading.Timer(self.ATRASO_FECHAR, self.atualizar)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def ao_hover_botao(self, e):
+        self.sobre_botao = e.data == "true"
+        self._mudou_presenca()
+
+    def ao_hover_caixa(self, e):
+        self.sobre_caixa = e.data == "true"
+        self._mudou_presenca()
+
+    def ao_clicar_botao(self, e=None):
+        """Clique fixa a caixa aberta; outro clique recolhe na hora, mesmo com o mouse ainda em cima do botão."""
+        self._cancelar_timer()
+        if self.fixo:
+            self.fixo = False
+            self.sobre_botao = self.sobre_caixa = False   # o mouse só reabre ao sair e entrar de novo
+        else:
+            self.fixo = True
         self.atualizar()
 
     def _ao_focar(self, e=None):
         self.focus = True
-        self.atualizar()
+        self._mudou_presenca()
 
     def _ao_desfocar(self, e=None):
         self.focus = False
+        self._mudou_presenca()
+
+    def fechar(self):
+        """Recolhe e solta o fixo (usado ao limpar os campos depois de executar)."""
+        self._cancelar_timer()
+        self.fixo = self.sobre_botao = self.sobre_caixa = self.focus = False
         self.atualizar()
 
     def atualizar(self):
+        self._timer = None
         tem_texto = bool(self.obs.value and self.obs.value.strip())
-        visivel = self.hover or self.focus or tem_texto
+        visivel = self.aberta()
         self.caixa.height = self.ALTURA if visivel else 0
         self.caixa.opacity = 1 if visivel else 0
-        self.principal.border_color = C.TEAL_500 if tem_texto else "transparent"
+        self.seta.rotate = ft.Rotate(angle=math.pi / 2 if visivel else 0)   # ">" vira "v" com a caixa aberta
+        destaque = tem_texto and not visivel   # recolhida com texto: contorno branco e seta clara
+        self.seta.color = C.WHITE if (destaque or self.fixo) else C.WHITE54
+        self.botao.border = ft.border.all(2 if destaque else 1, C.WHITE if destaque else (C.WHITE54 if self.fixo else C.WHITE24))
+        self.botao.bgcolor = C.WHITE10 if destaque else None
+        self.principal.border_color = C.WHITE38 if tem_texto else "transparent"
         self.principal.border_width = 1 if tem_texto else 0
         self.page.update()
+
 
 def _fechar_contexto(contexto):
     try:
@@ -636,7 +712,7 @@ class GargaApp:
 
         # --- Enforcement: escolha do modo e campos comuns ---
         self.cb_modo = ft.Dropdown(
-            options=[ft.dropdown.Option(m) for m in (MODO_SMURF, MODO_COMPARTILHAMENTO, MODO_INVERSAO, MODO_TOXICIDADE, MODO_ALERTA)],
+            options=[ft.dropdown.Option(m) for m in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO, MODO_COMPARTILHAMENTO, MODO_INVERSAO, MODO_TOXICIDADE, MODO_ALERTA)],
             value=MODO_SMURF, width=250, **DROPDOWN_STYLE,
         )
         self.cb_modo.on_change = self._on_mudar_modo
@@ -649,7 +725,7 @@ class GargaApp:
         self.txt_admin_id.on_blur = self._sincronizar_placar
         self.txt_admin_id.on_submit = self._sincronizar_placar
         self.txt_prova = ft.TextField(hint_text="Cole o link da prova", **INPUT_STYLE)
-        # No Ban por Smurf (modo inicial) o campo fica oculto: as anotações cobrem a prova
+        # Só a Toxicidade tem link de prova; Smurf, Inversão, Compartilhamento e Alerta não usam
         self.bloco_prova = ft.Column(
             [_rotulo("LINK DA PROVA"), self.txt_prova, ft.Container(height=10)],
             spacing=10, visible=False,
@@ -668,33 +744,36 @@ class GargaApp:
                                         clip_behavior=ft.ClipBehavior.HARD_EDGE)
         self.revela_pri = RevelarObs(self.page, self.txt_main_id, self.txt_obs_pri, self.box_obs_pri)
 
+        self.txt_main_id.on_change = self._on_mudar_acao_principal
+
         self.txt_smurfs = ft.TextField(**INPUT_STYLE_MULTI, min_lines=3, max_lines=4)
         self.txt_obs_smu = ft.TextField(hint_text="Observação das Smurfs (Opcional)...", **INPUT_STYLE_OBS)
         self.box_obs_smu = ft.Container(content=self.txt_obs_smu, height=0, opacity=0, animate_size=250,
                                         clip_behavior=ft.ClipBehavior.HARD_EDGE)
         self.revela_smu = RevelarObs(self.page, self.txt_smurfs, self.txt_obs_smu, self.box_obs_smu)
 
+        self.lbl_principal = ft.Text("ID / URL GC (PRINCIPAL - será punida)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54)
         self.bloco_pri = ft.Container(
             content=ft.Column([
                 ft.Row([
-                    ft.Text("ID / URL GC (PRINCIPAL)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
+                    self.lbl_principal,
                     ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
-                self.txt_main_id,
+                self.revela_pri.linha(56),
                 self.box_obs_pri,
             ], spacing=5),
-            on_hover=self.revela_pri.ao_hover, padding=15,
+            padding=15,
         )
         self.bloco_smu = ft.Container(
             content=ft.Column([
                 ft.Row([
-                    ft.Text("IDs / URLs GC (SMURFS - Uma por linha)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
+                    ft.Text("IDs / URLs GC (SECUNDÁRIAS / SMURFS - Uma por linha)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
                     ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
-                self.txt_smurfs,
+                self.revela_smu.linha(96),
                 self.box_obs_smu,
             ], spacing=5),
-            on_hover=self.revela_smu.ao_hover, padding=5,
+            padding=5,
         )
         self.frame_smurf = ft.Column([self.bloco_pri, self.bloco_smu], visible=True)
 
@@ -722,10 +801,10 @@ class GargaApp:
                     ft.Text("IDs / URLs GC (COMPARTILHAMENTO)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
                     ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
-                self.txt_comp_ids,
+                self.revela_comp.linha(140),
                 self.box_obs_comp,
             ], spacing=5),
-            on_hover=self.revela_comp.ao_hover, padding=5,
+            padding=5,
         )
         self.frame_comp = ft.Column([self.bloco_comp], visible=False)
 
@@ -1118,18 +1197,19 @@ class GargaApp:
     def _limpar_campos(self, modo):
         """Limpa só os campos do modo que acabou de rodar, mantendo o admin e o nível."""
         self.txt_prova.value = ""
-        if modo == MODO_SMURF:
+        if modo in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO):
             for campo in (self.txt_main_id, self.txt_smurfs, self.txt_obs_pri, self.txt_obs_smu):
                 campo.value = ""
-            self.revela_pri.atualizar()
-            self.revela_smu.atualizar()
+            self.revela_pri.fechar()
+            self.revela_smu.fechar()
+            self._ajustar_campos_principal()
         elif modo == MODO_INVERSAO:
             for campo in (self.txt_inv_atual, self.txt_inv_nova, self.txt_nota_inv):
                 campo.value = ""
         elif modo == MODO_COMPARTILHAMENTO:
             self.txt_comp_ids.value = ""
             self.txt_obs_comp.value = ""
-            self.revela_comp.atualizar()
+            self.revela_comp.fechar()
         else:
             self.txt_reportante.value = ""
             self.txt_partida.value = ""
@@ -1171,8 +1251,8 @@ class GargaApp:
             item.update({k: v for k, v in extra.items() if k in ("nivel", "prova") and v})
         self.historico_permanente.append(item)
         save_history(self.historico_permanente)
-        registrar_historico(tipo, id_, status, self._admin_id(),  # fila local + nuvem; nunca levanta
-                            payload_extra={"nivel": item["nivel"]} if item.get("nivel") else None)
+        # A nuvem é gravada pelo próprio motor (GargaEnforcer._historico_nuvem), com principal/secundárias, nível,
+        # motivo e report; aqui fica só o histórico local da tela Registros.
         self._renderizar_registros()
 
     def _btn_iniciar_estado(self, texto, icone, desabilitado):
@@ -1249,20 +1329,36 @@ class GargaApp:
 
     def _on_mudar_modo(self, e=None):
         modo = self.cb_modo.value
-        self.frame_smurf.visible = modo == MODO_SMURF
+        self.frame_smurf.visible = modo in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO)
         self.frame_inv.visible = modo == MODO_INVERSAO
         self.frame_comp.visible = modo == MODO_COMPARTILHAMENTO
         self.frame_tox.visible = modo == MODO_TOXICIDADE
         self.frame_alerta.visible = modo == MODO_ALERTA
         self.bloco_jogadores.visible = modo == MODO_TOXICIDADE
-        self.bloco_prova.visible = modo != MODO_SMURF
+        self.bloco_prova.visible = modo == MODO_TOXICIDADE
         # Só a Toxicidade pune por jogador, com nível próprio; o Alerta só envia mensagem
         for reg in self.linhas_tox:
             reg["dd"].visible = modo == MODO_TOXICIDADE
-        self.col_nivel.visible = modo not in (MODO_TOXICIDADE, MODO_ALERTA)
-        self.chk_main_inativa.visible = modo in (MODO_SMURF, MODO_INVERSAO)
+        self._ajustar_campos_principal()
         self.btn_banir.text = self._texto_btn_banir()
         self.page.update()
+
+    def _on_mudar_acao_principal(self, e=None):
+        self._ajustar_campos_principal()
+        self.page.update()
+
+    def _ajustar_campos_principal(self):
+        """Nível e 'principal inativa' só valem quando alguém é punido; no Smurf, só se a principal for punida."""
+        modo = self.cb_modo.value
+        if modo in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO):
+            punir = modo == MODO_SMURF   # sem punição: a principal só recebe observação
+            self.lbl_principal.value = ("ID / URL GC (PRINCIPAL - só recebe observação)" if modo == MODO_SMURF_SEM_PUNICAO
+                                        else "ID / URL GC (PRINCIPAL - será punida)")
+            self.col_nivel.visible = punir
+            self.chk_main_inativa.visible = punir
+        else:
+            self.col_nivel.visible = modo not in (MODO_TOXICIDADE, MODO_ALERTA)
+            self.chk_main_inativa.visible = modo == MODO_INVERSAO
 
     # ==========================================
     # VARREDURA
@@ -1368,12 +1464,12 @@ class GargaApp:
     def _ler_config_banimento(self):
         """Valida a tela e devolve (cfg, resumo) ou None. Nada é executado aqui."""
         admin = self._admin_id()
-        # No Ban por Smurf o campo está oculto: texto digitado antes em outro modo não vale
-        prova = "" if self.cb_modo.value == MODO_SMURF else (self.txt_prova.value or "").strip()
+        # Só a Toxicidade usa prova: texto digitado antes em outro modo (campo oculto) não vale
+        prova = (self.txt_prova.value or "").strip() if self.cb_modo.value == MODO_TOXICIDADE else ""
         if not admin:
             self._toast("ID Admin Inválido!", "error")
             return None
-        # Prova é obrigatória só na toxicidade; nos outros modos é opcional
+        # Prova é obrigatória só na toxicidade; os outros modos não têm esse campo
         if not prova and self.cb_modo.value == MODO_TOXICIDADE:
             self._toast("Informe o link da prova.", "error")
             return None
@@ -1384,6 +1480,7 @@ class GargaApp:
             "prova": prova,
             "nivel_punicao": self.cb_nivel.value,
             "main_inativa": self.chk_main_inativa.value,
+            "punir_principal": True,
             "invisivel": self.chk_invisivel.value,
             "main_id": "",
             "smurfs_ids": [],
@@ -1394,6 +1491,7 @@ class GargaApp:
         }
         configs = {
             MODO_SMURF: self._config_smurf,
+            MODO_SMURF_SEM_PUNICAO: self._config_smurf,
             MODO_INVERSAO: self._config_inversao,
             MODO_COMPARTILHAMENTO: self._config_compartilhamento,
             MODO_TOXICIDADE: self._config_toxicidade,
@@ -1405,25 +1503,37 @@ class GargaApp:
         return dict(NIVEIS_PUNICAO).get(valor, valor)
 
     def _config_smurf(self, base):
-        main = extrair_id_limpo(self.txt_main_id.value or "")
+        sem_punicao = base["modo"] == MODO_SMURF_SEM_PUNICAO
+        # Nos dois tipos de Smurf, o ID da principal e o da secundária são obrigatórios (decisão do Celso). O caminho
+        # do motor "só a secundária, sem principal" continua no core, mas nenhuma tela chega nele.
+        texto_main = (self.txt_main_id.value or "").strip()
+        if not texto_main:
+            self._toast("Informe o ID da conta principal.", "error")
+            return None
+        main = extrair_id_limpo(texto_main)
         if not main:
-            self._toast("ID Principal Inválido!", "error")
+            self._toast("ID da conta principal inválido!", "error")
             return None
         smurfs = self._ler_ids(self.txt_smurfs.value)
         if smurfs is None:
             return None
         if not smurfs:
-            self._toast("Insira Smurfs!", "error")
+            self._toast("Informe o ID da conta secundária (smurf).", "error")
             return None
         if main in smurfs:
             self._toast("A principal não pode ser também smurf.", "error")
             return None
 
-        base.update(main_id=main, smurfs_ids=smurfs,
+        punir = not sem_punicao
+        base.update(main_id=main, smurfs_ids=smurfs, punir_principal=punir,
                     obs_principal=self.txt_obs_pri.value or "", obs_smurfs=self.txt_obs_smu.value or "")
+        if punir:
+            linha_main = (f"Principal {main}: cartão {self._rotulo_nivel(self.cb_nivel.value)}"
+                          + (" (inativa: alerta)" if base["main_inativa"] else ""))
+        else:
+            linha_main = f"Principal {main}: SEM punição, só uma observação com o link das secundárias."
         resumo = [
-            f"Principal {main}: cartão {self._rotulo_nivel(self.cb_nivel.value)}"
-            + (" (inativa: alerta)" if base["main_inativa"] else ""),
+            linha_main,
             "Smurfs (permaban automático):",
             *[f"  • {s}" for s in smurfs],
         ]
@@ -1572,8 +1682,6 @@ class GargaApp:
         linhas = [ft.Text(linha, size=12) for linha in resumo]
         if cfg["prova"]:
             linhas.append(ft.Text(f"Prova: {cfg['prova']}", size=12, color=C.WHITE54))
-        else:
-            linhas.append(ft.Text("Sem link de prova (pedido feito no chat)", size=12, color=C.WHITE54))
 
         btn_ok = ft.ElevatedButton("Executar", style=BTN_DANGER, disabled=True)
         ciente = ft.Checkbox(
@@ -1615,8 +1723,8 @@ class GargaApp:
         alvos = cfg["smurfs_ids"]
         if cfg["modo"] == MODO_INVERSAO:
             ordem = [cfg["main_id"], *alvos]
-        elif cfg["modo"] == MODO_SMURF:
-            ordem = [*alvos, cfg["main_id"]]
+        elif cfg["modo"] in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO):
+            ordem = [*alvos, cfg["main_id"]] if cfg["main_id"] else alvos
         else:
             ordem = alvos
         self.status_alvos = {a: ("pendente", "") for a in ordem}
@@ -1657,10 +1765,17 @@ class GargaApp:
         if total == 0:
             self._toast("Nenhum banimento para registrar.", "warning")
             return
+        # A planilha recebe só o que é NOVO desde o último envio (soma na célula do dia, sem sobrescrever o que foi
+        # ajustado à mão): a diferença entre o total de hoje no software e o que já foi enviado.
+        admin = self._admin_id()
+        ja_enviado = get_planilha_enviado(admin, self.cb_planilha.value)   # None: o worker confere na planilha
+        if ja_enviado is not None and calcular_delta_planilha(total, ja_enviado) == 0:
+            self._toast(f"Nada novo para enviar: a planilha já recebeu os {ja_enviado} bans de hoje.", "warning")
+            return
         self.btn_planilha.text = "Enviando..."
         self.btn_planilha.disabled = True
         self.page.update()
-        GargaSheetAPIWorker(self.cb_planilha.value, total, self.fila).start()
+        GargaSheetAPIWorker(self.cb_planilha.value, total, self.fila, admin_id=admin, ja_enviado=ja_enviado).start()
 
     def _mostrar_placar(self, smurfs, principais):
         self.lbl_smurfs.value = str(smurfs)

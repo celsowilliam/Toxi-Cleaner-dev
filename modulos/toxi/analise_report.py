@@ -191,6 +191,10 @@ def extrair_dados_report(texto):
             dados["jogadores"] = _jogadores(bloco)
         else:
             dados[chave] = bloco
+    # a página costuma trazer só o ID do reportante; se vier "ID - nick", o nick fica à parte (só para identificar o report)
+    primeira = (dados["perfil_reportante"].splitlines() or [""])[0]
+    m_nick = re.match(r"\s*\d+\s*[-–:]\s*(\S.*)$", primeira)
+    dados["nick_reportante"] = m_nick.group(1).strip() if m_nick else ""
     for chave in ("perfil_reportante", "id_partida"):
         m = re.search(r"\d+", dados[chave])
         dados[chave] = m.group(0) if m else ""

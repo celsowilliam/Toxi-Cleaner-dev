@@ -148,3 +148,28 @@ def test_tres_rodadas_com_resultado_diferente_vale_o_mais_recente_e_conta_uma_ve
     u, = est.unificar(rows * 2).unicos
     assert u.rodadas == 6 and u.grupo == "smurf" and u.mudou is True
     assert est.resumo_serie(est.serie_periodo([u], "mes", HOJE))["por_grupo"]["smurf"] == 1
+
+
+# ----------------------------------------------------------------- data do reporte (T4)
+def _linha(rid, ts, data_report, resultado="válido ✅"):
+    return {"timestamp": ts, "report_numero": rid, "data_report": data_report, "staff": "x",
+            "resultado": resultado, "motivo": "", "links_encontrados": ""}
+
+
+def test_serie_agrupa_pelo_dia_do_reporte_e_nao_pelo_dia_do_tratamento():
+    # reportes dos dias 05 e 06 tratados no dia 10: contam em 05 e 06, nada em 10
+    regs = [_linha("700001", "2026-10-10 10:00:00", "05/10/2026"),
+            _linha("700002", "2026-10-10 10:01:00", "06/10/2026"),
+            _linha("700003", "2026-10-10 10:02:00", "06/10/2026")]
+    b = est.unificar(regs)
+    assert b.sem_data_report == 0
+    serie = dict(est.serie_periodo(b.unicos, "semana", hoje=date(2026, 10, 10)))
+    assert serie["05/10"]["aprovados"] == 1 and serie["06/10"]["aprovados"] == 2 and serie["10/10"]["aprovados"] == 0
+    assert est.resumo_serie(list(serie.items()))["total"] == 3
+
+
+def test_sem_data_do_reporte_usa_a_data_de_tratamento():
+    b = est.unificar([_linha("700004", "2026-10-10 10:00:00", ""), _linha("700005", "2026-10-10 11:00:00", "lixo")])
+    assert b.sem_data_report == 2
+    serie = dict(est.serie_periodo(b.unicos, "semana", hoje=date(2026, 10, 10)))
+    assert serie["10/10"]["aprovados"] == 2

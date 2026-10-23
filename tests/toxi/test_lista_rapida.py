@@ -29,6 +29,8 @@ def lista(monkeypatch):
     monkeypatch.setattr(visoes, "carregar_config", lambda fila: {})
     monkeypatch.setattr(visoes, "BotWorker", WorkerFalso)
     monkeypatch.setattr(visoes, "ultima_limpeza_completa", lambda pasta, data: None)
+    # leitura do nick sempre bem-sucedida: este teste mede page.update() da lista, não o log de falha de leitura
+    monkeypatch.setattr(visoes.leitor_membro, "buscar", lambda jid: {"nick": f"N{jid}", "punicoes": [], "observacoes": []})
     pagina = PaginaContadora()
     t = visoes.construir(pagina)
     t.val_nome.value = "Celso"

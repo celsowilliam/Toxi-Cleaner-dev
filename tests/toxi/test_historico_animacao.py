@@ -41,7 +41,7 @@ def test_pool_e_fixo_ao_trocar_de_periodo_e_so_larguras_e_alturas_mudam(tmp_path
     slots_antes = [b["slot"] for b in h.barras]
     ids_antes = [id(s) for s in slots_antes]
     assert sum(1 for i in range(30) if _largura(h, i) > 0) == 30           # mês: 30 barras
-    chips = h.pagina.controls[0].controls[1].controls                      # chips de período
+    chips = h.pagina.controls[0].controls[1].controls[0].controls          # chips de período (o menu 'Ver reports' fica ao lado)
     chips[1].on_click(None)                                                # semana: 7 barras
     assert [id(b["slot"]) for b in h.barras] == ids_antes                  # mesmas barras, nada recriado
     assert sum(1 for i in range(30) if _largura(h, i) > 0) == 7

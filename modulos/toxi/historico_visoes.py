@@ -15,6 +15,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import flet as ft
 
+from modulos.toxi import reports_salvos
 from modulos.toxi.bot import estatisticas
 from modulos.toxi.toxi_flet import (
     BG_BASE, BG_CARD, BG_SURFACE, BORDER_COLOR, BORDER_HOVER, COLOR_BRAND, COLOR_SUCCESS, TEXT_MAIN, TEXT_MUTED,
@@ -116,7 +117,9 @@ class AnimadorInstantaneo:
 
 
 def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: Any = None,
-                        agendar: Optional[Callable[[float, Callable[[], None]], Any]] = None) -> SimpleNamespace:
+                        agendar: Optional[Callable[[float, Callable[[], None]], Any]] = None,
+                        abrir_report: Optional[Callable[[Any], None]] = None,
+                        copiar_url: Optional[Callable[[Any], None]] = None) -> SimpleNamespace:
     animador = animador or Animador(page)
     agendar = agendar or (lambda atraso, fn: (lambda t: (setattr(t, "daemon", True), t.start()))(threading.Timer(atraso, fn)))
     ANIM = ft.Animation(DURACAO_MS, CURVA)
@@ -260,9 +263,11 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
             for i, (rotulo, _v, _s) in enumerate(r["barras"]) if i % passo == 0], spacing=0)
 
         extras = base.linhas - base.linhas_invalidas - base.linhas_de_teste - len(base.unicos)
-        nota_hist.value = (f"Cada report conta uma vez (status mais recente, no dia em que foi tratado pela 1ª vez). "
+        nota_hist.value = (f"Cada report conta uma vez (status mais recente, no dia em que o reporte foi feito). "
                            f"{len(base.unicos)} reports únicos em {base.linhas} linhas do histórico"
-                           + (f"; {extras} repetições ignoradas." if extras > 0 else "."))
+                           + (f"; {extras} repetições ignoradas" if extras > 0 else "")
+                           + (f"; {base.sem_data_report} sem a data do reporte (contados no dia do tratamento)"
+                              if base.sem_data_report else "") + ".")
         legenda_hist.controls = [
             ft.Row([ft.Container(width=8, height=8, border_radius=4, bgcolor=CORES[c]),
                     ft.Text(r_, size=12, color=TEXT_MUTED)], spacing=6, tight=True)
@@ -278,6 +283,12 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
             cont.bgcolor = ft.Colors.with_opacity(0.14, CORES[chave]) if ativo else BG_CARD
             ponto.bgcolor = CORES[chave] if ativo else BORDER_HOVER
             texto.color = TEXT_MAIN if ativo else TEXT_MUTED
+
+        try:
+            reports_ui.atualizar(sem_update=True)    # a lista de reports salvos acompanha o gráfico
+            _montar_menu_ver()                        # e o menu "Ver reports" mostra as contagens novas
+        except Exception:
+            pass
 
         if entrada:
             # 1º quadro: tudo zerado e transparente; logo depois, alvos reais: o cliente anima a subida/crescimento
@@ -296,7 +307,42 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
             page.update()
 
     periodos_controles = ft.Row([_chip_periodo(c, r) for c, r in estatisticas.PERIODOS], spacing=8, wrap=True)
+
+    # ---- seletor "Ver reports" (canto superior direito): escolhe o tipo e mostra a lista de reports dele ----
+    def _ver_reports(chave):
+        reports_ui.definir_grupo(chave)
+        try:
+            pagina.scroll_to(key="reports-salvos", duration=350, curve=ft.AnimationCurve.EASE_OUT)
+        except Exception:
+            pass
+        _montar_menu_ver()
+        try:
+            page.update()
+        except Exception:
+            pass
+
+    menu_ver = ft.PopupMenuButton(
+        tooltip="Escolha o tipo de report para ver (hack, smurf, aprovados…) e clique no report para abrir na GC",
+        content=ft.Container(
+            content=ft.Row([ft.Icon(ft.Icons.HISTORY_ROUNDED, size=18, color=BG_BASE),
+                            ft.Text("Ver reports", size=13, weight=ft.FontWeight.BOLD, color=BG_BASE),
+                            ft.Icon(ft.Icons.ARROW_DROP_DOWN_ROUNDED, size=20, color=BG_BASE)], spacing=6, tight=True),
+            bgcolor=COLOR_BRAND, border_radius=999, padding=ft.padding.symmetric(horizontal=14, vertical=8)),
+        items=[])
+
+    def _montar_menu_ver():
+        """Itens do menu com a contagem de cada tipo (o marcado é o que está sendo visto na lista)."""
+        cont = reports_ui.contagem()
+        total = sum(cont.values())
+        atual = reports_ui.estado["grupo"]
+        itens = [("todos", f"Todos ({total})")] + [(c, f"{r} ({cont.get(c, 0)})") for c, r, _d in estatisticas.GRUPOS]
+        menu_ver.items = [
+            ft.PopupMenuItem(text=("✓  " if chave == atual else "     ") + texto, on_click=lambda e, k=chave: _ver_reports(k))
+            for chave, texto in itens]
     grupos_controles = ft.Row([_chip_grupo(c, r) for c, r, _d in estatisticas.GRUPOS], spacing=8, wrap=True)
+
+    # lista de todos os reports limpos (clicar no card abre o report na GC); cresce conforme o robô limpa
+    reports_ui = reports_salvos.construir(page, config_data, CORES, abrir_report=abrir_report, copiar_url=copiar_url)
 
     pagina = ft.Column([
         ft.Row([
@@ -304,7 +350,7 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
                 ft.Text("HISTÓRICO GC", size=11, weight=ft.FontWeight.BOLD, color=COLOR_BRAND),
                 ft.Text("Reports tratados", size=26, weight=ft.FontWeight.BOLD, color=TEXT_MAIN),
             ], spacing=4),
-            periodos_controles,
+            ft.Row([periodos_controles, menu_ver], spacing=14, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
         ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.END, wrap=True),
         grupos_controles,
         kpis_hist,
@@ -321,9 +367,10 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
             ], spacing=14),
             bgcolor=BG_SURFACE, padding=22, border_radius=14, shadow=SOMBRA,
         ),
+        reports_ui.controle,
     ], spacing=18, scroll=ft.ScrollMode.AUTO, expand=True)
 
-    return SimpleNamespace(pagina=pagina, atualizar=atualizar, grupos_visiveis=grupos_visiveis, periodo=periodo_hist,
+    return SimpleNamespace(pagina=pagina, atualizar=atualizar, reports=reports_ui, grupos_visiveis=grupos_visiveis, periodo=periodo_hist,
                            barras=barras, kpis=kpis_hist, animador=animador, eixo=eixo_hist,
                            textos=SimpleNamespace(total=txt_total, media=txt_media, pico=txt_pico, pct=txt_pct,
                                                   aprovados=det_aprov, maximo=lbl_pico_hist, nota=nota_hist))

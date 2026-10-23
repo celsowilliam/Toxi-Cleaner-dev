@@ -18,6 +18,7 @@ from typing import Callable, Dict, List, Optional
 
 import flet as ft
 
+from app import equipe_ui
 from app import menu_arrasto as MA
 from app import tema as T
 from app.contexto import Contexto, Visao
@@ -32,6 +33,7 @@ PLACEHOLDERS_GARGA = [
     ("garga.enforcement", "Punição", ft.Icons.GAVEL_ROUNDED, "Aplicação de punições e bans"),
     ("garga.registros", "Registros", ft.Icons.RECEIPT_LONG_ROUNDED, "Registros de punição"),
 ]
+PAGINA_HISTORICO = "historico"     # `Visao.aba_de` que leva a tela para as abas da página Histórico
 MODULOS = [
     # (chave, módulo Python, título do grupo)
     ("toxi", "modulos.toxi.visoes", GRUPO_TOXI),
@@ -202,13 +204,15 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         )
 
     cartoes_inicio = ft.Row(spacing=16, vertical_alignment=ft.CrossAxisAlignment.START)
+    aba_ids: set = set()     # ids das visões que viram aba da página Histórico (preenchido mais abaixo)
 
     def _atualizar_inicio():
         cartoes_inicio.controls = [
             _cartao_modulo("TOXICLEANER", "Triagem automática dos reports de toxicidade da Gamers Club.",
-                           visoes_toxi, erro_toxi),
+                           [v for v in visoes_toxi if v.id not in aba_ids] + ([fixas["historico"]] if "historico" in fixas and aba_ids else []),
+                           erro_toxi),
             _cartao_modulo("GARGA INTEL", "Scanner, punições e registros de jogadores.",
-                           visoes_garga, erro_garga),
+                           [v for v in visoes_garga if v.id not in aba_ids], erro_garga),
         ]
 
     _atualizar_inicio()
@@ -219,10 +223,95 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     fixas["inicio"] = Visao(id="inicio", rotulo="Início", icone=ft.Icons.HOME_ROUNDED, controle=pagina_inicio,
                             ao_mostrar=lambda: (_atualizar_inicio(), page.update()),
                             dica="Resumo dos módulos")
+
+    # ---- página "Histórico": UMA entrada no menu, com abas (pílulas) no topo; cada aba é a tela de uma visão ----
+    abas: List[Visao] = sorted(
+        [v for v in por_id.values() if _g(v, "aba_de", "") == PAGINA_HISTORICO and not _g(v, "acao")],
+        key=lambda v: _g(v, "ordem_aba", 0))
+    aba_ids.update(v.id for v in abas)
+    aba_ativa = {"id": None}
+    pilulas: Dict[str, dict] = {}
+    pilha_abas = ft.Column(expand=True, spacing=0)
+    barra_abas = ft.Row(spacing=8, wrap=True)
+    _anim_pilula = ft.Animation(180, ft.AnimationCurve.EASE_OUT)
+
+    def _texto_badge(v: Visao):
+        f = _g(v, "badge")
+        try:
+            n = f() if callable(f) else None
+        except Exception:
+            n = None
+        return ("99+" if n and n > 99 else (str(n) if n else "")), bool(n)
+
+    def _pintar_abas():
+        for vid, p in pilulas.items():
+            sel = vid == aba_ativa["id"]
+            p["cont"].bgcolor = T.COLOR_BRAND if sel else T.BG_INPUT
+            p["ic"].color = T.BG_BASE if sel else T.TEXT_MUTED
+            p["tx"].color = T.BG_BASE if sel else T.TEXT_MAIN
+            p["env"].visible = sel
+            txt, tem = _texto_badge(por_id[vid])
+            p["badge"].visible = tem
+            p["badge_tx"].value = txt
+
+    def _salvar_aba(vid):
+        try:
+            page.client_storage.set("shell.historico_aba", vid)
+        except Exception:
+            pass
+
+    def _selecionar_aba(vid, ao_clicar=False):
+        if vid not in aba_ids:
+            return
+        aba_ativa["id"] = vid
+        _pintar_abas()
+        _salvar_aba(vid)
+        if ao_clicar:
+            cb = _g(por_id[vid], "ao_mostrar")
+            if cb:
+                try:
+                    cb()
+                except Exception:
+                    log.error("ao_mostrar(%s) falhou:\n%s", vid, traceback.format_exc())
+            _pintar_abas()
+            page.update()
+
+    if abas:
+        for v in abas:
+            ic = ft.Icon(_g(v, "icone_aba") or v.icone, size=16, color=T.TEXT_MUTED)
+            tx = ft.Text(_g(v, "rotulo_aba") or v.rotulo, size=13, weight=ft.FontWeight.W_600, color=T.TEXT_MAIN)
+            badge_tx = ft.Text("", size=10, weight=ft.FontWeight.BOLD, color=T.BG_BASE)
+            badge = ft.Container(content=badge_tx, bgcolor=T.COLOR_ACCENT, border_radius=999, visible=False,
+                                 padding=ft.padding.symmetric(horizontal=6, vertical=1))
+            cont = ft.Container(
+                content=ft.Row([ic, tx, badge], spacing=8, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                padding=ft.padding.symmetric(horizontal=16, vertical=8), border_radius=999, ink=True,
+                bgcolor=T.BG_INPUT, animate=_anim_pilula, tooltip=_g(v, "dica") or v.rotulo,
+                on_click=lambda e, vid=v.id: _selecionar_aba(vid, ao_clicar=True))
+            env = ft.Container(content=v.controle, expand=True, visible=False)
+            pilulas[v.id] = {"cont": cont, "ic": ic, "tx": tx, "badge": badge, "badge_tx": badge_tx, "env": env}
+            barra_abas.controls.append(cont)
+            pilha_abas.controls.append(env)
+        try:
+            salva = page.client_storage.get("shell.historico_aba")
+        except Exception:
+            salva = None
+        aba_ativa["id"] = salva if salva in aba_ids else abas[0].id
+        _pintar_abas()
+        pagina_historico = ft.Column([barra_abas, pilha_abas], spacing=14, expand=True)
+
+        def _ao_mostrar_historico():
+            cb = _g(por_id[aba_ativa["id"]], "ao_mostrar")
+            if cb:
+                cb()
+            _pintar_abas()      # contadores depois de a aba carregar os dados
+    else:
+        pagina_historico = _placeholder(ft.Icons.INSIGHTS_ROUNDED, "Histórico", "Nenhum histórico disponível")
+        _ao_mostrar_historico = None
     fixas["historico"] = Visao(
-        id="historico", rotulo="Histórico", icone=ft.Icons.HISTORY_ROUNDED,
-        controle=_placeholder(ft.Icons.INSIGHTS_ROUNDED, "Histórico", "Dashboard do setor inteiro (ToxiCleaner + Garga)"),
-        dica="Dashboard unificado do setor (em desenvolvimento)")
+        id="historico", rotulo="Histórico", icone=ft.Icons.HISTORY_ROUNDED, controle=pagina_historico,
+        ao_mostrar=_ao_mostrar_historico,
+        dica="Reports GC, punições do Garga e histórico da equipe")
 
     def _secao_cfg(titulo, filhos):
         return ft.Container(
@@ -233,6 +322,8 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     corpo_cfg: List[ft.Control] = [_cabecalho("Configurações", "Execução dos robôs e interface")]
     for v in secoes_config:
         corpo_cfg.append(v.controle)
+    secao_equipe, form_equipe = equipe_ui.secao(page)
+    corpo_cfg.append(secao_equipe)
     corpo_cfg.append(_secao_cfg("Aplicativo", [
         ft.Text(f"{T.NOME_APP} v{T.VERSAO_APP}", size=14, color=T.TEXT_MAIN),
         ft.Text(f"Pasta de dados: {ctx.raiz}", size=12, color=T.TEXT_MUTED, selectable=True),
@@ -375,9 +466,9 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         return cab
 
     itens_menu: List[ft.Control] = [_item(fixas["inicio"]), _grupo(GRUPO_TOXI)]
-    itens_menu += _itens_da_lista(visoes_toxi)
+    itens_menu += _itens_da_lista([v for v in visoes_toxi if v.id not in aba_ids])
     itens_menu += [_grupo(GRUPO_GARGA)]
-    itens_menu += _itens_da_lista(visoes_garga)
+    itens_menu += _itens_da_lista([v for v in visoes_garga if v.id not in aba_ids])
     itens_menu += [ft.Container(height=8), _item(fixas["historico"]), ft.Container(expand=True), _item(fixas["config"])]
 
     logo = ft.Container(content=_logo_menu(32), tooltip="ToxiCleaner", ink=False)
@@ -562,13 +653,16 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     # ---------------- área de conteúdo: tudo montado, só alterna 'visible' ----------------
     envoltorios: Dict[str, ft.Container] = {}
     for vid, v in por_id.items():
-        if _g(v, "acao"):
+        if _g(v, "acao") or vid in aba_ids:     # as abas do Histórico vivem dentro da página Histórico
             continue
         envoltorios[vid] = ft.Container(content=v.controle, expand=True, visible=False,
                                         padding=ft.padding.only(left=24, right=24, top=20, bottom=16))
     area = ft.Column(list(envoltorios.values()), expand=True, spacing=0)
 
     def mostrar(vid: str):
+        if vid in aba_ids:          # rota antiga de uma aba: abre a página Histórico já nessa aba
+            _selecionar_aba(vid)
+            vid = PAGINA_HISTORICO
         if vid not in envoltorios:
             return
         for k, w in envoltorios.items():
@@ -684,6 +778,13 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     fundo = ft.Container(content=area, expand=True, bgcolor=T.BG_BASE, image=T.fundo_grade())
     page.add(ft.Row([menu, alca, fundo], expand=True, spacing=0, vertical_alignment=ft.CrossAxisAlignment.STRETCH))
     mostrar("inicio")
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        # Conexão obrigatória: sem código validado o app fica bloqueado nesse diálogo (só interface; a proteção dos dados é o
+        # servidor). Já conectado abre normal, mesmo sem internet; código revogado/trocado bloqueia de novo.
+        from toxigarga_core.history import conexao as _conexao
+
+        _bloqueio = equipe_ui.exigir_conexao(page)
+        _conexao.ao_revogar(_bloqueio.revogado)
     return {"ctx": ctx, "modulos": modulos, "por_id": por_id, "mostrar": mostrar, "menu": menu, "area": area,
             "envoltorios": envoltorios, "itens": itens, "encerrar": encerrar,
             "ao_evento_janela": ao_evento_janela, "robo_rodando": _robo_rodando,

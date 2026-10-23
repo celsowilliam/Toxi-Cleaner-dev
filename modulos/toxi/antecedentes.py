@@ -241,7 +241,7 @@ class LeitorAntecedentes:
                         info = dict(self.buscar(jid))
                         self._cache[jid] = info
                     except Exception as e:  # rede/sessão/página: o card mostra só o ID, sem travar
-                        info = {"erro": type(e).__name__}
+                        info = {"erro": type(e).__name__, "detalhe": str(e)[:160]}   # o motivo vai para o log da tela
             try:
                 entregar(info)
             except Exception:

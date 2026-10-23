@@ -21,7 +21,10 @@ def toxi(monkeypatch):
     monkeypatch.setattr(visoes, "carregar_config", lambda fila: {})
     monkeypatch.setattr(visoes, "BotWorker", WorkerFalso)
     monkeypatch.setattr(visoes, "ultima_limpeza_completa", lambda pasta, data: None)
-    return visoes.construir(PaginaFalsa())
+    pagina = PaginaFalsa()
+    t = visoes.construir(pagina)
+    t.pagina = pagina
+    return t
 
 
 def test_limpar_segue_igual_sem_modo(toxi):
@@ -394,7 +397,9 @@ def test_report_limpo_fica_analisavel_com_o_robo_rodando(toxi):
     toxi.fila_eventos.put(("processando", 11))
     assert _esperar(lambda: 10 in [r[0] for r in toxi.resultados_globais])
     assert toxi.btn_init.disabled   # o robô segue rodando nos demais
-    assert any(isinstance(c, ft.SegmentedButton) for c in _achar(toxi.detalhe_corpo, ft.SegmentedButton))
+    # painel simplificado: punição por jogador + prova + descrição (sem o seletor Detalhado/Compacto)
+    assert 10 in toxi.paineis and toxi.paineis[10].simplificado
+    assert _achar(toxi.detalhe_corpo, ft.TextField)
     # o que ainda está sendo processado não é clicável nem tem painel
     assert 11 not in toxi.dados_analise and 11 not in [r[0] for r in toxi.resultados_globais]
 
@@ -415,12 +420,18 @@ def test_simular_durante_a_limpeza_nao_mexe_no_robo(toxi):
     p = toxi.paineis[10]
     p.definir_acao("24467", "1")
     p.definir_acao("235312", "nada")
-    p.simular(None)                  # só abre a confirmação em simulação
+    p.tf_prova.value = "https://youtu.be/x"
+    p.dd_motivo.value = "5"
+    p.recalcular()
+    p.simular(None)                  # só abre a confirmação
+    assert 10 not in toxi.analisados  # ainda não concluiu: falta o staff escolher
+    dlg = toxi.pagina.abertos[-1]
+    next(b for b in dlg.actions if getattr(b, "text", "") == "Só simular").on_click(None)
     assert toxi.fila_eventos.empty()  # nada foi enviado ao robô/plataforma
     assert 10 in toxi.analisados
 
 
-def test_confirmacao_lista_a_observacao_de_cada_jogador(monkeypatch):
+def test_confirmacao_lista_prova_e_descricao_dos_jogadores(monkeypatch):
     monkeypatch.setattr(visoes, "carregar_preferencias_usuario", lambda: {"nome": "Celso", "inicial": "Celso"})
     monkeypatch.setattr(visoes, "salvar_preferencias_usuario", lambda dados: None)
     monkeypatch.setattr(visoes, "carregar_config", lambda fila: {})
@@ -434,10 +445,15 @@ def test_confirmacao_lista_a_observacao_de_cada_jogador(monkeypatch):
     p = h.paineis[10]
     p.definir_acao("24467", "1")
     p.definir_acao("235312", "alerta")
-    p.jogadores[0]["tf_obs"].value = "obs do primeiro"
-    p.jogadores[1]["tf_obs"].value = "obs do segundo"
+    p.tf_prova.value = "https://youtu.be/x"
+    p.tf_descricao.value = "xingou no chat"
+    p.dd_motivo.value = "5"
+    p.recalcular()
     p.simular(None)
     dlg = pagina.abertos[-1]
     textos = [t.value for t in _achar(dlg.content, ft.Text)]
-    assert any("obs do primeiro" in t for t in textos) and any("obs do segundo" in t for t in textos)
-    assert any("SIMULAÇÃO" in t for t in textos)
+    assert sum("xingou no chat" in t for t in textos) == 2     # a descrição vale para todo jogador com ação
+    assert any("https://youtu.be/x" in t for t in textos)
+    nomes = [getattr(b, "text", "") for b in dlg.actions]
+    assert nomes == ["Cancelar", "Só simular", "Aplicar de verdade"]
+    assert dlg.actions[2].disabled   # só libera depois de marcar que entendeu

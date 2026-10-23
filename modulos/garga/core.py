@@ -24,6 +24,7 @@ from datetime import datetime
 
 from .nucleo import criar_config
 from .security import carregar_criptografado, salvar_criptografado
+from toxigarga_core.seguranca.trava_acoes import checar_partes
 
 log = logging.getLogger("garga.core")
 
@@ -83,9 +84,13 @@ ABA_CONTAGEM = CONFIG.get("garga", "aba_contagem")
 TABELA_STATS = CONFIG.get("garga", "tabela_stats")
 
 GC_BASE = "https://beta.gamersclub.com.br"
+# Links escritos em notas/observações usam o endereço público (nem todo staff tem acesso ao beta)
+GC_LINK_PUBLICO = "https://gamersclub.com.br"
 EMAC_BASE = "https://ac.gcsys.ws/panel"
 
 MODO_SMURF = "Ban por Smurf"
+# Mesmo ban da secundária, mas a principal NÃO é punida: só recebe uma observação no perfil
+MODO_SMURF_SEM_PUNICAO = "Ban por Smurf (sem punição)"
 MODO_INVERSAO = "Inversão de Punição"
 MODO_COMPARTILHAMENTO = "Compartilhamento"
 MODO_TOXICIDADE = "Toxicidade"
@@ -287,6 +292,40 @@ def _sincronizar_nuvem(client, hoje, admin_id, local_s, local_p):
     return final_s, final_p
 
 
+def get_planilha_enviado(admin_id, nome, dia=None):
+    """Quantos bans deste dia já foram somados na planilha para esta pessoa. None = não há registro (nunca enviou com
+    esta lógica; o worker descobre pela planilha o que o envio antigo já tinha posto)."""
+    with _lock_placar:
+        entrada = _carregar_dados().get("scores", {}).get(dia or _hoje(), {}).get(str(admin_id).strip(), {})
+    valor = entrada.get("planilha", {}).get(str(nome).strip().lower())
+    return None if valor is None else int(valor)
+
+
+def set_planilha_enviado(admin_id, nome, total, dia=None):
+    """Marca que a planilha já recebeu `total` bans deste dia para esta pessoa (só depois de gravar com sucesso)."""
+    with _lock_placar:
+        dados = _carregar_dados()
+        entrada = _entrada_placar(dados, dia or _hoje(), str(admin_id).strip())
+        entrada.setdefault("planilha", {})[str(nome).strip().lower()] = int(total)
+        salvar_criptografado(LOCAL_DATA_FILE, dados, APP_DIR)
+
+
+def _cliente_equipe():
+    """Cliente da equipe (RPC) se este PC estiver conectado; senão None e o placar usa o caminho antigo (ban_stats)."""
+    try:
+        from toxigarga_core.history import conexao
+
+        return conexao.cliente_equipe()
+    except Exception:
+        return None
+
+
+def _sincronizar_equipe(cliente, hoje, local_s, local_p):
+    """Placar pelo servidor da equipe: manda os totais do dia deste admin e recebe o maior (nunca diminui)."""
+    r = cliente.placar_registrar(hoje, local_s, local_p)
+    return max(local_s, r["smurfs"]), max(local_p, r["principais"])
+
+
 def sincronizar_dados_nuvem_para_local(admin_id):
     """Puxa o placar da nuvem para o local. Devolve (smurfs, principais)."""
     admin_id = str(admin_id).strip()
@@ -295,11 +334,13 @@ def sincronizar_dados_nuvem_para_local(admin_id):
         entrada = _entrada_placar(_carregar_dados(), hoje, admin_id)
         local_s, local_p = entrada["smurfs"], entrada["principais"]
 
-    client = get_supabase()
-    if not client:
+    equipe = _cliente_equipe()
+    client = None if equipe else get_supabase()
+    if not equipe and not client:
         return local_s, local_p
     try:
-        final_s, final_p = _sincronizar_nuvem(client, hoje, admin_id, local_s, local_p)
+        final_s, final_p = (_sincronizar_equipe(equipe, hoje, local_s, local_p) if equipe
+                            else _sincronizar_nuvem(client, hoje, admin_id, local_s, local_p))
     except Exception:
         log.exception("Falha ao sincronizar o placar com a nuvem")
         return local_s, local_p
@@ -314,11 +355,15 @@ def sincronizar_dados_nuvem_para_local(admin_id):
 
 
 def _enviar_para_nuvem(hoje, admin_id, local_s, local_p):
-    client = get_supabase()
-    if not client:
+    equipe = _cliente_equipe()
+    client = None if equipe else get_supabase()
+    if not equipe and not client:
         return
     try:
-        _sincronizar_nuvem(client, hoje, admin_id, local_s, local_p)
+        if equipe:
+            _sincronizar_equipe(equipe, hoje, local_s, local_p)
+        else:
+            _sincronizar_nuvem(client, hoje, admin_id, local_s, local_p)
     except Exception:
         log.exception("Falha ao enviar o placar para a nuvem")
 
@@ -441,6 +486,9 @@ JS_PREENCHER = """([sel, val]) => {
 }"""
 
 JS_REMOVER_MODAIS = "() => document.querySelectorAll('.modal, .modal-backdrop, .sweet-alert').forEach(el => el.remove())"
+# Só as camadas que cobrem os botões (sem o .modal, que pode ser o próprio formulário): usado antes de clicar
+JS_REMOVER_SOBREPOSICOES = ("() => document.querySelectorAll('.modal-backdrop, .sweet-alert, .sweet-overlay')"
+                            ".forEach(el => el.remove())")
 
 PADROES_HW = {
     "WINDOWS": re.compile(r"WINDOWS.*?([A-Z0-9\-]{5,})"),
@@ -457,6 +505,7 @@ ARGS_BASE_NAVEGADOR = [
     "--disable-background-mode",
 ]
 TERMOS_LOGIN_URL = ("login", "auth", "2fa", "steamcommunity.com")
+ESPERA_ESTABILIZAR_INICIAL = 800   # ms depois de abrir a página do alvo (antes: 2500) antes de conferir login/alvo
 
 
 def _args_navegador(invisivel):
@@ -540,9 +589,25 @@ def _pagina_em_login(pagina):
         return False
 
 
-def _clicar(locator):
+JS_PARTES_CONTROLE = (
+    "e => [e.innerText, e.textContent].concat(['value', 'title', 'id', 'class', 'href', 'onclick', "
+    "'data-action', 'aria-label', 'name'].map(a => e.getAttribute(a)))")
+
+
+def _checar_controle(locator):
+    """Trava: nunca clicar em controle que remova/desfaça punição. AcaoProibida sobe; se o elemento não existe,
+    o próprio clique falha em seguida."""
     try:
-        locator.click(timeout=3000)
+        partes = locator.evaluate(JS_PARTES_CONTROLE)
+    except Exception:
+        return
+    checar_partes(partes)
+
+
+def _clicar(locator):
+    _checar_controle(locator)
+    try:
+        locator.click(timeout=1200)
     except Exception:
         locator.evaluate("node => node.click()")
 
@@ -731,17 +796,26 @@ def _ocultar_janela_sync(pagina):
         log.exception("Não consegui esconder a janela do navegador")
 
 
+def _esperar_campo(pagina, seletor, timeout=3000):
+    """Espera o campo existir (em vez de uma pausa fixa). Se não aparecer, segue: o preenchimento falha com mensagem."""
+    try:
+        pagina.wait_for_selector(seletor, state="attached", timeout=timeout)
+    except Exception:
+        pagina.wait_for_timeout(300)
+
+
 def _abrir_punicoes(pagina):
     pagina.evaluate(JS_ABRIR_PUNICOES)
     pagina.wait_for_selector("table.footable tbody", state="attached", timeout=8000)
-    pagina.wait_for_timeout(1000)
+    _esperar_campo(pagina, "select#reasonId")
 
 
 def _submeter_punicao(pagina):
     btn = pagina.locator("button.addPunishment").first
     try:
+        pagina.evaluate(JS_REMOVER_SOBREPOSICOES)
         btn.scroll_into_view_if_needed()
-        pagina.wait_for_timeout(500)
+        pagina.wait_for_timeout(150)
     except Exception:
         pass
     _clicar(btn)
@@ -773,6 +847,7 @@ async def _bloquear_pesados(route):
 
 
 async def _clicar_texto(pagina, texto):
+    checar_partes([texto])   # trava: nunca clicar em texto de remover/desfazer punição
     try:
         await pagina.locator(f"text='{texto}'").first.click(timeout=3000)
     except Exception:
@@ -1084,22 +1159,29 @@ class GargaWorker(threading.Thread):
 # ==========================================
 
 # Metadados de cada alvo do plano: como registrar e contar o resultado
-INFO_SMURF = {"registro": "Smurf", "status": "Banida", "conta": "smurf", "historico": True}
-INFO_PRINCIPAL = {"registro": "Principal", "status": "Punida", "conta": "principal", "historico": False}
-INFO_INVERSAO_PRINCIPAL = {"registro": "Principal (Inversão)", "status": "Punida", "conta": None, "historico": False}
-INFO_INVERSAO_SMURF = {"registro": "Smurf (Inversão)", "status": "Banida", "conta": None, "historico": True}
-INFO_COMPARTILHAMENTO = {"registro": "Compartilhamento", "status": "Punida", "conta": "principal", "historico": True}
-INFO_TOX_BAN = {"registro": "Toxicidade", "status": "Banida", "conta": None, "historico": True}
+INFO_SMURF = {"registro": "Smurf", "status": "Banida", "conta": "smurf", "historico": True, "acao": "ban"}
+INFO_PRINCIPAL = {"registro": "Principal", "status": "Punida", "conta": "principal", "historico": False, "acao": "cartao"}
+# Ban por Smurf sem punir a principal: ela só recebe uma observação no perfil (nenhum ponto no placar)
+INFO_SMURF_SEM_PUNICAO = {"registro": "Smurf (sem punição)", "status": "Banida", "conta": "smurf", "historico": True,
+                          "acao": "ban"}
+INFO_PRINCIPAL_OBS = {"registro": "Principal (observação)", "status": "Observada", "conta": None, "historico": False,
+                      "acao": "observacao"}
+INFO_INVERSAO_PRINCIPAL = {"registro": "Principal (Inversão)", "status": "Punida", "conta": None, "historico": False,
+                           "acao": "desbanir_e_cartao"}
+INFO_INVERSAO_SMURF = {"registro": "Smurf (Inversão)", "status": "Banida", "conta": None, "historico": True, "acao": "ban"}
+INFO_COMPARTILHAMENTO = {"registro": "Compartilhamento", "status": "Punida", "conta": "principal", "historico": True,
+                         "acao": "cartao"}
+INFO_TOX_BAN = {"registro": "Toxicidade", "status": "Banida", "conta": None, "historico": True, "acao": "ban"}
 # conta=None: a punição por toxicidade NÃO entra mais em "principais punidas" (placar de smurf);
 # ela tem registros próprios (nível e prova) na tela Registros > Toxicidade.
-INFO_TOX_PUNICAO = {"registro": "Toxicidade", "status": "Punida", "conta": None, "historico": True}
-INFO_ALERTA = {"registro": "Alerta", "status": "Enviado", "conta": None, "historico": True}
+INFO_TOX_PUNICAO = {"registro": "Toxicidade", "status": "Punida", "conta": None, "historico": True, "acao": "cartao"}
+INFO_ALERTA = {"registro": "Alerta", "status": "Enviado", "conta": None, "historico": True, "acao": "alerta"}
 
 
 class GargaEnforcer(threading.Thread):
     def __init__(self, modo, main_id, smurfs_ids, obs_principal, obs_smurfs, admin_id,
                  nivel_punicao, main_inativa, fila_eventos, evento_login, invisivel,
-                 nivel_por_alvo=None, toxicidade=None, prova=""):
+                 nivel_por_alvo=None, toxicidade=None, prova="", punir_principal=True, contexto=None):
         super().__init__(daemon=True)
         self.modo = modo
         self.main_id = main_id
@@ -1115,6 +1197,11 @@ class GargaEnforcer(threading.Thread):
         self.nivel_por_alvo = nivel_por_alvo or {}
         self.toxicidade = toxicidade or {}
         self.prova = (prova or "").strip()
+        # Ban por Smurf pune as duas contas (a principal, se informada, é punida sempre); o tipo "sem punição" só
+        # lança observação na principal. O tipo decide, não o parâmetro `punir_principal` (mantido por compatibilidade).
+        self.punir_principal = modo != MODO_SMURF_SEM_PUNICAO
+        # dados extras que vão junto de cada registro do histórico na nuvem (ex.: origem "analise", report, quem operou)
+        self.contexto = dict(contexto or {})
 
         self.stats = {"smurfs": 0, "principais": 0}
         self.smurfs_executadas = []
@@ -1137,7 +1224,7 @@ class GargaEnforcer(threading.Thread):
                 finally:
                     _fechar(self._ctx)
 
-            principal = self.main_id if self.modo in (MODO_SMURF, MODO_INVERSAO) else "Vários"
+            principal = self.main_id if self.modo in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO, MODO_INVERSAO) else "Vários"
             self.fila.put(("fim_ban", self.stats["smurfs"], self.stats["principais"], principal, self.smurfs_executadas))
         except NavegadorFechado:
             self.fila.put(("erro", "Operação abortada: navegador fechado."))
@@ -1202,11 +1289,20 @@ class GargaEnforcer(threading.Thread):
         return self._punicao(self.main_id, MOTIVO_SMURF_ID, nota, self.admin_id, principal=True)
 
     def _nota_smurf(self):
-        nota = f"Conta principal: {GC_BASE}/player/{self.main_id}"
-        return nota + (f" - {self.obs_smurfs}" if self.obs_smurfs else "")
+        # Sem principal informada, o ban da secundária não cita nenhuma conta principal
+        nota = f"Conta principal: {GC_LINK_PUBLICO}/player/{self.main_id}" if self.main_id else ""
+        if self.obs_smurfs:
+            nota = f"{nota} - {self.obs_smurfs}" if nota else self.obs_smurfs
+        return nota
+
+    def _nota_observacao_principal(self):
+        urls = " | ".join(f"{GC_LINK_PUBLICO}/player/{s}" for s in self.smurfs_ids)
+        rotulo = "Conta secundária" if len(self.smurfs_ids) == 1 else "Contas secundárias"
+        nota = f"{rotulo}: {urls} (sem punição na principal por conta do tempo)"
+        return nota + (f" - {self.obs_principal}" if self.obs_principal else "")
 
     def _nota_principal(self):
-        urls = " | ".join(f"{GC_BASE}/player/{s}" for s in self.smurfs_ids)
+        urls = " | ".join(f"{GC_LINK_PUBLICO}/player/{s}" for s in self.smurfs_ids)
         prefixo = "[ALERTA - INATIVIDADE] " if self.main_inativa else ""
         nota = f"{prefixo}Contas secundárias: {urls}"
         return nota + (f" - {self.obs_principal}" if self.obs_principal else "")
@@ -1215,7 +1311,7 @@ class GargaEnforcer(threading.Thread):
         return f"[INVERSÃO DE PUNIÇÃO] {self.obs_principal}".strip()
 
     def _nota_inversao_smurf(self):
-        nota = f"Inversão de punição - Conta principal: {GC_BASE}/player/{self.main_id}"
+        nota = f"Inversão de punição - Conta principal: {GC_LINK_PUBLICO}/player/{self.main_id}"
         return nota + (f" - {self.obs_principal}" if self.obs_principal else "")
 
     def _nota_comp(self):
@@ -1248,9 +1344,15 @@ class GargaEnforcer(threading.Thread):
                       for s in self.smurfs_ids]
             return plano
 
-        # Ban por Smurf: smurfs recebem permaban; a principal recebe a punição escolhida
-        plano = [(s, [self._ban(MOTIVO_SMURF, self._nota_smurf())], INFO_SMURF) for s in self.smurfs_ids]
-        plano.append((self.main_id, [self._punicao_principal(self._nota_principal())], INFO_PRINCIPAL))
+        # Ban por Smurf: smurfs recebem permaban; a principal (opcional) recebe a punição escolhida
+        # ou, sem punir, só uma observação no perfil
+        info_smurf = INFO_SMURF_SEM_PUNICAO if self.modo == MODO_SMURF_SEM_PUNICAO else INFO_SMURF
+        plano = [(s, [self._ban(MOTIVO_SMURF, self._nota_smurf())], info_smurf) for s in self.smurfs_ids]
+        if self.main_id and self.punir_principal:
+            plano.append((self.main_id, [self._punicao_principal(self._nota_principal())], INFO_PRINCIPAL))
+        elif self.main_id:
+            plano.append((self.main_id, [{"tipo": "observacao", "texto": self._nota_observacao_principal()}],
+                          INFO_PRINCIPAL_OBS))
         return plano
 
     def _plano_toxicidade(self):
@@ -1288,6 +1390,8 @@ class GargaEnforcer(threading.Thread):
                     resultado = self._aplicar_ban(pagina, alvo, acao)
                 elif acao["tipo"] == "mensagem":
                     resultado = self._enviar_mensagem(pagina, alvo, acao)
+                elif acao["tipo"] == "observacao":
+                    resultado = self._lancar_observacao(pagina, alvo, acao)
                 else:
                     resultado = self._aplicar_punicao(pagina, alvo, acao)
                 if resultado:
@@ -1316,12 +1420,48 @@ class GargaEnforcer(threading.Thread):
         if info["historico"]:
             self.smurfs_executadas.append(alvo)
         self.fila.put(("toast", f"{info['registro']} {alvo}: {info['status'].lower()}.", "success"))
+        self._historico_nuvem(alvo, info)
         if info["registro"] == "Toxicidade":
             # nível aplicado (1 a 5 ou ban) e link de prova: dados para a tela Registros > Toxicidade
             extra = {"nivel": "ban" if info["status"] == "Banida" else str(self._nivel(alvo)), "prova": self.prova}
             self.fila.put(("registro_salvo", alvo, info["registro"], info["status"], extra))
         else:
             self.fila.put(("registro_salvo", alvo, info["registro"], info["status"]))
+
+    def _payload_historico(self, alvo, info):
+        """O que ficou registrado na nuvem: quem fez (admin_id vai no registro), o quê, em quem, e com quem se liga
+        (principal <-> secundárias), nível do cartão, motivo e, na toxicidade, report/partida/reportante/prova."""
+        acao = info.get("acao") or ""
+        payload = {"acao": acao, "modo": self.modo}
+        if acao in ("cartao", "desbanir_e_cartao") or (acao == "ban" and self.modo == MODO_TOXICIDADE):
+            payload["nivel"] = "ban" if acao == "ban" else str(self._nivel(alvo))
+        if self.modo in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO, MODO_INVERSAO) and self.main_id:
+            if alvo == self.main_id:
+                payload["principal"] = self.main_id
+                payload["secundarias"] = list(self.smurfs_ids)
+                payload["punida"] = acao in ("cartao", "desbanir_e_cartao")
+                if payload["punida"] and self.main_inativa:
+                    payload["principal_inativa"] = True
+            else:
+                payload["principal"] = self.main_id
+                payload["principal_punida"] = self.punir_principal if self.modo != MODO_INVERSAO else True
+        if self.modo == MODO_TOXICIDADE and self.toxicidade:
+            for chave_origem, chave in (("partida_id", "partida"), ("reportante_id", "reportante"), ("motivo_id", "motivo_id")):
+                if self.toxicidade.get(chave_origem):
+                    payload[chave] = str(self.toxicidade[chave_origem])
+            if self.prova:
+                payload["prova"] = self.prova
+        payload.update({k: v for k, v in self.contexto.items() if v not in (None, "")})
+        return payload
+
+    def _historico_nuvem(self, alvo, info):
+        """Grava este passo no histórico compartilhado (fila local cifrada + envio em segundo plano). Nunca levanta."""
+        try:
+            from .nucleo import registrar_historico
+            registrar_historico(info["registro"], alvo, info["status"], self.admin_id,
+                                payload_extra=self._payload_historico(alvo, info))
+        except Exception:
+            log.exception("Falha ao registrar %s no histórico da nuvem", alvo)
 
     def _desbanir(self, pagina, alvo):
         self._ir_para(pagina, f"{GC_BASE}/player/{alvo}")
@@ -1343,11 +1483,12 @@ class GargaEnforcer(threading.Thread):
         btn.wait_for(state="attached", timeout=4000)
         pagina.evaluate(JS_REMOVER_MODAIS)
         _clicar(btn)
-        pagina.wait_for_timeout(1000)
+        _esperar_campo(pagina, "select#pMotivoBan", 4000)
 
         _preencher(pagina, "select#pMotivoBan", acao["motivo"])
         _preencher(pagina, "input#pTempoBan", TEMPO_PERMABAN)
         _preencher(pagina, "input#pOBSBan", acao["nota"])
+        pagina.evaluate(JS_REMOVER_SOBREPOSICOES)
         _clicar(pagina.locator("form#formBanir button[type='submit']").first)
         pagina.wait_for_timeout(2000)
         _parar(pagina)
@@ -1393,6 +1534,22 @@ class GargaEnforcer(threading.Thread):
             _ocultar_janela_sync(pagina)
         self.fila.put(("alerta_feito", alvo, acao["obs"], link))
 
+    def _lancar_observacao(self, pagina, alvo, acao):
+        """Adiciona uma observação no perfil do membro (admin > membros > view > Observações), sem punir."""
+        if not (SELETOR_OBS_TEXTO and SELETOR_OBS_ENVIAR):
+            raise RuntimeError("Formulário de observações não configurado (SELETOR_OBS_TEXTO/ENVIAR no core.py)")
+        self._ir_para(pagina, f"{GC_BASE}/admins/membros/view/{alvo}")
+        _clicar(pagina.locator(SELETOR_OBS_TAB).first)
+        pagina.wait_for_timeout(1500)
+        _preencher(pagina, SELETOR_OBS_TEXTO, acao["texto"])
+        _clicar(pagina.locator(SELETOR_OBS_ENVIAR).first)
+        pagina.wait_for_timeout(2000)
+        # Só conta como feita se a observação aparecer na lista
+        if acao["texto"][:40] not in pagina.locator(SELETOR_OBS_LISTA).inner_text():
+            raise RuntimeError("A observação não apareceu na lista de observações")
+        _parar(pagina)
+        return None
+
     def _aplicar_punicao(self, pagina, alvo, acao):
         self._ir_para(pagina, f"{GC_BASE}/admins/membros/view/{alvo}")
         _abrir_punicoes(pagina)
@@ -1427,7 +1584,8 @@ class GargaEnforcer(threading.Thread):
     def _ir_para(self, pagina, url):
         """Abre a URL e espera estabilizar. Levanta SessaoExpirada se a conta pedir login."""
         try:
-            pagina.goto(url, timeout=15000)
+            # só até o HTML estar pronto: esperar o "load" inteiro (imagens, rastreadores) levava ~3 s a mais por página
+            pagina.goto(url, wait_until="domcontentloaded", timeout=15000)
         except Exception as e:
             if _parece_fechamento(e):
                 raise NavegadorFechado() from e
@@ -1435,8 +1593,10 @@ class GargaEnforcer(threading.Thread):
 
         alvo = url.rstrip("/").split("/")[-1].lower()
         erros = 0
+        espera = ESPERA_ESTABILIZAR_INICIAL
         while True:
-            pagina.wait_for_timeout(2500)
+            pagina.wait_for_timeout(espera)
+            espera = 2500   # se precisou repetir (redirecionamento/erro), volta à pausa longa de antes
             try:
                 url_atual = pagina.url.lower()
                 if alvo not in url_atual and not any(t in url_atual for t in ("login", "auth")):
@@ -1444,7 +1604,7 @@ class GargaEnforcer(threading.Thread):
                     erros += 1
                     if erros > 5:
                         raise RuntimeError(f"A página não corresponde ao alvo {alvo} (parou em {url_atual})")
-                    pagina.goto(url, timeout=10000)
+                    pagina.goto(url, wait_until="domcontentloaded", timeout=10000)
                     continue
 
                 texto, titulo, _ = _estado_sync(pagina)
@@ -1509,24 +1669,37 @@ class GargaSheetAPIWorker(threading.Thread):
         "https://www.googleapis.com/auth/drive",
     ]
 
-    def __init__(self, nome, quantidade_total, fila):
+    def __init__(self, nome, quantidade_total, fila, admin_id="", ja_enviado=None):
+        """`quantidade_total` = bans do dia no software; `ja_enviado` = quanto disso a planilha já recebeu antes.
+        Só a diferença é somada à célula do dia (o que foi ajustado à mão na planilha nunca é sobrescrito)."""
         super().__init__(daemon=True)
         self.nome = nome
         self.quantidade = quantidade_total
         self.fila = fila
+        self.admin_id = admin_id
+        self.ja_enviado = ja_enviado
 
     def run(self):
         try:
             self.fila.put(("notificacao_planilha", "Sincronizando placar com os servidores Google..."))
-            acao = self._sincronizar()
-            self.fila.put(("fim_planilha", f"Nuvem sincronizada: linha {acao} ({self.quantidade} bans)."))
+            hoje_txt, hoje_iso = datetime.now().strftime("%d/%m/%Y"), _hoje()
+            acao, novo_valor, delta = self._sincronizar(hoje_txt, hoje_iso)
+            if acao == "nada":
+                self.fila.put(("fim_planilha", f"Nada novo para enviar: a planilha já recebeu os {self.ja_enviado} bans de hoje."))
+                return
+            if acao == "criada":
+                self.fila.put(("fim_planilha", f"Planilha: linha do dia criada com {novo_valor} (+{delta})."))
+            else:
+                self.fila.put(("fim_planilha", f"Planilha atualizada: +{delta} (agora {novo_valor})."))
         except Exception as e:
             log.exception("Falha na API do Google Sheets")
             self.fila.put(("erro", f"Falha na API Sheets: {e}"))
         finally:
             self.fila.put(("reset_planilha",))
 
-    def _sincronizar(self):
+    def _sincronizar(self, hoje, hoje_iso):
+        """Soma a diferença na planilha e só DEPOIS guarda o total enviado (se algo falhar, a próxima tentativa envia a
+        mesma diferença). Devolve (acao, valor_na_celula, delta); acao 'nada' = nada novo."""
         import gspread
         from google.oauth2.service_account import Credentials
 
@@ -1539,21 +1712,67 @@ class GargaSheetAPIWorker(threading.Thread):
         if aba is None:
             raise RuntimeError("Aba 'Contagem de Banidos' não encontrada na planilha.")
 
-        hoje = datetime.now().strftime("%d/%m/%Y")
-        alvo = _linha_do_dia(aba.get_all_values(), self.nome, hoje)
-        if alvo:
-            aba.update_cell(alvo, 3, str(self.quantidade))
-            return "atualizada"
-        aba.append_row([self.nome, hoje, str(self.quantidade), "Não", "BOT AUTO"])
-        return "criada"
+        linhas = aba.get_all_values()
+        if self.ja_enviado is None:
+            # Primeiro envio com a lógica nova neste dia: o envio antigo gravava o TOTAL numa linha "BOT AUTO". Isso já
+            # está na planilha, então conta como enviado (senão seria somado de novo).
+            self.ja_enviado = min(int(self.quantidade), soma_bot_do_dia(linhas, self.nome, hoje))
+        delta = calcular_delta_planilha(self.quantidade, self.ja_enviado)
+        if delta == 0:
+            set_planilha_enviado(self.admin_id, self.nome, self.quantidade, hoje_iso)
+            return "nada", None, 0
+        acao, novo = somar_na_aba(aba, self.nome, hoje, delta, linhas)
+        set_planilha_enviado(self.admin_id, self.nome, self.quantidade, hoje_iso)
+        return acao, novo, delta
+
+
+def soma_bot_do_dia(linhas, nome, hoje):
+    """Soma das linhas "BOT AUTO" do dia desta pessoa: o que o envio antigo (que gravava o total) já tinha posto."""
+    total = 0
+    for row in linhas:
+        if (len(row) >= 5 and row[0].strip().lower() == nome.strip().lower() and row[1].strip() == hoje
+                and row[4].strip().upper() == "BOT AUTO"):
+            try:
+                total += _inteiro_da_celula(row[2])
+            except ValueError:
+                pass
+    return total
+
+
+def calcular_delta_planilha(total_hoje, ja_enviado):
+    """Quanto falta somar na planilha: o total do dia menos o que ela já recebeu. Nunca negativo (se o contador local
+    ficou menor que o já enviado, não se subtrai nada da planilha)."""
+    return max(0, int(total_hoje) - int(ja_enviado))
 
 
 def _linha_do_dia(linhas, nome, hoje):
-    """Número (1-based) da linha do dia criada pelo bot para este admin, ou None."""
+    """Número (1-based) da linha do dia desta pessoa (nome + data), ou None. Vale a linha criada à mão ou pelo bot:
+    a assinatura da linha não importa, só o dia e o nome."""
     for i, row in enumerate(linhas, start=1):
-        if (len(row) >= 5
-                and row[0].strip().lower() == nome.lower()
-                and row[1].strip() == hoje
-                and row[4].strip().upper() == "BOT AUTO"):
+        if len(row) >= 2 and row[0].strip().lower() == nome.strip().lower() and row[1].strip() == hoje:
             return i
     return None
+
+
+def _inteiro_da_celula(texto):
+    t = str(texto or "").strip()
+    if t == "":
+        return 0
+    try:
+        return int(float(t.replace(",", ".")))
+    except ValueError:
+        raise ValueError(f"A célula do dia na planilha tem '{t}', que não é um número. Corrija na planilha e envie de novo.") from None
+
+
+def somar_na_aba(aba, nome, hoje, delta, linhas=None):
+    """SOMA `delta` ao valor que está na planilha (lido agora, com os ajustes manuais) na linha do dia desta pessoa;
+    cria a linha do dia se não existir. Devolve ("atualizada"|"criada", novo valor)."""
+    linhas = aba.get_all_values() if linhas is None else linhas
+    alvo = _linha_do_dia(linhas, nome, hoje)
+    if alvo:
+        atual = _inteiro_da_celula(linhas[alvo - 1][2] if len(linhas[alvo - 1]) > 2 else "")
+        novo = atual + delta
+        aba.update_cell(alvo, 3, str(novo))
+        return "atualizada", novo
+    aba.append_row([nome, hoje, str(delta), "Não", "BOT AUTO"])
+    return "criada", delta

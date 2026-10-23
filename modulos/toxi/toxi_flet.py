@@ -122,6 +122,7 @@ class BotWorker(threading.Thread):
         self.fila = FilaComRegistro(fila_eventos, self._runlog)  # cada evento vira uma linha em logs/execucao_*.log
         self.headless = headless
         self.zona_teste = zona_teste
+        self._ctx_arquivo = {}   # report -> (dados lidos, texto da página): vira o arquivo permanente ao tratar o report
         self.modo = modo  # "limpar" (fluxo atual) ou "analisar" (só lê/lista: não invalida nem grava nada)
         self.navegador_instance = None  
         self._parar = threading.Event()
@@ -154,6 +155,7 @@ class BotWorker(threading.Thread):
 
     def emitir_resultado(self, numero, status, texto_provas, resumo_desc, id_partida, nick_reportado, id_original, categoria=""):
         self.fila.put(("resultado", numero, status, texto_provas, resumo_desc, id_partida, nick_reportado, id_original))
+        ctx_dados, ctx_corpo = self._ctx_arquivo.pop(numero, (None, ""))
         if self.zona_teste:
             return
         try:
@@ -163,6 +165,13 @@ class BotWorker(threading.Thread):
             )
         except Exception as e:
             self.log(f"⚠️ Não foi possível gravar o histórico do report #{numero}: {e}")
+        try:   # arquivo permanente: o report fica salvo COM os dados (reportante, descrição, provas, texto da página)
+            from modulos.toxi.bot import arquivo_reports
+            arquivo_reports.salvar(self.config, arquivo_reports.montar_registro(
+                numero, categoria or status, categoria, resumo_desc, evidence.extrair_links(texto_provas), self.data_str,
+                self.staff_inicial, ctx_dados, ctx_corpo))
+        except Exception as e:
+            self.log(f"⚠️ Não foi possível salvar o report #{numero} no arquivo: {e}")
 
     def _emitir_para_analisar(self, numero, dados, scraper, driver):
         """Modo Analisar: o card leva só os dados lidos do report (sem palpite do robô)."""
@@ -333,6 +342,7 @@ class BotWorker(threading.Thread):
                 id_original = dados.get('id_original', None)
 
                 corpo_pagina_original = scraper.texto_corpo(driver)
+                self._ctx_arquivo[numero] = (dados, corpo_pagina_original)
                 try:  # o report já fica disponível para Análise quando terminar de ser limpo (só dados lidos)
                     from modulos.toxi import analise_report
                     self.fila.put(("dados_report", numero, analise_report.extrair_dados_report(corpo_pagina_original)))

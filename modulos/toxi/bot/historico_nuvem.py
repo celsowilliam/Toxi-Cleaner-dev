@@ -1,7 +1,7 @@
 """Histórico do ToxiCleaner na fila local cifrada do núcleo (toxigarga_core.history) e envio à nuvem.
 
-Só INSERT na tabela `historico` com a chave publicável do `.env` (SUPABASE_URL/SUPABASE_KEY, lidas do
-ambiente em tempo de execução e nunca logadas). Sem o pacote, sem URL/chave ou offline: o app segue igual
+Conectado à equipe (Configurações > Equipe): envia pela RPC com o código da equipe e o admin (GCID + nome). Sem conexão,
+cai no INSERT antigo com a chave publicável do `.env` (SUPABASE_URL/SUPABASE_KEY, nunca logadas). Sem o pacote, sem URL/chave ou offline: o app segue igual
 e os registros ficam na fila local (arquivo cifrado ao lado do app, ignorado no git). Nunca levanta.
 """
 import logging
@@ -30,7 +30,7 @@ def iniciar():
         try:
             from dotenv import load_dotenv
             from toxigarga_core.cofre import Cofre
-            from toxigarga_core.history import EnvioEmSegundoPlano, EnviadorSupabase, FilaEnvio, HistoricoStore
+            from toxigarga_core.history import EnvioEmSegundoPlano, FilaEnvio, HistoricoStore, conexao
 
             base = raiz_dados()
             load_dotenv(dotenv_path=os.path.join(base, ".env"))
@@ -41,12 +41,12 @@ def iniciar():
                 cofre = Cofre.abrir_ou_criar(caminho_chave, proteger=False)
             store = HistoricoStore(os.path.join(base, ARQUIVO_FILA), cofre)
             bg = None
-            url, chave = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY")
-            if url and chave:
-                bg = EnvioEmSegundoPlano(FilaEnvio(store, EnviadorSupabase(url, chave)))
+            enviador = conexao.criar_enviador(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
+            if enviador is not None:
+                bg = EnvioEmSegundoPlano(FilaEnvio(store, enviador))
                 bg.iniciar()
             else:
-                log.info("Histórico na nuvem desativado: SUPABASE_URL/SUPABASE_KEY ausentes (fila local ativa).")
+                log.info("Histórico na nuvem desativado: PC não conectado à equipe e sem SUPABASE_URL/SUPABASE_KEY (fila local ativa).")
             _estado = (store, bg)
         except ImportError:
             log.info("toxigarga_core/dotenv não instalado; histórico na nuvem desativado.")
@@ -72,3 +72,23 @@ def registrar(tipo, alvo, payload=None, admin_id=""):
     except Exception:
         log.exception("Falha ao registrar no histórico")
         return False
+
+
+def reiniciar():
+    """A conexão com a equipe mudou: refaz o envio na próxima gravação (pendentes ficam na fila local)."""
+    global _estado, _tentado
+    with _lock:
+        estado, _estado, _tentado = _estado, None, False
+    if estado and estado[1]:
+        try:
+            estado[1].parar(2.0)
+        except Exception:
+            log.exception("Falha ao parar o envio do histórico")
+    iniciar()
+
+
+try:
+    from toxigarga_core.history import conexao as _conexao
+    _conexao.ao_mudar(reiniciar)
+except ImportError:
+    pass

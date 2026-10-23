@@ -7,7 +7,9 @@ Só monta controles e calcula textos (via analise_report). NÃO envia nada à pl
 chama `ao_simular(payload)`, que na primeira versão abre a tela de confirmação em modo simulação.
 """
 import math
+import re
 import threading
+import unicodedata
 from types import SimpleNamespace
 
 import flet as ft
@@ -25,6 +27,12 @@ ACOES = [("nada", "Nada"), ("alerta", "Alerta"), ("1", "C1"), ("2", "C2"), ("3",
 OPCOES_RESULTADO = ["Inválido", "Insuficiente", "Alerta", "Cartão 1", "Cartão 2", "Cartão 3", "Banido"]
 PROVA_REPORT = "report"
 PROVA_NOVA = "nova"
+
+# Tela enxuta da Análise (decisão do Celso): a validação é feita fora do software e aqui só se registra a punição.
+# True = a tela monta o painel simplificado; False volta ao painel completo (segmentos, antecedentes,
+# resultado/comentário, checklist), que continua no código sem alteração. Os testes do painel completo o pedem
+# com `simplificado=False` (o padrão de `construir_painel`).
+ANALISE_SIMPLIFICADA = True
 
 
 def _acao_de(valor):
@@ -136,6 +144,99 @@ def _bloco(titulo, filhos, direita=None):
                              vertical_alignment=ft.CrossAxisAlignment.CENTER)] + filhos, spacing=8)
 
 
+ESPERA_NOVA_TENTATIVA = (5.0, 15.0, 45.0)   # segundos até cada nova tentativa de buscar um nick que falhou
+
+
+def ids_sem_nick(dados):
+    """IDs do report que ainda não têm nick (reportante e reportados), sem repetir. Usado para buscar já na chegada."""
+    ids = []
+    reportante = str(dados.get("perfil_reportante") or "").strip()
+    if reportante and not str(dados.get("nick_reportante") or "").strip():
+        ids.append(reportante)
+    ids += [str(j["id"]).strip() for j in dados.get("jogadores", []) if j.get("id") and not str(j.get("nick") or "").strip()]
+    return list(dict.fromkeys(ids))
+
+
+def identificacao_report(dados, consultar=None, ao_nick=None):
+    """Identificação discreta do report, na ordem Reportante · Partida · Reportados. Cada pessoa é o NICK em cima e o
+    ID pequeno embaixo; sem nick (carregando ou falhou) mostra só o ID. Partida: só o ID, nunca o link. Some o que faltar.
+    O nick que faltar é pedido a `consultar(jid, entregar)` por `carregar()` (uma vez) e entra quando chegar; se a busca
+    falhar, fica o ID e tenta de novo (ESPERA_NOVA_TENTATIVA). `ao_nick(jid, nick)` avisa quem mais mostra o jogador.
+    Devolve SimpleNamespace(controle=Row|None, definir_nick=fn, carregar=fn)."""
+    pessoas = {}    # jid -> [registro, ...] (o mesmo ID pode aparecer em dois grupos)
+
+    def _pessoa(jid, nick):
+        t_nick = ft.Text(nick or jid, size=13, color=TEXT_MAIN, selectable=True)
+        t_id = ft.Text(jid, size=10, color=TEXT_MUTED, selectable=True, visible=bool(nick))
+        pessoas.setdefault(jid, []).append({"nick": nick, "t_nick": t_nick, "t_id": t_id})
+        return ft.Column([t_nick, t_id], spacing=0)
+
+    def _rotulo(texto):
+        return ft.Text(f"{texto}:", size=12, color=TEXT_MUTED)
+
+    grupos = []   # (peso na linha, alinhamento, conteúdo): lado a lado, esquerda · centro · direita
+    reportante = str(dados.get("perfil_reportante") or "").strip()
+    if reportante:
+        grupos.append((3, ft.alignment.top_left, ft.Row(
+            [_rotulo("Reportante"), _pessoa(reportante, str(dados.get("nick_reportante") or "").strip())],
+            spacing=6, tight=True, vertical_alignment=ft.CrossAxisAlignment.START)))
+    m_partida = re.search(r"\d+", str(dados.get("id_partida") or ""))
+    if m_partida:
+        grupos.append((2, ft.alignment.top_center, ft.Row(
+            [_rotulo("Partida"), ft.Text(m_partida.group(0), size=13, color=TEXT_MAIN, selectable=True)],
+            spacing=6, tight=True, vertical_alignment=ft.CrossAxisAlignment.START)))
+    reportados = [(str(j["id"]).strip(), str(j.get("nick") or "").strip()) for j in dados.get("jogadores", []) if j.get("id")]
+    if reportados:
+        grupos.append((4, ft.alignment.top_right, ft.Row(
+            [_rotulo("Reportados" if len(reportados) > 1 else "Reportado"),
+             ft.Row([_pessoa(jid, nick) for jid, nick in reportados], spacing=16, wrap=True, tight=True)],
+            spacing=6, tight=True, vertical_alignment=ft.CrossAxisAlignment.START)))
+    if not grupos:
+        return SimpleNamespace(controle=None, definir_nick=lambda jid, nick: None, carregar=lambda: None)
+
+    def definir_nick(jid, nick):
+        nick = str(nick or "").strip()
+        if not nick:
+            return
+        for reg in pessoas.get(str(jid), []):
+            if reg["nick"] != nick:
+                reg["nick"] = nick
+                reg["t_nick"].value = nick
+                reg["t_id"].visible = True
+                for t in (reg["t_nick"], reg["t_id"]):
+                    try:
+                        t.update()
+                    except Exception:
+                        pass  # ainda fora da página (montagem/testes)
+        if ao_nick is not None:
+            ao_nick(str(jid), nick)
+
+    def _pedir(jid, tentativa=0):
+        def _chegou(info):
+            info = info or {}
+            if info.get("nick"):
+                definir_nick(jid, info["nick"])
+            elif info.get("erro") and tentativa < len(ESPERA_NOVA_TENTATIVA):
+                # falha de rede/sessão/navegador ocupado: mantém o ID e tenta de novo depois (o erro não fica no cache)
+                timer = threading.Timer(ESPERA_NOVA_TENTATIVA[tentativa], _pedir, args=(jid, tentativa + 1))
+                timer.daemon = True
+                timer.start()
+        consultar(jid, _chegou)
+
+    iniciado = {"sim": False}
+
+    def carregar():
+        if consultar is None or iniciado["sim"]:
+            return
+        iniciado["sim"] = True
+        for jid in [jid for jid, regs in pessoas.items() if not any(r["nick"] for r in regs)]:
+            _pedir(jid)
+
+    return SimpleNamespace(controle=ft.Row([ft.Container(content=g, expand=peso, alignment=alinh) for peso, alinh, g in grupos],
+                                           spacing=16, vertical_alignment=ft.CrossAxisAlignment.START),
+                           definir_nick=definir_nick, carregar=carregar)
+
+
 def _chip_neutro(texto):
     return ft.Container(content=ft.Text(str(texto), size=12, weight=ft.FontWeight.BOLD, color=TEXT_MAIN),
                         bgcolor=BG_INPUT, border_radius=999, padding=ft.padding.symmetric(horizontal=10, vertical=3))
@@ -149,12 +250,17 @@ def _dado(rotulo, valor):
 
 
 def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, aviso_dia="", copiar=None, abrir=None,
-                     consultar=None, hoje=None, abrir_report=None, copiar_url=None, ao_rolar=None):
+                     consultar=None, hoje=None, abrir_report=None, copiar_url=None, ao_rolar=None, simplificado=False, consultar_nick=None):
     """`dados` = extrair_dados_report(...). `nome_admin()` devolve o nome atual (primeiro nome do staff).
     `copiar(link)` e `abrir(url)` são dos botões dos links de prova (a página real faz a cópia e abre o navegador).
     `consultar(jid, entregar)` lê nick e antecedentes em segundo plano (antecedentes.LeitorAntecedentes).
     `abrir_report()` abre o report na GC e `copiar_url()` copia o link dele (botões de ícone no topo).
-    `ao_rolar(chave)` rola a lista até o cartão com essa `key` (ex.: o próximo jogador pendente)."""
+    `ao_rolar(chave)` rola a lista até o cartão com essa `key` (ex.: o próximo jogador pendente).
+    `simplificado=True` monta só punição por jogador, prova, descrição opcional e o botão de concluir."""
+    if simplificado:
+        return construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simular, copiar=copiar, abrir=abrir,
+                                        abrir_report=abrir_report, copiar_url=copiar_url, ao_rolar=ao_rolar,
+                                        consultar_nick=consultar_nick)
     copiar = copiar or (lambda texto: None)
     abrir = abrir or (lambda url: None)
     abrir_report = abrir_report or (lambda: None)
@@ -690,13 +796,15 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
     _atualizar_contador()
 
     # ---- áreas do painel: topo fixo, corpo que rola, rodapé fixo ----
+    ident = identificacao_report(dados).controle   # painel completo: o card de cada jogador já lê os nicks
     topo = ft.Container(
         content=ft.Row([
-            ft.Row([
+            ft.Column([ft.Row([
                 ft.Text(f"#{report_id}", size=24, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
                 *([_chip_neutro(dados["tipo_report"])] if dados.get("tipo_report") else []),
                 *([_chip_neutro(dados["modo_jogo"])] if dados.get("modo_jogo") else []),
-            ], spacing=12, run_spacing=4, wrap=True, expand=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ], spacing=12, run_spacing=4, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                *([ident] if ident is not None else [])], spacing=2, expand=True),
             ft.Column([txt_contador_topo, barra_prog], spacing=4, horizontal_alignment=ft.CrossAxisAlignment.END),
             _icone(ft.Icons.OPEN_IN_NEW_ROUNDED, "Abrir este report na GC", lambda e: abrir_report()),
             _icone(ft.Icons.LINK_ROUNDED, "Copiar o link deste report", lambda e: copiar_url()),
@@ -749,3 +857,264 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
                            btn_final=btn_final, txt_contador=txt_contador, txt_faltam=txt_faltam, definir_prova=definir_prova,
                            usar_nas_demais=usar_nas_demais, definir_modo_comentario=definir_modo_comentario,
                            aplicar_antecedentes=aplicar_antecedentes)
+
+
+def _sem_acento(texto):
+    return unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode().lower().strip()
+
+
+def motivo_sugerido(tipo_report, motivos):
+    """Id do motivo de punição que combina com o "Tipo de Report" (igual, sem acento/caixa, ou contido). None = escolher."""
+    tipo = _sem_acento(tipo_report)
+    if not tipo:
+        return None
+    for mid, rotulo in motivos:
+        if _sem_acento(rotulo) == tipo:
+            return mid
+    achados = [mid for mid, rotulo in motivos if _sem_acento(rotulo) in tipo or tipo in _sem_acento(rotulo)]
+    return achados[0] if len(achados) == 1 else None
+
+
+def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simular, copiar=None, abrir=None,
+                             abrir_report=None, copiar_url=None, ao_rolar=None, consultar_nick=None):
+    """Painel enxuto: punição de cada jogador, link da prova, descrição opcional, adicionar jogador e concluir.
+
+    Não há etapas de conferência, antecedentes, resultado/comentário manual nem checklists (a análise é feita fora do
+    software). Devolve as mesmas áreas (`topo`, `corpo`, `rodape`) e o mesmo `payload()` do painel completo, então o
+    botão final chama `ao_simular(payload)` exatamente como antes. -REP, resultado e comentário saem das regras
+    automáticas de `analise_report`."""
+    copiar = copiar or (lambda texto: None)
+    abrir_report = abrir_report or (lambda: None)
+    copiar_url = copiar_url or (lambda: None)
+    jogadores = []
+    cartoes = ft.Column(spacing=10)
+    msg = ft.Text("", size=13, color=COLOR_DANGER, selectable=True)
+    faixa_erro = ft.Container(
+        content=ft.Row([ft.Icon(ft.Icons.ERROR_OUTLINE_ROUNDED, size=18, color=COLOR_DANGER), msg], spacing=8,
+                       vertical_alignment=ft.CrossAxisAlignment.START),
+        visible=False, bgcolor=DANGER_BG, border=ft.border.only(left=ft.BorderSide(4, COLOR_DANGER)), border_radius=8,
+        padding=ft.padding.symmetric(horizontal=12, vertical=8))
+    from modulos.garga.core import MOTIVOS_PUNICAO
+    # motivo do formulário de punição da plataforma: só é exigido para cartão (o ban usa o motivo fixo do Garga)
+    dd_motivo = ft.Dropdown(options=[ft.dropdown.Option(key=v, text=t) for v, t in MOTIVOS_PUNICAO],
+                            value=motivo_sugerido(dados.get("tipo_report"), MOTIVOS_PUNICAO),
+                            hint_text="Motivo da punição (obrigatório para cartão)", **estilo_campo)
+    tf_prova = ft.TextField(hint_text="Cole o link da prova", **estilo_campo)
+    tf_descricao = ft.TextField(**dict(estilo_campo, multiline=True, min_lines=2, max_lines=5,
+                                       hint_text="O que aconteceu (opcional)"))
+    tf_extra = ft.TextField(hint_text="ID do jogador", width=160, **estilo_campo)
+    txt_faltam = ft.Text("", size=13, color=COLOR_WARN)
+    icone_motivo = ft.Icon(ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED, size=18, color=COLOR_WARN)
+    btn_final = ft.FilledButton(
+        "Concluir", icon=ft.Icons.CHECK_ROUNDED, height=48, width=200, disabled=True,
+        tooltip="Escolha a punição de cada jogador e cole a prova",
+        style=ft.ButtonStyle(
+            bgcolor={ft.ControlState.DISABLED: BTN_OFF_BG, ft.ControlState.DEFAULT: COLOR_ACCENT},
+            color={ft.ControlState.DISABLED: BTN_OFF_FG, ft.ControlState.DEFAULT: BG_BASE},
+            shape=ft.RoundedRectangleBorder(radius=12)))
+
+    def _atualizar(*controles):
+        for c in controles:
+            try:
+                c.update()
+            except Exception:
+                pass  # controle ainda fora da página (montagem/testes)
+
+    def _definir_msg(texto):
+        msg.value = texto
+        faixa_erro.visible = bool(texto)
+        _atualizar(msg, faixa_erro)
+
+    def _pares():
+        return [(j["id"], _acao_de(j["acao"])) for j in jogadores if j["acao"] is not None]
+
+    def _com_punicao():
+        return any(j["acao"] not in (None, "nada") for j in jogadores)
+
+    def _faltas():
+        """O que ainda impede de concluir (vazio = pronto)."""
+        if not jogadores:
+            return ["Adicione ao menos um jogador"]
+        sem_acao = [j["id"] for j in jogadores if j["acao"] is None]
+        faltas = []
+        if sem_acao:
+            faltas.append("Escolha a punição de: " + ", ".join(sem_acao))
+        if _com_punicao() and not (tf_prova.value or "").strip():
+            faltas.append("Cole o link da prova")
+        if any(isinstance(_acao_de(j["acao"]), int) for j in jogadores) and not dd_motivo.value:
+            faltas.append("Escolha o motivo da punição")
+        return faltas
+
+    def recalcular(*_):
+        for j in jogadores:
+            j["selo"].value = _selo_acao(j["acao"])
+            j["selo"].color = TEXT_MAIN if j["acao"] is not None else TEXT_MUTED
+            j["cartao"].border = ft.border.only(left=ft.border.BorderSide(4, COLOR_WARN if j["acao"] is None else COLOR_SUCCESS))
+            _atualizar(j["selo"], j["cartao"])
+        faltas = _faltas()
+        pronto = not faltas
+        txt_faltam.value = "Pronto para concluir" if pronto else faltas[0]
+        txt_faltam.color = COLOR_SUCCESS if pronto else COLOR_WARN
+        icone_motivo.name = ft.Icons.CHECK_CIRCLE_ROUNDED if pronto else ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED
+        icone_motivo.color = COLOR_SUCCESS if pronto else COLOR_WARN
+        btn_final.disabled = not pronto
+        btn_final.tooltip = ("Registra a punição (modo simulação: nada é enviado à plataforma)" if pronto
+                             else "Escolha a punição de cada jogador e cole a prova")
+        if pronto:
+            _definir_msg("")
+        _atualizar(txt_faltam, icone_motivo, btn_final)
+
+    def _jogador(jid):
+        return next(x for x in jogadores if x["id"] == str(jid))
+
+    def definir_acao(jid, valor):
+        j = _jogador(jid)
+        j["acao"] = str(valor)
+        j["seg"].selected = {str(valor)}
+        recalcular()
+
+    def remover(jid):
+        j = _jogador(jid)
+        jogadores.remove(j)
+        cartoes.controls.remove(j["cartao"])
+        _atualizar(cartoes)
+        recalcular()
+
+    def adicionar(jid, nick="", extra=False):
+        jid = str(jid).strip()
+        if not jid or any(j["id"] == jid for j in jogadores):
+            return False
+        j = {"id": jid, "nick": nick, "acao": None, "extra": extra}
+
+        def _mudou(e, it=j):
+            v = _selecionado(e)
+            if v is not None:
+                it["acao"] = v
+                recalcular()
+            elif it["acao"] is not None:   # clicar de novo na ação escolhida não a desfaz
+                it["seg"].selected = {str(it["acao"])}
+                _atualizar(it["seg"])
+
+        j["seg"] = Segmentos(ACOES, None, _mudou)
+        j["selo"] = ft.Text("Sem decisão", size=13, weight=ft.FontWeight.BOLD, color=TEXT_MUTED)
+        j["tx_nick"] = ft.Text(nick or jid, size=15, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True)
+        j["tx_id"] = ft.Text(jid, size=11, color=TEXT_MUTED, selectable=True, visible=bool(nick))
+        titulo = [ft.Column([j["tx_nick"], j["tx_id"]], spacing=0)]
+        titulo.append(ft.Container(expand=True))
+        titulo.append(j["selo"])
+        if extra:
+            titulo.append(ft.IconButton(ft.Icons.CLOSE_ROUNDED, icon_size=16, width=32, height=32, tooltip="Remover jogador",
+                                        icon_color=TEXT_MUTED, on_click=lambda e, i=jid: remover(i)))
+        j["cartao"] = ft.Container(
+            content=ft.Column([ft.Row(titulo, spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER), j["seg"]],
+                              spacing=10),
+            bgcolor=BG_CARD, border_radius=12, padding=ft.padding.only(left=14, right=14, top=10, bottom=12),
+            border=ft.border.only(left=ft.border.BorderSide(4, COLOR_WARN)), key=f"jog-{jid}")
+        jogadores.append(j)
+        cartoes.controls.append(j["cartao"])
+        return True
+
+    def ao_adicionar_extra(e):
+        if adicionar(tf_extra.value, extra=True):
+            tf_extra.value = ""
+            _atualizar(tf_extra, cartoes)
+            recalcular()
+
+    for jog in dados.get("jogadores", []):
+        adicionar(jog["id"], jog.get("nick", ""))
+
+    def payload():
+        pares = _pares()
+        try:
+            comentario = ar.gerar_comentario(nome_admin() or "", pares) if pares else ""
+        except ValueError:
+            comentario = ""
+        itens = []
+        prova = (tf_prova.value or "").strip()
+        for j in jogadores:
+            nivel = _acao_de(j["acao"]) if j["acao"] is not None else None
+            com_acao = j["acao"] not in (None, "nada")
+            itens.append({
+                "id": j["id"], "acao": nivel,
+                "rep": ar.rep_automatico(nivel) if isinstance(nivel, int) else None,
+                "prova": PROVA_NOVA if com_acao else "", "nova_prova": prova if com_acao else "",
+                "observacao": (tf_descricao.value or "").strip() if com_acao else "",
+            })
+        return {
+            "report_id": report_id, "nome": (nome_admin() or "").strip(), "motivo": dados.get("tipo_report", ""),
+            "partida": dados.get("id_partida", ""), "jogadores": itens,
+            "resultado": (ar.resultado_sugerido([a for _, a in pares]) if pares else None) or "Sem punição",
+            "comentario": comentario,
+            # dados para APLICAR a punição de verdade (modulos.toxi.aplicar_punicoes)
+            "aplicavel": True, "prova": prova, "descricao": (tf_descricao.value or "").strip(),
+            "motivo_id": dd_motivo.value or "", "reportante_id": dados.get("perfil_reportante", ""),
+        }
+
+    def simular(e=None):
+        faltas = _faltas()
+        if faltas:
+            _definir_msg("\n".join(faltas))
+            return
+        _definir_msg("")
+        ao_simular(payload())
+
+    btn_final.on_click = simular
+    tf_prova.on_change = recalcular
+    dd_motivo.on_change = recalcular
+    tf_extra.on_submit = ao_adicionar_extra
+    recalcular()
+
+    def _icone(icone, dica, ao_clicar):
+        return ft.IconButton(icon=icone, icon_size=16, tooltip=dica, on_click=ao_clicar, width=32, height=32,
+                             icon_color=TEXT_MUTED, style=ft.ButtonStyle(padding=0))
+
+    def _nick_chegou(jid, nick):
+        """O nick buscado em segundo plano também entra no cartão do jogador (nick em cima, ID embaixo)."""
+        j = next((x for x in jogadores if x["id"] == jid), None)
+        if j is None or j["nick"] == nick:
+            return
+        j["nick"] = nick
+        j["tx_nick"].value = nick
+        j["tx_id"].visible = True
+        _atualizar(j["tx_nick"], j["tx_id"])
+
+    ident_report = identificacao_report(dados, consultar_nick, ao_nick=_nick_chegou)
+    identificacao = ident_report.controle
+    topo = ft.Container(
+        content=ft.Row([
+            ft.Column([ft.Text(f"#{report_id}", size=24, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
+                       *([identificacao] if identificacao is not None else [])], spacing=2, expand=True),
+            _icone(ft.Icons.OPEN_IN_NEW_ROUNDED, "Abrir este report na GC", lambda e: abrir_report()),
+            _icone(ft.Icons.LINK_ROUNDED, "Copiar o link deste report", lambda e: copiar_url()),
+        ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        padding=ft.padding.symmetric(horizontal=24, vertical=16))
+
+    corpo = ft.Column([
+        _bloco("Punição por jogador", [
+            cartoes,
+            ft.Row([tf_extra, ft.OutlinedButton("Adicionar jogador", icon=ft.Icons.PERSON_ADD_ROUNDED,
+                                                on_click=ao_adicionar_extra, tooltip="Mais um jogador a punir")], spacing=10),
+        ]),
+        _bloco("Motivo da punição", [dd_motivo]),
+        _bloco("Link da prova", [tf_prova]),
+        _bloco("Descrição (opcional)", [tf_descricao]),
+    ], spacing=24)
+
+    rodape = ft.Container(
+        content=ft.Column([
+            faixa_erro,
+            ft.Row([ft.Container(content=ft.Row([icone_motivo, txt_faltam], spacing=8), expand=True,
+                                 padding=ft.padding.symmetric(horizontal=4, vertical=6)),
+                    btn_final], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        ], spacing=12),
+        bgcolor=BG_CARD, padding=ft.padding.symmetric(horizontal=24, vertical=16),
+        shadow=ft.BoxShadow(blur_radius=16, offset=ft.Offset(0, -4), color="#00000040"))
+
+    controle = ft.Column([topo, corpo, rodape], spacing=0)
+    painel = SimpleNamespace(controle=controle, payload=payload, simular=simular, adicionar=adicionar, jogadores=jogadores,
+                           msg=msg, recalcular=recalcular, definir_acao=definir_acao, topo=topo, corpo=corpo, rodape=rodape,
+                           faixa_erro=faixa_erro, btn_final=btn_final, txt_faltam=txt_faltam, tf_prova=tf_prova,
+                           tf_descricao=tf_descricao, dd_motivo=dd_motivo, simplificado=True,
+                           carregar_nicks=ident_report.carregar)
+    ident_report.carregar()   # o nick que faltar é buscado já (serviço em segundo plano com cache), sem esperar clique
+    return painel

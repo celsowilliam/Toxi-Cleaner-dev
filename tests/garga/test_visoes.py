@@ -59,10 +59,11 @@ def app_stub(monkeypatch):
 def test_criar_visoes_contrato_e_ordem(app_stub):
     page = app_stub
     vs = visoes.criar_visoes(page, ctx=None)
-    assert [v.id for v in vs] == ["garga.scanner", "garga.enforcement", "garga.registros", "garga.config"]
-    assert [v.rotulo for v in vs[:3]] == ["Scanner", "Punição", "Registros"]
+    assert [v.id for v in vs] == ["garga.scanner", "garga.enforcement", "garga.registros", "garga.historico", "garga.config"]
+    assert [v.rotulo for v in vs[:4]] == ["Scanner", "Punição", "Registros", "Histórico da equipe"]
     assert all(isinstance(v.controle, ft.Control) and v.icone for v in vs)
-    assert vs[3].secao_config is True and not any(v.secao_config for v in vs[:3])
+    assert vs[4].secao_config is True and not any(v.secao_config for v in vs[:4])
+    assert vs[3].ao_mostrar is not None   # o histórico carrega da nuvem ao abrir
     # os módulos não mexem na janela nem fazem page.add
     assert page.adicionados == [] and page.title == "intocado" and page.bgcolor is None and page.theme is None
 
@@ -71,7 +72,7 @@ def test_punicao_e_uma_tela_so_com_todos_os_modos_no_dropdown(app_stub):
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
     assert "garga.toxicidade" not in vs and "garga.alerta" not in vs
     app = CRIADOS[-1]
-    assert [o.key for o in app.cb_modo.options] == [MODO_SMURF, core.MODO_COMPARTILHAMENTO, core.MODO_INVERSAO,
+    assert [o.key for o in app.cb_modo.options] == [MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO, core.MODO_COMPARTILHAMENTO, core.MODO_INVERSAO,
                                                    MODO_TOXICIDADE, MODO_ALERTA]
     for modo, frame in ((MODO_TOXICIDADE, app.frame_tox), (MODO_ALERTA, app.frame_alerta), (MODO_SMURF, app.frame_smurf)):
         app.cb_modo.value = modo
@@ -205,13 +206,13 @@ def test_cores_de_fundo_e_borda_vem_do_tema_do_app():
     assert (styles.BORDER_COLOR, styles.BORDER_HOVER) == (tema.BORDER_COLOR, tema.BORDER_HOVER)
 
 
-def test_campo_link_da_prova_oculto_so_no_ban_por_smurf(app_stub):
+def test_campo_link_da_prova_so_na_toxicidade(app_stub):
     app = gmain.GargaApp(app_stub)
     assert app.txt_prova.hint_text == "Cole o link da prova"
     assert "brigat" not in app.txt_prova.hint_text.lower()
     assert app.cb_modo.value == MODO_SMURF and app.bloco_prova.visible is False
-    for modo, esperado in ((MODO_SMURF, False), (core.MODO_INVERSAO, True), (core.MODO_COMPARTILHAMENTO, True),
-                           (MODO_TOXICIDADE, True), (MODO_ALERTA, True), (MODO_SMURF, False)):
+    for modo, esperado in ((MODO_SMURF, False), (core.MODO_INVERSAO, False), (core.MODO_COMPARTILHAMENTO, False),
+                           (MODO_TOXICIDADE, True), (MODO_ALERTA, False), (MODO_SMURF, False)):
         app.cb_modo.value = modo
         app._on_mudar_modo()
         assert app.bloco_prova.visible is esperado, modo
@@ -232,6 +233,16 @@ def test_validacao_da_prova_por_modo(app_stub):
     app.txt_prova.value = "https://antigo"
     cfg, _ = app._ler_config_banimento()
     assert cfg["prova"] == ""
+    # Inversão, Compartilhamento e Alerta: sem campo de prova, nada digitado antes vale nem bloqueia
+    app.txt_prova.value = "https://antigo"
+    for modo, preenche in ((core.MODO_INVERSAO, lambda: (setattr(app.txt_inv_atual, "value", "111111"),
+                                                         setattr(app.txt_inv_nova, "value", "222222"))),
+                           (core.MODO_COMPARTILHAMENTO, lambda: setattr(app.txt_comp_ids, "value", "333333"))):
+        app.cb_modo.value = modo
+        app._on_mudar_modo()
+        preenche()
+        cfg, _ = app._ler_config_banimento()
+        assert cfg["prova"] == "", modo
     # Toxicidade continua exigindo o link
     app.cb_modo.value = MODO_TOXICIDADE
     app._on_mudar_modo()
@@ -329,7 +340,7 @@ def test_registro_salvo_de_toxicidade_guarda_nivel_e_prova(app_stub, monkeypatch
     app._ev_registro_salvo("456", "Smurf", "Banida")
     tox, smurf = app.historico_permanente
     assert tox["nivel"] == "3" and tox["prova"] == "https://p/x" and "nivel" not in smurf
-    assert chamadas[0][1]["payload_extra"] == {"nivel": "3"} and chamadas[1][1]["payload_extra"] is None
+    assert chamadas == []   # a nuvem é gravada pelo motor (com todo o contexto), não mais por este evento da tela
 
 
 def test_punicao_de_toxicidade_nao_entra_no_placar_de_smurf():
@@ -337,10 +348,208 @@ def test_punicao_de_toxicidade_nao_entra_no_placar_de_smurf():
     assert core.INFO_TOX_PUNICAO["conta"] is None and core.INFO_TOX_BAN["conta"] is None
     eventos = []
     falso = SimpleNamespace(stats={"smurfs": 0, "principais": 0}, admin_id="1", fila=SimpleNamespace(put=eventos.append),
-                            smurfs_executadas=[], prova="https://p/y", _nivel=lambda alvo: "4")
+                            smurfs_executadas=[], prova="https://p/y", _nivel=lambda alvo: "4",
+                            _historico_nuvem=lambda alvo, info: None)
     core.GargaEnforcer._registrar(falso, "999", core.INFO_TOX_PUNICAO)
     core.GargaEnforcer._registrar(falso, "998", core.INFO_TOX_BAN)
     assert falso.stats == {"smurfs": 0, "principais": 0}
     salvos = [e for e in eventos if e[0] == "registro_salvo"]
     assert salvos[0] == ("registro_salvo", "999", "Toxicidade", "Punida", {"nivel": "4", "prova": "https://p/y"})
     assert salvos[1][4]["nivel"] == "ban"
+
+
+# --- Ban por Smurf: principal opcional e sem punição ---
+
+def _enforcer(**k):
+    base = dict(modo=MODO_SMURF, main_id="", smurfs_ids=["222"], obs_principal="", obs_smurfs="", admin_id="9",
+                nivel_punicao="2 (10 dias)", main_inativa=False, fila_eventos=None, evento_login=None, invisivel=False)
+    base.update(k)
+    return core.GargaEnforcer(**base)
+
+
+def _tipos(plano):
+    return [(alvo, [a["tipo"] for a in acoes]) for alvo, acoes, _ in plano]
+
+
+def test_a_smurf_com_principal_pune_as_duas_contas():
+    # mesmo que alguém peça para não punir, o tipo "Ban por Smurf" sempre pune a principal informada
+    for k in ({}, {"punir_principal": False}):
+        plano = _enforcer(main_id="111", **k)._montar_plano()
+        assert _tipos(plano) == [("222", ["ban"]), ("111", ["punicao"])]
+        assert plano[0][2] is core.INFO_SMURF and plano[1][2] is core.INFO_PRINCIPAL
+        assert plano[1][1][0]["reason"] == core.MOTIVO_SMURF_ID
+        assert f"{core.GC_LINK_PUBLICO}/player/111" in plano[0][1][0]["nota"]
+
+
+def test_b_smurf_sem_punicao_com_principal_e_um_ban_e_uma_observacao_sem_punicao():
+    assert core.MODO_SMURF_SEM_PUNICAO != MODO_SMURF
+    # mesmo pedindo punir_principal=True, neste tipo a principal nunca é punida
+    plano = _enforcer(modo=core.MODO_SMURF_SEM_PUNICAO, main_id="111", punir_principal=True)._montar_plano()
+    assert _tipos(plano) == [("222", ["ban"]), ("111", ["observacao"])]
+    assert plano[0][2] is core.INFO_SMURF_SEM_PUNICAO and plano[0][2]["registro"] != core.INFO_SMURF["registro"]
+    assert plano[1][2] is core.INFO_PRINCIPAL_OBS and plano[1][2]["conta"] is None  # fora do placar de punições
+    assert plano[1][1][0]["texto"] == (
+        f"Conta secundária: {core.GC_LINK_PUBLICO}/player/222 (sem punição na principal por conta do tempo)")
+    assert f"{core.GC_LINK_PUBLICO}/player/111" in plano[0][1][0]["nota"]
+    assert sum(a["tipo"] == "punicao" for _, ac, _ in plano for a in ac) == 0
+
+
+def test_c_motor_sem_principal_so_bane_a_secundaria_caminho_oculto_da_tela():
+    # caminho mantido no motor, mas a tela exige os dois IDs (ver teste da tela)
+    for modo in (MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO):
+        plano = _enforcer(modo=modo)._montar_plano()
+        assert _tipos(plano) == [("222", ["ban"])], modo
+        assert "Conta principal" not in plano[0][1][0]["nota"]
+
+
+def test_tela_smurf_exige_principal_e_secundaria_nos_dois_tipos(app_stub):
+    app = gmain.GargaApp(app_stub)
+    app.txt_admin_id.value = "42"
+    avisos = []
+    app._toast = lambda msg, tipo="info": avisos.append(msg)
+    for modo in (MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO):
+        app.cb_modo.value = modo
+        app._on_mudar_modo()
+        # falta a principal -> bloqueia e diz qual campo faltou
+        app.txt_main_id.value, app.txt_smurfs.value = "", "222222"
+        assert app._ler_config_banimento() is None and "principal" in avisos[-1].lower(), modo
+        # principal inválida
+        app.txt_main_id.value = "lixo"
+        assert app._ler_config_banimento() is None and "inválido" in avisos[-1].lower(), modo
+        # falta a secundária
+        app.txt_main_id.value, app.txt_smurfs.value = "111111", ""
+        assert app._ler_config_banimento() is None and "secundária" in avisos[-1].lower(), modo
+        # os dois preenchidos
+        app.txt_smurfs.value = "222222"
+        cfg, resumo = app._ler_config_banimento()
+        assert cfg["main_id"] == "111111" and cfg["smurfs_ids"] == ["222222"], modo
+    # sem punição: o enforcer não pune a principal; normal: pune (nível visível); a diferença está no seletor
+    assert cfg["modo"] == core.MODO_SMURF_SEM_PUNICAO and cfg["punir_principal"] is False and "SEM punição" in resumo[0]
+    assert app.col_nivel.visible is False and app.chk_main_inativa.visible is False
+    app.cb_modo.value = MODO_SMURF
+    app._on_mudar_modo()
+    cfg, resumo = app._ler_config_banimento()
+    assert cfg["punir_principal"] is True and "cartão" in resumo[0] and app.col_nivel.visible is True
+    assert [o.key for o in app.cb_modo.options][:2] == [MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO]
+
+
+def _ev(v):
+    from types import SimpleNamespace
+    return SimpleNamespace(data=v)
+
+
+def test_observacao_abre_pelo_mouse_com_folga_antes_de_fechar(app_stub):
+    import time
+    app = gmain.GargaApp(app_stub)
+    for revela, caixa in ((app.revela_pri, app.box_obs_pri), (app.revela_smu, app.box_obs_smu),
+                          (app.revela_comp, app.box_obs_comp)):
+        assert revela.botao in revela.linha(80).controls and caixa.height == 0
+        assert revela.botao.height == revela.principal.height == 80   # botão acompanha a altura do campo
+        revela.ATRASO_FECHAR = 0.15
+        revela.ao_hover_botao(_ev("true"))
+        assert caixa.height == revela.ALTURA and caixa.opacity == 1
+        revela.ao_hover_botao(_ev("false"))                    # tira o mouse do botão...
+        assert caixa.height == revela.ALTURA                   # ...mas a caixa espera (dá para descer devagar)
+        revela.ao_hover_caixa(_ev("true"))                     # chegou na caixa a tempo: não fecha
+        time.sleep(0.3)
+        assert caixa.height == revela.ALTURA
+        revela.ao_hover_caixa(_ev("false"))
+        assert caixa.height == revela.ALTURA                   # ainda na folga
+        time.sleep(0.35)
+        assert caixa.height == 0 and caixa.opacity == 0        # passou a folga sem voltar: recolhe
+        revela.fechar()
+
+
+def test_clique_fixa_a_observacao_e_outro_clique_recolhe(app_stub):
+    app = gmain.GargaApp(app_stub)
+    revela, caixa = app.revela_pri, app.box_obs_pri
+    revela.ATRASO_FECHAR = 0
+    revela.ao_hover_botao(_ev("true"))
+    revela.ao_clicar_botao()                                   # clique: fixa
+    revela.ao_hover_botao(_ev("false"))                        # mouse sai: continua aberta
+    assert revela.fixo and caixa.height == revela.ALTURA
+    revela.ao_hover_botao(_ev("true"))
+    revela.ao_clicar_botao()                                   # clica de novo, com o mouse em cima: recolhe na hora
+    assert not revela.fixo and caixa.height == 0
+
+
+def test_com_texto_recolhida_o_botao_fica_com_contorno_branco(app_stub):
+    app = gmain.GargaApp(app_stub)
+    revela, caixa = app.revela_smu, app.box_obs_smu
+    revela.ATRASO_FECHAR = 0
+    revela.ao_clicar_botao()                                   # fixa e escreve
+    revela.obs.value = "pedido do jogador"
+    revela.atualizar()
+    assert caixa.height == revela.ALTURA and revela.botao.bgcolor is None   # aberta: sem destaque
+    revela.ao_clicar_botao()                                   # recolhe com texto escrito
+    assert caixa.height == 0
+    assert revela.botao.border.top.color == gmain.C.WHITE and revela.botao.border.top.width == 2
+    assert revela.seta.color == gmain.C.WHITE and revela.botao.bgcolor is not None   # contorno branco + fundo claro
+    revela.obs.value = ""
+    revela.atualizar()
+    assert revela.botao.border.top.width == 1 and revela.botao.bgcolor is None          # sem texto: botão normal
+    revela.fechar()
+
+
+# --- histórico em nuvem: quem fez o quê em quem ---
+@pytest.fixture
+def nuvem(monkeypatch):
+    from modulos.garga import nucleo
+    gravados = []
+    monkeypatch.setattr(nucleo, "registrar_historico",
+                        lambda tipo, alvo, status="", admin_id="", payload_extra=None:
+                        gravados.append(dict(tipo=tipo, alvo=alvo, status=status, admin_id=admin_id, **(payload_extra or {}))))
+    return gravados
+
+
+def _executar_registro(enf, plano_idx=None):
+    """Roda `_registrar` de cada passo do plano, como o motor faz depois de aplicar na plataforma."""
+    from types import SimpleNamespace
+    enf.fila = SimpleNamespace(put=lambda ev: None)
+    for alvo, _acoes, info in enf._montar_plano():
+        core.GargaEnforcer._registrar(enf, alvo, info)
+
+
+def test_nuvem_smurf_com_principal_registra_ban_da_secundaria_e_punicao_da_principal(nuvem, monkeypatch):
+    monkeypatch.setattr(core, "update_local_score", lambda *a: (0, 0))
+    enf = _enforcer(main_id="111", admin_id="42", nivel_punicao="3 (30 dias)")
+    _executar_registro(enf)
+    sec, pri = nuvem
+    assert (sec["tipo"], sec["alvo"], sec["status"], sec["admin_id"], sec["acao"]) == ("Smurf", "222", "Banida", "42", "ban")
+    assert sec["principal"] == "111" and sec["principal_punida"] is True and "nivel" not in sec
+    assert (pri["tipo"], pri["alvo"], pri["status"], pri["acao"], pri["nivel"]) == ("Principal", "111", "Punida", "cartao", "3")
+    assert pri["secundarias"] == ["222"] and pri["punida"] is True and pri["modo"] == core.MODO_SMURF
+
+
+def test_nuvem_smurf_sem_punicao_registra_ban_e_observacao_sem_nivel(nuvem, monkeypatch):
+    monkeypatch.setattr(core, "update_local_score", lambda *a: (0, 0))
+    enf = _enforcer(modo=core.MODO_SMURF_SEM_PUNICAO, main_id="111", admin_id="42")
+    _executar_registro(enf)
+    sec, pri = nuvem
+    assert (sec["tipo"], sec["acao"], sec["principal_punida"]) == ("Smurf (sem punição)", "ban", False)
+    assert (pri["tipo"], pri["status"], pri["acao"], pri["punida"]) == ("Principal (observação)", "Observada", "observacao", False)
+    assert "nivel" not in pri and pri["secundarias"] == ["222"]       # observação: nenhum cartão
+
+
+def test_nuvem_toxicidade_da_analise_leva_report_partida_reportante_nivel_e_quem_operou(nuvem):
+    enf = core.GargaEnforcer(
+        modo=core.MODO_TOXICIDADE, main_id="", smurfs_ids=["7", "8"], obs_principal="", obs_smurfs="", admin_id="42",
+        nivel_punicao="2", main_inativa=False, fila_eventos=None, evento_login=None, invisivel=True,
+        nivel_por_alvo={"7": "3", "8": core.NIVEL_BAN}, prova="https://youtu.be/x",
+        toxicidade={"motivo_id": "5", "descricao": "d", "partida_id": "999", "partida_txt": "999",
+                    "reportante_id": "55", "reportante_txt": "55"},
+        contexto={"origem": "analise", "report_id": "186033", "staff": "Celso"})
+    _executar_registro(enf)
+    cartao, ban = nuvem
+    assert (cartao["tipo"], cartao["alvo"], cartao["status"], cartao["nivel"], cartao["acao"]) == ("Toxicidade", "7", "Punida", "3", "cartao")
+    assert (ban["status"], ban["nivel"], ban["acao"]) == ("Banida", "ban", "ban")
+    for r in (cartao, ban):
+        assert (r["origem"], r["report_id"], r["staff"], r["partida"], r["reportante"], r["prova"], r["admin_id"]) ==             ("analise", "186033", "Celso", "999", "55", "https://youtu.be/x", "42")
+    assert cartao["motivo_id"] == "5"
+
+
+def test_nuvem_falha_ao_gravar_nunca_derruba_o_motor(monkeypatch):
+    from modulos.garga import nucleo
+    monkeypatch.setattr(nucleo, "registrar_historico", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("sem rede")))
+    enf = _enforcer(main_id="111")
+    core.GargaEnforcer._historico_nuvem(enf, "222", core.INFO_SMURF)   # não levanta

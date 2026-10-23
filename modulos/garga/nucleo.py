@@ -80,20 +80,19 @@ def iniciar_historico():
             from . import core  # tardio: core importa este módulo
             from dotenv import load_dotenv
             from toxigarga_core.cofre import Cofre, caminho_chave_garga
-            from toxigarga_core.history import (
-                EnvioEmSegundoPlano, EnviadorSupabase, FilaEnvio, HistoricoStore,
-            )
+            from toxigarga_core.history import EnvioEmSegundoPlano, FilaEnvio, HistoricoStore, conexao
 
             load_dotenv(dotenv_path=core.ENV_PATH)
             cofre = Cofre.abrir_ou_criar(caminho_chave_garga(core.APP_DIR), proteger=False)
             store = HistoricoStore(os.path.join(core.APP_DIR, ARQUIVO_FILA_HISTORICO), cofre)
             bg = None
-            url, chave = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY")
-            if url and chave:
-                bg = EnvioEmSegundoPlano(FilaEnvio(store, EnviadorSupabase(url, chave)))
+            # Conectado à equipe: RPC com o código do cofre (e o admin GCID+nome). Senão, o envio antigo pelo .env.
+            enviador = conexao.criar_enviador(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
+            if enviador is not None:
+                bg = EnvioEmSegundoPlano(FilaEnvio(store, enviador))
                 bg.iniciar()
             else:
-                log.info("Histórico na nuvem desativado: SUPABASE_URL/SUPABASE_KEY ausentes.")
+                log.info("Histórico na nuvem desativado: PC não conectado à equipe e sem SUPABASE_URL/SUPABASE_KEY.")
             _hist = (store, bg)
         except ImportError:
             log.info("toxigarga_core não instalado; histórico na nuvem desativado.")
@@ -120,3 +119,24 @@ def registrar_historico(tipo, alvo, status="", admin_id="", payload_extra=None):
     except Exception:
         log.exception("Falha ao registrar no histórico da nuvem")
         return False
+
+
+def reiniciar_historico():
+    """A conexão com a equipe mudou (conectou, trocou o código ou desconectou): refaz o envio na próxima gravação.
+    Os registros pendentes ficam na fila local cifrada e seguem depois."""
+    global _hist, _hist_tentado
+    with _hist_lock:
+        estado, _hist, _hist_tentado = _hist, None, False
+    if estado and estado[1]:
+        try:
+            estado[1].parar(2.0)
+        except Exception:
+            log.exception("Falha ao parar o envio do histórico")
+    iniciar_historico()
+
+
+try:  # o app avisa quando a conexão com a equipe muda
+    from toxigarga_core.history import conexao as _conexao
+    _conexao.ao_mudar(reiniciar_historico)
+except ImportError:
+    pass

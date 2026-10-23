@@ -11,6 +11,7 @@ Toxicidade e Alerta NÃO são mais visões: são modos do formulário de Puniç�
 """
 import flet as ft
 
+from . import historico_equipe
 from .main import GargaApp
 
 try:  # contrato do shell (app/contexto.py)
@@ -31,6 +32,11 @@ except ImportError:  # pragma: no cover - fora do app unificado
         acao: Optional[Callable[[], None]] = None
         secao_config: bool = False
         dica: str = ""
+        aba_de: str = ""
+        rotulo_aba: str = ""
+        icone_aba: Any = None
+        ordem_aba: int = 0
+        badge: Optional[Callable[[], Optional[int]]] = None
 
 
 def criar_visoes(page: ft.Page, ctx=None):
@@ -38,6 +44,7 @@ def criar_visoes(page: ft.Page, ctx=None):
     histórico/nuvem segue em nucleo.py (iniciada pelo shell ou pelo main())."""
     app = GargaApp(page, ctx)
     fechar = app.encerrar  # idempotente: pode ser chamado por qualquer visão
+    historico = historico_equipe.construir(page)
 
     visoes = [
         Visao("garga.scanner", "Scanner", ft.Icons.RADAR, app.controle_scanner(),
@@ -49,6 +56,10 @@ def criar_visoes(page: ft.Page, ctx=None):
               dica="Ban por smurf, compartilhamento, inversão, toxicidade e alerta"),
         Visao("garga.registros", "Registros", ft.Icons.FOLDER_OPEN, app.controle_registros(),
               ao_fechar=fechar, dica="Placar na nuvem, sessão e links"),
+        # O histórico da equipe é aba da página "Histórico" do shell (sem item próprio no menu).
+        Visao("garga.historico", "Histórico da equipe", ft.Icons.HISTORY, historico.controle, ao_mostrar=historico.ao_mostrar,
+              dica="Quem baniu e quem puniu quem (nuvem, toda a equipe)",
+              aba_de="historico", rotulo_aba="Equipe", icone_aba=ft.Icons.GROUPS_ROUNDED, ordem_aba=2),
         Visao("garga.config", "Garga Intel", ft.Icons.TUNE, app.controle_modo_fantasma(),
               ao_fechar=fechar, secao_config=True, dica="Modo Fantasma do robô do Garga"),
     ]

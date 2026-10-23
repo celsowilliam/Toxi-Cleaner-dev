@@ -5,9 +5,11 @@ Fonte: logs/processed_reports.csv (uma linha por report processado em cada rodad
 1. Chave única = ID do report (`report_numero`, só dígitos). Rodadas repetidas do mesmo ID não somam.
 2. STATUS = o da linha mais RECENTE do ID. Motivo: o último veredito é o estado atual do report
    (ex.: caiu em "Revisão manual" numa rodada e foi validado na seguinte).
-3. DATA = o dia local em que o ID foi tratado pela PRIMEIRA vez (o `timestamp` do CSV é gravado em hora local
-   da máquina). Motivo: o dashboard mede trabalho feito por dia; refazer o mesmo report depois não pode inflar
-   um dia nem puxar o report para outro dia.
+3. DATA = o dia em que o REPORTE foi feito (coluna `data_report`, DD/MM/AAAA). Reportes dos dias 5 e 6
+   tratados no dia 10 contam nos dias 5 e 6, não acumulam no dia 10. Só há fallback para o dia em que o ID foi
+   tratado pela PRIMEIRA vez (o `timestamp` do CSV, hora local) quando a linha não tem `data_report` legível
+   (dados antigos); esses casos ficam contados em `Base.sem_data_report`. Refazer o mesmo report depois não
+   pode inflar um dia nem puxá-lo para outro dia.
 4. IDs de teste são ignorados: IDs com menos de 4 dígitos (os reports reais da GC têm 6). O CSV atual tem dois
    deles (301 e 302, com link fictício) que respondiam por ~30% das linhas.
 5. Categorias: o `resultado` gravado mudou de formato ao longo das versões ("válido ✅", "Válido", "inválido ❌",
@@ -83,6 +85,10 @@ class ReportUnico:
     ultima: datetime         # linha mais recente
     rodadas: int             # quantas linhas o CSV tem desse ID
     mudou: bool              # o resultado mudou entre rodadas
+    data_report: Optional[date] = None   # dia em que o reporte foi feito; None = dado antigo sem a data
+    staff: str = ""          # quem tratou (linha mais recente)
+    motivo: str = ""         # motivo/tags gravados na linha mais recente
+    links: tuple = ()        # links de prova encontrados (linha mais recente)
 
 
 @dataclass
@@ -92,11 +98,19 @@ class Base:
     linhas_invalidas: int = 0
     linhas_de_teste: int = 0
     ids_de_teste: int = 0
+    sem_data_report: int = 0     # reports únicos sem data do reporte (usam a data de tratamento)
 
 
 def _parse_ts(texto: Any) -> Optional[datetime]:
     try:
         return datetime.strptime(str(texto).strip()[:19], "%Y-%m-%d %H:%M:%S")
+    except (ValueError, TypeError):
+        return None
+
+
+def _parse_data_report(texto: Any) -> Optional[date]:
+    try:
+        return datetime.strptime(str(texto).strip()[:10], "%d/%m/%Y").date()
     except (ValueError, TypeError):
         return None
 
@@ -109,7 +123,7 @@ def ler_csv(config) -> List[Dict[str, str]]:
 
 def unificar(registros: Iterable[Dict[str, Any]], ignorar_teste: bool = True) -> Base:
     """Colapsa as linhas do CSV em um `ReportUnico` por ID (regras no topo do módulo)."""
-    por_id: Dict[str, List[Tuple[datetime, int, str]]] = {}
+    por_id: Dict[str, List[Tuple[Any, ...]]] = {}
     base = Base(unicos=[])
     ids_teste = set()
     for ordem, r in enumerate(registros):
@@ -123,14 +137,21 @@ def unificar(registros: Iterable[Dict[str, Any]], ignorar_teste: bool = True) ->
             base.linhas_de_teste += 1
             ids_teste.add(rid)
             continue
-        por_id.setdefault(rid, []).append((ts, ordem, str(r.get("resultado", ""))))
+        por_id.setdefault(rid, []).append((ts, ordem, str(r.get("resultado", "")), _parse_data_report(r.get("data_report")),
+                                           str(r.get("staff", "") or ""), str(r.get("motivo", "") or ""),
+                                           tuple(l.strip() for l in str(r.get("links_encontrados", "") or "").split(" | ") if l.strip())))
     base.ids_de_teste = len(ids_teste)
     for rid, linhas in por_id.items():
         linhas.sort(key=lambda x: (x[0], x[1]))          # cronológico; empate: ordem do arquivo
         primeira, ultima = linhas[0][0], linhas[-1][0]
         resultado = linhas[-1][2]
+        # data do reporte: a da linha mais recente que a tem legível (o mesmo ID não muda de dia)
+        data_rep = next((l[3] for l in reversed(linhas) if l[3] is not None), None)
+        if data_rep is None:
+            base.sem_data_report += 1
         base.unicos.append(ReportUnico(
-            id=rid, grupo=normalizar_grupo(resultado), resultado=resultado, primeira=primeira, ultima=ultima,
+            id=rid, grupo=normalizar_grupo(resultado), resultado=resultado, primeira=primeira, ultima=ultima, data_report=data_rep,
+            staff=linhas[-1][4], motivo=linhas[-1][5], links=linhas[-1][6],
             rodadas=len(linhas), mudou=len({normalizar_grupo(l[2]) for l in linhas}) > 1))
     base.unicos.sort(key=lambda u: (u.primeira, u.id))
     return base
@@ -185,12 +206,14 @@ def _janela(periodo: str, hoje: date):
 
 def serie_periodo(unicos: Sequence[ReportUnico], periodo: str = "mes",
                   hoje: Optional[date] = None) -> List[Tuple[str, Dict[str, int]]]:
-    """[(rótulo, {grupo: qtd})] do mais antigo ao mais recente; cada report cai na barra da 1ª vez tratado."""
+    """[(rótulo, {grupo: qtd})] do mais antigo ao mais recente; cada report cai na barra do dia em que o REPORTE
+    foi feito (fallback: 1ª vez tratado). Na visão "dia" (barras por hora) a hora é a do tratamento."""
     hoje = hoje or datetime.now().date()
     chaves, rotulos, mapear = _janela(periodo, hoje)
     serie = {c: {g: 0 for g in CHAVES} for c in chaves}
     for u in unicos:
-        c = mapear(u.primeira)
+        ref = datetime.combine(u.data_report, u.primeira.time()) if u.data_report else u.primeira
+        c = mapear(ref)
         if c in serie:
             serie[c][u.grupo] += 1
     return [(rot, serie[c]) for c, rot in zip(chaves, rotulos)]

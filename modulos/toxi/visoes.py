@@ -17,9 +17,9 @@ from types import SimpleNamespace
 import flet as ft
 
 from app.contexto import Visao
-from app.tema import COLOR_ACCENT
+from app.tema import BTN_OFF_BG, BTN_OFF_FG, COLOR_ACCENT
 from toxigarga_core.seguranca import mascarar
-from modulos.toxi import caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
+from modulos.toxi import aplicar_punicoes, execucoes_equipe, leitor_nick, caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
 from modulos.toxi import toxi_flet as _tf
 from modulos.toxi.bot import rp
 from modulos.toxi.bot.runlog import ultima_limpeza_completa
@@ -43,6 +43,7 @@ def construir(page: ft.Page, ctx=None):
     config_data = carregar_config(fila_eventos)
     prefs = carregar_preferencias_usuario()
     worker_ativo = None
+    execucao_ativa = {"dados": None}      # limpeza em andamento (registrada na nuvem da equipe)
     dados_analise = {}   # report_id -> dados lidos da página do report (modo Analisar)
     paineis = {}         # report_id -> painel de análise já montado (não perde o que foi digitado)
     # Nick e antecedentes (punições, alertas, punição ativa): leitura em segundo plano, só leitura, cache por ID.
@@ -522,6 +523,8 @@ def construir(page: ft.Page, ctx=None):
         qtd = int(val_qtd.value.strip()) if val_qtd.value.strip().isdigit() else None
 
         nonlocal worker_ativo
+        if modo != "analisar":      # quem limpou o dia: registra o início na nuvem da equipe (se este PC estiver conectado)
+            execucao_ativa["dados"] = execucoes_equipe.iniciar(val_data.value.strip())
         worker_ativo = BotWorker(
             config_data, val_nome.value.strip(), val_inicial.value.strip(), val_data.value.strip(),
             val_nav.value, "auto" in val_modo.value.lower(), qtd, fila_eventos,
@@ -594,6 +597,9 @@ def construir(page: ft.Page, ctx=None):
                     atualizar_fino()
                 elif tipo == "dados_report":
                     dados_analise[ev[1]] = ev[2]
+                    # nick já na chegada do report (o mais recente é lido primeiro; cache por ID evita repetir)
+                    for jid_sem_nick in analise_painel.ids_sem_nick(ev[2]):
+                        leitor_nick.servico.pedir(jid_sem_nick, lambda info: None)
                 elif tipo == "processando":
                     processando["id"] = ev[1]
                     renderizar_lista()
@@ -606,6 +612,9 @@ def construir(page: ft.Page, ctx=None):
                     renderizar_card()
                 elif tipo == "fim":
                     processando["id"] = None
+                    if execucao_ativa["dados"]:     # 'completo' só se o dia inteiro foi tratado (sem parada antes do fim)
+                        execucoes_equipe.concluir(execucao_ativa["dados"], ev[1], not (len(ev) > 3 and ev[3]))
+                        execucao_ativa["dados"] = None
                     btn_init.text = "Limpar"
                     btn_init.tooltip = "Limpa o dia: invalida duplicados, hack e smurf e lista os reports"
                     btn_init.disabled = False
@@ -886,15 +895,34 @@ def construir(page: ft.Page, ctx=None):
             ft.Text(str(valor) if valor not in (None, "") else "—", size=14, color=cor, selectable=True),
         ], spacing=6)
 
+    def _consultar_nick(jid, entregar):
+        """Nick pelo serviço em tempo real (navegador oculto reutilizado, cache, mais recente primeiro); falha vai ao log."""
+        def _entregar(info):
+            if info and info.get("erro"):
+                add_log(f"⚠️ Não consegui ler o nick do jogador {jid} ({info['erro']}: {mascarar(str(info.get('detalhe') or ''))}). "
+                        f"O ID fica na tela e eu tento de novo.")
+            entregar(info)
+        leitor_nick.servico.pedir(jid, _entregar)
+
+    def _consultar_com_log(jid, entregar):
+        """Leitura do nick/antecedentes com o motivo da falha no log da tela (antes a falha era silenciosa)."""
+        def _entregar(info):
+            if info and info.get("erro"):
+                add_log(f"⚠️ Não consegui ler o jogador {jid} ({info['erro']}: {mascarar(str(info.get('detalhe') or ''))}). "
+                        f"O ID fica na tela e eu tento de novo.")
+            entregar(info)
+        leitor_antecedentes.consultar(jid, _entregar)
+
     def _painel_analise(rid, res):
         """Painel (um por report) com as áreas `topo`, `corpo` e `rodape`."""
         if rid not in paineis:
             dados = dados_analise.get(rid) or {"provas": res[2], "id_partida": res[5] if len(res) > 5 else "", "jogadores": []}
             paineis[rid] = analise_painel.construir_painel(
                 rid, dados, lambda: (val_inicial.value or "").strip(), estilo_campo, abrir_simulacao, aviso_dia["texto"],
-                copiar=copiar_link, abrir=abrir_link, consultar=leitor_antecedentes.consultar,
+                copiar=copiar_link, abrir=abrir_link, consultar=_consultar_com_log, consultar_nick=_consultar_nick,
                 abrir_report=lambda r=rid: abrir_report(r), copiar_url=lambda r=rid: copiar_url(r),
-                ao_rolar=lambda chave: detalhe_corpo.scroll_to(key=chave, duration=240, curve=ft.AnimationCurve.EASE_OUT))
+                ao_rolar=lambda chave: detalhe_corpo.scroll_to(key=chave, duration=240, curve=ft.AnimationCurve.EASE_OUT),
+                simplificado=analise_painel.ANALISE_SIMPLIFICADA)
         return paineis[rid]
 
     def _detalhe_erro_seguro(exc):
@@ -931,11 +959,11 @@ def construir(page: ft.Page, ctx=None):
         page.launch_url(url)   # navegador padrão do PC
 
     def abrir_simulacao(p):
-        """Confirmação em modo SIMULAÇÃO: mostra o que seria enviado, por jogador. Não envia nada."""
+        """Concluir a análise: mostra o que será feito por jogador e deixa APLICAR de verdade (com confirmação
+        explícita) ou só simular. Sem `p["aplicavel"]` (painel completo antigo) só há a simulação."""
         def _linha(txt, **kw):
             return ft.Text(txt, size=13, color=kw.pop("color", TEXT_MAIN), selectable=True, **kw)
-        linhas = [_linha("🧪 MODO SIMULAÇÃO: nada foi enviado à plataforma.", color=COLOR_WARN, weight=ft.FontWeight.BOLD),
-                  _linha(f"Report #{p['report_id']} · Partida {p['partida'] or '—'} · Motivo (tipo do report): {p['motivo'] or '—'}")]
+        linhas = [_linha(f"Report #{p['report_id']} · Partida {p['partida'] or '—'} · Motivo (tipo do report): {p['motivo'] or '—'}")]
         for j in p["jogadores"]:
             a = j["acao"]
             rotulo = f"Cartão {a} (-REP {j['rep']}%)" if isinstance(a, int) else {"ban": "Ban", "alerta": "Alerta", "nada": "Nada"}.get(a, str(a))
@@ -943,21 +971,124 @@ def construir(page: ft.Page, ctx=None):
             if a != "nada":   # cada jogador com ação tem a sua própria prova e observação
                 prova = f"nova prova: {j['nova_prova']}" if j["prova"] == "nova" else "prova do report"
                 linhas.append(_linha(f"    Prova: {prova}", color=TEXT_MUTED))
-                linhas.append(_linha(f"    Observação: {j['observacao']}"))
-        linhas += [_linha(f"Resultado: {p['resultado']}", weight=ft.FontWeight.BOLD), _linha(f"Comentário: {p['comentario']}")]
-        add_log(f"🧪 Simulação da análise do report #{p['report_id']}: nada enviado.")
-        analisados.add(p["report_id"])
-        atualizar_contadores()
-        renderizar_lista()
+                if j["observacao"]:
+                    linhas.append(_linha(f"    Descrição: {j['observacao']}"))
+        linhas += [_linha(f"Resultado: {p['resultado']}", weight=ft.FontWeight.BOLD)]
+        if p.get("comentario"):
+            linhas.append(_linha(f"Comentário: {p['comentario']}"))
 
-        def _fechar(e):
+        def _fechar(e=None):
             dlg.open = False
             page.update()
 
-        dlg = ft.AlertDialog(modal=True, title=ft.Text("Revisar análise (simulação)", weight=ft.FontWeight.BOLD),
-                             content=ft.Column(linhas, spacing=8, tight=True, width=520, scroll=ft.ScrollMode.AUTO),
-                             actions=[ft.TextButton("Fechar", on_click=_fechar)], bgcolor=BG_SURFACE,
-                             shape=ft.RoundedRectangleBorder(radius=12))
+        def _marcar_analisado():
+            analisados.add(p["report_id"])
+            atualizar_contadores()
+            renderizar_lista()
+
+        def _so_simular(e=None):
+            add_log(f"🧪 Simulação da análise do report #{p['report_id']}: nada enviado.")
+            _marcar_analisado()
+            _fechar()
+
+        dlg = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12))
+        aplicavel = bool(p.get("aplicavel"))
+        alvos = aplicar_punicoes.jogadores_aplicaveis(p) if aplicavel else []
+        if not aplicavel or not alvos:
+            aviso = ("Nenhum cartão ou ban para aplicar neste report." if aplicavel
+                     else "Modo simulação: nada é enviado à plataforma.")
+            linhas.insert(0, _linha("🧪 " + aviso, color=COLOR_WARN, weight=ft.FontWeight.BOLD))
+            dlg.title = ft.Text("Concluir análise", weight=ft.FontWeight.BOLD)
+            dlg.content = ft.Column(linhas, spacing=8, tight=True, width=520, scroll=ft.ScrollMode.AUTO)
+            dlg.actions = [ft.TextButton("Cancelar", on_click=_fechar),
+                           ft.FilledButton("Concluir sem aplicar", on_click=_so_simular)]
+            page.open(dlg)
+            return
+
+        for jid, rotulo in aplicar_punicoes.ignorados(p):
+            linhas.append(_linha(f"Jogador {jid}: {rotulo} — não será aplicado aqui.", color=TEXT_MUTED))
+        erro_txt = ft.Text("", size=13, color=COLOR_DANGER, selectable=True)
+        ciente = ft.Checkbox(label="Entendo que as punições serão aplicadas no site e não podem ser desfeitas por aqui",
+                             value=False)
+        btn_aplicar = ft.FilledButton("Aplicar de verdade", icon=ft.Icons.GAVEL_ROUNDED, disabled=True,
+                                      style=ft.ButtonStyle(bgcolor={ft.ControlState.DEFAULT: COLOR_DANGER,
+                                                                    ft.ControlState.DISABLED: BTN_OFF_BG},
+                                                           color={ft.ControlState.DEFAULT: BG_BASE,
+                                                                  ft.ControlState.DISABLED: BTN_OFF_FG}))
+        fantasma = ft.Switch(label="Modo fantasma (navegador escondido, fora da tela)", value=True, active_color=COLOR_BRAND)
+        btn_simular = ft.TextButton("Só simular", on_click=_so_simular, tooltip="Não aplica nada; só marca como analisado")
+        btn_cancelar = ft.TextButton("Cancelar", on_click=_fechar)
+        status = {jid: ft.Text(f"Jogador {jid}: aguardando", size=13, color=TEXT_MUTED) for jid, _ in alvos}
+        cabeca = ft.Text("", size=13, color=TEXT_MAIN, weight=ft.FontWeight.BOLD)
+
+        def _marcou(e):
+            btn_aplicar.disabled = not ciente.value
+            page.update()
+
+        ciente.on_change = _marcou
+        admin_id = ""
+        try:
+            from modulos.garga.core import load_local_prefs
+            admin_id = str((load_local_prefs() or {}).get("admin_id", ""))
+        except Exception:
+            pass
+
+        def _ao_evento(ev):
+            tipo = ev[0]
+            if tipo == "alvo" and ev[1] in status:
+                _, jid, estado, detalhe = ev
+                rotulo = {"pendente": "aguardando", "executando": "aplicando…", "concluido": "punição aplicada ✅",
+                          "ignorado": f"ignorado ({detalhe})", "falhou": f"FALHOU ({detalhe})",
+                          "interrompido": "interrompido"}.get(estado, estado)
+                status[jid].value = f"Jogador {jid}: {rotulo}"
+                status[jid].color = {"concluido": COLOR_SUCCESS, "falhou": COLOR_DANGER, "ignorado": COLOR_WARN}.get(estado, TEXT_MAIN)
+            elif tipo == "pedir_login":
+                cabeca.value = "A sessão expirou: faça o login no navegador que abriu. A aplicação continua sozinha depois."
+            elif tipo == "registro_salvo":
+                try:
+                    pass   # a nuvem é gravada pelo motor (com report, partida, reportante, nível e quem operou)
+                except Exception:
+                    pass
+            elif tipo == "erro":
+                cabeca.value = f"Erro: {ev[1]}"
+                cabeca.color = COLOR_DANGER
+                _terminou()
+            elif tipo == "fim_ban":
+                _terminou()
+            page.update()
+
+        def _terminou():
+            if all(("✅" in t.value) for t in status.values()):
+                cabeca.value = "Todas as punições foram aplicadas."
+                cabeca.color = COLOR_SUCCESS
+                add_log(f"⚖️ Análise do report #{p['report_id']}: punições aplicadas.")
+                _marcar_analisado()
+            else:
+                cabeca.color = COLOR_DANGER
+                cabeca.value = cabeca.value or "Algumas punições não foram aplicadas. Confira no site antes de repetir."
+                add_log(f"⚠️ Análise do report #{p['report_id']}: aplicação incompleta.")
+            dlg.actions = [ft.TextButton("Fechar", on_click=_fechar)]
+
+        def _aplicar(e=None):
+            p_aplicar = dict(p)
+            try:
+                aplicar_punicoes.executar(p_aplicar, _ao_evento, admin_id=admin_id, invisivel=fantasma.value,
+                                          staff=(val_nome.value or "").strip())
+            except aplicar_punicoes.ErroAplicacao as exc:
+                erro_txt.value = str(exc)
+                page.update()
+                return
+            add_log(f"⚖️ Aplicando as punições do report #{p['report_id']} (cartão/ban de verdade).")
+            dlg.title = ft.Text("Aplicando punições…", weight=ft.FontWeight.BOLD)
+            dlg.content = ft.Column([cabeca] + list(status.values()), spacing=8, tight=True, width=520)
+            dlg.actions = []
+            page.update()
+
+        btn_aplicar.on_click = _aplicar
+        dlg.title = ft.Text("Concluir análise", weight=ft.FontWeight.BOLD)
+        dlg.content = ft.Column(linhas + [ft.Divider(height=12), fantasma, ciente, erro_txt], spacing=8, tight=True, width=520,
+                                scroll=ft.ScrollMode.AUTO)
+        dlg.actions = [btn_cancelar, btn_simular, btn_aplicar]
         page.open(dlg)
 
     def renderizar_detalhe():
@@ -1080,9 +1211,15 @@ def construir(page: ft.Page, ctx=None):
     # ==========================================
     # PÁGINA: HISTÓRICO GC (dashboard; código em historico_visoes.py)
     # ==========================================
-    hist_ui = historico_visoes.construir_historico(page, config_data)
+    hist_ui = historico_visoes.construir_historico(page, config_data, abrir_report=abrir_report, copiar_url=copiar_url)
     pagina_estatisticas = hist_ui.pagina
     atualizar_estatisticas = hist_ui.atualizar
+
+    def reports_hoje():
+        """Reports limpos hoje (contador discreto da aba 'Reports GC')."""
+        from datetime import date
+        hoje = date.today().strftime("%d/%m/%Y")
+        return sum(1 for i in hist_ui.reports.estado["itens"] if i.get("data_report") == hoje)
 
     # ==========================================
     # PÁGINA: CONFIGURAÇÕES
@@ -1154,6 +1291,10 @@ def construir(page: ft.Page, ctx=None):
 
     def ao_fechar():
         """Para o robô com segurança (o fechamento da janela é do shell)."""
+        try:
+            leitor_nick.servico.encerrar(esperar=3)   # fecha o navegador oculto do nick
+        except Exception:
+            traceback.print_exc()
         w = worker_ativo
         if w is not None and w.is_alive():
             try:
@@ -1168,10 +1309,10 @@ def construir(page: ft.Page, ctx=None):
     except Exception:
         pass
     return SimpleNamespace(
-        pagina_triagem=pagina_triagem, pagina_rp_partida=rp_ui.pagina_partida, pagina_rp_jogador=rp_ui.pagina_jogador,
+        txt_logs=txt_logs, pagina_triagem=pagina_triagem, pagina_rp_partida=rp_ui.pagina_partida, pagina_rp_jogador=rp_ui.pagina_jogador,
         rp_ocupado=rp_ui.ocupado, rp_ao_fechar=rp_ui.ao_fechar, pagina_estatisticas=pagina_estatisticas,
         pagina_config=pagina_config,
-        atualizar_estatisticas=atualizar_estatisticas, atualizar_layout_colunas=atualizar_layout_colunas,
+        atualizar_estatisticas=atualizar_estatisticas, reports_hoje=reports_hoje, atualizar_layout_colunas=atualizar_layout_colunas,
         robo_ocupado=robo_ocupado, ao_fechar=ao_fechar,
         iniciar_triagem=iniciar_triagem, iniciar_analise=iniciar_analise, val_nome=val_nome,
         btn_init=btn_init, btn_analisar=btn_analisar, txt_aviso_dia=txt_aviso_dia,
@@ -1214,7 +1355,9 @@ def criar_visoes(page: ft.Page, ctx=None):
               dica="Devolver ou retirar RP no perfil de um jogador"),
         Visao(id="toxi.historico", rotulo="Histórico GC", icone=ft.Icons.BAR_CHART_ROUNDED,
               controle=h.pagina_estatisticas, ao_mostrar=h.atualizar_estatisticas,
-              dica="Histórico GC: resultados e motivos de invalidação"),
+              dica="Histórico GC: resultados e motivos de invalidação",
+              aba_de="historico", rotulo_aba="Reports GC", icone_aba=ft.Icons.FLAG_ROUNDED, ordem_aba=1,
+              badge=h.reports_hoje),
         # Seção de configuração: o shell a coloca na página Configurações (não aparece no menu).
         Visao(id="toxi.config", rotulo="ToxiCleaner", icone=ft.Icons.SETTINGS_ROUNDED,
               controle=h.pagina_config, secao_config=True,
