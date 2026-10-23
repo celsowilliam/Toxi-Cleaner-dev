@@ -778,7 +778,13 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     fundo = ft.Container(content=area, expand=True, bgcolor=T.BG_BASE, image=T.fundo_grade())
     page.add(ft.Row([menu, alca, fundo], expand=True, spacing=0, vertical_alignment=ft.CrossAxisAlignment.STRETCH))
     mostrar("inicio")
-    equipe_ui.avisar_primeira_vez(page)      # 1ª abertura sem conexão: pede código da equipe + GCID + nome (uma vez)
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        # Conexão obrigatória: sem código validado o app fica bloqueado nesse diálogo (só interface; a proteção dos dados é o
+        # servidor). Já conectado abre normal, mesmo sem internet; código revogado/trocado bloqueia de novo.
+        from toxigarga_core.history import conexao as _conexao
+
+        _bloqueio = equipe_ui.exigir_conexao(page)
+        _conexao.ao_revogar(_bloqueio.revogado)
     return {"ctx": ctx, "modulos": modulos, "por_id": por_id, "mostrar": mostrar, "menu": menu, "area": area,
             "envoltorios": envoltorios, "itens": itens, "encerrar": encerrar,
             "ao_evento_janela": ao_evento_janela, "robo_rodando": _robo_rodando,

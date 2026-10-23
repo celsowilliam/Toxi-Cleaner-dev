@@ -71,3 +71,6 @@ backup_cofre/
 
 # Instaladores de bibliotecas baixados (nao sao codigo do app)
 *.whl
+
+# Servidor da equipe (URL + anon key de teste/producao): configuracao local, nunca versionada
+equipe_servidor.json

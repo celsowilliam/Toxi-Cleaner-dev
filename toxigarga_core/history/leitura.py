@@ -34,6 +34,11 @@ class LeitorHistorico:
         try:
             linhas = self._cliente.ler_historico(max(1, min(int(limite), LIMITE_MAXIMO)), modulo, desde)
         except AcessoNegado:
+            try:
+                from . import conexao
+                conexao.notificar_revogado()
+            except Exception:
+                pass
             raise SemPermissaoLeitura("o código da equipe não foi aceito pelo servidor") from None
         except LimiteExcedido:
             raise ErroTemporario("limite de leituras do servidor; tente de novo em instantes") from None

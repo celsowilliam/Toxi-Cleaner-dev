@@ -11,10 +11,15 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from .segredos import CofreSegredos
+from .servidor_equipe import servidor_equipe
+
+ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # o mesmo de tools/gerar_codigo_equipe.py (sem 0/O/1/I)
+TAMANHO_CODIGO = 20
 
 PREFIXO = "TG1."
 NOME_URL = "SUPABASE_URL"
@@ -25,6 +30,18 @@ NOME_PERFIL = "EQUIPE_PERFIL"   # {"gcid", "nome"} informados pelo admin (não �
 
 class ErroPareamento(Exception):
     """Mensagem sem o conteúdo da string/código."""
+
+
+class ErroFormatoCodigo(ErroPareamento):
+    """O que foi digitado não tem o formato do código da equipe (nem é uma string TG1.)."""
+
+
+class ErroServidorNaoConfigurado(ErroPareamento):
+    """O app não sabe a URL/anon key do servidor (ver servidor_equipe.py)."""
+
+
+class ErroSemInternet(ErroPareamento):
+    """Não deu para falar com o servidor."""
 
 
 @dataclass(frozen=True)
@@ -60,6 +77,42 @@ def ler_string(texto: str):
     return url, chave, codigo
 
 
+def _mensagem_http(status: int) -> str:
+    """Mensagem útil para uma resposta HTTP inesperada do servidor (sem chave nem código)."""
+    if status == 404:
+        return ("o servidor não tem a função da equipe (HTTP 404): confira a URL e se a migration 0003 foi aplicada "
+                "neste projeto")
+    if status in (401, 403):
+        return f"o servidor recusou a chave do app (HTTP {status}): confira a URL e a anon key configuradas"
+    if status >= 500 or status in (408, 425, 429):
+        return f"servidor da equipe indisponível agora (HTTP {status}): tente de novo em instantes"
+    return f"o servidor respondeu HTTP {status} em vez da validação: confira a URL e a anon key configuradas"
+
+
+def normalizar_codigo(texto: str) -> str:
+    """Código digitado -> ``XXXXX-XXXXX-XXXXX-XXXXX``. Aceita minúsculas, sem hífens, com espaços/hífens soltos.
+    Levanta ErroFormatoCodigo (sem eco do conteúdo) se não forem exatamente 20 caracteres do alfabeto do código."""
+    limpo = "".join(c for c in str(texto or "") if not c.isspace() and c not in "-–—_").upper()
+    if len(limpo) != TAMANHO_CODIGO or any(c not in ALFABETO for c in limpo):
+        raise ErroFormatoCodigo("formato do código inválido: são 20 letras e números, como XXXXX-XXXXX-XXXXX-XXXXX")
+    return "-".join(limpo[i:i + 5] for i in range(0, TAMANHO_CODIGO, 5))
+
+
+def resolver_entrada(texto: str, servidor=None):
+    """(url, chave, codigo) a partir do que o admin digitou: string TG1. (traz tudo) ou só o código (URL/anon key vêm
+    da configuração do app)."""
+    texto = (texto or "").strip()
+    if texto.upper().startswith(PREFIXO.upper()):
+        limpo = "".join(texto.split())
+        return ler_string(PREFIXO + limpo[len(PREFIXO):])     # base64url não tem espaços: quebras de linha coladas somem
+    codigo = normalizar_codigo(texto)
+    srv = (servidor or servidor_equipe)()
+    if srv is None:
+        raise ErroServidorNaoConfigurado(
+            "este app ainda não sabe o endereço do servidor da equipe (veja docs/ROTACAO_CODIGO.md, 'Configurar o app')")
+    return srv[0], srv[1], codigo
+
+
 def validar_identidade(gcid: str, nome: str):
     """(gcid, nome) normalizados ou ErroPareamento. Mesma regra do servidor: GCID 4 a 8 dígitos; nome 1 a 80."""
     from ..history.equipe import gcid_valido, nome_valido
@@ -89,7 +142,7 @@ def parear(texto: str, gcid: str, nome: str, cofre: Optional[CofreSegredos] = No
     ``validar(url, chave, codigo, gcid, nome)`` (padrão: ``ClienteEquipe.validar``). Se falhar, NADA é gravado.
     """
     cofre = cofre or CofreSegredos()
-    url, chave, codigo = ler_string(texto)
+    url, chave, codigo = resolver_entrada(texto)
     gcid, nome = validar_identidade(gcid, nome)
     if validar is None:
         from ..history import ClienteEquipe
@@ -102,9 +155,19 @@ def parear(texto: str, gcid: str, nome: str, cofre: Optional[CofreSegredos] = No
     except Exception as e:
         motivo = getattr(e, "erro", "")
         if motivo == "acesso_negado":
-            raise ErroPareamento("o servidor não aceitou este código da equipe (confira se é o atual)") from None
+            raise ErroPareamento("o servidor recusou este código da equipe (confira se é o atual)") from None
         if motivo in ("gcid_invalido", "nome_invalido"):
             raise ErroPareamento("o servidor não aceitou o GCID/nome informados") from None
+        texto_erro = str(e)
+        http = re.match(r"HTTP (\d{3})", texto_erro)
+        if http:
+            raise ErroPareamento(_mensagem_http(int(http.group(1)))) from None
+        if "rede indisponivel" in texto_erro:
+            raise ErroSemInternet("sem conexão com a internet ou servidor fora do ar: tente de novo") from None
+        if type(e).__name__ == "LimiteExcedido":
+            raise ErroPareamento("muitas tentativas seguidas: aguarde um pouco e tente de novo") from None
+        if "resposta inválida" in texto_erro:
+            raise ErroPareamento("o endereço configurado não respondeu como o servidor da equipe: confira a URL") from None
         raise ErroPareamento(f"não foi possível validar com o servidor ({type(e).__name__})") from None
     cofre.guardar(NOME_URL, url)
     cofre.guardar(NOME_CHAVE, chave)

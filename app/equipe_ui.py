@@ -1,6 +1,6 @@
 """Conexão do PC com a equipe: UMA vez, o admin informa o código da equipe, o seu GCID e o seu nome.
 
-Fica em Configurações > Equipe e, na primeira abertura sem conexão, num diálogo com o mesmo formulário ("Agora não" adia).
+Fica em Configurações > Equipe e, enquanto o PC não estiver conectado, num diálogo OBRIGATÓRIO com o mesmo formulário (sem "Agora não").
 O código vai direto para o cofre DPAPI do PC depois de o servidor validá-lo; nunca é exibido de volta, logado nem
 guardado em arquivo comum. Não há identificação do PC: o servidor registra o admin (GCID + nome), só como rótulo.
 Não existe troca/rotação do código aqui: isso é feito pelo dono, por SQL, fora do app (docs/ROTACAO_CODIGO.md).
@@ -16,7 +16,6 @@ import flet as ft
 
 from app import tema as T
 
-CHAVE_ADIADO = "shell.equipe_adiada"
 LARGURA_CARTAO = 420
 
 
@@ -64,9 +63,23 @@ def construir_formulario(page, ao_conectar: Optional[Callable[[], None]] = None,
     """Cartão centrado (largura máxima ~420): ícone, título, três campos em coluna, botão largo e estados claros.
     Funções injetáveis (testes sem cofre nem rede). Devolve SimpleNamespace(controle, ...)."""
     estilo = _estilo_campo()
-    campo_codigo = ft.TextField(label="Código da equipe", password=True, can_reveal_password=True, **estilo)
-    ajuda_codigo = ft.Text("Código único da equipe. Fica guardado só neste PC, protegido pelo Windows.", size=11,
-                           color=T.TEXT_MUTED)
+    campo_codigo = ft.TextField(label="Código da equipe", hint_text="XXXXX-XXXXX-XXXXX-XXXXX", password=True,
+                                can_reveal_password=True, **estilo)
+    AJUDA_CODIGO = "Código único da equipe. Fica guardado só neste PC, protegido pelo Windows."
+    AJUDA_STRING = "Cole a string de pareamento (começa com TG1.). Ela já traz o servidor e o código."
+    ajuda_codigo = ft.Text(AJUDA_CODIGO, size=11, color=T.TEXT_MUTED)
+    link_string = ft.TextButton("Tenho uma string de pareamento", style=ft.ButtonStyle(color=T.TEXT_MUTED),
+                                height=28)
+
+    def _alternar_string(e=None):
+        modo_string = link_string.text.startswith("Tenho")
+        campo_codigo.label = "String de pareamento" if modo_string else "Código da equipe"
+        campo_codigo.hint_text = "TG1.…" if modo_string else "XXXXX-XXXXX-XXXXX-XXXXX"
+        ajuda_codigo.value = AJUDA_STRING if modo_string else AJUDA_CODIGO
+        link_string.text = "Voltar a digitar só o código" if modo_string else "Tenho uma string de pareamento"
+        _atualizar()
+
+    link_string.on_click = _alternar_string
     campo_gcid = ft.TextField(label="Seu GCID", hint_text="só números (4 a 8 dígitos)",
                               keyboard_type=ft.KeyboardType.NUMBER, **estilo)
     campo_nome = ft.TextField(label="Seu nome", hint_text="como a equipe te conhece", **estilo)
@@ -100,7 +113,7 @@ def construir_formulario(page, ao_conectar: Optional[Callable[[], None]] = None,
                 alvo = "gcid"
             elif "nome" in baixo:
                 alvo = "nome"
-            elif "código" in baixo or "string" in baixo:
+            elif "código" in baixo or "string" in baixo:   # formato / recusado pelo servidor
                 alvo = "codigo"
             else:
                 alvo = None
@@ -113,7 +126,7 @@ def construir_formulario(page, ao_conectar: Optional[Callable[[], None]] = None,
             status.value = f"Conectado como {cfg.nome} (GCID {cfg.gcid})"
             status.color = T.COLOR_SUCCESS
             campo_gcid.value, campo_nome.value = cfg.gcid, cfg.nome
-            ajuda_codigo.value = "Deixe vazio para manter o código atual. Cole a string nova se o Celso trocou o código."
+            ajuda_codigo.value = "Deixe vazio para manter o código atual. Digite o código novo se ele foi trocado."
             btn_conectar.text = "Salvar"
             btn_desconectar.visible = True
         else:
@@ -132,7 +145,7 @@ def construir_formulario(page, ao_conectar: Optional[Callable[[], None]] = None,
         try:
             parear(texto, gcid, nome)
         except Exception as e:      # ErroPareamento já vem sem o código; qualquer outra só mostra o tipo
-            _definir_msg(str(e) if type(e).__name__ == "ErroPareamento" else f"Falha ao conectar ({type(e).__name__})", "erro")
+            _definir_msg(str(e) if "ErroPareamento" in [c.__name__ for c in type(e).__mro__] else f"Falha ao conectar ({type(e).__name__})", "erro")
         else:
             campo_codigo.value = ""
             _definir_msg("Conectado.", "sucesso")
@@ -152,7 +165,7 @@ def construir_formulario(page, ao_conectar: Optional[Callable[[], None]] = None,
         if not texto:                       # sem string nova: reaproveita o código já guardado (só troca o GCID/nome)
             cfg = carregar()
             if cfg is None:
-                _definir_msg("Cole o código da equipe.", "erro")
+                _definir_msg("Digite o código da equipe.", "erro")
                 _atualizar()
                 return
             from toxigarga_core.cofre import pareamento
@@ -192,13 +205,14 @@ def construir_formulario(page, ao_conectar: Optional[Callable[[], None]] = None,
     controle = ft.Container(
         width=LARGURA_CARTAO,
         content=ft.Column(
-            cabeca + [status, ft.Column([campo_codigo, ft.Container(ajuda_codigo, padding=ft.padding.only(left=4))],
-                                        spacing=6, tight=True), campo_gcid, campo_nome,
+            cabeca + [status, ft.Column([campo_codigo, ft.Container(ajuda_codigo, padding=ft.padding.only(left=4)),
+                                         ft.Row([link_string], alignment=ft.MainAxisAlignment.START)],
+                                        spacing=4, tight=True), campo_gcid, campo_nome,
                       ft.Row([btn_conectar]), linha_msg,
                       ft.Row([btn_desconectar], alignment=ft.MainAxisAlignment.CENTER)],
             spacing=14, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER))
     return SimpleNamespace(controle=controle, status=status, campo_codigo=campo_codigo, campo_gcid=campo_gcid,
-                           campo_nome=campo_nome, ajuda_codigo=ajuda_codigo, msg=msg, msg_icone=msg_icone, anel=anel, btn_conectar=btn_conectar,
+                           campo_nome=campo_nome, ajuda_codigo=ajuda_codigo, link_string=link_string, msg=msg, msg_icone=msg_icone, anel=anel, btn_conectar=btn_conectar,
                            btn_desconectar=btn_desconectar, conectar=_conectar,
                            desconectar=_desconectar, atualizar_status=_atualizar_status)
 
@@ -214,33 +228,115 @@ def secao(page, **kw):
     return cartao, form
 
 
-def avisar_primeira_vez(page, carregar=_estado_padrao, **kw):
-    """Na primeira abertura sem conexão, mostra o formulário num diálogo ('Agora não' adia). Nunca levanta."""
+def _revalidar_padrao(cfg) -> str:
+    """Pergunta ao servidor se o código guardado ainda vale: 'ok' | 'revogado' | 'indisponivel' (sem internet, erro do
+    servidor ou qualquer outra falha: NÃO bloqueia o staff)."""
     try:
-        if os.environ.get("PYTEST_CURRENT_TEST") or carregar() is not None:
-            return None
+        from toxigarga_core.history import AcessoNegado, ClienteEquipe
+
+        ClienteEquipe(cfg.url, cfg.chave, cfg.codigo, cfg.gcid, cfg.nome, timeout=10.0).validar()
+        return "ok"
+    except AcessoNegado:
+        return "revogado"
+    except Exception:
+        return "indisponivel"
+
+
+def _remover_codigo_padrao():
+    from toxigarga_core.cofre import pareamento
+
+    pareamento.desparear()
+
+
+def exigir_conexao(page, carregar=_estado_padrao, revalidar=_revalidar_padrao, remover_codigo=_remover_codigo_padrao,
+                   sincrono=False, **kw):
+    """Conexão OBRIGATÓRIA: enquanto este PC não estiver conectado (e o código validado), um diálogo modal sem botão de
+    saída cobre o app (clicar fora ou Esc não fecham: se fechar, reabre). Depois de validado uma vez e guardado no cofre,
+    o app abre direto nas próximas vezes, mesmo sem internet; só volta a bloquear se o servidor disser que o código foi
+    revogado/trocado. ATENÇÃO: é bloqueio de INTERFACE; a proteção real dos dados é o servidor (as RPC só respondem com
+    o código válido). Nunca levanta. Devolve SimpleNamespace(bloqueado(), bloquear(motivo), verificar())."""
+    estado = {"dlg": None, "motivo": ""}
+
+    def conectado():
         try:
-            if page.client_storage.get(CHAVE_ADIADO):
-                return None
+            return carregar() is not None
+        except Exception:
+            return False
+
+    def _fechar():
+        dlg = estado["dlg"]
+        if dlg is not None:
+            dlg.open = False
+        estado["dlg"] = None
+        try:
+            page.update()
         except Exception:
             pass
-        dlg = ft.AlertDialog(modal=True, bgcolor=T.BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=14))
-        form = construir_formulario(page, ao_conectar=lambda: (setattr(dlg, "open", False), page.update()),
-                                    carregar=carregar, **kw)
 
-        def _adiar(e):
+    def _abrir(motivo=""):
+        if estado["dlg"] is not None:
+            return
+        dlg = ft.AlertDialog(modal=True, bgcolor=T.BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=14))
+        form = construir_formulario(page, ao_conectar=_fechar, carregar=carregar, sincrono=sincrono, **kw)
+        if motivo:
+            form.status.value = motivo
+            form.status.color = T.COLOR_DANGER
+        dlg.content = form.controle
+        dlg.content_padding = ft.padding.only(left=28, right=28, top=24, bottom=24)
+
+        def _reabrir(e=None):          # Esc / clique fora: não sai enquanto não estiver conectado
+            if estado["dlg"] is dlg and not conectado():
+                dlg.open = True
+                try:
+                    page.update()
+                except Exception:
+                    pass
+
+        dlg.on_dismiss = _reabrir
+        estado["dlg"], estado["form"] = dlg, form
+        page.open(dlg)
+
+    def bloquear(motivo=""):
+        try:
+            _abrir(motivo)
+        except Exception:
+            pass
+
+    def _revogado():
+        try:
+            cfg = carregar()
+            remover_codigo()
+        except Exception:
+            cfg = None
+        bloquear("O código da equipe foi trocado ou revogado. Digite o código novo para continuar.")
+        form = estado.get("form")
+        if cfg is not None and form is not None:      # o admin só redigita o código
+            form.campo_gcid.value, form.campo_nome.value = cfg.gcid, cfg.nome
             try:
-                page.client_storage.set(CHAVE_ADIADO, True)
+                page.update()
             except Exception:
                 pass
-            dlg.open = False
-            page.update()
 
-        dlg.content = form.controle
-        dlg.content_padding = ft.padding.only(left=28, right=28, top=24, bottom=8)
-        dlg.actions = [ft.TextButton("Agora não", on_click=_adiar, style=ft.ButtonStyle(color=T.TEXT_MUTED))]
-        dlg.actions_alignment = ft.MainAxisAlignment.CENTER
-        page.open(dlg)
-        return dlg
-    except Exception:
-        return None
+    def verificar():
+        """Sem conexão: bloqueia. Conectado: confere o código com o servidor em segundo plano (rede fora = libera)."""
+        try:
+            cfg = carregar()
+        except Exception:
+            cfg = None
+        if cfg is None:
+            bloquear()
+            return
+
+        def _conferir():
+            if revalidar(cfg) == "revogado":
+                _revogado()
+
+        if sincrono:
+            _conferir()
+        else:
+            threading.Thread(target=_conferir, daemon=True).start()
+
+    controle = SimpleNamespace(bloqueado=lambda: estado["dlg"] is not None, bloquear=bloquear, verificar=verificar,
+                               revogado=_revogado, estado=estado)
+    verificar()
+    return controle

@@ -121,6 +121,11 @@ class EnviadorSupabase:
             return "ok"
         erro = str(dados.get("erro")) if isinstance(dados, dict) else ""
         if erro == "acesso_negado":
+            try:
+                from . import conexao
+                conexao.notificar_revogado()
+            except Exception:
+                pass
             raise ErroPermanente("código da equipe inválido ou revogado")
         if erro == "limite_excedido":
             return "temporario"

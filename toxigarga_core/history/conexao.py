@@ -67,3 +67,23 @@ def notificar_mudanca() -> None:
             o()
         except Exception:
             log.exception("Falha ao reiniciar o envio após mudar a conexão com a equipe")
+
+
+_ouvintes_revogado: List[Callable[[], None]] = []
+
+
+def ao_revogar(ouvinte: Callable[[], None]) -> None:
+    """Registra quem deve bloquear a interface quando o servidor disser que o código da equipe foi revogado/trocado."""
+    with _lock:
+        if ouvinte not in _ouvintes_revogado:
+            _ouvintes_revogado.append(ouvinte)
+
+
+def notificar_revogado() -> None:
+    with _lock:
+        ouvintes = list(_ouvintes_revogado)
+    for o in ouvintes:
+        try:
+            o()
+        except Exception:
+            log.exception("Falha ao tratar código da equipe revogado")

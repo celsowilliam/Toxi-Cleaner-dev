@@ -44,6 +44,21 @@ Você precisa de: o computador do Celso, o Python do projeto e o acesso ao Supab
    vai em **Configurações > Equipe**, cola a string nova e clica em **Salvar** (o GCID e o nome já estão preenchidos).
    Os registros que ficaram esperando na fila do PC são enviados depois que a conexão volta.
 
+## Configurar o app (URL e anon key do servidor)
+
+O staff digita só o **código** (`XXXXX-XXXXX-XXXXX-XXXXX`, em maiúsculas ou minúsculas, com ou sem hífens). Para isso o app precisa
+saber o endereço do servidor. A URL e a anon key são públicas por desenho, mas a anon key de TESTE não vai para o
+repositório. O app procura, nesta ordem:
+
+1. variáveis de ambiente `TOXI_EQUIPE_URL` e `TOXI_EQUIPE_CHAVE`;
+2. o arquivo `equipe_servidor.json` ao lado do `.exe` (ou na raiz do projeto), **ignorado pelo git**:
+   `{"url": "https://SEU-PROJETO.supabase.co", "chave": "SUA_ANON_KEY"}`;
+3. as constantes `SERVIDOR_URL`/`SERVIDOR_CHAVE` em `toxigarga_core/cofre/servidor_equipe.py` (o dono preenche no build
+   de PRODUÇÃO; vazias no repositório).
+
+O `config.json` não é usado para isso de propósito (ele é atualizado a partir do GitHub). A string `TG1.…` continua
+valendo: em "Tenho uma string de pareamento" ela traz o servidor e o código juntos.
+
 ## Se o código vazar ou alguém sair da equipe
 
 Faça os passos acima de novo. O código vazado deixa de funcionar assim que o SQL roda.
