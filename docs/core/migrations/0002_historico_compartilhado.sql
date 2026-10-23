@@ -1,3 +1,4 @@
+-- *** OBSOLETA: substituída pela 0003_equipe_codigo_unico.sql (código único + admin GCID/nome). NÃO APLICAR. ***
 -- Migration 0002 (v2): histórico compartilhado, placar e painel admin — tudo por RPC com código pessoal
 --
 -- NÃO APLICADA. Desenho: Trabalho/docs/historico_compartilhado.md. Sem credenciais neste arquivo.

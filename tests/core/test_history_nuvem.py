@@ -193,14 +193,15 @@ def test_segundo_plano_iniciar_duas_vezes_usa_uma_thread(store):
         bg.parar()
 
 
-# ---------------------------------------------------------------- modo RPC (código pessoal da equipe)
+# ---------------------------------------------------------------- modo RPC (código único da equipe + admin GCID/nome)
 CODIGO_FALSO = "tg_" + "cd" * 20
 
 
 def enviador_rpc(t, **kw):
     kw.setdefault("dormir", lambda s: None)
     kw.setdefault("aleatorio", lambda: 0.5)
-    return EnviadorSupabase(URL, CHAVE_FALSA, transporte=t, codigo=CODIGO_FALSO, **kw)
+    return EnviadorSupabase(URL, CHAVE_FALSA, transporte=t, codigo=CODIGO_FALSO,
+                            admin_gcid="1234567", admin_nome="Ana", **kw)
 
 
 def _ok():
@@ -214,6 +215,8 @@ def test_rpc_envia_codigo_no_corpo_e_nao_na_url():
     c = t.chamadas[0]
     assert c["url"] == f"{URL}/rest/v1/rpc/registrar_eventos" and CODIGO_FALSO not in c["url"]
     assert c["corpo"]["p_codigo"] == CODIGO_FALSO and c["corpo"]["p_eventos"][0]["id"] == l["id"]
+    assert (c["corpo"]["p_gcid"], c["corpo"]["p_nome"]) == ("1234567", "Ana")      # admin vai junto; sem PC/dispositivo
+    assert "dispositivo" not in json.dumps(c["corpo"]).lower()
     assert CODIGO_FALSO not in repr(enviador_rpc(t))
 
 

@@ -70,9 +70,9 @@ class EnviadorSupabase:
                  tentativas: int = 4, espera_base: float = 1.0, espera_max: float = 30.0,
                  dormir: Callable[[float], None] = time.sleep,
                  aleatorio: Callable[[], float] = random.random,
-                 codigo: Optional[str] = None) -> None:
-        """Com ``codigo`` (código pessoal da equipe) envia pela RPC ``registrar_eventos``; sem ele,
-        usa o INSERT direto antigo (só enquanto a escrita anônima não for fechada no servidor)."""
+                 codigo: Optional[str] = None, admin_gcid: str = "", admin_nome: str = "") -> None:
+        """Com ``codigo`` (código da equipe) envia pela RPC ``registrar_eventos`` junto com o admin (GCID + nome);
+        sem ele, usa o INSERT direto antigo (só enquanto a escrita anônima não for fechada no servidor)."""
         url = (url or "").strip().rstrip("/")
         if not chave or not url:
             raise ValueError("URL e chave sao obrigatorias")
@@ -80,6 +80,8 @@ class EnviadorSupabase:
         if not (url.startswith("https://") or local):
             raise ValueError("a URL do Supabase deve usar https")
         self._codigo = codigo or None
+        self._gcid = str(admin_gcid or "").strip()
+        self._nome = str(admin_nome or "").strip()
         if self._codigo:
             self._url = f"{url}/rest/v1/rpc/registrar_eventos"
         else:
@@ -119,6 +121,11 @@ class EnviadorSupabase:
             return "ok"
         erro = str(dados.get("erro")) if isinstance(dados, dict) else ""
         if erro == "acesso_negado":
+            try:
+                from . import conexao
+                conexao.notificar_revogado()
+            except Exception:
+                pass
             raise ErroPermanente("código da equipe inválido ou revogado")
         if erro == "limite_excedido":
             return "temporario"
@@ -127,7 +134,8 @@ class EnviadorSupabase:
     def _post(self, linhas: List[Dict[str, Any]]) -> str:
         """'ok' | 'duplicado' | 'rejeitado'. Levanta ErroTemporario/ErroPermanente."""
         if self._codigo:
-            corpo = json.dumps({"p_codigo": self._codigo, "p_eventos": linhas}, ensure_ascii=False).encode("utf-8")
+            corpo = json.dumps({"p_codigo": self._codigo, "p_gcid": self._gcid, "p_nome": self._nome,
+                                "p_eventos": linhas}, ensure_ascii=False).encode("utf-8")
         else:
             corpo = json.dumps(linhas, ensure_ascii=False).encode("utf-8")
         ultimo = "sem resposta"
