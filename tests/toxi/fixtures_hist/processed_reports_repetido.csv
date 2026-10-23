@@ -1,0 +1,68 @@
+﻿timestamp,report_numero,data_report,staff,resultado,motivo,links_encontrados
+2026-10-14 10:00:00,500001,14/10/2026,Staff Teste,Válido,Tóxico,https://exemplo.invalid/a
+2026-10-14 10:05:00,500001,14/10/2026,Staff Teste,Válido,Tóxico,https://exemplo.invalid/a
+2026-10-14 10:10:00,500001,14/10/2026,Staff Teste,Válido,Tóxico,https://exemplo.invalid/a
+2026-10-14 09:00:00,500002,14/10/2026,Staff Teste,Revisão Manual ⚠️,Racismo,
+2026-10-15 11:00:00,500002,14/10/2026,Staff Teste,válido ✅,Racismo,
+2026-10-14 15:30:00,500003,14/10/2026,Staff Teste,inválido ❌,Sem descrição,
+2026-10-14 15:40:00,500003,14/10/2026,Staff Teste,inválido ❌,Sem descrição,
+2026-10-15 08:00:00,500004,15/10/2026,Staff Teste,Inválido - Hack/Smurf ❌,Outros/Sem tags,
+2026-10-15 09:00:00,500004,15/10/2026,Staff Teste,Inválido - Hack/Smurf ❌,Outros/Sem tags,
+2026-10-16 09:00:00,500004,15/10/2026,Staff Teste,Hack,Outros/Sem tags,
+2026-10-15 08:10:00,500005,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 08:20:00,500006,15/10/2026,Staff Teste,Link sem acesso,Outros/Sem tags,https://exemplo.invalid/d
+2026-10-15 13:00:00,500007,15/10/2026,Staff Teste,Inválido - Duplicado ❌,Troll,
+2026-10-15 13:10:00,500008,15/10/2026,Staff Teste,Smurf,Outros/Sem tags,
+2026-10-15 13:20:00,500009,15/10/2026,Staff Teste,Cancelado 🛑,Antijogo,
+2026-10-15 07:00:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:01:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:02:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:03:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:04:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:05:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:06:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:07:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:08:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:09:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:10:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:11:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:12:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:13:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:14:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:15:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:16:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:17:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:18:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:19:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:20:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:21:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:22:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:23:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:24:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:25:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:26:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:27:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:28:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 07:29:00,301,15/10/2026,Staff Teste,válido ✅,Sem descrição,https://exemplo.invalid/x
+2026-10-15 06:00:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:01:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:02:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:03:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:04:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:05:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:06:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:07:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:08:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:09:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:10:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:11:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:12:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:13:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:14:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:15:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:16:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:17:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:18:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+2026-10-15 06:19:00,302,15/10/2026,Staff Teste,Sem provas,Sem descrição,
+data-quebrada,500010,15/10/2026,Staff Teste,Válido,,
+2026-10-15 14:00:00,,15/10/2026,Staff Teste,Válido,,

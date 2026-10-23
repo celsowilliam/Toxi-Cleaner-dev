@@ -1,0 +1,73 @@
+# === DADOS SENSÍVEIS & CHAVES DE API ===
+credenciais.py
+
+# === CONFIGURAÇÕES E DADOS LOCAIS DO USUÁRIO ===
+preferencias_user.json
+resumos/
+logs/
+*.log
+
+# === PERFIL DO NAVEGADOR (cookies/sessões) ===
+browser_profile/
+
+# === AMBIENTE VIRTUAL E CACHE DO PYTHON ===
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+
+# === COMPILAÇÃO DO PYINSTALLER (.EXE) ===
+build/
+dist/
+*.exe
+atualizador.bat
+novo_update.exe
+# === PERFIL DA CONTA USADA PELA CHECAGEM DO DRIVE ===
+browser_profile_drive/
+
+# === FERRAMENTAS DE AGENTES (locais) ===
+.claude/
+.maestri/
+
+# === SEGREDOS LOCAIS ===
+.env
+.env.*
+!.env.example
+*.key
+
+# === GARGA INTEL / NUCLEO (uniao das regras dos repos de origem) ===
+.venv-garga/
+.pytest_cache/
+*.egg-info/
+PerfilGarga/
+data/
+credentials*.json
+google-oauth-client.json
+.streamlit/secrets.toml
+*.db
+GargaBackup*/
+*.bak
+
+# Fila local cifrada do historico (dados do usuario)
+*.dat
+
+# Gerado por app/main.py --diagnostico
+diagnostico.txt
+
+# === SEGURANCA (Aegis): nada disto vai para o repositorio ===
+docs/amostras/
+*.claro.bak
+*.dpapi
+*.dpapi.bak
+segredos.dat
+*.pem
+*.p12
+*.pfx
+*.ed25519
+update*.key
+backup_cofre/
+.pgdata/
+
+# Instaladores de bibliotecas baixados (nao sao codigo do app)
+*.whl

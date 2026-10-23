@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html><head><title>Gamers Club - Dashboard</title></head><body>
+<nav><form action="/buscar" method="get"><input type="hidden" name="redirect" value="admins/membros/view"><input type="search" name="busca"></form></nav>
+<div class="row wrapper border-bottom white-bg page-heading"><div class="col-lg-12"><h2>Configurações</h2>
+<ol class="breadcrumb"><li><a href="/admins">Dashboard</a></li><li>Skill Level</li><li class="active"><strong>Jogadores da partida</strong></li></ol></div>
+<div class="col-lg-12"><div class="ibox float-e-margins"><div class="ibox-title"><h5>Jogadores da partida #9100001 . </h5></div>
+<form action="#" role="form" method="POST" name="saveRatingPointsWithMultiplePlayers">
+<div class="col-md-12"><div class="hr-line-dashed"></div><label>Time A: </label>
+<div class="row"><div class="col-md-3"><label>Jogador</label><input hidden name="playerId" value="9000001"><p> 9000001 </p></div>
+ <div class="col-md-3"><label>Pontos ganhos na partida</label><input readonly class="form-control" value="-12"></div>
+ <div class="col-md-3"><label>Rating points a serem adicionado</label><input name="ratingPoints" type="number" class="form-control"></div></div>
+<div class="row"><div class="col-md-3"><label></label><input hidden name="playerId" value="9000002"><p> 9000002 </p></div>
+ <div class="col-md-3"><label></label><input readonly class="form-control" value="-13"></div>
+ <div class="col-md-3"><label></label><input name="ratingPoints" type="number" class="form-control"></div></div>
+<div class="row"><div class="col-md-3"><label></label><input hidden name="playerId" value="9000003"><p> 9000003 </p></div>
+ <div class="col-md-3"><label></label><input readonly class="form-control" value="-12"></div>
+ <div class="col-md-3"><label></label><input name="ratingPoints" type="number" class="form-control"></div></div>
+<div class="row"><div class="col-md-3"><label></label><input hidden name="playerId" value="9000004"><p> 9000004 </p></div>
+ <div class="col-md-3"><label></label><input readonly class="form-control" value="-17"></div>
+ <div class="col-md-3"><label></label><input name="ratingPoints" type="number" class="form-control"></div></div>
+<div class="row"><div class="col-md-3"><label></label><input hidden name="playerId" value="9000005"><p> 9000005 </p></div>
+ <div class="col-md-3"><label></label><input readonly class="form-control" value="-9"></div>
+ <div class="col-md-3"><label></label><input name="ratingPoints" type="number" class="form-control"></div></div>
+</div>
+<div class="col-md-12"><div class="hr-line-dashed"></div><label>Time B: </label>
+<div class="row"><div class="col-md-3"><label>Jogador</label><input hidden name="playerId" value="9000006"><p> 9000006 </p></div>
+ <div class="col-md-3"><label>Pontos ganhos na partida</label><input readonly class="form-control" value="11"></div>
+ <div class="col-md-3"><label>Rating points a serem adicionado</label><input name="ratingPoints" type="number" class="form-control"></div></div>
+<div class="row"><div class="col-md-3"><label></label><input hidden name="playerId" value="9000007"><p> 9000007 </p></div>
+ <div class="col-md-3"><label></label><input readonly class="form-control" value="18"></div>
+ <div class="col-md-3"><label></label><input name="ratingPoints" type="number" class="form-control"></div></div>
+<div class="row"><div class="col-md-3"><label></label><input hidden name="playerId" value="2512789"><p> 2512789 </p></div>
+ <div class="col-md-3"><label></label><input readonly class="form-control" value="17"></div>
+ <div class="col-md-3"><label></label><input name="ratingPoints" type="number" class="form-control"></div></div>
+<div class="row"><div class="col-md-3"><label></label><input hidden name="playerId" value="9000009"><p> 9000009 </p></div>
+ <div class="col-md-3"><label></label><input readonly class="form-control" value="15"></div>
+ <div class="col-md-3"><label></label><input name="ratingPoints" type="number" class="form-control"></div></div>
+<div class="row"><div class="col-md-3"><label></label><input hidden name="playerId" value="9000010"><p> 9000010 </p></div>
+ <div class="col-md-3"><label></label><input readonly class="form-control" value="13"></div>
+ <div class="col-md-3"><label></label><input name="ratingPoints" type="number" class="form-control"></div></div>
+</div>
+<div class="col-md-12" style="margin-top: 80px;"><div class="col-md-6"><label>Motivo</label>
+<select name="reason" class="form-control"><option value="" selected>Não definido (sem notificação)</option><option value="service_instability">Instabilidade de Serviço</option><option value="server_instability">Instabilidade de Servidor</option><option value="cheater">Cheater</option><option value="toxicity">Toxicidade</option><option value="others">Outros</option></select></div>
+<div class="col-md-6"><button style="margin-top:15px" class="btn btn-primary" type="submit"> Adicionar rating points </button></div></div>
+</form></div></div></div>
+<form id="customLoginForm" action="/admins/login" method="post"><input type="number" name="playerId"><button type="submit">logar</button></form>
+</body></html>

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Portão de segurança do Aegis: bloqueia commit com segredo. Instalar: python tools/instalar_hook.py
+RAIZ="$(git rev-parse --show-toplevel)"
+for PY in python py python3; do
+  if command -v "$PY" >/dev/null 2>&1; then
+    if [ "$PY" = "py" ]; then exec py -3 "$RAIZ/tools/verificar_staged.py"; fi
+    exec "$PY" "$RAIZ/tools/verificar_staged.py"
+  fi
+done
+echo "[aegis] Python não encontrado: commit bloqueado (instale o Python ou fale com o Aegis)."
+exit 1
