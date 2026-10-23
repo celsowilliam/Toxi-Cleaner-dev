@@ -1,7 +1,7 @@
 """Tokens visuais do app unificado (paleta do Garga Intel: preto e cinza, cor só para estado)."""
 
 NOME_APP = "ToxiCleaner + Garga Intel"
-VERSAO_APP = "1.5.1"
+VERSAO_APP = "1.6"
 
 # Fundo e superfícies (cinzas da referência: base #1E1E1E, grade #272727 a cada 20 px)
 BG_BASE = "#1E1E1E"       # fundo do app (shell e módulos usam este único token)

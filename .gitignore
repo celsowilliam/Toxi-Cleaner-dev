@@ -74,3 +74,5 @@ backup_cofre/
 
 # Servidor da equipe (URL + anon key de teste/producao): configuracao local, nunca versionada
 equipe_servidor.json
+# Servidor da equipe injetado só no build de produção (tools/gerar_servidor_build.py)
+toxigarga_core/cofre/servidor_build.py

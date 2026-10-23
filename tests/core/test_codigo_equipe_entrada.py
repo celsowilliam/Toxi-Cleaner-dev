@@ -128,3 +128,11 @@ def test_erro_http_vira_mensagem_util_sem_vazar_nada(tmp_path, monkeypatch, erro
 def test_string_colada_com_quebra_de_linha_e_url_com_barra_vale():
     s = p.montar_string(URL + "/", CHAVE, CODIGO)
     assert p.resolver_entrada("  " + s + chr(13) + chr(10), servidor=lambda: None)[2] == CODIGO
+
+
+def test_servidor_do_build_de_producao_e_usado_por_ultimo(monkeypatch, tmp_path):
+    from toxigarga_core.cofre import servidor_equipe as se
+    monkeypatch.setattr(se, "_BUILD", ("https://prod.supabase.co/", "a.b.c"))
+    assert se.servidor_equipe(pasta=str(tmp_path), ambiente={}) == ("https://prod.supabase.co", "a.b.c")
+    # env e arquivo local vencem o build
+    assert se.servidor_equipe(pasta=str(tmp_path), ambiente={"TOXI_EQUIPE_URL": "https://t.supabase.co", "TOXI_EQUIPE_CHAVE": "x.y.z"}) == ("https://t.supabase.co", "x.y.z")
