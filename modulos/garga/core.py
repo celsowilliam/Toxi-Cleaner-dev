@@ -1073,6 +1073,20 @@ async def _estado_pagina(pagina, timeout=1500):
     return texto, titulo, pagina.url.lower()
 
 
+async def _esperar_conteudo(pagina, minimo=300, limite_ms=3000, passo_ms=250):
+    """Espera a página ter texto de verdade (até `limite_ms`) em vez de uma pausa fixa: páginas rápidas liberam em
+    ~0,3 s. Tela de login/404 tem pouco texto: espera o limite inteiro, como antes."""
+    gasto = 0
+    while gasto < limite_ms:
+        try:
+            if len(await pagina.inner_text("body", timeout=800)) >= minimo:
+                return
+        except Exception:
+            pass
+        await pagina.wait_for_timeout(passo_ms)
+        gasto += passo_ms
+
+
 async def _bloquear_pesados(route):
     if route.request.resource_type in ("image", "media", "font"):
         await route.abort()
@@ -1189,7 +1203,7 @@ class GargaWorker(threading.Thread):
         erros = 0
         while True:
             await self._liberado.wait()
-            await pagina.wait_for_timeout(3000)
+            await _esperar_conteudo(pagina)
             try:
                 texto, titulo, url_atual = await _estado_pagina(pagina)
                 if _pagina_inexistente(texto, titulo):
@@ -1268,7 +1282,8 @@ class GargaWorker(threading.Thread):
         if not await self._navegar_seguro(pagina, f"{GC_BASE}/admins/membros/view/{gc}", lock_login):
             return
         try:
-            await pagina.wait_for_timeout(3000)
+            await pagina.wait_for_function("document.body && /Horas jogadas na Steam|Membro desde|Conta criada/i.test(document.body.innerText)",
+                                           timeout=6000)
             d = await pagina.evaluate(JS_ADMIN)
         except Exception as e:
             if _parece_fechamento(e):
