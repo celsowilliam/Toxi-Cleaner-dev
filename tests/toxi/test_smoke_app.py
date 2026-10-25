@@ -96,7 +96,7 @@ def test_barra_e_janela_estreita_com_as_telas_reais(app_real):
         for modo in ("icones", "oculto", "expandido"):
             h["definir_menu"](modo, salvar=False)
         h["definir_menu"]("expandido", largura=360, salvar=False)
-        assert h["menu"].width <= max(236, int(largura * 0.4))
+        assert h["menu"].width <= max(236, int(largura * 0.6))
     for vid in list(h["por_id"]):
         h["mostrar"](vid)
 

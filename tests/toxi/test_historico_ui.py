@@ -49,7 +49,7 @@ def test_tres_rodadas_do_mesmo_report_aparecem_como_um(tmp_path):
     kpis = _textos(h.pagina)
     assert "2" in kpis                      # Total no período = 2 reports (e não 4 linhas)
     assert "50%" in kpis                    # 1 aprovado em 2 reports únicos
-    assert any("2 reports únicos em 4 linhas" in t and "2 repetições ignoradas" in t for t in kpis)
+    assert "2 reports únicos em 4 linhas" in h.textos.nota.value and "2 repetições ignoradas" in h.textos.nota.value   # a nota virou dica do "i"
 
 
 def test_csv_ausente_nao_quebra_a_tela(tmp_path):

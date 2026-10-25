@@ -178,6 +178,20 @@ def _ler_numero_e_data(driver, indice, idx_numero, idx_criado, linha=None, tenta
     return None
 
 
+def _esperar_novas_linhas(driver, quantidade_antes, timeout=1.5):
+    """Depois de rolar, espera a tabela ganhar linhas (em vez de uma pausa fixa de 1,5 s). Se ela não crescer,
+    espera o tempo máximo, como antes; a conferência final de linhas da listagem continua a mesma."""
+    fim = time.monotonic() + timeout
+    while time.monotonic() < fim:
+        try:
+            tabelas = driver.find_elements(By.XPATH, "//table")
+            if tabelas and len(_obter_linhas_dados(max(tabelas, key=lambda t: len(_obter_linhas_dados(t))))) > quantidade_antes:
+                return
+        except Exception:
+            pass
+        time.sleep(0.1)
+
+
 def listar_reports_do_dia(driver, data_str, max_scrolls=150):
     """
     Realiza o scroll infinito na tabela de pendentes e extrai todos os IDs dos reports
@@ -263,7 +277,7 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
 
         try:
             driver.execute_script("arguments[0].scrollIntoView(true);", linhas[-1])
-            time.sleep(1.5)
+            _esperar_novas_linhas(driver, len(linhas), timeout=1.5)
         except Exception:
             time.sleep(1)
 
@@ -301,13 +315,33 @@ def listar_reports_do_dia(driver, data_str, max_scrolls=150):
     return encontrados_ordem, diagnostico
 
 
+_MARCAS_REPORT = ("//*[contains(text(),'ANALISANDO REPORT') or contains(text(),'Provas') or contains(text(),'Descrição do Report') "
+                  "or contains(text(),'Jogadores reportados') or contains(text(),'Link da Partida')]")
+
+
+class ErroAbrirReport(TimeoutException):
+    """A página do report não mostrou o conteúdo esperado (a mensagem traz o endereço e o título para o log)."""
+
+
 def abrir_report_por_id(driver, config, numero, timeout=30):
-    """Abre a página individual de análise do report pelo ID."""
+    """Abre a página individual de análise do report pelo ID. Se a página não mostrar o conteúdo, recarrega UMA vez
+    (lentidão/sessão) antes de desistir; ao desistir diz onde parou (endereço e título), sem o texto da página."""
     url = config["url_analisar_template"].format(id=numero)
     driver.get(url)
-    WebDriverWait(driver, timeout).until(
-        EC.presence_of_element_located((By.XPATH, "//*[contains(text(),'ANALISANDO REPORT') or contains(text(),'Provas')]"))
-    )
+    try:
+        WebDriverWait(driver, timeout).until(EC.presence_of_element_located((By.XPATH, _MARCAS_REPORT)))
+        return
+    except TimeoutException:
+        pass
+    try:
+        driver.refresh()
+        WebDriverWait(driver, max(10, timeout // 2)).until(EC.presence_of_element_located((By.XPATH, _MARCAS_REPORT)))
+    except TimeoutException:
+        try:
+            onde = f"{driver.current_url.split('?')[0]} | título: {driver.title[:80]}"
+        except Exception:
+            onde = "página indisponível"
+        raise ErroAbrirReport(f"o report #{numero} não carregou em {timeout + max(10, timeout // 2)}s ({onde})") from None
 
 def _extrair_bloco_apos_rotulo(texto_completo, rotulo, proximos_rotulos):
     idx_inicio = texto_completo.find(rotulo)

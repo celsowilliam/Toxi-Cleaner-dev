@@ -240,7 +240,7 @@ ESTADO_NAO_LIMPO = "nao_limpo"
 def texto_aviso_dia(limpeza, data_str):
     """`limpeza` = (quem, quando) da última limpeza completa do dia, ou None. Sem autor não inventa nome."""
     if limpeza is None:
-        return f"Dia {data_str} AINDA NÃO foi limpo por este software (neste PC). Duplicados, hack e smurf podem estar pendentes."
+        return f"Dia {data_str} ainda NÃO foi limpo neste PC."
     quem, quando = limpeza
     por = f" por {quem}" if quem else " (autor não identificado)"
     return f"Dia {data_str} já foi limpo{por}" + (f" em {quando}." if quando else ".")

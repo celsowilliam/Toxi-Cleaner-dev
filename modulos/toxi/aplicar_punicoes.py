@@ -2,21 +2,51 @@
 
 A Análise só decide (jogador -> punição, prova, motivo). Aqui a decisão vira a configuração do `GargaEnforcer` em modo
 Toxicidade, que abre o navegador, entra no perfil de cada jogador e preenche o formulário de punição/ban do admin.
+O "Alerta" usa a ferramenta de alertas do Garga (modo Alerta): o tipo é escolhido no cartão de cada jogador (a mesma
+lista do Garga; o motivo da punição só sugere o padrão, Antijogo -> "Toxicidade por antijogo"). A mensagem sai pelo
+envelope do perfil, com print salvo no Drive e observação no perfil.
+Num mesmo report, primeiro rodam os cartões/bans e depois os alertas, uma etapa por tipo de alerta (um navegador por vez).
+Por último vem o resultado do report: o Resultado da análise (o maior cartão dado, Banido ou Alerta) e o Comentário da
+Staff ("<nome> - Ban no 1, C2 no 2, alerta no 3") são gravados na página do report da GC, na MESMA abertura do navegador
+da última etapa (sem reabrir). Só grava se nada falhou antes.
+Cada punição concluída fica registrada em `punicoes_aplicadas`; quem já recebeu neste report não é punido de novo
+(a não ser que o staff peça de propósito para repetir).
 Regras de segurança:
 - nada roda sem `executar(...)`, e a tela só o chama depois da confirmação explícita do staff;
-- "nada" e "alerta" NÃO são aplicados aqui (o alerta tem mensagem própria, feita pelo Garga);
+- "nada" não é aplicado;
 - a configuração é validada antes de abrir o navegador (motivo, prova, jogadores), sem tocar na rede;
 - os eventos do motor chegam por uma fila própria e são repassados ao `ao_evento` da tela.
 """
+import logging
 import queue
 import re
 import threading
+from urllib.parse import urlparse
 
+from modulos.toxi import punicoes_aplicadas
+
+log = logging.getLogger("toxi.aplicar")
+
+ACAO_ALERTA = "alerta"
 NIVEL_BAN = "ban"
 NIVEIS_CARTAO = (1, 2, 3, 4, 5)
 _ID = re.compile(r"\d{1,12}")          # IDs da GC são só números: nada de "/", "?" ou texto na URL do admin
 _PROVA = re.compile(r"https?://[^\s<>\"']{4,500}", re.IGNORECASE)
 LIMITE_TEXTO = 2000
+URL_REPORT_PADRAO = "https://cx.gamersclub.com.br/admin/toxicidade/analisar/{id}"
+
+
+# Motivo da punição (id do site) -> mensagem de `modulos.garga.alertas`. Motivo fora da lista usa o alerta padrão.
+ALERTA_PADRAO = "padrao"
+ALERTA_POR_MOTIVO = {
+    "4": "toxicidade_antijogo",     # Antijogo
+    "22": "toxicidade_antijogo",    # Antijogo (4fun)
+    "7": "avatar_nick",             # Apelido inapropriado
+    "8": "avatar_nick",             # Texto ou imagens ofensivas no perfil
+    "24": "avatar_nick",            # Tag ofensiva
+    "27": "avatar_nick",            # Avatar inapropriado
+    "30": "denuncia_falsa",         # Denúncia falsa
+}
 
 
 class ErroAplicacao(ValueError):
@@ -27,6 +57,8 @@ def jogadores_aplicaveis(payload):
     """[(id, nivel)] dos jogadores que realmente recebem punição: nivel = '1'..'5' ou 'ban'. Ignora nada/alerta."""
     saida = []
     for j in payload.get("jogadores", []):
+        if j.get("ja_aplicado"):
+            continue
         acao = j.get("acao")
         if acao == NIVEL_BAN:
             saida.append((str(j["id"]), NIVEL_BAN))
@@ -35,10 +67,65 @@ def jogadores_aplicaveis(payload):
     return saida
 
 
+def jogadores_alerta(payload):
+    """[id] dos jogadores que recebem a mensagem de alerta."""
+    return [str(j["id"]) for j in payload.get("jogadores", []) if j.get("acao") == ACAO_ALERTA and not j.get("ja_aplicado")]
+
+
+def _rotulo_acao(acao):
+    return "Ban" if acao == NIVEL_BAN else "Alerta" if acao == ACAO_ALERTA else f"C{acao}"
+
+
+def repetidos(payload):
+    """{id: {"acao", "quando", "quem"}} dos jogadores que o staff quer punir/alertar de novo e que JÁ receberam algo
+    neste report (segundo o registro de punições aplicadas)."""
+    anteriores = punicoes_aplicadas.consultar(payload.get("report_id"))
+    agora = {str(j["id"]) for j in payload.get("jogadores", []) if j.get("acao") not in (None, "nada")}
+    return {jid: anteriores[jid] for jid in agora if jid in anteriores}
+
+
+def marcar_ja_aplicados(payload, repetir=False):
+    """Cópia do payload em que os jogadores que já receberam neste report ficam marcados `ja_aplicado` (não entram
+    nas etapas, só no comentário/resultado). Com `repetir=True` nada é marcado: o staff pediu para aplicar de novo."""
+    novo = dict(payload)
+    if repetir:
+        return novo
+    ja = repetidos(payload)
+    novo["jogadores"] = [dict(j, ja_aplicado=True) if str(j["id"]) in ja else dict(j) for j in payload.get("jogadores", [])]
+    return novo
+
+
+def alvos_da_aplicacao(payload):
+    """[(id, nivel)] de tudo o que a aplicação toca: cartões/ban e alertas (nivel = 'alerta')."""
+    return jogadores_aplicaveis(payload) + [(jid, ACAO_ALERTA) for jid in jogadores_alerta(payload)]
+
+
 def ignorados(payload):
-    """[(id, rotulo)] dos jogadores que a aplicação não toca (nada/alerta), para a tela avisar."""
-    return [(str(j["id"]), "Alerta (envie pelo Garga)" if j.get("acao") == "alerta" else "Nada")
-            for j in payload.get("jogadores", []) if j.get("acao") in ("nada", "alerta")]
+    """[(id, rotulo)] dos jogadores que a aplicação não toca (nada), para a tela avisar."""
+    return [(str(j["id"]), "Nada") for j in payload.get("jogadores", []) if j.get("acao") == "nada"]
+
+
+def alerta_do_motivo(motivo_id):
+    """Mensagem de alerta (dict de `modulos.garga.alertas.ALERTAS`) que o motivo da punição sugere."""
+    from modulos.garga import alertas
+    chave = ALERTA_POR_MOTIVO.get(str(motivo_id or ""), ALERTA_PADRAO)
+    return next(a for a in alertas.ALERTAS if a["chave"] == chave)
+
+
+def alertas_por_jogador(payload):
+    """{id: mensagem de alerta} de cada jogador em Alerta: o tipo escolhido no cartão (`alerta`) ou, na falta dele, o
+    sugerido pelo motivo. Levanta `ErroAplicacao` se o tipo escolhido não existir."""
+    from modulos.garga import alertas
+    por_chave = {a["chave"]: a for a in alertas.ALERTAS}
+    saida = {}
+    for j in payload.get("jogadores", []):
+        if j.get("acao") != ACAO_ALERTA:
+            continue
+        chave = str(j.get("alerta") or "")
+        if chave and chave not in por_chave:
+            raise ErroAplicacao("Tipo de alerta desconhecido.")
+        saida[str(j["id"])] = por_chave[chave] if chave else alerta_do_motivo(payload.get("motivo_id"))
+    return saida
 
 
 def montar_config(payload, admin_id="", invisivel=False, staff=""):
@@ -71,38 +158,206 @@ def montar_config(payload, admin_id="", invisivel=False, staff=""):
         admin_id=str(admin_id or ""), nivel_punicao=core.NIVEL_PADRAO, main_inativa=False, invisivel=bool(invisivel),
         nivel_por_alvo=niveis, prova=prova,
         contexto={"origem": "analise", "report_id": str(payload.get("report_id") or ""), "staff": str(staff or "")},
-        toxicidade={"motivo_id": motivo, "descricao": descricao, "partida_id": partida, "partida_txt": partida,
-                    "reportante_id": reportante, "reportante_txt": reportante},
+        # a observação interna da punição leva só "<prova> - <descrição>": partida e reportante já vão nos campos próprios
+        # no BAN a observação é "<prova> - <descrição> - <URL da partida> - <URL do perfil do reportante>" (core._nota_ban)
+        toxicidade={"motivo_id": motivo, "descricao": descricao, "partida_id": partida, "partida_txt": "",
+                    "reportante_id": reportante, "reportante_txt": "",
+                    "partida_url": f"https://gamersclub.com.br/lobby/partida/{partida}" if partida else "",
+                    "reportante_url": f"https://gamersclub.com.br/player/{reportante}" if reportante else ""},
     )
+
+
+def grupos_de_punicao(payload):
+    """Divide os jogadores com cartão/ban em grupos que têm o MESMO motivo, link da prova e descrição (cada jogador pode ter
+    os seus; o que vem vazio usa o padrão do payload). Devolve payloads parciais, um por grupo, na ordem de chegada: cada
+    um vira uma execução do motor. Sem diferenças entre os jogadores, é um grupo só (como sempre foi)."""
+    padrao = (str(payload.get("motivo_id") or ""), (payload.get("prova") or "").strip(), (payload.get("descricao") or "").strip())
+    grupos = []   # [chave, [jogadores]]
+
+    def _grupo(chave):
+        return next((g for g in grupos if g[0] == chave), None)
+
+    aplicaveis = {jid for jid, _ in jogadores_aplicaveis(payload)}
+    restantes = [j for j in payload.get("jogadores", []) if str(j["id"]) in aplicaveis]
+    for j in restantes:
+        if j.get("acao") == NIVEL_BAN:
+            continue
+        chave = (str(j.get("motivo_id") or padrao[0]), (j.get("nova_prova") or padrao[1]).strip(), (j.get("observacao") or padrao[2]).strip())
+        g = _grupo(chave)
+        if g is None:
+            g = [chave, []]
+            grupos.append(g)
+        g[1].append(j)
+    for j in restantes:   # o ban não usa motivo: entra no grupo que já tem a mesma prova e descrição, senão abre o seu
+        if j.get("acao") != NIVEL_BAN:
+            continue
+        prova, desc = (j.get("nova_prova") or padrao[1]).strip(), (j.get("observacao") or padrao[2]).strip()
+        g = next((g for g in grupos if g[0][1] == prova and g[0][2] == desc), None)
+        if g is None:
+            g = [("", prova, desc), []]
+            grupos.append(g)
+        g[1].append(j)
+    return [dict(payload, jogadores=lista, motivo_id=chave[0], prova=chave[1], descricao=chave[2]) for chave, lista in grupos]
+
+
+def montar_configs_alerta(payload, admin_id="", invisivel=False, staff=""):
+    """Payload da Análise -> kwargs do `GargaEnforcer` em modo Alerta: uma config por tipo de alerta escolhido
+    (jogadores com o mesmo tipo vão juntos). Só os jogadores marcados como Alerta."""
+    from modulos.garga import alertas, core
+
+    alvos = jogadores_alerta(payload)
+    if not alvos:
+        raise ErroAplicacao("Nenhum jogador com alerta para enviar.")
+    if any(not _ID.fullmatch(jid) for jid in alvos):
+        raise ErroAplicacao("ID de jogador inválido (use só números).")
+    if len(set(alvos)) != len(alvos):
+        raise ErroAplicacao("Há jogador repetido na análise.")
+    por_jogador = alertas_por_jogador(payload)
+    grupos = {}   # chave do alerta -> [ids], na ordem em que aparecem
+    for jid in alvos:
+        grupos.setdefault(por_jogador[jid]["chave"], []).append(jid)
+    configs = []
+    for chave, ids in grupos.items():
+        alerta = next(a for a in alertas.ALERTAS if a["chave"] == chave)
+        configs.append(dict(
+            modo=core.MODO_ALERTA, main_id="", smurfs_ids=ids, obs_principal="", obs_smurfs="",
+            admin_id=str(admin_id or ""), nivel_punicao=core.NIVEL_PADRAO, main_inativa=False, invisivel=bool(invisivel),
+            nivel_por_alvo={}, prova="",
+            contexto={"origem": "analise", "report_id": str(payload.get("report_id") or ""), "staff": str(staff or "")},
+            toxicidade={"nome": alerta["nome"], "obs": alertas.ROTULOS_OBSERVACAO.get(alerta["chave"], alerta["nome"]),
+                        "assunto": alerta["assunto"], "texto": alerta["texto"]},
+        ))
+    return configs
+
+
+def resultado_do_report(payload):
+    """(resultado, comentário) a gravar no report da GC, ou None se não há o que gravar (ninguém punido/alertado ou sem nome).
+
+    Resultado = o mais alto entre os jogadores (Banido > Cartão N, até o Cartão 3 do dropdown > Alerta).
+    Comentário = "<nome> - <o que aconteceu com cada jogador>"; quem ficou em "Nada" não entra (nada aconteceu).
+    """
+    from modulos.toxi import analise_report as ar
+    pares = [(str(j["id"]), j["acao"]) for j in payload.get("jogadores", []) if j.get("acao") not in (None, "nada")]
+    nome = str(payload.get("nome") or "").strip()
+    if not pares or not nome:
+        return None
+    try:
+        return ar.resultado_sugerido([a for _, a in pares]), ar.gerar_comentario(nome, pares)
+    except ValueError as exc:
+        raise ErroAplicacao(f"Não foi possível montar o comentário do report: {exc}") from exc
+
+
+def montar_config_resultado(payload, admin_id="", invisivel=False, staff=""):
+    """Etapa final: kwargs do `GargaEnforcer` em modo Resultado do report (ou None se não há o que gravar)."""
+    from modulos.garga import core
+
+    info = resultado_do_report(payload)
+    if info is None:
+        return None
+    report_id = str(payload.get("report_id") or "").strip()
+    if not _ID.fullmatch(report_id):
+        raise ErroAplicacao("ID do report inválido (use só números).")
+    url = str(payload.get("url_report") or URL_REPORT_PADRAO.format(id=report_id))
+    p = urlparse(url)
+    if p.scheme != "https" or not (p.hostname or "").endswith(".gamersclub.com.br") or not url.rstrip("/").endswith(report_id):
+        raise ErroAplicacao("Endereço do report inválido.")
+    resultado, comentario = info
+    return dict(
+        modo=core.MODO_RESULTADO, main_id="", smurfs_ids=[], obs_principal="", obs_smurfs="",
+        admin_id=str(admin_id or ""), nivel_punicao=core.NIVEL_PADRAO, main_inativa=False, invisivel=bool(invisivel),
+        nivel_por_alvo={}, prova="",
+        contexto={"origem": "analise", "report_id": report_id, "staff": str(staff or "")},
+        toxicidade={"report_id": report_id, "url": url, "resultado": resultado, "comentario": comentario},
+    )
+
+
+def montar_configs(payload, admin_id="", invisivel=False, staff=""):
+    """Etapas da aplicação, na ordem: cartões/ban, alertas e, por último, o resultado do report. Valida tudo antes."""
+    etapas = []
+    if jogadores_aplicaveis(payload):
+        for parte in grupos_de_punicao(payload):
+            etapas.append(montar_config(parte, admin_id, invisivel, staff))
+    if jogadores_alerta(payload):
+        ids_punidos = {jid for jid, _ in jogadores_aplicaveis(payload)}
+        if ids_punidos & set(jogadores_alerta(payload)):
+            raise ErroAplicacao("Há jogador repetido na análise.")
+        etapas += montar_configs_alerta(payload, admin_id, invisivel, staff)
+    final = montar_config_resultado(payload, admin_id, invisivel, staff)
+    if not etapas and final is None:
+        raise ErroAplicacao("Nenhum jogador com cartão, ban ou alerta para aplicar.")
+    if final is not None:
+        if etapas:
+            etapas[-1]["resultado_final"] = final["toxicidade"]   # mesma abertura do navegador, sem reabrir
+        else:
+            etapas.append(final)   # todos já tinham recebido: só falta gravar o resultado no report
+    return etapas
 
 
 def executar(payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True, staff=""):
     """Valida e inicia a aplicação em segundo plano. `ao_evento(evento)` recebe cada evento da fila do motor
-    (("alvo", id, estado, detalhe), ("fim_ban", ...), ("erro", msg), ("pedir_login",) ...). Devolve o `SimpleNamespace`-like
-    com `.thread`, `.evento_login` e `.fila`. Levanta `ErroAplicacao` ANTES de abrir qualquer coisa."""
-    cfg = montar_config(payload, admin_id, invisivel, staff)
+    (("alvo", id, estado, detalhe), ("fim_ban", ...), ("erro", msg), ("pedir_login",) ...). Com punição e alerta no mesmo
+    report, as etapas rodam uma depois da outra e `fim_ban` só chega ao final da última (um erro encerra tudo).
+    Devolve um objeto com `.thread`, `.evento_login`, `.fila` e `.config`. Levanta `ErroAplicacao` ANTES de abrir qualquer coisa."""
+    etapas = montar_configs(payload, admin_id, invisivel, staff)
     # o navegador oculto que lê os nicks usa o mesmo perfil/lock do Garga: solta antes de abrir o das punições
     from modulos.toxi import leitor_nick
     leitor_nick.servico.encerrar(esperar=6)
     if enforcer_cls is None:
         from modulos.garga.core import GargaEnforcer as enforcer_cls
-    fila = queue.Queue()
+    from modulos.garga.core import MODO_RESULTADO
     evento_login = threading.Event()
-    enforcer = enforcer_cls(fila_eventos=fila, evento_login=evento_login, **cfg)
+    fila = queue.Queue()   # fila da etapa em andamento (a da última, quando termina)
+    falhas = []            # jogadores em que a punição/alerta falhou: com falha, o resultado NÃO é gravado no report
+    rotulos = {jid: _rotulo_acao(nivel) for jid, nivel in alvos_da_aplicacao(payload)}
+    report_id = str(payload.get("report_id") or "")
 
-    def _repassar():
+    def _etapa(cfg, ultima):
+        """Roda uma etapa até o fim. Devolve False se a aplicação deve parar (erro ou motor que sumiu)."""
+        nonlocal fila
+        fila = queue.Queue()
+        enforcer = enforcer_cls(fila_eventos=fila, evento_login=evento_login, **cfg)
+        enforcer.start()
         while True:
-            ev = fila.get()
-            if ev is None:
-                return
+            try:
+                ev = fila.get(timeout=1)
+            except queue.Empty:
+                if enforcer.is_alive():
+                    continue
+                ev = ("erro", "A aplicação terminou sem avisar. Confira no site antes de repetir.")
+            log.info("aplicação do report %s: %s", report_id, ev[:3])
+            if ev[0] == "alvo" and len(ev) > 2 and ev[2] == "falhou":
+                falhas.append(ev[1])
+            if ev[0] == "alvo" and len(ev) > 2 and ev[2] == "concluido" and ev[1] in rotulos:
+                punicoes_aplicadas.registrar(report_id, ev[1], rotulos[ev[1]], quem=staff)
+            if ev[0] == "fim_ban" and not ultima:
+                enforcer.join(timeout=15)   # o motor solta o navegador no final; a próxima etapa precisa dele livre
+                return True
             try:
                 ao_evento(ev)
             except Exception:
                 pass  # um erro da tela não pode travar a aplicação
             if ev[0] in ("fim_ban", "erro"):
+                return ev[0] == "fim_ban"
+
+    def _rodar():
+        for n, cfg in enumerate(etapas):
+            if falhas and (cfg["modo"] == MODO_RESULTADO or cfg.get("resultado_final")):
+                # não grava "Banido/Cartão N" num report em que a punição falhou: o staff confere e conclui à mão
+                destino = cfg["toxicidade"] if cfg["modo"] == MODO_RESULTADO else cfg.pop("resultado_final")
+                try:
+                    ao_evento(("alvo", destino["report_id"], "ignorado", "não gravado: houve falha antes"))
+                except Exception:
+                    pass
+                if cfg["modo"] == MODO_RESULTADO:
+                    try:
+                        ao_evento(("fim_ban", 0, 0, "Vários", []))
+                    except Exception:
+                        pass
+                    return
+            if not _etapa(cfg, ultima=n == len(etapas) - 1):
                 return
 
-    drenar = threading.Thread(target=_repassar, daemon=True)
-    drenar.start()
-    enforcer.start()
-    return type("Aplicacao", (), {"thread": enforcer, "evento_login": evento_login, "fila": fila, "config": cfg})()
+    orquestrador = threading.Thread(target=_rodar, daemon=True)
+    orquestrador.start()
+    return type("Aplicacao", (), {"thread": orquestrador, "evento_login": evento_login, "fila": fila,
+                                  "config": etapas[0], "etapas": etapas})()

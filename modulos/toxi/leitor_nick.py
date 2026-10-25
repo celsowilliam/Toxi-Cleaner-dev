@@ -182,3 +182,16 @@ class ServicoNick:
 
 
 servico = ServicoNick()
+
+
+def _registrar_liberador():
+    """O Scanner/Punição do Garga tomam o perfil na hora: o leitor de nick o devolve (e tenta de novo depois)."""
+    try:
+        from modulos.garga import core
+        if servico.encerrar not in core.LIBERADORES_NAVEGADOR:
+            core.LIBERADORES_NAVEGADOR.append(servico.encerrar)
+    except Exception:
+        pass
+
+
+_registrar_liberador()

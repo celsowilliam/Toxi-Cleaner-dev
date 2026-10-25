@@ -127,12 +127,15 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
     # registro de atividade (compartilhado pelas duas telas)
     def novo_log():
         col = ft.Column(spacing=2, height=110, scroll=ft.ScrollMode.AUTO)
-        return col, cartao(ft.Column([rotulo_secao("Registro de atividade"), col], spacing=8), padding=16)
+        card = cartao(ft.Column([rotulo_secao("Registro de atividade"), col], spacing=8), padding=16)
+        card.visible = False          # só aparece quando há atividade (nada de caixa vazia na tela)
+        return col, card
 
     log_col_p, log_card_p = novo_log()
     log_col_j, log_card_j = novo_log()
 
     def log(msg: str, cor: str = TEXT_MUTED) -> None:
+        log_card_p.visible = log_card_j.visible = True
         for col in (log_col_p, log_col_j):
             col.controls.append(ft.Text(f"{time.strftime('%H:%M:%S')}  {msg}", size=12, color=cor, font_family="Consolas",
                                         selectable=True))
@@ -219,7 +222,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
     campos_p: Dict[int, Dict[str, Any]] = {}
     times_p = ft.Row(spacing=16, vertical_alignment=ft.CrossAxisAlignment.START, visible=False)
     dd_motivo_p = dropdown_motivo(rp.MOTIVOS_PARTIDA, lambda e: _atualizar_notifica_p())
-    lbl_notifica_p = ft.Text("Sem notificação ao jogador.", size=12, color=TEXT_MUTED)
+    lbl_notifica_p = ft.Text("Este motivo notifica o jogador.", size=12, color=COLOR_WARN, visible=False)   # só quando notifica
     resultados_p = ft.Column(spacing=6)
     card_resultados_p = cartao(ft.Column([rotulo_secao("Resultado por jogador"), resultados_p], spacing=10))
     card_resultados_p.visible = False
@@ -227,8 +230,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
 
     def _atualizar_notifica_p() -> None:
         n = rp.notifica_jogador(motivo_de(dd_motivo_p))
-        lbl_notifica_p.value = "Este motivo notifica o jogador." if n else "Sem notificação ao jogador."
-        lbl_notifica_p.color = COLOR_WARN if n else TEXT_MUTED
+        lbl_notifica_p.visible = n
         page.update()
 
     def buscar_partida(_=None) -> None:
@@ -242,6 +244,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
             lbl_estado_p.color = COLOR_BRAND
             prog_p.visible, prog_p.value = True, None
             times_p.visible = False
+            card_envio_p.visible = False
             card_resultados_p.visible = False
             page.update()
 
@@ -277,6 +280,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
             lbl_estado_p.value = p.mensagem or "Partida não encontrada."
             lbl_estado_p.color = COLOR_DANGER
             times_p.visible = False
+            card_envio_p.visible = False
             log(f"Partida {txt_partida.value}: {lbl_estado_p.value}", COLOR_DANGER)
             page.update()
             return
@@ -291,6 +295,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
                                          bgcolor=BG_SURFACE, padding=16, border_radius=14, border=ft.border.all(1, BORDER_COLOR)))
         times_p.controls = colunas
         times_p.visible = True
+        card_envio_p.visible = True          # o envio só existe depois que a partida foi encontrada
         lbl_estado_p.value = f"Partida #{p.id}: {len(p.jogadores)} jogadores. Negativo = perdeu pontos na partida."
         lbl_estado_p.color = COLOR_SUCCESS
         log(f"Partida {p.id} carregada ({len(p.jogadores)} jogadores).")
@@ -360,27 +365,28 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
     txt_partida.on_submit = buscar_partida
     btn_enviar_p = botao_primario("Enviar…", ft.Icons.SEND_ROUNDED, enviar_partida_click,
                                   "Abre a confirmação antes de enviar à GC")
+    # Envio numa linha só e só depois de achar a partida; as regras (positivo devolve, '-' retira, vazio não mexe) ficam na
+    # dica dos campos e o limite por jogador em Configurações.
+    card_envio_p = cartao(ft.Row([
+        dd_motivo_p,
+        lbl_notifica_p,
+        ft.Container(expand=True),
+        botao_contorno("Preencher quem perdeu", ft.Icons.UNDO_ROUNDED, preencher_perdedores,
+                       "Preenche com o oposto do que cada perdedor perdeu"),
+        botao_contorno("Limpar", ft.Icons.CLEAR_ALL_ROUNDED, limpar_campos, "Esvazia todos os campos"),
+        btn_enviar_p,
+    ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True), padding=16)
+    card_envio_p.visible = False
     pagina_partida = ft.Column([
         cabecalho("Devolver RP · Por partida", "Veja quantos pontos cada jogador perdeu na partida e devolva (ou retire) RP."),
         cartao(ft.Row([txt_partida, btn_buscar_p, ft.Container(lbl_estado_p, expand=True, padding=ft.padding.only(left=8))],
                       spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER)),
         prog_p,
         times_p,
-        cartao(ft.Column([
-            rotulo_secao("Enviar"),
-            ft.Row([dd_motivo_p, ft.Container(lbl_notifica_p, padding=ft.padding.only(left=6))], spacing=12,
-                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            ft.Text("Positivo devolve; com '-' retira. Campo vazio não mexe no jogador. O limite por jogador fica em Configurações.",
-                    size=12, color=TEXT_MUTED),
-            ft.Row([btn_enviar_p,
-                    botao_contorno("Preencher quem perdeu", ft.Icons.UNDO_ROUNDED, preencher_perdedores,
-                                   "Preenche com o oposto do que cada perdedor perdeu"),
-                    botao_contorno("Limpar", ft.Icons.CLEAR_ALL_ROUNDED, limpar_campos, "Esvazia todos os campos")],
-                   spacing=10, wrap=True),
-        ], spacing=12)),
+        card_envio_p,
         card_resultados_p,
         log_card_p,
-    ], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO)
+    ], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
     # ================================================================== POR JOGADOR
     txt_jogador = ft.TextField(label="ID do jogador (GC ID)", width=240, input_filter=_FILTRO_NUMERO,
@@ -546,7 +552,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
         card_contadores_j,
         card_resultados_j,
         log_card_j,
-    ], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO)
+    ], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
     # ================================================================== eventos do worker
     def _linha_resultado(item: Dict[str, Any]) -> tuple:

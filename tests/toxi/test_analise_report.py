@@ -147,7 +147,7 @@ def test_texto_aviso_dia_nao_inventa_autor():
     from modulos.toxi.analise_report import texto_aviso_dia
     assert texto_aviso_dia(("Celso", "02/10/2026 10:30"), "01/10/2026") == "Dia 01/10/2026 já foi limpo por Celso em 02/10/2026 10:30."
     assert "autor não identificado" in texto_aviso_dia(("", "02/10/2026 10:30"), "01/10/2026")
-    assert "AINDA NÃO" in texto_aviso_dia(None, "03/10/2026")
+    assert "NÃO" in texto_aviso_dia(None, "03/10/2026")
 
 
 def test_extrair_links_e_url_abrivel():

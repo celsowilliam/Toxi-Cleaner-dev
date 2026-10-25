@@ -15,7 +15,7 @@ def _painel(dados=None, env=None):
 
 def _textos(c, acc=None):
     acc = [] if acc is None else acc
-    v = getattr(c, "value", None) or getattr(c, "text", None) or getattr(c, "hint_text", None)
+    v = getattr(c, "value", None) or getattr(c, "text", None) or getattr(c, "label", None) or getattr(c, "hint_text", None)
     if isinstance(v, str):
         acc.append(v)
     for attr in ("content", "controls"):
@@ -33,62 +33,131 @@ def test_constante_liga_a_tela_simplificada_por_padrao():
 
 def test_so_mostra_o_essencial_sem_etapas_antigas():
     p, _ = _painel()
+    p.definir_acao("111", "2")                      # o leque do jogador mostra motivo, prova e descrição
     texto = " | ".join(_textos(p.corpo) + _textos(p.rodape) + _textos(p.topo)).lower()
-    for esperado in ("punição por jogador", "link da prova", "descrição (opcional)", "adicionar jogador", "concluir"):
+    for esperado in ("link da prova", "descrição (obrigatória)", "motivo da punição", "adicionar jogador", "concluir jogador", "concluir"):
         assert esperado in texto, esperado
     for sumiu in ("antecedentes", "pendente", "julgado", "comentário", "observação interna", "nova prova", "detalhado",
                   "resultado"):
         assert sumiu not in texto, sumiu
 
 
-def test_concluir_exige_punicao_de_todos_e_prova_so_se_houver_punicao():
-    p, env = _painel()
-    assert p.btn_final.disabled and "punição" in p.txt_faltam.value.lower()
+DADOS_SEM_LINK = dict(DADOS, provas="")
+
+
+def test_leque_comeca_no_primeiro_jogador_e_abre_um_de_cada_vez():
+    p, _ = _painel()
+    j1, j2 = p.jogadores
+    assert j1["aberto"] and not j2["aberto"] and j1["corpo"].visible and not j2["corpo"].visible
+    p.abrir_jogador("222")
+    assert j2["aberto"] and not j1["aberto"] and j2["corpo"].visible and not j1["corpo"].visible
+    j2["cabeca"].on_click(None)                      # clicar no cabeçalho fecha o leque aberto
+    assert not j2["aberto"] and not j2["corpo"].visible
+
+
+def test_campos_do_leque_dependem_da_punicao():
+    p, _ = _painel()
+    j = p.jogadores[0]
+    assert not j["dd_motivo"].visible and not j["linha_prova"].visible and not j["tf_desc"].visible   # sem decisão
     p.definir_acao("111", "2")
+    assert j["dd_motivo"].visible and j["linha_prova"].visible and j["tf_desc"].visible             # cartão: tudo
+    p.definir_acao("111", "ban")
+    assert not j["dd_motivo"].visible and j["linha_prova"].visible and j["tf_desc"].visible         # ban: sem motivo
+    p.definir_acao("111", "alerta")
+    assert j["dd_alerta"].visible and not j["linha_prova"].visible and not j["tf_desc"].visible     # alerta: só o tipo
+    p.definir_acao("111", "nada")
+    assert not j["dd_alerta"].visible and not j["linha_prova"].visible and not j["tf_desc"].visible  # nada: nada
+
+
+def test_prova_vazia_usa_o_link_do_report_automaticamente():
+    p, _ = _painel()                                    # o report trouxe gamersclub.com.br/highlight/1
+    j1, j2 = p.jogadores
+    assert "gamersclub.com.br/highlight/1" in j1["tf_prova"].helper_text and "https://gamersclub.com.br/highlight/1" in j1["tf_prova"].tooltip
+    p.definir_acao("111", "2")
+    j1["dd_motivo"].value = "5"
+    j1["tf_desc"].value = " "                           # a descrição é obrigatória, mas pode ser só um espaço
+    assert p.concluir_jogador("111")                    # sem colar nada: vale o link do report
     p.definir_acao("222", "nada")
-    assert p.btn_final.disabled and "prova" in p.txt_faltam.value.lower()
+    assert p.concluir_jogador("222") and not p.btn_final.disabled
+    pay = p.payload()
+    assert pay["prova"] == "https://gamersclub.com.br/highlight/1" and pay["prova_do_report"] is True
+    assert pay["jogadores"][0]["prova"] == "report" and pay["jogadores"][0]["nova_prova"] == pay["prova"]
+    j1["tf_prova"].value = "https://youtu.be/x"         # colou um link: ele passa na frente (e pede concluir de novo)
+    j1["tf_prova"].on_change(None)
+    assert not j1["concluido"] and p.btn_final.disabled
+    p.concluir_jogador("111")
+    pay = p.payload()
+    assert pay["prova"] == "https://youtu.be/x" and pay["prova_do_report"] is False and pay["jogadores"][0]["prova"] == "nova"
+
+
+def test_report_sem_link_continua_exigindo_o_link_da_prova():
+    p, _ = _painel(DADOS_SEM_LINK)
+    j1 = p.jogadores[0]
+    assert "Cole o link da prova" in j1["tf_prova"].hint_text
+    p.definir_acao("111", "2")
+    j1["dd_motivo"].value = "5"
+    j1["tf_desc"].value = " "
+    assert not p.concluir_jogador("111") and "prova" in j1["aviso"].value.lower() and j1["aviso"].visible
+
+
+def test_cada_jogador_e_concluido_separado_e_o_leque_passa_para_o_proximo():
+    p, env = _painel(DADOS_SEM_LINK)
+    j1, j2 = p.jogadores
+    assert p.btn_final.disabled and "punição" in p.txt_faltam.value.lower()
     p.simular()
     assert env == [] and p.faixa_erro.visible
-    p.tf_prova.value = "https://youtu.be/x"
-    p.recalcular()
-    assert p.btn_final.disabled and "motivo" in p.txt_faltam.value.lower()   # cartão exige o motivo
-    p.dd_motivo.value = "5"
-    p.recalcular()
-    assert not p.btn_final.disabled
-    # todos "nada": não precisa de prova
-    p2, _ = _painel()
-    p2.definir_acao("111", "nada")
-    p2.definir_acao("222", "nada")
-    assert not p2.btn_final.disabled
+    p.definir_acao("111", "2")
+    j1["dd_motivo"].value = "5"
+    j1["tf_prova"].value = "https://youtu.be/x"
+    assert not p.concluir_jogador("111") and "descrição" in j1["aviso"].value.lower()   # descrição obrigatória
+    j1["tf_desc"].value = "xingou no chat"
+    assert p.concluir_jogador("111")
+    assert j1["concluido"] and not j1["aberto"] and j2["aberto"]                          # fechou e abriu o próximo
+    assert "✓" in j1["selo"].value and p.btn_final.disabled and "punição" in p.txt_faltam.value.lower()
+    p.definir_acao("222", "nada")                                                         # nada: sem prova nem descrição
+    assert p.concluir_jogador("222") and not p.btn_final.disabled
+    j1["tf_desc"].value = "mudou"                                                         # mexer reabre a pendência
+    j1["tf_desc"].on_change(None)
+    assert not j1["concluido"] and p.btn_final.disabled and "conclua" in p.txt_faltam.value.lower()
 
 
-def test_payload_mantem_o_formato_e_aplica_a_prova_e_a_descricao_so_a_quem_tem_acao():
+def test_payload_tem_motivo_prova_e_descricao_de_cada_jogador():
     p, env = _painel()
+    j1, j2 = p.jogadores
     p.definir_acao("111", "3")
-    p.definir_acao("222", "nada")
-    p.tf_prova.value = "https://youtu.be/x"
-    p.tf_descricao.value = "  xingou no chat  "
-    p.dd_motivo.value = "5"
-    p.recalcular()
+    j1["dd_motivo"].value = "5"
+    j1["tf_prova"].value = "https://youtu.be/x"
+    j1["tf_desc"].value = "  xingou no chat  "
+    p.concluir_jogador("111")
+    p.definir_acao("222", "1")
+    j2["dd_motivo"].value = "2"
+    j2["tf_prova"].value = "https://youtu.be/y"
+    j2["tf_desc"].value = "racismo"
+    p.concluir_jogador("222")
     p.simular()
     (pay,) = env
-    j1, j2 = pay["jogadores"]
-    assert (j1["id"], j1["acao"], j1["rep"], j1["nova_prova"], j1["observacao"]) == ("111", 3, 30, "https://youtu.be/x", "xingou no chat")
-    assert (j2["acao"], j2["rep"], j2["nova_prova"], j2["observacao"]) == ("nada", None, "", "")
+    a, b = pay["jogadores"]
+    assert (a["id"], a["acao"], a["rep"], a["motivo_id"], a["nova_prova"], a["observacao"]) == ("111", 3, 30, "5", "https://youtu.be/x", "xingou no chat")
+    assert (b["acao"], b["motivo_id"], b["nova_prova"], b["observacao"]) == (1, "2", "https://youtu.be/y", "racismo")
     assert pay["report_id"] == 7 and pay["resultado"] == "Cartão 3" and pay["comentario"].startswith("Celso")
-    assert (pay["aplicavel"], pay["prova"], pay["motivo_id"], pay["reportante_id"]) == (True, "https://youtu.be/x", "5", "rep")
+    assert (pay["aplicavel"], pay["reportante_id"]) == (True, "rep") and pay["motivo_id"] == "5"
 
 
-def test_descricao_e_opcional_e_adicionar_remover_jogador():
+def test_nada_e_alerta_nao_levam_prova_nem_descricao_e_adicionar_remover_jogador():
     p, env = _painel()
     assert p.adicionar("333", extra=True) and not p.adicionar("333")
     assert [j["id"] for j in p.jogadores] == ["111", "222", "333"]
+    p.definir_acao("111", "nada")
+    p.definir_acao("222", "alerta")
+    p.definir_acao("333", "ban")
+    p.jogadores[2]["tf_prova"].value = "https://youtu.be/x"
+    p.jogadores[2]["tf_desc"].value = "x"
     for jid in ("111", "222", "333"):
-        p.definir_acao(jid, "ban")
-    p.tf_prova.value = "https://youtu.be/x"
-    p.recalcular()
+        assert p.concluir_jogador(jid)
     p.simular()
-    assert env and env[0]["resultado"] == "Banido" and env[0]["jogadores"][2]["observacao"] == ""
+    j = env[0]["jogadores"]
+    assert env[0]["resultado"] == "Banido" and (j[0]["nova_prova"], j[0]["observacao"]) == ("", "") and (j[1]["nova_prova"], j[1]["observacao"]) == ("", "")
+    assert j[2]["observacao"] == "x" and j[2]["motivo_id"] == ""
 
 
 def test_painel_completo_continua_disponivel_com_simplificado_falso():
@@ -102,13 +171,13 @@ def test_motivo_e_sugerido_pelo_tipo_do_report_e_ban_nao_exige_motivo():
     assert ap.motivo_sugerido("antijogo", MOTIVOS_PUNICAO) == "4"
     assert ap.motivo_sugerido("Toxicidade", MOTIVOS_PUNICAO) is None and ap.motivo_sugerido("", MOTIVOS_PUNICAO) is None
     p, _ = _painel(dict(DADOS, tipo_report="Discurso de ódio"))
-    assert p.dd_motivo.value == "2"
+    assert p.jogadores[0]["dd_motivo"].value == "2"
     p, _ = _painel()
+    j = p.jogadores[0]
     p.definir_acao("111", "ban")
-    p.definir_acao("222", "nada")
-    p.tf_prova.value = "https://youtu.be/x"
-    p.recalcular()
-    assert not p.btn_final.disabled   # ban usa o motivo fixo do Garga
+    j["tf_prova"].value = "https://youtu.be/x"
+    j["tf_desc"].value = " "
+    assert p.concluir_jogador("111")   # ban usa o motivo fixo do Garga
 
 
 # ----------------------------------------------------------------- identificação no cabeçalho (T6)
@@ -116,14 +185,18 @@ def _pessoas(ctrl):
     """Texto do cabeçalho -> [(nick|id principal, id pequeno ou None se oculto)]. Pessoa = Column(nick, id)."""
     if isinstance(ctrl, ft.Text):
         return [(ctrl.value, None)]
-    colunas = ctrl.controls if isinstance(ctrl, ft.Row) else [ctrl]
+    colunas = ctrl.controls if isinstance(ctrl, ft.Row) or isinstance(ctrl.controls[0], ft.Column) else [ctrl]   # vários reportados: um embaixo do outro
     return [(c.controls[0].value, c.controls[1].value if c.controls[1].visible else None) for c in colunas]
 
 
 def _ident(p):
     """[(rótulo, [(principal, id_pequeno)])] na ordem em que aparece."""
-    linha = p.topo.content.controls[0].controls[1]
-    return [(g.content.controls[0].value, _pessoas(g.content.controls[1])) for g in linha.controls]
+    coluna = p.topo.content.controls[0]
+    grupos = [c for c in coluna.controls[0].controls if isinstance(c, ft.Container)]                      # a partida, ao lado do #id
+    grupos += [c for c in (coluna.controls[1].controls if len(coluna.controls) > 1 else []) if isinstance(c, ft.Container)]
+    ordem = {"Reportante:": 0, "Partida:": 1, "Reportado:": 2, "Reportados:": 2}
+    achados = [(g.content.controls[0].value, _pessoas(g.content.controls[1])) for g in grupos]
+    return sorted(achados, key=lambda x: ordem[x[0]])
 
 
 DADOS_T6 = dict(DADOS, perfil_reportante="1412514", nick_reportante="Zeta", id_partida="28066362",
@@ -135,15 +208,18 @@ def test_cabecalho_ordem_reportante_partida_reportados_nick_em_cima_e_id_embaixo
     assert _ident(p) == [("Reportante:", [("Zeta", "1412514")]), ("Partida:", [("28066362", None)]),
                          ("Reportados:", [("Alfa", "111"), ("Beta", "222")])]
     # o ID é um texto próprio, menor e discreto, abaixo do nick
-    pessoa = p.topo.content.controls[0].controls[1].controls[0].content.controls[1]
+    coluna = p.topo.content.controls[0]
+    linha = coluna.controls[1]
+    pessoa = linha.controls[0].content.controls[1]
     assert isinstance(pessoa, ft.Column) and pessoa.controls[1].size < pessoa.controls[0].size
-    # lado a lado numa só linha: reportante à esquerda, partida no centro, reportados à direita
-    linha = p.topo.content.controls[0].controls[1]
-    assert isinstance(linha, ft.Row) and not linha.wrap and len(linha.controls) == 3
-    assert [c.alignment for c in linha.controls] == [ft.alignment.top_left, ft.alignment.top_center, ft.alignment.top_right]
+    # a partida fica ao lado do #id; embaixo, reportante -> reportados lado a lado (nunca um em cima do outro)
+    assert len(coluna.controls[0].controls) == 2 and coluna.controls[0].controls[1].content.controls[0].value == "Partida:"
+    assert isinstance(linha, ft.Row) and len(linha.controls) == 3 and isinstance(linha.controls[1], ft.Icon)
+    assert linha.controls[0].content.controls[0].value == "Reportante:" and linha.controls[2].content.controls[0].value == "Reportados:"
+    assert all(c.bgcolor for c in (linha.controls[0], linha.controls[2]))               # pastilhas
     completo = ap.construir_painel(7, DADOS_T6, lambda: "Celso", {}, lambda x: None)
     linha = completo.topo.content.controls[0].controls[1]
-    assert [(g.content.controls[0].value, _pessoas(g.content.controls[1])) for g in linha.controls] == _ident(p)
+    assert [(g.content.controls[0].value, _pessoas(g.content.controls[1])) for g in linha.controls] == _ident(p)   # painel completo: igual
 
 
 def test_cabecalho_busca_nick_ja_na_montagem_e_atualiza_cabecalho_e_cartao():

@@ -9,7 +9,6 @@ import queue
 import re
 import threading
 from datetime import datetime
-from types import SimpleNamespace
 
 import flet as ft
 
@@ -35,13 +34,13 @@ from .core import (
     get_local_score,
     load_history,
     load_local_prefs,
-    parse_data_hw,
     save_history,
     save_local_prefs,
     sincronizar_dados_nuvem_para_local,
 )
 from .alertas import ALERTAS, ROTULOS_OBSERVACAO
 from .nucleo import iniciar_historico, registrar_historico
+from . import scanner_matriz, scanner_ui
 from .styles import (
     C,
     BG_CARD,
@@ -75,18 +74,11 @@ TXT_BTN_BANIR = {
     MODO_TOXICIDADE: "EXECUTAR PUNIÇÕES DE TOXICIDADE",
     MODO_ALERTA: "ENVIAR ALERTAS",
 }
-FILTRO_WINDOWS = "Matches: Apenas Windows"
-FILTRO_TODOS = "Matches: Todos HWIDs"
 PLANILHAS = ["Celso", "Caue", "Bob", "Gui", "Johansson", "Kauê", "Guh"]
 
 OPCOES_NIVEL_TOX = [ft.dropdown.Option(key=NIVEL_BAN, text="Ban permanente")] + [
     ft.dropdown.Option(key=v, text=t) for v, t in NIVEIS_PUNICAO
 ]
-
-LIMITE_LAN = 5          # contas com o mesmo hardware a partir das quais é considerado LAN house
-DIAS_REVENDA = 180      # diferença mínima entre datas de Windows para considerar revenda
-DATA_SEM_REGISTRO = datetime(2099, 12, 31)
-CORES_MATCH = [C.BLUE_400, C.RED_400, C.GREEN_400, C.PURPLE_400, C.CYAN_400]
 
 ICONES_ESTADO = {
     "pendente": (ft.Icons.HOURGLASS_EMPTY, C.WHITE38),
@@ -122,382 +114,6 @@ def separar_tokens(texto):
 
 def so_digitos(texto):
     return re.sub(r"\D", "", texto or "")
-
-
-def formatar_data_hw(dt):
-    return dt.strftime("%d/%m/%y") if dt else ""
-
-
-def parse_criado_em(jogador):
-    criado = jogador.get("criado_em", "-")
-    if not criado or criado == "-":
-        return None
-    try:
-        return datetime.strptime(criado[:10], "%d/%m/%Y")
-    except ValueError:
-        return None
-
-
-def data_do_hardware(jogador, tipo, valor):
-    """Data em que o hardware foi visto. Para Windows, cai para a data de criação da conta."""
-    dt = parse_data_hw(jogador.get("hw_dates", {}).get(valor))
-    if dt is None and tipo == "WINDOWS":
-        dt = parse_criado_em(jogador)
-    return dt
-
-
-def normalizar_nick(nick):
-    if not nick or nick == "-":
-        return ""
-    nick = nick.lower()
-    for antigo, novo in {"$": "s", "@": "a", "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t"}.items():
-        nick = nick.replace(antigo, novo)
-    return re.sub(r"[^a-z]", "", nick)
-
-
-def nomes_similares(a, b):
-    ca, cb = normalizar_nick(a), normalizar_nick(b)
-    if len(ca) < 4 or len(cb) < 4:
-        return False
-    return ca in cb or cb in ca
-
-
-def partidas_recentes(linhas, hoje):
-    """Soma as partidas dos últimos 4 meses a partir das linhas 'MM/AAAA - N'."""
-    total = 0
-    for linha in linhas:
-        m = re.search(r"(\d{2})/(\d{4})\s*-\s*(\d+)", linha)
-        if m:
-            mes, ano, qtd = int(m.group(1)), int(m.group(2)), int(m.group(3))
-            diff = (hoje.year - ano) * 12 + (hoje.month - mes)
-            if 0 <= diff <= 4:
-                total += qtd
-    return total
-
-
-def calcular_score(jogador, hoje):
-    detalhes = {
-        "verificado": 10000 if jogador.get("verificado") else 0,
-        "assinatura": 20000 if jogador.get("assinante_tipo", "Não") != "Não" else 0,
-        "horas_cs": 0,
-        "partidas_4m": partidas_recentes(jogador.get("partidas_lista", []), hoje),
-    }
-    try:
-        detalhes["horas_cs"] = int(so_digitos(str(jogador.get("horas_cs", "0")))) // 10
-    except ValueError:
-        pass
-    detalhes["total"] = sum(detalhes.values())
-    return detalhes
-
-
-# ==========================================
-# ANÁLISE DE HARDWARE (funções puras sobre os resultados)
-# ==========================================
-
-def contar_hardware(resultados):
-    """(tipo, valor) -> quantidade de contas que possuem esse hardware."""
-    freq = {}
-    for p in resultados:
-        for tipo, valores in p.get("hw", {}).items():
-            for val in set(valores):
-                freq[(tipo, val)] = freq.get((tipo, val), 0) + 1
-    return freq
-
-
-def agrupar_hardware_fisico(resultados):
-    """UUID/RAM -> contas que o compartilham (cada conta aparece uma vez)."""
-    clusters = {}
-    for p in resultados:
-        for tipo in ("SYSTEM UUID", "RAM"):
-            for val in p.get("hw", {}).get(tipo, []):
-                contas = clusters.setdefault(val, [])
-                if all(c["gc_id"] != p["gc_id"] for c in contas):
-                    contas.append(p)
-    return clusters
-
-
-def windows_principais(resultados, freq, hoje):
-    """Para cada Windows compartilhado, a conta principal: maior score; desempate pela mais antiga."""
-    principais = {}
-    for (tipo, w_val), n in freq.items():
-        if tipo != "WINDOWS" or n <= 1:
-            continue
-        melhor, melhor_chave = None, None
-        for p in resultados:
-            if w_val not in p.get("hw", {}).get("WINDOWS", []):
-                continue
-            score = calcular_score(p, hoje)
-            p["score_details"] = score
-            dt = data_do_hardware(p, "WINDOWS", w_val) or DATA_SEM_REGISTRO
-            chave = (score["total"], -dt.timestamp())
-            if melhor_chave is None or chave > melhor_chave:
-                melhor, melhor_chave = p, chave
-        if melhor:
-            principais[w_val] = melhor["gc_id"]
-    return principais
-
-
-def mais_antiga_por_windows(resultados):
-    antigas = {}
-    for p in resultados:
-        for w in p.get("hw", {}).get("WINDOWS", []):
-            dt = data_do_hardware(p, "WINDOWS", w)
-            if dt and (w not in antigas or dt < antigas[w]):
-                antigas[w] = dt
-    return antigas
-
-
-def matches_globais(freq, apenas_windows):
-    """Hardware compartilhado por mais de uma conta, Windows primeiro."""
-    lista = [k for k, n in freq.items() if n > 1 and (not apenas_windows or k[0] == "WINDOWS")]
-    return sorted(lista, key=lambda k: (0 if k[0] == "WINDOWS" else 1, k[1]))
-
-
-def atribuir_assinaturas(resultados, matches):
-    """Marca cada conta com a assinatura dos matches que possui e ordena pelo resultado."""
-    for p in resultados:
-        idxs = [str(i) for i, (tipo, val) in enumerate(matches) if val in p.get("hw", {}).get(tipo, [])]
-        p["_sig"] = "_".join(idxs) if idxs else "Z_NoMatch"
-    resultados.sort(key=lambda p: p["_sig"])
-
-
-def cores_clusters(resultados):
-    cores, i = {}, 0
-    for p in resultados:
-        sig = p["_sig"]
-        if sig != "Z_NoMatch" and sig not in cores:
-            cores[sig] = CORES_MATCH[i % len(CORES_MATCH)]
-            i += 1
-    return cores
-
-
-def pc_formatado(p, clusters):
-    """Conta cujo PC físico (UUID) já foi usado por outras contas com Windows diferentes."""
-    for uuid in p.get("hw", {}).get("SYSTEM UUID", []):
-        contas = clusters.get(uuid, [])
-        if len(contas) > 1:
-            wins = {w for c in contas for w in c.get("hw", {}).get("WINDOWS", [])}
-            if len(wins) > 1:
-                return True
-    return False
-
-
-def nick_similar(p, ctx):
-    for tipo, val in ctx.matches:
-        if tipo != "WINDOWS" or val not in p.get("hw", {}).get("WINDOWS", []):
-            continue
-        principal_id = ctx.principais.get(val)
-        if not principal_id or principal_id == p["gc_id"]:
-            continue
-        principal = ctx.por_gc.get(principal_id)
-        if principal and any(
-            nomes_similares(a, b)
-            for a in (p.get("nick"), p.get("nome"))
-            for b in (principal.get("nick"), principal.get("nome"))
-        ):
-            return True
-    return False
-
-
-def revendido(p, val, dt, ctx):
-    """Windows antigo na conta principal e titular/e-mail diferentes: indica revenda."""
-    if not dt or val not in ctx.antigas:
-        return False
-    if (dt - ctx.antigas[val]).days <= DIAS_REVENDA:
-        return False
-    principal = ctx.por_gc.get(ctx.principais.get(val))
-    if not principal:
-        return False
-    return (p.get("email") != principal.get("email")
-            and p.get("titular_pagamento", "-") != principal.get("titular_pagamento", "-"))
-
-
-# ==========================================
-# COMPONENTES DE INTERFACE
-# ==========================================
-
-def _tag(texto, bg, fg, padding=4):
-    return ft.Container(ft.Text(texto, size=8, weight="bold", color=fg), bgcolor=bg, border_radius=4, padding=padding)
-
-
-def _linha(icone, texto, cor):
-    return ft.Row([ft.Icon(icone, size=14, color=cor), ft.Text(texto, size=11, weight="bold", color=cor)], spacing=6)
-
-
-def _badge(texto, icone, bg, fg):
-    return ft.Container(
-        content=ft.Row([ft.Icon(icone, size=11, color=fg), ft.Text(texto, size=10, weight="bold", color=fg)], spacing=3),
-        bgcolor=bg,
-        border_radius=4,
-        padding=5,
-    )
-
-
-def _chip(p, tipo, val, ctx, ja_exibiu_principal):
-    """Chip de um hardware compartilhado. Devolve (controle, se a principal já foi exibida)."""
-    dt = data_do_hardware(p, tipo, val)
-    tipo_abrev = "WIN" if tipo == "WINDOWS" else "UUID" if "UUID" in tipo else tipo
-    val_exib = val[:12] + "..." if len(val) > 12 else val
-    sufixo = f" • {formatar_data_hw(dt)}" if dt else ""
-    texto_hw = f"{tipo_abrev}: {val_exib}{sufixo}"
-    cor = ctx.cores_match.get((tipo, val), C.WHITE)
-
-    hostname = "".join(p.get("hw", {}).get("HOSTNAME", [])).upper()
-    e_lan = (ctx.freq.get((tipo, val), 0) >= LIMITE_LAN
-             or "PC1" in hostname or "LAN" in hostname or "ARENA" in hostname
-             or re.search(r"PC-\d+", hostname) is not None)
-    e_principal = tipo == "WINDOWS" and ctx.principais.get(val) == p["gc_id"]
-    e_revenda = tipo == "WINDOWS" and not e_lan and revendido(p, val, dt, ctx)
-
-    ja = ja_exibiu_principal
-    if e_principal:
-        if not ja:
-            info = ft.IconButton(
-                icon=ft.Icons.INFO_OUTLINE, icon_color=C.AMBER_400, icon_size=14,
-                width=20, height=20, padding=0,
-                on_click=lambda e, pl=p, w=val: ctx.abrir_auditoria(e, pl, w),
-            )
-            direita = ft.Row([ft.Text("👑 PRINCIPAL", size=9, weight="bold", color=C.AMBER_400), info], spacing=2)
-            ja = True
-        else:
-            direita = ft.Container(content=ft.Text("👑", size=12, color=C.AMBER_400), padding=4)
-        esquerda = _linha(ft.Icons.SECURITY, texto_hw, C.AMBER_400)
-        bg = C.with_opacity(0.05, C.AMBER)
-    elif tipo == "WINDOWS":
-        if e_lan:
-            icone, direita = ft.Icons.PUBLIC, _tag("🌐 LAN HOUSE", C.BLUE_900, C.WHITE)
-        elif e_revenda:
-            icone, direita = ft.Icons.RECYCLING, _tag("♻️ REVENDIDO", C.GREEN_900, C.WHITE)
-        else:
-            icone = ft.Icons.LINK
-            direita = _tag("POSSÍVEL VÍNCULO", C.with_opacity(0.1, C.WHITE), C.WHITE54, padding=5)
-        esquerda = _linha(icone, texto_hw, cor)
-        bg = C.with_opacity(0.1, cor)
-    else:
-        if e_lan:
-            icone, direita = ft.Icons.PUBLIC, _tag("🌐 LAN HOUSE", C.BLUE_900, C.WHITE)
-        else:
-            icone, direita = ft.Icons.MEMORY, _tag("🤝 COMPART.", C.with_opacity(0.3, cor), C.WHITE)
-        esquerda = _linha(icone, texto_hw, cor)
-        bg = C.with_opacity(0.1, cor)
-
-    chip = ft.Container(
-        content=ft.Row([esquerda, direita], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-        height=34,
-        padding=10,
-        bgcolor=bg,
-        border_radius=6,
-        margin=5,
-    )
-    return chip, ja
-
-
-def _badges(p, e_pc, nick_sim):
-    badges = []
-    if p.get("verificado"):
-        badges.append(_badge("Verificado", ft.Icons.VERIFIED, C.BLUE_700, C.WHITE))
-    assinatura = p.get("assinante_tipo", "Não")
-    if assinatura != "Não":
-        badges.append(_badge(assinatura, ft.Icons.STAR, C.AMBER_400, C.BLACK87))
-    if e_pc:
-        badges.append(_badge("PC Formatado", ft.Icons.RESTART_ALT, C.DEEP_ORANGE_800, C.WHITE))
-    if nick_sim:
-        badges.append(_badge("Nick Similar", ft.Icons.FINGERPRINT, C.PURPLE_600, C.WHITE))
-    return badges
-
-
-def _montar_card(p, ctx, e_pc, nick_sim):
-    is_ban = p.get("banido", False)
-    nick_raw = p["steam_id"] if p.get("nick", "-") == "-" else p["nick"]
-    nick_exib = nick_raw[:18] + "..." if len(nick_raw) > 18 else nick_raw
-    cor_status = C.RED_500 if is_ban else C.TEAL_400
-    url = f"https://gamersclub.com.br/player/{p['gc_id']}" if p["gc_id"] != "Não encontrado" else None
-
-    nome_link = ft.Container(
-        content=ft.Text(
-            nick_exib, size=18, weight="w900",
-            color=C.BLUE_400 if url else C.WHITE,
-            style=ft.TextStyle(decoration=ft.TextDecoration.UNDERLINE) if url else None,
-        ),
-        on_click=(lambda e, u=url: e.page.launch_url(u)) if url else None,
-        tooltip="Abrir Perfil GC" if url else None,
-    )
-    header = ft.Row(
-        [nome_link, ft.Row([
-            ft.Container(bgcolor=cor_status, width=8, height=8, border_radius=4),
-            ft.Text("Banido" if is_ban else "Ativo", size=12, weight="bold", color=cor_status),
-        ], spacing=4)],
-        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-    )
-
-    badges = _badges(p, e_pc, nick_sim)
-    badges_row = ft.Container(content=ft.Row(badges or [ft.Container(height=21)], spacing=5), height=25, margin=2)
-    meta = ft.Column([
-        ft.Text(p.get("nome", "-"), size=12, color=C.WHITE70),
-        badges_row,
-        ft.Text(f"Email: {p.get('email', '-')}", size=11, color=C.WHITE54),
-        ft.Text(f"Titular PGTO: {p.get('titular_pagamento', '-')}", size=11, color=C.WHITE54),
-        ft.Text(f"Desde: {p.get('criado_em', '-')}  •  Hrs CS: {p.get('horas_cs', '-')}", size=11, color=C.WHITE54),
-    ], spacing=2)
-
-    partidas = p.get("partidas_formatadas", "-")
-    caixa_partidas = ft.Container(
-        content=ft.Column([
-            ft.Text("Partidas Recentes", size=10, weight="bold", color=C.WHITE38),
-            ft.Text(partidas, size=11, color=C.TEAL_300 if "Apenas" not in partidas else C.ORANGE_300),
-        ], spacing=2),
-        padding=5,
-        border=ft.border.only(left=ft.border.BorderSide(3, C.WHITE10)),
-        margin=5,
-    )
-    topo = ft.Container(
-        content=ft.Column([
-            header,
-            ft.Divider(height=10, color="transparent"),
-            meta,
-            ft.Divider(height=5, color="transparent"),
-            caixa_partidas,
-        ], spacing=0),
-        height=250,
-        alignment=ft.alignment.top_left,
-    )
-
-    controles_hw, ja_exibiu = [], False
-    for tipo, val in ctx.matches:
-        if val in p.get("hw", {}).get(tipo, []):
-            chip, ja_exibiu = _chip(p, tipo, val, ctx, ja_exibiu)
-            controles_hw.append(chip)
-        else:
-            controles_hw.append(ft.Container(height=34, margin=5))
-    secao_hw = ft.Column(controles_hw, spacing=0)
-
-    ocultos = []
-    for tipo, valores in p.get("hw", {}).items():
-        for val in valores:
-            if (tipo, val) in ctx.matches:
-                continue
-            dt = parse_data_hw(p.get("hw_dates", {}).get(val))
-            sufixo = f" ({formatar_data_hw(dt)})" if dt else ""
-            ocultos.append(ft.Text(f"{tipo}: {val[:15]}...{sufixo}", size=10, color=C.WHITE38))
-    if ocultos:
-        secao_hw.controls.append(ft.ExpansionTile(
-            title=ft.Text(f"👀 Ver {len(ocultos)} Secundários Ocultos", size=11, color=C.WHITE38),
-            controls=[ft.Container(content=ft.Column(ocultos, spacing=2), padding=10)],
-            collapsed_text_color=C.WHITE38,
-            text_color=C.WHITE54,
-            icon_color=C.WHITE38,
-            tile_padding=0,
-        ))
-
-    cor_borda = ctx.cores_cluster.get(p["_sig"], C.WHITE10) if p["_sig"] != "Z_NoMatch" else C.WHITE10
-    return ft.Container(
-        content=ft.Column([topo, ft.Divider(height=10, color=C.WHITE10), secao_hw], spacing=0),
-        bgcolor=BG_CARD,
-        border_radius=12,
-        padding=20,
-        width=330,
-        border=ft.border.all(1, C.RED_900 if is_ban else cor_borda),
-    )
 
 
 class RevelarObs:
@@ -698,7 +314,7 @@ class GargaApp:
         # --- Scanner ---
         self.txt_ids = ft.TextField(**INPUT_STYLE_MULTI, min_lines=4, max_lines=6)
         self.txt_limite = ft.TextField(
-            value="5", width=60, bgcolor=BG_INPUT, border_color="transparent", border_radius=8,
+            value="3", width=60, bgcolor=BG_INPUT, border_color="transparent", border_radius=8,
             focused_border_color=COLOR_TEAL, content_padding=10,
         )
         self.btn_iniciar = ft.ElevatedButton(
@@ -707,7 +323,8 @@ class GargaApp:
         )
         self.lbl_status = ft.Text("Ocioso.", color=C.TEAL_400, size=12)
         self.barra_scan = ft.ProgressBar(value=0, color=C.TEAL_500, bgcolor=BG_INPUT)
-        self.matrix = ft.Row(wrap=True, spacing=20, vertical_alignment=ft.CrossAxisAlignment.START)
+        self.matrix = ft.Column(spacing=12)
+        self.estado_scan = dict(scanner_ui.ESTADO_PADRAO)   # começa no Windows
         self.chk_invisivel = ft.Switch(label="Modo Fantasma", value=True, active_color=C.TEAL_500)
 
         # --- Enforcement: escolha do modo e campos comuns ---
@@ -901,8 +518,8 @@ class GargaApp:
 
     def _layout_scanner(self):
         cabecalho = ft.Column([
-            ft.Text("Matrix de Investigação", weight=ft.FontWeight.BOLD, size=16),
-            ft.Text("Introduza IDs ou URLs para desencadear a extração profunda de OSINT.", size=12, color=C.WHITE54),
+            ft.Text("Comparar perfis", weight=ft.FontWeight.BOLD, size=16),
+            ft.Text("Cole IDs ou URLs para pesquisar e comparar perfis.", size=12, color=C.WHITE54),
             ft.Container(height=5),
             self.txt_ids,
             ft.Row([
@@ -1319,10 +936,19 @@ class GargaApp:
     def _toast(self, mensagem, tipo="info"):
         cor = {"error": C.RED_700, "warning": C.ORANGE_700}.get(tipo, C.TEAL_600)
         icone = {"error": "❌", "warning": "⚠️"}.get(tipo, "✅")
+        erro = tipo == "error"
         self.page.open(ft.SnackBar(
             content=ft.Text(f"{icone} {mensagem}", weight=ft.FontWeight.BOLD, color=C.WHITE),
             bgcolor=cor,
+            # erro de automação: um clique abre o log, sem sair do app
+            action="Ver logs" if erro else None,
+            on_action=(lambda e: self._ver_logs()) if erro else None,
+            duration=12000 if erro else 4000,
         ))
+
+    def _ver_logs(self):
+        from . import logs_ui
+        logs_ui.abrir_dialogo_log(self.page)
 
     def _admin_id(self):
         return so_digitos(self.txt_admin_id.value)
@@ -1391,64 +1017,22 @@ class GargaApp:
         self._varredura.start()
 
     def _renderizar_resultados(self):
-        self.matrix.controls.clear()
-        if not self.resultados:
-            return
+        contas = scanner_matriz.unificar(self.resultados)
+        limite = (self.txt_limite.value or "").strip()
+        self.matrix.controls = [scanner_ui.construir(contas, self.estado_scan, self._mudar_scan,
+                                                     abrir_url=self.page.launch_url,
+                                                     limite=limite if limite.isdigit() and int(limite) else None)] if contas else []
 
-        apenas_win = True  # padrão do antigo filtro "Exibir": Matches apenas Windows (o filtro foi removido)
-        hoje = datetime.now()
-        freq = contar_hardware(self.resultados)
-        clusters = agrupar_hardware_fisico(self.resultados)
-        principais = windows_principais(self.resultados, freq, hoje)
-        matches = matches_globais(freq, apenas_win)
-        atribuir_assinaturas(self.resultados, matches)
-
-        por_gc = {}
-        for p in self.resultados:
-            por_gc.setdefault(p["gc_id"], p)
-
-        ctx = SimpleNamespace(
-            freq=freq,
-            clusters=clusters,
-            principais=principais,
-            antigas=mais_antiga_por_windows(self.resultados),
-            matches=matches,
-            cores_match={m: CORES_MATCH[i % len(CORES_MATCH)] for i, m in enumerate(matches)},
-            cores_cluster=cores_clusters(self.resultados),
-            por_gc=por_gc,
-            abrir_auditoria=self._abrir_auditoria,
-        )
-        for p in self.resultados:
-            e_pc = pc_formatado(p, clusters)
-            nick_sim = nick_similar(p, ctx)
-            self.matrix.controls.append(_montar_card(p, ctx, e_pc, nick_sim))
-
-    def _abrir_auditoria(self, e, jogador, w_val):
-        d = jogador.get("score_details", {})
-        linhas = [
-            ("✅ Selo Verificado", d.get("verificado", 0)),
-            ("⭐ Assinatura", d.get("assinatura", 0)),
-            ("⏱️ Horas CS", d.get("horas_cs", 0)),
-            ("⚔️ Partidas (4m)", d.get("partidas_4m", 0)),
-        ]
-        dlg = ft.AlertDialog(
-            title=ft.Text("📊 Auditoria do Algoritmo GC", size=16, weight=ft.FontWeight.BOLD),
-            content=ft.Column([
-                ft.Text(f"Hardware Âncora: {w_val[:15]}...", size=12, color=C.WHITE54),
-                ft.Divider(height=1),
-                *[ft.Text(f"{nome}: +{pts} pts", size=12) for nome, pts in linhas],
-                ft.Divider(height=1),
-                ft.Text(f"🏆 PONTUAÇÃO TOTAL: {d.get('total', 0)} pts", size=14,
-                        weight=ft.FontWeight.BOLD, color=C.AMBER_400),
-                ft.Text("Desempate por antiguidade no PC (Cronologia).", size=10, color=C.WHITE38),
-            ], tight=True),
-            actions=[ft.TextButton("Fechar", on_click=lambda _: self.page.close(dlg))],
-        )
-        self.page.open(dlg)
-
-    # ==========================================
-    # ENFORCEMENT: LEITURA E VALIDAÇÃO POR MODO
-    # ==========================================
+    def _mudar_scan(self, chave, valor):
+        """Filtro, ordem, "só o que bate" e "mostrar mais" da matriz: muda e redesenha só a matriz."""
+        self.estado_scan[chave] = valor
+        if chave != "tudo":
+            self.estado_scan["tudo"] = False
+        self._renderizar_resultados()
+        try:
+            self.matrix.update()
+        except Exception:
+            self.page.update()
 
     def _ler_ids(self, texto):
         """Converte o texto em IDs válidos. Devolve None (com aviso) se algum token for inválido."""

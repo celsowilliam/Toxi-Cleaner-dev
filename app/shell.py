@@ -98,9 +98,6 @@ def finalizar_processo():
     os._exit(0)
 
 
-INTERVALO_ARRASTO_S = 1 / 30      # o arrasto da barra atualiza no máximo ~30 vezes por segundo
-
-
 def _logo_menu(tamanho: int = 32):
     """Emblema da GC para o topo do menu; sem o arquivo, cai no escudo antigo (nunca derruba a interface)."""
     try:
@@ -334,20 +331,21 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     por_id.update(fixas)
 
     # ---------------- menu lateral ----------------
+    _fade_menu = ft.Animation(MA.DURACAO_FADE_MS, ft.AnimationCurve.EASE_OUT)   # rótulos aparecem/somem com fade
     itens: Dict[str, List[tuple]] = {}   # id -> [(container, icone, texto)] (um item pode aparecer no menu e no flyout)
     ativo = {"id": None}
     grupos_menu: List[dict] = []         # itens com sub-opções: {"ids", "cont", "ic", "tx"}
     # Barra lateral recolhível: expandido (textos) | icones (só ícones) | oculto (só o botão de reabrir).
     estado_menu = {"modo": "expandido"}
     rotulos_menu: List[ft.Control] = []      # textos e setas que somem no modo só ícones
-    conts_menu: List[tuple] = []             # (container do item, recuo) para ajustar o padding
     subs_menu: List[tuple] = []              # (coluna de sub-opções, estado do grupo)
     flyouts_menu: List[ft.Container] = []
     cabecalhos_grupo: List[ft.Control] = []  # títulos "TOXICLEANER" / "GARGA"
 
     def _item(v: Visao, recuo: int = 0, depois=None, flyout: bool = False) -> ft.Control:
         ic = ft.Icon(v.icone, size=20, color=T.TEXT_MUTED)
-        tx = ft.Text(v.rotulo, size=13, color=T.TEXT_MUTED)
+        tx = ft.Text(v.rotulo, size=13, color=T.TEXT_MUTED, no_wrap=True, max_lines=1, overflow=ft.TextOverflow.CLIP,
+                     animate_opacity=_fade_menu)
         acao = _g(v, "acao")
 
         def _clique(e, vid=v.id, a=acao):
@@ -360,30 +358,37 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
         cont = ft.Container(
             content=ft.Row([ic, tx], spacing=12),
-            padding=ft.padding.only(left=14 + recuo, right=14, top=10, bottom=10), border_radius=10, ink=True,
+            padding=ft.padding.only(left=16 + recuo, right=16, top=10, bottom=10), border_radius=10, ink=True,
             tooltip=None if flyout else (_g(v, "dica") or v.rotulo), on_click=_clique,
         )
         if not acao:
             itens.setdefault(v.id, []).append((cont, ic, tx))
         if not flyout:   # o flyout é o próprio rótulo: ícone + texto sempre à mostra, mesmo com a barra só em ícones
             rotulos_menu.append(tx)
-            conts_menu.append((cont, recuo))
         return cont
 
     # Item de menu com sub-opções (ex.: Devolver RP): passar o mouse abre um flyout ao lado; clicar expande
     # as opções logo abaixo (para toque/teclado). O flyout fica no overlay da página, sobre o conteúdo.
     def _item_grupo(titulo: str, icone, filhos: List[Visao]) -> ft.Control:
         ic = ft.Icon(icone, size=20, color=T.TEXT_MUTED)
-        tx = ft.Text(titulo, size=13, color=T.TEXT_MUTED)
-        seta = ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, size=18, color=T.TEXT_FAINT)
+        tx = ft.Text(titulo, size=13, color=T.TEXT_MUTED, no_wrap=True, max_lines=1, overflow=ft.TextOverflow.CLIP,
+                     animate_opacity=_fade_menu)
+        seta = ft.Icon(ft.Icons.CHEVRON_RIGHT_ROUNDED, size=18, color=T.TEXT_FAINT, animate_opacity=_fade_menu)
         estado = {"timer": None, "aberto": False}
+
+        def _atualizar_so_flyout():
+            """Passar o mouse só mexe no flyout: o page.update() refaz a árvore inteira do app e fazia o fundo piscar."""
+            try:
+                flyout.update()
+            except Exception:
+                try:
+                    page.update()
+                except Exception:
+                    pass
 
         def _ocultar_flyout():
             flyout.visible = False
-            try:
-                page.update()
-            except Exception:
-                pass
+            _atualizar_so_flyout()
 
         def _cancelar_timer():
             t = estado["timer"]
@@ -404,7 +409,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             if gy is not None and ly is not None:
                 flyout.top = max(0, gy - ly - 6)
             flyout.visible = True
-            page.update()
+            _atualizar_so_flyout()
 
         def _entrou_no_flyout(_=None):
             _cancelar_timer()
@@ -418,11 +423,16 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             estado["aberto"] = not estado["aberto"]
             sub.visible = estado["aberto"]
             seta.name = ft.Icons.EXPAND_MORE_ROUNDED if estado["aberto"] else ft.Icons.CHEVRON_RIGHT_ROUNDED
-            page.update()
+            for c in (flyout, sub, seta):
+                try:
+                    c.update()
+                except Exception:
+                    page.update()
+                    break
 
         pai = ft.Container(
             content=ft.Row([ic, tx, ft.Container(expand=True), seta], spacing=12),
-            padding=ft.padding.symmetric(horizontal=14, vertical=10), border_radius=10, ink=True,
+            padding=ft.padding.symmetric(horizontal=16, vertical=10), border_radius=10, ink=True,
             on_click=_alternar_inline)
         sub = ft.Column([_item(v, recuo=22) for v in filhos], spacing=2, visible=False)
         flyout = ft.Container(
@@ -434,7 +444,6 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         page.overlay.append(flyout)
         flyouts_menu.append(flyout)
         rotulos_menu.extend([tx, seta])
-        conts_menu.append((pai, 0))
         subs_menu.append((sub, estado))
         grupos_menu.append({"ids": {v.id for v in filhos}, "cont": pai, "ic": ic, "tx": tx})
         pai_hover = ft.GestureDetector(content=pai, on_enter=_entrou_no_pai, on_exit=_agendar_ocultar,
@@ -459,9 +468,9 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
     def _grupo(titulo):
         cab = ft.Container(
-            content=ft.Text(titulo, size=10, weight=ft.FontWeight.BOLD, color=T.TEXT_FAINT,
+            content=ft.Text(titulo, size=10, weight=ft.FontWeight.BOLD, color=T.TEXT_FAINT, no_wrap=True,
                             style=ft.TextStyle(letter_spacing=1.6)),
-            padding=ft.padding.only(left=14, top=14, bottom=4))
+            padding=ft.padding.only(left=16, top=14, bottom=4), animate_opacity=_fade_menu)
         cabecalhos_grupo.append(cab)
         return cab
 
@@ -472,26 +481,30 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     itens_menu += [ft.Container(height=8), _item(fixas["historico"]), ft.Container(expand=True), _item(fixas["config"])]
 
     logo = ft.Container(content=_logo_menu(32), tooltip="ToxiCleaner", ink=False)
-    titulo_menu = ft.Column([ft.Text("ToxiCleaner", size=14, weight=ft.FontWeight.BOLD, color=T.TEXT_MAIN),
-                             ft.Text(f"+ Garga Intel · v{T.VERSAO_APP}", size=11, color=T.TEXT_MUTED)], spacing=0, expand=True)
+    titulo_menu = ft.Column([ft.Text("ToxiCleaner", size=14, weight=ft.FontWeight.BOLD, color=T.TEXT_MAIN, no_wrap=True),
+                             ft.Text(f"+ Garga Intel · v{T.VERSAO_APP}", size=11, color=T.TEXT_MUTED, no_wrap=True)],
+                            spacing=0, expand=True, animate_opacity=_fade_menu)
     cabecalho_menu = ft.Row([logo, titulo_menu], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
     lista_menu = ft.Column(itens_menu, spacing=2, expand=True)
 
-    _anim_menu = ft.Animation(220, ft.AnimationCurve.EASE_OUT)
+    _anim_menu = ft.Animation(MA.DURACAO_ANIMACAO_MS, ft.AnimationCurve.EASE_IN_OUT_CUBIC)
+    conteudo_menu = ft.Column([ft.Container(cabecalho_menu, padding=ft.padding.only(left=10)), lista_menu], spacing=6,
+                              animate_opacity=_fade_menu)
     menu = ft.Container(
-        content=ft.Column([cabecalho_menu, lista_menu], spacing=6),
+        content=conteudo_menu,
         width=T.LARGURA_MENU, bgcolor=T.BG_SURFACE, padding=ft.padding.symmetric(vertical=12, horizontal=10),
         clip_behavior=ft.ClipBehavior.HARD_EDGE, animate=_anim_menu,
     )
 
-    # Alça na borda direita da barra: arrastar redimensiona (com snap em só ícones / oculto); clique alterna
+    # Alça na borda direita da barra: arrastar redimensiona e a barra fica onde foi solta (sem encaixes); clique alterna
     # completo <-> ícones. Com a barra oculta ela fica na borda esquerda da janela e reabre com clique ou arrasto.
     estado_menu.setdefault("largura", MA.LARGURA_COMPLETA_MIN)
     linha_alca = ft.Container(width=2, bgcolor=T.BORDER_COLOR, border_radius=1, animate=ft.Animation(120, ft.AnimationCurve.EASE_OUT))
     corpo_alca = ft.Container(content=linha_alca, width=MA.LARGURA_ALCA, alignment=ft.alignment.center,
                               animate=ft.Animation(160, ft.AnimationCurve.EASE_OUT))
+    grip_alca = ft.Icon(ft.Icons.DRAG_INDICATOR, size=12, color=T.TEXT_MUTED)    # alça visível com a barra recolhida
     arrasto = {"ativo": False, "hover": False, "largura": 0.0, "ultimo_toque": 0.0, "x0": None, "w0": 0.0,
-               "ultimo_tick": 0.0, "pendente": False, "atualizacoes": 0}
+               "atualizacoes": 0, "rotulos": True}
 
     def _realcar_alca():
         ativa = arrasto["ativo"] or arrasto["hover"]
@@ -516,57 +529,43 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         arrasto["ativo"] = True
         arrasto["w0"] = arrasto["largura"] = float(menu.width or 0)
         arrasto["x0"] = getattr(e, "global_x", None)
-        arrasto["pendente"] = False
-        arrasto["ultimo_tick"] = 0.0
-        menu.animate = None            # sem animação a cada pixel: só o snap anima
+        arrasto["rotulos"] = MA.texto_visivel(arrasto["w0"])
+        menu.animate = None            # o arrasto segue o mouse sem atraso; a curva só vale no assentamento
         _realcar_alca()
 
     def _largura_do_evento(e):
-        """Largura alvo. Prefere a posição absoluta do mouse (não perde nada se o cliente pular eventos)."""
+        """Largura alvo. Usa a posição absoluta do mouse (não acumula atraso se o cliente pular eventos)."""
         gx = getattr(e, "global_x", None)
         if arrasto["x0"] is not None and isinstance(gx, (int, float)):
             alvo = arrasto["w0"] + (gx - arrasto["x0"])
         else:
             alvo = arrasto["largura"] + float(getattr(e, "delta_x", 0) or 0)
-        return max(0.0, min(MA.LARGURA_COMPLETA_MAX + 40.0, alvo))
+        return max(0.0, min(float(MA.largura_maxima(_largura_janela())), alvo))
 
-    def _aplicar_arrasto():
-        """Aplica a última largura pedida. Dentro do mesmo modo só a largura da barra muda (menu.update()):
-        nada de page.update(), de percorrer os itens, de persistir ou de tocar na tela ativa."""
-        arrasto["pendente"] = False
-        arrasto["ultimo_tick"] = time.monotonic()
-        w = arrasto["largura"]
-        modo = MA.modo_para_largura(w)
-        if modo != estado_menu["modo"]:      # cruzou um limiar: encaixe (único momento com animação e ajuste completo)
-            _definir_menu(modo, salvar=False, largura=w if modo == "expandido" else None, animar=True)
-            arrasto["atualizacoes"] += 1
-            return
-        if modo != "expandido":
-            return
-        nova = MA.limitar_completa(w, _largura_janela())
-        if nova == menu.width:
-            return
-        menu.animate = None
-        menu.width = nova
-        estado_menu["largura"] = nova
+    def _fade_rotulos(visiveis: bool):
+        for c in rotulos_menu + cabecalhos_grupo + [titulo_menu]:
+            c.opacity = 1 if visiveis else 0
+
+    def _arrasto_move(e):
+        """Cada evento move a barra para onde o mouse está: sem degraus, sem limite de taxa, sem tocar na página."""
+        w = arrasto["largura"] = _largura_do_evento(e)
+        menu.width = w
         arrasto["atualizacoes"] += 1
+        visiveis = MA.texto_visivel(w)
+        if visiveis != arrasto["rotulos"]:        # só ao cruzar o limiar: os rótulos aparecem/somem com fade
+            arrasto["rotulos"] = visiveis
+            _fade_rotulos(visiveis)
         try:
             menu.update()
         except Exception:
             pass
 
-    def _arrasto_move(e):
-        """Coalesce: guarda só a última largura e aplica no máximo ~30 vezes por segundo."""
-        arrasto["largura"] = _largura_do_evento(e)
-        arrasto["pendente"] = True
-        if time.monotonic() - arrasto["ultimo_tick"] >= INTERVALO_ARRASTO_S:
-            _aplicar_arrasto()
-
     def _arrasto_fim(e):
-        if arrasto["pendente"]:
-            _aplicar_arrasto()
         arrasto["ativo"] = False
-        _definir_menu(estado_menu["modo"], salvar=True)    # uma única vez: ajusta tudo, anima o assentamento e persiste
+        w = arrasto["largura"]
+        modo = MA.modo_para_largura(w)
+        # uma única vez: a barra fica exatamente onde foi solta (sem animar, sem encaixe) e a largura é persistida
+        _definir_menu(modo, salvar=True, largura=w if modo == "expandido" else None, animar=False)
         _realcar_alca()
 
     def _clicou_na_alca(e):
@@ -574,12 +573,15 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         if agora - arrasto["ultimo_toque"] < 0.4:   # duplo clique = um só toque (não volta ao estado anterior)
             return
         arrasto["ultimo_toque"] = agora
-        _definir_menu(MA.alternar(estado_menu["modo"]))
+        novo = MA.alternar(estado_menu["modo"])
+        if novo == "expandido" and estado_menu["largura"] < MA.LIMIAR_TEXTO:
+            estado_menu["largura"] = MA.LARGURA_COMPLETA_MIN   # a largura livre era estreita demais para os rótulos
+        _definir_menu(novo)
 
     alca = ft.GestureDetector(
         content=corpo_alca, mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
         on_enter=_passou_mouse, on_exit=_saiu_mouse, on_tap=_clicou_na_alca,
-        drag_interval=int(INTERVALO_ARRASTO_S * 1000), hover_interval=100,
+        drag_interval=0, hover_interval=100,
         on_horizontal_drag_start=_arrasto_inicio, on_horizontal_drag_update=_arrasto_move, on_horizontal_drag_end=_arrasto_fim,
     )
 
@@ -594,28 +596,23 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         estado_menu["modo"] = modo
         if modo == "expandido":
             estado_menu["largura"] = MA.limitar_completa(largura if largura is not None else estado_menu["largura"], _largura_janela())
-        compacto = modo != "expandido"
         oculto = modo == "oculto"
         larg = MA.largura_do_modo(modo, estado_menu["largura"], _largura_janela())
+        compacto = oculto or not MA.texto_visivel(larg)   # sem espaço para os rótulos: ficam só os ícones
         menu.animate = _anim_menu if animar else None
         menu.width = larg
-        menu.padding = ft.padding.symmetric(vertical=12, horizontal=0 if oculto else 10)
         corpo_alca.width = MA.LARGURA_ALCA_OCULTA if oculto else MA.LARGURA_ALCA
-        corpo_alca.bgcolor = T.BG_SURFACE if oculto else None   # oculta: vira uma aba fina visível na borda
+        corpo_alca.content = grip_alca if oculto else linha_alca
+        corpo_alca.bgcolor = T.BG_SURFACE if oculto else None   # oculta: vira uma aba visível na borda, com ícone de arrastar
         alca.content.tooltip = "Arraste para abrir o menu (ou clique)" if oculto else None
-        for c in rotulos_menu + cabecalhos_grupo:
-            c.visible = not compacto
-        for cont, recuo in conts_menu:
-            cont.padding = (ft.padding.symmetric(horizontal=16, vertical=10) if compacto
-                            else ft.padding.only(left=14 + recuo, right=14, top=10, bottom=10))
+        arrasto["rotulos"] = not compacto
+        _fade_rotulos(not compacto)                # fade, sem trocar 'visible' (nada quebra de linha nem pula)
+        conteudo_menu.opacity = 0 if oculto else 1
         for sub, est in subs_menu:
             sub.visible = (not compacto) and est["aberto"]
         for fl in flyouts_menu:
             fl.visible = False
             fl.left = larg + corpo_alca.width - 6
-        titulo_menu.visible = modo == "expandido"
-        cabecalho_menu.alignment = ft.MainAxisAlignment.CENTER if modo == "icones" else ft.MainAxisAlignment.START
-        cabecalho_menu.visible = lista_menu.visible = not oculto
         _realcar_alca()
         if salvar:
             try:

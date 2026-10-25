@@ -43,7 +43,7 @@ def test_recolhido_vira_resumo_de_uma_linha_e_botoes_compactos_continuam(toxi):
     assert toxi.lbl_resumo.visible is False                                                  # progresso em uma linha
     assert toxi.btn_cabecalho.tooltip == "Expandir o cabeçalho"          # o botão não some recolhido
     toxi.recolher_cabecalho(False)
-    assert toxi.val_nome.visible and not toxi.resumo_fino.visible and toxi.btn_init.height == 48 and toxi.lbl_resumo.visible
+    assert toxi.val_nome.visible and not toxi.resumo_fino.visible and toxi.btn_init.height == 48 and not toxi.lbl_resumo.visible
 
 
 def test_aviso_do_dia_continua_visivel_como_selo_quando_recolhido(monkeypatch):
@@ -51,11 +51,12 @@ def test_aviso_do_dia_continua_visivel_como_selo_quando_recolhido(monkeypatch):
     t.val_data.value = "17/10/2026"
     t.val_nome.value = "Celso"
     t.iniciar_analise(None)
-    assert t.aviso_dia_box.visible
+    assert not t.aviso_dia_box.visible and t.selo_dia.visible       # sem caixa amarela: só o selo ao lado da data
+    assert "Ana" in t.selo_dia.tooltip and "limpo" in t.txt_selo_dia.value
     t.recolher_cabecalho(True)
     assert not t.aviso_dia_box.visible and t.selo_dia.visible and "Ana" in t.selo_dia.tooltip
     t.recolher_cabecalho(False)
-    assert t.aviso_dia_box.visible and not t.selo_dia.visible
+    assert not t.aviso_dia_box.visible and t.selo_dia.visible
 
 
 def test_decisao_pendente_do_dia_nao_some_ao_recolher(monkeypatch):
@@ -110,12 +111,11 @@ def test_cartao_de_progresso_vira_uma_linha_com_estado_e_progresso(toxi):
     assert _esperar(lambda: toxi.estado_prog["total"] == 33)
     toxi.definir_estado("Triagem parcial", "#e0c27a", "parou")
     toxi.recolher_cabecalho(True)
-    assert toxi.lbl_fino.visible and toxi.lbl_fino.value == "Triagem parcial 0/33"
-    assert toxi.coluna_estado.visible is False and toxi.progresso.visible is False and toxi.lbl_resumo.visible is False
-    assert toxi.placar_validos.visible is False and toxi.placar_invalidos.visible is False   # contadores saem da linha
-    assert toxi.faixa_estado.padding.top < 12                                                # recuou de verdade
+    assert toxi.lbl_fino.visible and toxi.lbl_fino.value == "Triagem parcial · 0 de 33"
+    assert toxi.coluna_estado.visible is False and toxi.progresso.visible and toxi.lbl_resumo.visible is False
+    assert toxi.placar_validos.visible and toxi.faixa_estado.padding.top < 12                # uma linha só, sempre
     toxi.recolher_cabecalho(False)
-    assert not toxi.lbl_fino.visible and toxi.coluna_estado.visible and toxi.progresso.visible and toxi.placar_validos.visible
+    assert toxi.lbl_fino.visible and not toxi.coluna_estado.visible and toxi.progresso.visible
 
 
 def test_linha_compacta_acompanha_o_progresso_enquanto_recolhido(toxi):
@@ -124,7 +124,6 @@ def test_linha_compacta_acompanha_o_progresso_enquanto_recolhido(toxi):
     toxi.iniciar_triagem(None)
     toxi.recolher_cabecalho(True)
     _iniciar_execucao(toxi, 10, 4)
-    assert _esperar(lambda: toxi.lbl_fino.value.endswith("4/10"))
-    assert toxi.placar_validos.visible is False     # os eventos de resultado não trazem os placares de volta
+    assert _esperar(lambda: toxi.lbl_fino.value.endswith("4 de 10"))
     toxi.fila_eventos.put(("fim", 10, 10, ""))
-    assert _esperar(lambda: toxi.lbl_fino.value == "Triagem concluída 10/10")
+    assert _esperar(lambda: toxi.lbl_fino.value == "Triagem concluída · 10 de 10")

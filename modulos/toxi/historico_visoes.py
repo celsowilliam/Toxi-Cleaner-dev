@@ -139,13 +139,15 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
     det_pico, det_aprov = ft.Text("", size=12, color=TEXT_MUTED), ft.Text("0 reports válidos", size=12, color=TEXT_MUTED)
 
     def _kpi(titulo, valor_ctl, detalhe_ctl, cor):
+        # compacto: ponto de cor + título; embaixo o número e, ao lado dele, o detalhe (antes eram 4 linhas empilhadas)
         return ft.Container(
             content=ft.Column([
-                ft.Container(width=28, height=3, bgcolor=cor, border_radius=2),
-                ft.Text(titulo.upper(), size=11, weight=ft.FontWeight.BOLD, color=TEXT_MUTED),
-                valor_ctl, detalhe_ctl,
+                ft.Row([ft.Container(width=8, height=8, border_radius=4, bgcolor=cor),
+                        ft.Text(titulo, size=12, color=TEXT_MUTED)], spacing=8),
+                ft.Row([valor_ctl, ft.Container(detalhe_ctl, expand=True, padding=ft.padding.only(bottom=4))], spacing=10,
+                       vertical_alignment=ft.CrossAxisAlignment.END),
             ], spacing=6),
-            bgcolor=BG_SURFACE, padding=18, border_radius=14, shadow=SOMBRA, expand=True,
+            bgcolor=BG_SURFACE, padding=ft.padding.symmetric(horizontal=18, vertical=14), border_radius=14, shadow=SOMBRA, expand=True,
         )
 
     kpis_hist = ft.Row([
@@ -172,6 +174,8 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
     legenda_hist = ft.Row(spacing=18, wrap=True)
     lbl_pico_hist = ft.Text("Máximo por barra: 1", size=12, color=TEXT_MUTED)
     nota_hist = ft.Text("", size=11, color=TEXT_MUTED)
+    # a nota de rodapé virou dica de um "i" ao lado do título do gráfico; a legenda sai (os chips de cima já são a legenda)
+    icone_nota_hist = ft.Icon(ft.Icons.INFO_OUTLINE_ROUNDED, size=16, color=TEXT_MUTED, tooltip="")
 
     def _largura_disponivel() -> float:
         try:
@@ -268,6 +272,7 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
                            + (f"; {extras} repetições ignoradas" if extras > 0 else "")
                            + (f"; {base.sem_data_report} sem a data do reporte (contados no dia do tratamento)"
                               if base.sem_data_report else "") + ".")
+        icone_nota_hist.tooltip = nota_hist.value
         legenda_hist.controls = [
             ft.Row([ft.Container(width=8, height=8, border_radius=4, bgcolor=CORES[c]),
                     ft.Text(r_, size=12, color=TEXT_MUTED)], spacing=6, tight=True)
@@ -357,13 +362,12 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
         ft.Container(
             content=ft.Column([
                 ft.Row([
-                    ft.Text("Reports por período", size=15, weight=ft.FontWeight.BOLD, color=TEXT_MAIN),
+                    ft.Row([ft.Text("Reports por período", size=15, weight=ft.FontWeight.BOLD, color=TEXT_MAIN),
+                            icone_nota_hist], spacing=8),
                     lbl_pico_hist,
                 ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                 ft.Container(content=grafico_hist, height=CH_GRAFICO + 4),
                 eixo_hist,
-                legenda_hist,
-                nota_hist,
             ], spacing=14),
             bgcolor=BG_SURFACE, padding=22, border_radius=14, shadow=SOMBRA,
         ),

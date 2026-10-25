@@ -42,6 +42,8 @@ except ImportError:  # pragma: no cover - fora do app unificado
 def criar_visoes(page: ft.Page, ctx=None):
     """Constrói o Garga e devolve as visões. `ctx` (Contexto do shell) é só guardado; a fila de
     histórico/nuvem segue em nucleo.py (iniciada pelo shell ou pelo main())."""
+    from .core import configurar_logs
+    configurar_logs()   # no app unificado ninguém mais ligava o log: erros das automações ficavam sem rastro
     app = GargaApp(page, ctx)
     fechar = app.encerrar  # idempotente: pode ser chamado por qualquer visão
     historico = historico_equipe.construir(page)

@@ -1,5 +1,7 @@
 """Aplicação real das punições da Análise: tradução do payload para o motor do Garga e fluxo do diálogo.
 Motor falso: nunca abre navegador nem toca na plataforma."""
+from tests.toxi.painel_util import concluir_todos
+import queue
 import threading
 
 import flet as ft
@@ -21,9 +23,11 @@ def _payload(**k):
     return base
 
 
-def test_so_cartao_e_ban_sao_aplicados_nada_e_alerta_ficam_de_fora():
+def test_cartao_e_ban_vao_para_a_punicao_o_alerta_tem_etapa_propria_e_nada_fica_de_fora():
     assert ap.jogadores_aplicaveis(_payload()) == [("111", "3"), ("222", "ban")]
-    assert ap.ignorados(_payload()) == [("333", "Nada"), ("444", "Alerta (envie pelo Garga)")]
+    assert ap.jogadores_alerta(_payload()) == ["444"]
+    assert ap.alvos_da_aplicacao(_payload()) == [("111", "3"), ("222", "ban"), ("444", "alerta")]
+    assert ap.ignorados(_payload()) == [("333", "Nada")]
 
 
 def test_config_vira_toxicidade_do_garga_com_nivel_por_jogador():
@@ -42,7 +46,7 @@ def test_config_vira_toxicidade_do_garga_com_nivel_por_jogador():
 @pytest.mark.parametrize("mudar,msg", [
     ({"prova": ""}, "prova"),
     ({"motivo_id": ""}, "motivo"),
-    ({"jogadores": [{"id": "1", "acao": "nada"}, {"id": "2", "acao": "alerta"}]}, "nenhum jogador"),
+    ({"jogadores": [{"id": "1", "acao": "nada"}, {"id": "2", "acao": "alerta"}]}, "nenhum jogador"),   # alerta não é punição
     ({"jogadores": [{"id": "1", "acao": 2}, {"id": "1", "acao": 3}]}, "repetido"),
 ])
 def test_config_invalida_e_barrada_antes_de_abrir_qualquer_coisa(mudar, msg):
@@ -71,11 +75,337 @@ def test_executar_repassa_os_eventos_do_motor_e_nao_roda_se_invalido():
             self.fila.put(("fim_ban", 1, 0, "Vários", []))
 
     vistos, pronto = [], threading.Event()
-    ap.executar(_payload(), lambda ev: (vistos.append(ev), ev[0] == "fim_ban" and pronto.set()), enforcer_cls=MotorFalso)
+    sem_alerta = _payload(jogadores=[{"id": "111", "acao": 3}, {"id": "222", "acao": "ban"}, {"id": "333", "acao": "nada"}])
+    ap.executar(sem_alerta, lambda ev: (vistos.append(ev), ev[0] == "fim_ban" and pronto.set()), enforcer_cls=MotorFalso)
     assert pronto.wait(3) and [e[0] for e in vistos] == ["alvo", "alvo", "fim_ban"]
     with pytest.raises(ap.ErroAplicacao):
         ap.executar(_payload(prova=""), lambda ev: None, enforcer_cls=MotorFalso)
     assert len(MotorFalso.criados) == 1   # a inválida nem chegou a criar o motor
+
+
+# ---- alerta (ferramenta de alertas do Garga) ----
+def test_motivo_antijogo_escolhe_a_mensagem_de_antijogo():
+    assert ap.alerta_do_motivo("4")["chave"] == "toxicidade_antijogo"
+    assert ap.alerta_do_motivo("22")["chave"] == "toxicidade_antijogo"
+    assert ap.alerta_do_motivo("27")["chave"] == "avatar_nick"
+    assert ap.alerta_do_motivo("5")["chave"] == "padrao"      # sem mensagem própria: alerta padrão
+    assert ap.alerta_do_motivo("")["chave"] == "padrao"
+
+
+def test_config_de_alerta_vira_modo_alerta_do_garga_e_o_motor_monta_o_envio():
+    cfg, = ap.montar_configs_alerta(_payload(jogadores=[{"id": "444", "acao": "alerta"}]), admin_id="9", invisivel=True)
+    assert cfg["modo"] == core.MODO_ALERTA and cfg["smurfs_ids"] == ["444"] and cfg["prova"] == ""
+    assert cfg["toxicidade"]["nome"] == "Toxicidade por antijogo" and cfg["toxicidade"]["obs"] == "Alerta antijogo"
+    assert cfg["contexto"]["origem"] == "analise" and cfg["invisivel"] is True
+    plano = core.GargaEnforcer(fila_eventos=None, evento_login=None, **cfg)._montar_plano()
+    assert [(a, ac[0]["tipo"]) for a, ac, _ in plano] == [("444", "mensagem")]
+    assert plano[0][1][0]["assunto"].startswith("Alerta")
+
+
+def test_alerta_nao_exige_motivo_nem_link_de_prova():
+    p = _payload(prova="", motivo_id="", jogadores=[{"id": "444", "acao": "alerta", "alerta": "chat_partida"}])
+    etapas = ap.montar_configs(p)
+    assert len(etapas) == 1 and etapas[0]["toxicidade"]["nome"] == "Uso indevido do chat da partida"
+    with pytest.raises(ap.ErroAplicacao):
+        ap.montar_configs_alerta(_payload(jogadores=[{"id": "1", "acao": 2}]))      # sem jogador de alerta
+
+
+def test_cada_jogador_usa_o_tipo_de_alerta_escolhido_no_cartao():
+    p = _payload(jogadores=[{"id": "1", "acao": "alerta", "alerta": "toxicidade_antijogo"},
+                            {"id": "2", "acao": "alerta", "alerta": "chat_partida"},
+                            {"id": "3", "acao": "alerta", "alerta": "toxicidade_antijogo"},
+                            {"id": "4", "acao": "alerta"}])        # sem tipo: o motivo (Antijogo) sugere
+    por = ap.alertas_por_jogador(p)
+    assert {j: a["chave"] for j, a in por.items()} == {"1": "toxicidade_antijogo", "2": "chat_partida",
+                                                       "3": "toxicidade_antijogo", "4": "toxicidade_antijogo"}
+    cfgs = ap.montar_configs_alerta(p)          # uma etapa por tipo; quem tem o mesmo tipo vai junto
+    assert [(c["toxicidade"]["nome"], c["smurfs_ids"]) for c in cfgs] == [
+        ("Toxicidade por antijogo", ["1", "3", "4"]), ("Uso indevido do chat da partida", ["2"])]
+    with pytest.raises(ap.ErroAplicacao):
+        ap.montar_configs_alerta(_payload(jogadores=[{"id": "1", "acao": "alerta", "alerta": "inventado"}]))
+
+
+def test_alerta_so_aparece_no_cartao_em_alerta_e_o_motivo_sugere_o_tipo(toxi):
+    p = toxi.paineis[10]
+    j1, j2 = p.jogadores
+    assert not j1["dd_alerta"].visible and not j2["dd_alerta"].visible
+    p.definir_acao(j1["id"], "alerta")
+    assert j1["dd_alerta"].visible and not j2["dd_alerta"].visible
+    assert [o.key for o in j1["dd_alerta"].options][:1] == ["denuncia_ok"]          # a mesma lista do Garga
+    j1["dd_motivo"].value = "4"
+    j1["dd_motivo"].on_change(None)
+    assert j1["dd_alerta"].value == "toxicidade_antijogo"                           # Antijogo sugere antijogo
+    j1["dd_alerta"].value = "chat_partida"                                          # escolha manual
+    j1["dd_alerta"].on_change(None)
+    j1["dd_motivo"].value = "4"
+    j1["dd_motivo"].on_change(None)
+    assert j1["dd_alerta"].value == "chat_partida"                                  # o motivo não sobrescreve
+    p.definir_acao(j1["id"], "nada")
+    assert not j1["dd_alerta"].visible
+
+
+def test_so_alerta_esconde_motivo_e_link_e_o_payload_leva_o_tipo(toxi):
+    p = toxi.paineis[10]
+    j1, j2 = p.jogadores
+    p.definir_acao(j1["id"], "alerta")
+    p.definir_acao(j2["id"], "nada")
+    assert not j1["linha_prova"].visible and not j1["tf_desc"].visible              # alerta não pede link nem descrição
+    assert p.concluir_jogador(j1["id"]) and p.concluir_jogador(j2["id"]) and not p.btn_final.disabled
+    pay = p.payload()
+    assert [j.get("alerta") for j in pay["jogadores"]] == [j1["dd_alerta"].value, None]
+    p.definir_acao(j2["id"], "2")                       # entrou um cartão: motivo, link e descrição voltam
+    assert j2["linha_prova"].visible and j2["tf_desc"].visible and j2["dd_motivo"].visible
+    j2["dd_motivo"].value = "5"
+    j2["tf_desc"].value = " "
+    assert p.concluir_jogador(j2["id"]) and not p.btn_final.disabled   # o report trouxe um link: vale quando o campo fica vazio
+
+
+def test_alerta_sem_tipo_escolhido_nao_libera_o_concluir(toxi):
+    p = toxi.paineis[10]
+    j1, j2 = p.jogadores
+    p.definir_acao(j1["id"], "alerta")
+    p.definir_acao(j2["id"], "nada")
+    j1["dd_alerta"].value = None
+    assert not p.concluir_jogador(j1["id"]) and "tipo de alerta" in j1["aviso"].value and p.btn_final.disabled
+
+
+def test_punicao_e_alerta_no_mesmo_report_rodam_em_duas_etapas_nesta_ordem():
+    etapas = ap.montar_configs(_payload())
+    assert [e["modo"] for e in etapas] == [core.MODO_TOXICIDADE, core.MODO_ALERTA]
+    assert etapas[0]["smurfs_ids"] == ["111", "222"] and etapas[1]["smurfs_ids"] == ["444"]
+    # com cartão no meio, o link da prova continua obrigatório
+    with pytest.raises(ap.ErroAplicacao):
+        ap.montar_configs(_payload(prova=""))
+
+
+def test_executar_com_punicao_e_alerta_so_avisa_o_fim_na_ultima_etapa():
+    class Motor(threading.Thread):
+        modos = []
+
+        def __init__(self, fila_eventos, evento_login, **cfg):
+            super().__init__(daemon=True)
+            self.fila, self.cfg = fila_eventos, cfg
+            Motor.modos.append(cfg["modo"])
+
+        def run(self):
+            for jid in self.cfg["smurfs_ids"]:
+                self.fila.put(("alvo", jid, "concluido", "Feito"))
+            self.fila.put(("fim_ban", 1, 0, "Vários", []))
+
+    vistos, pronto = [], threading.Event()
+    ap.executar(_payload(), lambda ev: (vistos.append(ev), ev[0] == "fim_ban" and pronto.set()), enforcer_cls=Motor)
+    assert pronto.wait(5)
+    assert Motor.modos == [core.MODO_TOXICIDADE, core.MODO_ALERTA]
+    assert [e[0] for e in vistos] == ["alvo", "alvo", "alvo", "fim_ban"]     # um único fim, depois do alerta
+    assert [e[1] for e in vistos if e[0] == "alvo"] == ["111", "222", "444"]
+
+
+def test_erro_na_punicao_nao_dispara_o_alerta():
+    class Motor(threading.Thread):
+        modos = []
+
+        def __init__(self, fila_eventos, evento_login, **cfg):
+            super().__init__(daemon=True)
+            self.fila, self.cfg = fila_eventos, cfg
+            Motor.modos.append(cfg["modo"])
+
+        def run(self):
+            self.fila.put(("erro", "navegador fechado"))
+
+    vistos, pronto = [], threading.Event()
+    ap.executar(_payload(), lambda ev: (vistos.append(ev), pronto.set()), enforcer_cls=Motor)
+    assert pronto.wait(5)
+    import time; time.sleep(0.3)
+    assert Motor.modos == [core.MODO_TOXICIDADE] and [e[0] for e in vistos] == ["erro"]
+
+
+# ---- resultado do report (Resultado da análise + Comentário da Staff) e observação interna ----
+def test_observacao_interna_da_punicao_leva_so_a_prova_e_a_descricao():
+    cfg = ap.montar_config(_payload(descricao="TK no time", prova="https://youtu.be/BKND9ubscgE"))
+    plano = core.GargaEnforcer(fila_eventos=None, evento_login=None, **cfg)._montar_plano()
+    notas = [ac[0]["nota"] for _, ac, _ in plano]
+    assert notas[0] == "https://youtu.be/BKND9ubscgE - TK no time"       # sem "- partida _ reportante"
+    # o BAN leva "prova - descrição - URL da partida - URL do perfil do reportante"
+    assert notas[1] == ("https://youtu.be/BKND9ubscgE - TK no time - https://gamersclub.com.br/lobby/partida/28066362"
+                        " - https://gamersclub.com.br/player/1412514")
+    # partida e reportante continuam nos campos próprios do formulário
+    assert plano[0][1][0]["partida"] == "28066362" and plano[0][1][0]["reporters"] == "1412514"
+
+
+def test_garga_manual_continua_com_partida_e_reportante_na_nota():
+    e = core.GargaEnforcer(fila_eventos=None, evento_login=None, modo=core.MODO_TOXICIDADE, main_id="", smurfs_ids=["1"],
+                           obs_principal="", obs_smurfs="", admin_id="9", nivel_punicao="2", main_inativa=False,
+                           invisivel=False, nivel_por_alvo={"1": "2"}, prova="https://youtu.be/x",
+                           toxicidade={"motivo_id": "4", "descricao": "TK", "partida_id": "5", "partida_txt": "5",
+                                       "reportante_id": "6", "reportante_txt": "6"})
+    assert e._nota_toxicidade() == "TK - 5 _ 6"
+
+
+@pytest.mark.parametrize("acoes,resultado,comentario", [
+    ([("1", "ban"), ("2", 2)], "Banido", "Celso - Ban no 1, C2 no 2"),
+    ([("1", 2), ("2", 5)], "Cartão 3", "Celso - C5 no 2, C2 no 1"),             # o dropdown da GC vai até o Cartão 3
+    ([("1", "alerta"), ("2", "nada")], "Alerta", "Celso - alerta no 1"),          # quem ficou em Nada não entra
+])
+def test_resultado_e_comentario_do_report(acoes, resultado, comentario):
+    p = _payload(nome="Celso", jogadores=[{"id": i, "acao": a} for i, a in acoes])
+    assert ap.resultado_do_report(p) == (resultado, comentario)
+
+
+def test_sem_punicao_nem_alerta_ou_sem_nome_nao_ha_o_que_gravar():
+    assert ap.resultado_do_report(_payload(nome="Celso", jogadores=[{"id": "1", "acao": "nada"}])) is None
+    assert ap.resultado_do_report(_payload(jogadores=[{"id": "1", "acao": 2}])) is None      # sem nome do admin
+
+
+def test_resultado_do_report_vai_junto_da_ultima_etapa_sem_reabrir_o_navegador():
+    etapas = ap.montar_configs(_payload(nome="Celso", url_report="https://cx.gamersclub.com.br/admin/toxicidade/analisar/10"))
+    assert [e["modo"] for e in etapas] == [core.MODO_TOXICIDADE, core.MODO_ALERTA]      # não há etapa extra
+    assert "resultado_final" not in etapas[0]
+    final = etapas[-1]["resultado_final"]
+    assert final["report_id"] == "10" and final["url"].endswith("/analisar/10")
+    assert final["resultado"] == "Banido" and final["comentario"] == "Celso - Ban no 222, C3 no 111, alerta no 444"
+    motor = core.GargaEnforcer(fila_eventos=None, evento_login=None, **etapas[-1])
+    assert [a for a, _, _ in motor._montar_plano()] == ["444"]                             # o plano de alerta segue igual
+    passo = motor._passo_resultado_final()
+    assert passo[0][0] == "10" and passo[0][1][0]["tipo"] == "resultado_report" and passo[0][2] is core.INFO_RESULTADO
+    assert core.GargaEnforcer(fila_eventos=None, evento_login=None, **etapas[0])._passo_resultado_final() == []
+
+
+def test_motor_nao_grava_o_resultado_se_um_passo_anterior_falhou():
+    eventos = queue.Queue()
+    cfg = dict(ap.montar_configs(_payload())[0], resultado_final={
+        "report_id": "10", "url": "https://cx.gamersclub.com.br/admin/toxicidade/analisar/10", "resultado": "Banido",
+        "comentario": "Celso - Ban no 1"})
+    motor = core.GargaEnforcer(fila_eventos=eventos, evento_login=None, **cfg)
+    motor._falhas = 1
+    motor._com_sessao = lambda *a, **k: pytest.fail("não deveria tentar gravar o resultado")
+    motor._executar_plano(None, motor._passo_resultado_final())
+    assert eventos.get_nowait() == ("alvo", "10", "ignorado", "não gravado: houve falha antes")
+
+
+@pytest.mark.parametrize("url", ["http://cx.gamersclub.com.br/admin/toxicidade/analisar/10",
+                                 "https://exemplo.invalid/admin/toxicidade/analisar/10",
+                                 "https://cx.gamersclub.com.br/admin/toxicidade/analisar/99"])
+def test_endereco_do_report_invalido_e_barrado(url):
+    with pytest.raises(ap.ErroAplicacao):
+        ap.montar_configs(_payload(nome="Celso", url_report=url))
+
+
+def test_escolher_opcao_do_dropdown_nunca_chuta():
+    opcoes = ["Selecione", "Inválido", "Insuficiente", "Alerta", "Cartão 1", "Cartão 2", "Cartão 3", "Banido"]
+    assert core.escolher_opcao_resultado(opcoes, "Cartão 2") == "Cartão 2"
+    assert core.escolher_opcao_resultado(opcoes, "cartao 3") == "Cartão 3"       # sem acento nem caixa
+    assert core.escolher_opcao_resultado(["Banido (perm.)"], "Banido") == "Banido (perm.)"
+    assert core.escolher_opcao_resultado(opcoes, "Cartão 5") is None              # não existe: nada é salvo
+    assert core.escolher_opcao_resultado(["Cartão 1", "Cartão 10"], "Cartão") is None   # ambíguo: não escolhe
+
+
+class _Motor(threading.Thread):
+    modos, falhar = [], False
+
+    def __init__(self, fila_eventos, evento_login, **cfg):
+        super().__init__(daemon=True)
+        self.fila, self.cfg = fila_eventos, cfg
+        _Motor.modos.append(cfg["modo"])
+
+    def run(self):
+        for jid in self.cfg["smurfs_ids"] or [self.cfg["toxicidade"]["report_id"]]:
+            falhou = _Motor.falhar and self.cfg["modo"] == core.MODO_TOXICIDADE
+            self.fila.put(("alvo", jid, "falhou" if falhou else "concluido", "x"))
+        if self.cfg.get("resultado_final"):      # o motor real grava o resultado como último passo da última etapa
+            self.fila.put(("alvo", self.cfg["resultado_final"]["report_id"], "concluido", "x"))
+        self.fila.put(("fim_ban", 1, 0, "Vários", []))
+
+
+def _rodar(payload):
+    import time
+    _Motor.modos, vistos, pronto = [], [], threading.Event()
+    ap.executar(payload, lambda ev: (vistos.append(ev), ev[0] in ("fim_ban", "erro") and pronto.set()), enforcer_cls=_Motor)
+    assert pronto.wait(5)
+    time.sleep(0.2)
+    return vistos
+
+
+def test_ordem_das_etapas_punicao_alerta_e_por_fim_o_resultado_com_um_so_fim():
+    _Motor.falhar = False
+    vistos = _rodar(_payload(nome="Celso"))
+    assert _Motor.modos == [core.MODO_TOXICIDADE, core.MODO_ALERTA]
+    assert [e[0] for e in vistos].count("fim_ban") == 1 and vistos[-1][0] == "fim_ban"
+    assert [e[1] for e in vistos if e[0] == "alvo"] == ["111", "222", "444", "10"]
+    assert vistos[-2] == ("alvo", "10", "concluido", "x")                 # o resultado é o último passo, antes do fim
+
+
+def test_punicao_que_falhou_nao_deixa_gravar_o_resultado_no_report():
+    _Motor.falhar = True
+    try:
+        vistos = _rodar(_payload(nome="Celso"))
+    finally:
+        _Motor.falhar = False
+    assert ("alvo", "10", "concluido", "x") not in vistos        # o resultado nem foi tentado
+    assert ("alvo", "10", "ignorado", "não gravado: houve falha antes") in vistos
+    assert vistos[-1][0] == "fim_ban"                            # a tela é avisada do fim e deixa o staff conferir
+
+
+# ---- punição repetida no mesmo report ----
+def test_registro_guarda_o_que_foi_aplicado_e_sobrevive_a_arquivo_ruim(tmp_path, monkeypatch):
+    from modulos.toxi import punicoes_aplicadas as pa
+    arquivo = tmp_path / "p.json"
+    monkeypatch.setattr(pa, "_caminho", lambda: str(arquivo))
+    assert pa.consultar(10) == {}
+    pa.registrar(10, "111", "C2", quem="Celso")
+    assert pa.consultar("10")["111"]["acao"] == "C2" and pa.consultar(10)["111"]["quem"] == "Celso"
+    assert pa.consultar(11) == {}
+    arquivo.write_text("{ isto não é json", encoding="utf-8")
+    assert pa.consultar(10) == {}                       # arquivo ilegível: não trava, começa vazio
+    pa.registrar(10, "222", "Ban")                      # e volta a gravar normalmente
+    assert list(pa.consultar(10)) == ["222"]
+
+
+def test_o_que_o_motor_concluiu_fica_registrado_e_o_que_falhou_nao():
+    from modulos.toxi import punicoes_aplicadas as pa
+    _Motor.falhar = True
+    try:
+        _rodar(_payload(nome="Celso"))
+    finally:
+        _Motor.falhar = False
+    feitos = pa.consultar(10)
+    assert "111" not in feitos and "222" not in feitos      # a punição falhou: nada registrado
+    assert feitos["444"]["acao"] == "Alerta"                # o alerta concluiu
+    _rodar(_payload(nome="Celso"))
+    assert pa.consultar(10)["111"]["acao"] == "C3" and pa.consultar(10)["222"]["acao"] == "Ban"
+
+
+def test_quem_ja_recebeu_neste_report_nao_e_punido_de_novo_mas_o_resultado_ainda_e_gravado():
+    from modulos.toxi import punicoes_aplicadas as pa
+    pa.registrar(10, "111", "C2", quem="Celso")
+    p = _payload(nome="Celso")
+    assert list(ap.repetidos(p)) == ["111"]
+    marcado = ap.marcar_ja_aplicados(p)
+    assert [j.get("ja_aplicado") for j in marcado["jogadores"]] == [True, None, None, None]
+    assert ap.jogadores_aplicaveis(marcado) == [("222", "ban")]                        # o 111 saiu das etapas
+    etapas = ap.montar_configs(marcado)
+    assert etapas[0]["smurfs_ids"] == ["222"]
+    # o resultado/comentário continuam contando o report inteiro
+    assert etapas[-1]["resultado_final"]["comentario"] == "Celso - Ban no 222, C3 no 111, alerta no 444"
+    # repetir de propósito: ninguém é marcado
+    assert ap.jogadores_aplicaveis(ap.marcar_ja_aplicados(p, repetir=True)) == [("111", "3"), ("222", "ban")]
+
+
+def test_se_todos_ja_receberam_so_o_resultado_do_report_e_gravado():
+    from modulos.toxi import punicoes_aplicadas as pa
+    for jid, acao in (("111", "C3"), ("222", "Ban"), ("444", "Alerta")):
+        pa.registrar(10, jid, acao)
+    etapas = ap.montar_configs(ap.marcar_ja_aplicados(_payload(nome="Celso")))
+    assert [e["modo"] for e in etapas] == [core.MODO_RESULTADO]
+    assert etapas[0]["toxicidade"]["resultado"] == "Banido"
+    with pytest.raises(ap.ErroAplicacao):          # sem nome não há resultado a gravar e nada mais a fazer
+        ap.montar_configs(ap.marcar_ja_aplicados(_payload()))
+
+
+def test_log_do_garga_mostra_o_fim_e_aguenta_arquivo_ausente(tmp_path):
+    arquivo = tmp_path / "garga_system.log"
+    assert core.ultimas_linhas_do_log(5, str(arquivo)) == ""
+    arquivo.write_text("\n".join(f"linha {i}" for i in range(1, 11)), encoding="utf-8")
+    assert core.ultimas_linhas_do_log(3, str(arquivo)).splitlines() == ["linha 8", "linha 9", "linha 10"]
 
 
 # ---- diálogo da tela ----
@@ -97,8 +427,7 @@ def toxi(monkeypatch):
     p = t.paineis[10]
     p.definir_acao("24467", "2")
     p.definir_acao("235312", "ban")
-    p.tf_prova.value = "https://youtu.be/x"
-    p.recalcular()
+    concluir_todos(p, prova="https://youtu.be/x", motivo="5")
     return t
 
 
@@ -136,7 +465,7 @@ def test_sucesso_marca_analisado_e_falha_nao(toxi, monkeypatch):
     cb(("alvo", "235312", "falhou", "Erro, ver logs"))
     cb(("fim_ban", 0, 0, "Vários", []))
     assert 10 not in toxi.analisados                      # um falhou: continua pendente para conferência
-    assert [b.text for b in dlg.actions] == ["Fechar"]
+    assert [b.text for b in dlg.actions] == ["Ver logs", "Fechar"]       # falhou: dá para abrir o log pela tela
     # segunda análise: tudo certo
     toxi.paineis[10].simular(None)
     dlg2 = toxi.pagina.abertos[-1]
@@ -145,7 +474,74 @@ def test_sucesso_marca_analisado_e_falha_nao(toxi, monkeypatch):
     cb(("alvo", "24467", "concluido", "Feito"))
     cb(("alvo", "235312", "concluido", "Feito"))
     cb(("fim_ban", 2, 0, "Vários", []))
+    assert 10 not in toxi.analisados                      # punições feitas, mas o resultado do report ainda não foi salvo
+    cb(("alvo", "10", "concluido", "Feito"))
+    cb(("fim_ban", 2, 0, "Vários", []))
     assert 10 in toxi.analisados
+
+
+def test_dialogo_lista_o_alerta_e_conclui_quando_o_alerta_foi_enviado(toxi, monkeypatch):
+    eventos = {}
+    monkeypatch.setattr(ap, "executar", lambda payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True, staff="":
+                        eventos.update(cb=ao_evento, payload=payload))
+    p = toxi.paineis[10]
+    p.definir_acao("24467", "alerta")
+    p.definir_acao("235312", "alerta")
+    concluir_todos(p)                # só alerta: link de prova e descrição não são exigidos
+    assert not p.btn_final.disabled
+    p.simular(None)
+    dlg = toxi.pagina.abertos[-1]
+    textos = " ".join(getattr(c, "value", "") or "" for c in _achar(dlg.content, ft.Text))
+    assert "Toxicidade por antijogo" in textos
+    assert _botao(dlg, "Aplicar de verdade").disabled   # só libera depois de marcar que entendeu
+    ciente = next(c for c in _achar(dlg.content, ft.Checkbox))
+    assert "alertas" in ciente.label
+    ciente.value = True
+    ciente.on_change(None)
+    _botao(dlg, "Aplicar de verdade").on_click(None)
+    cb = eventos["cb"]
+    cb(("alvo", "24467", "concluido", "Feito"))
+    cb(("alvo", "235312", "concluido", "Feito"))
+    cb(("alvo", "10", "concluido", "Feito"))               # resultado e comentário gravados no report
+    textos = " ".join(getattr(c, "value", "") or "" for c in _achar(dlg.content, ft.Text))
+    assert "alerta enviado ✅" in textos and "salvos na GC ✅" in textos
+    cb(("fim_ban", 0, 0, "Vários", []))
+    assert 10 in toxi.analisados
+
+
+def test_dialogo_avisa_quem_ja_recebeu_e_so_repete_se_pedir_de_proposito(toxi, monkeypatch):
+    from modulos.toxi import punicoes_aplicadas as pa
+    pa.registrar(10, "24467", "C2", quem="Celso")
+    recebidos = []
+    monkeypatch.setattr(ap, "executar", lambda payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True, staff="":
+                        recebidos.append(payload))
+    toxi.paineis[10].simular(None)
+    dlg = toxi.pagina.abertos[-1]
+    textos = " ".join(getattr(c, "value", "") or "" for c in _achar(dlg.content, ft.Text))
+    assert "24467 JÁ recebeu C2 neste report" in textos and "Não será punido de novo" in textos
+    caixas = _achar(dlg.content, ft.Checkbox)
+    repetir = next(c for c in caixas if "de novo mesmo assim" in c.label)
+    ciente = next(c for c in caixas if c is not repetir)
+    ciente.value = True
+    ciente.on_change(None)
+    _botao(dlg, "Aplicar de verdade").on_click(None)                      # sem marcar "repetir"
+    assert [j.get("ja_aplicado") for j in recebidos[0]["jogadores"]] == [True, None]
+    # de novo, agora pedindo para repetir
+    toxi.paineis[10].simular(None)
+    dlg2 = toxi.pagina.abertos[-1]
+    caixas = _achar(dlg2.content, ft.Checkbox)
+    repetir = next(c for c in caixas if "de novo mesmo assim" in c.label)
+    ciente = next(c for c in caixas if c is not repetir)
+    ciente.value = repetir.value = True
+    ciente.on_change(None)
+    _botao(dlg2, "Aplicar de verdade").on_click(None)
+    assert [j.get("ja_aplicado") for j in recebidos[1]["jogadores"]] == [None, None]
+
+
+def test_sem_repeticao_o_dialogo_nao_mostra_a_caixa_de_repetir(toxi, monkeypatch):
+    toxi.paineis[10].simular(None)
+    dlg = toxi.pagina.abertos[-1]
+    assert not [c for c in _achar(dlg.content, ft.Checkbox) if "de novo mesmo assim" in c.label]
 
 
 def test_so_simular_nao_chama_o_motor(toxi, monkeypatch):
@@ -383,3 +779,20 @@ def test_partida_e_reportante_so_numeros():
     from modulos.toxi import aplicar_punicoes as ap
     with pytest.raises(ap.ErroAplicacao):
         ap.montar_config(_payload_ok(jogadores=[{"id": "123456", "acao": "ban"}], partida="9/../1"))
+
+
+def test_jogadores_com_motivo_prova_ou_descricao_diferentes_rodam_em_etapas_separadas():
+    jogadores = [
+        {"id": "111", "acao": 2, "motivo_id": "5", "nova_prova": "https://youtu.be/a", "observacao": "xingou"},
+        {"id": "222", "acao": 3, "motivo_id": "2", "nova_prova": "https://youtu.be/b", "observacao": "racismo"},
+        {"id": "333", "acao": 1, "motivo_id": "5", "nova_prova": "https://youtu.be/a", "observacao": "xingou"},
+        {"id": "444", "acao": "ban", "motivo_id": "", "nova_prova": "https://youtu.be/b", "observacao": "racismo"},
+    ]
+    etapas = ap.montar_configs(_payload(jogadores=jogadores))
+    assert [e["smurfs_ids"] for e in etapas] == [["111", "333"], ["222", "444"]]        # iguais vão juntos; o ban entra com quem tem a mesma prova
+    assert [e["prova"] for e in etapas] == ["https://youtu.be/a", "https://youtu.be/b"]
+    assert [e["toxicidade"]["motivo_id"] for e in etapas] == ["5", "2"]
+    assert [e["toxicidade"]["descricao"] for e in etapas] == ["xingou", "racismo"]
+    assert etapas[1]["nivel_por_alvo"] == {"222": "3", "444": "ban"}
+    uma = ap.montar_configs(_payload(jogadores=[dict(j, motivo_id="5", nova_prova="https://youtu.be/a", observacao="x") for j in jogadores[:3]]))
+    assert len(uma) == 1 and uma[0]["smurfs_ids"] == ["111", "222", "333"]               # tudo igual: uma etapa só, como sempre

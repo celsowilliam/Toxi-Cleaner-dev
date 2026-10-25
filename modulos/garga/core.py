@@ -20,6 +20,7 @@ import os
 import re
 import sys
 import threading
+import time
 from datetime import datetime
 
 from .nucleo import criar_config
@@ -95,6 +96,8 @@ MODO_INVERSAO = "Inversão de Punição"
 MODO_COMPARTILHAMENTO = "Compartilhamento"
 MODO_TOXICIDADE = "Toxicidade"
 MODO_ALERTA = "Alerta"
+# Grava o Resultado da análise e o Comentário da Staff na página do report (cx.gamersclub.com.br), depois das punições
+MODO_RESULTADO = "Resultado do report"
 
 # Valores de punição, conforme o site (select#reasonId, select#punishmentLevel, select#pMotivoBan)
 MOTIVOS_PUNICAO = [
@@ -139,9 +142,25 @@ TEMPO_PERMABAN = "99999"
 _lock_navegador = threading.Lock()
 
 
+# Serviços de segundo plano (ex.: leitor de nick da Análise) que só seguram o perfil por conveniência: quando uma
+# automação do Garga precisa dele, eles o devolvem na hora em vez de a automação falhar
+LIBERADORES_NAVEGADOR = []
+ESPERA_LIBERAR_NAVEGADOR = 25.0   # s
+
+
 def _tentar_reservar_navegador(fila):
     if _lock_navegador.acquire(blocking=False):
         return True
+    for liberar in list(LIBERADORES_NAVEGADOR):
+        try:
+            liberar()
+        except Exception:
+            log.debug("Liberador do navegador falhou", exc_info=True)
+    fim = time.monotonic() + ESPERA_LIBERAR_NAVEGADOR
+    while time.monotonic() < fim:
+        if _lock_navegador.acquire(blocking=False):
+            return True
+        time.sleep(0.3)
     fila.put(("erro", "Já existe uma automação com o navegador em andamento."))
     return False
 
@@ -158,16 +177,45 @@ _logs_configurados = False
 
 
 def configurar_logs():
-    """Configura o log em arquivo. Chamada uma única vez, pela interface."""
+    """Liga o log em arquivo (garga_system.log, rotativo, com segredos mascarados). Idempotente: o motor e as telas
+    chamam, porque no app unificado nenhuma janela do Garga o fazia e os erros das automações sumiam sem rastro."""
     global _logs_configurados
     if _logs_configurados:
         return
     _logs_configurados = True
+    from logging.handlers import RotatingFileHandler
     raiz = logging.getLogger()
     raiz.setLevel(logging.INFO)
-    arquivo = logging.FileHandler(LOG_PATH, encoding="utf-8")
+    try:
+        arquivo = RotatingFileHandler(LOG_PATH, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    except OSError:
+        return   # sem permissão na pasta de dados: o app segue sem log em arquivo
     arquivo.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(name)s - %(message)s"))
     raiz.addHandler(arquivo)
+    try:
+        from toxigarga_core.seguranca import instalar_mascara
+        instalar_mascara(raiz)
+    except Exception:
+        pass
+
+
+def ultimas_linhas_do_log(linhas=200, caminho=None):
+    """Últimas linhas do log (com os segredos mascarados), para mostrar na tela. Texto vazio se ainda não há log."""
+    caminho = caminho or LOG_PATH
+    try:
+        with open(caminho, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            tamanho = f.tell()
+            f.seek(max(0, tamanho - 400_000))
+            bruto = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+    ultimas = "\n".join(bruto.splitlines()[-linhas:])
+    try:
+        from toxigarga_core.seguranca import mascarar
+        return mascarar(ultimas)
+    except Exception:
+        return ultimas
 
 
 # ==========================================
@@ -204,7 +252,7 @@ def get_supabase():
 _RE_STEAM = re.compile(r"\b(7656119\d{10})\b")
 _RE_GC_URL = re.compile(r"(?:player|view|membros)/(\d{4,8})")
 _RE_GC_NUM = re.compile(r"\b(\d{4,8})\b")
-_FORMATOS_HW = ("%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S")
+_FORMATOS_HW = ("%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M")
 
 
 def extrair_id_limpo(texto):
@@ -388,41 +436,76 @@ def update_local_score(admin_id, smurfs_add, principais_add):
 # JAVASCRIPT USADO NAS PÁGINAS
 # ==========================================
 
-JS_EMACLAB = r"""() => {
-    let r = { nome: "-", nick: "-", gc_id: "Não encontrado" };
-    let nameDiv = document.querySelector('.d-flex.flex-wrap.flex-column.align-items-center');
+# Página do usuário no painel EMAC: todas as abas (Contas, Hardware, HWID, IPs, Notas) já vêm no HTML, então tudo é
+# lido de uma vez, SEM clicar em nada (a aba HWID tem botões "Banir" em cada linha).
+JS_EMAC_COMPLETO = r"""() => {
+    const limpa = s => (s || '').replace(/\s+/g, ' ').trim();
+    const r = { nome: '-', nick: '-', gc_id: 'Não encontrado', steam: '', level: '', tipo_conta: '', ip_atual: '',
+                ultimo_login: '', contas: [], pcs: [], hwids: [], ips: [], notas: [] };
+    const nameDiv = document.querySelector('.d-flex.flex-wrap.flex-column.align-items-center');
     if (nameDiv) {
-        let h5 = nameDiv.querySelector('h5');
-        if (h5) r.nick = h5.innerText.trim();
-        let span = nameDiv.querySelector('span.text-muted');
-        if (span) r.nome = span.innerText.trim();
+        const h5 = nameDiv.querySelector('h5');
+        if (h5) r.nick = limpa(h5.textContent) || '-';
+        const span = nameDiv.querySelector('span.text-muted');
+        if (span) r.nome = limpa(span.textContent) || '-';
     }
-    let txt = document.body.innerText;
-    let mGC = txt.match(/Conta GC:\s*(\d+)/i);
-    if (mGC) r.gc_id = mGC[1].trim();
+    const campos = {};
+    for (const div of document.querySelectorAll('.card-body .mb-2')) {
+        const rot = div.querySelector('span.text-muted');
+        if (!rot) continue;
+        const chave = limpa(rot.textContent).replace(/:$/, '').toLowerCase();
+        campos[chave] = limpa(div.textContent.replace(rot.textContent, ''));
+    }
+    if (/^\d+$/.test(campos['conta gc'] || '')) r.gc_id = campos['conta gc'];
+    r.steam = campos['steam'] || '';
+    r.level = campos['level gc'] || '';
+    r.tipo_conta = campos['tipo de conta'] || '';
+    r.ip_atual = campos['endereço ip'] || '';
+    r.ultimo_login = campos['último login'] || '';
+    for (const t of document.querySelectorAll('table')) {
+        const cab = Array.from(t.querySelectorAll('thead th, thead td')).map(c => limpa(c.textContent).toLowerCase());
+        const linhas = Array.from(t.querySelectorAll('tbody tr'))
+            .map(tr => Array.from(tr.querySelectorAll('td')).map(td => limpa(td.textContent)))
+            .filter(l => l.length >= 2);
+        const i = n => cab.indexOf(n);
+        if (cab[0] === 'steam' && i('conta') >= 0) {
+            r.contas = linhas.map(l => ({ steam: l[0], conta: l[i('conta')] || '', ultimo: l[i('último acesso')] || '' }));
+        } else if (i('cpu') >= 0 && i('nome') >= 0) {
+            r.pcs = linhas.map(l => ({ cpu: l[i('cpu')] || '', gpu: l[i('gpu')] || '', ram: l[i('ram')] || '',
+                                       windows: l[i('windows')] || '', nome: l[i('nome')] || '', data: l[i('data')] || '' }));
+        } else if (i('tipo') >= 0 && i('hwid') >= 0) {
+            r.hwids = linhas.map(l => ({ tipo: (l[i('tipo')] || '').toUpperCase(), valor: l[i('hwid')] || '',
+                                         primeiro: l[i('data')] || '', ultimo: l[i('última utilização')] || '' }));
+        } else if (i('endereço ip') >= 0) {
+            r.ips = linhas.map(l => ({ ip: l[0], primeiro: l[i('primeiro acesso')] || '', ultimo: l[i('último acesso')] || '' }));
+        } else if (i('nota') >= 0) {
+            r.notas = linhas.map(l => ({ nota: l[0], admin: l[i('administrador')] || '', data: l[i('data')] || '' }));
+        }
+    }
     return r;
 }"""
 
-JS_LINKS_CONTAS = r"""() => Array.from(document.querySelectorAll('table tbody tr td a'))
-    .map(a => a.href + ' ' + a.innerText.trim())"""
+# Aba "Partidas (lobby)" do perfil admin: o seletor de período traz "MM/AAAA - N partidas jogadas" de cada mês
+JS_PARTIDAS_MES = r"""() => {
+    const s = document.getElementById('period');
+    return s ? Array.from(s.options).map(o => (o.textContent || '').replace(/\s+/g, ' ').trim())
+                   .filter(t => /\d{2}\/\d{4}/.test(t)) : [];
+}"""
+ABA_PARTIDAS_LOBBY = 'a[href="#historicoPartidasLobby"]'
 
 JS_ADMIN = r"""() => {
     let r = { email: "-", criado_em: "-", horas_cs: "-", steam_id: "Não encontrado", verificado: false,
-              assinante_tipo: "Não", banido: false, motivo_ban: "", partidas_lista: [], titular_pagamento: "-" };
+              assinante_tipo: "Não", banido: false, motivo_ban: "", ban_texto: "", partidas_lista: [], titular_pagamento: "-" };
     let txt = document.body.innerText;
 
     if (document.querySelector('button#unlinkMeuID') || txt.includes('Conta Verificada')) r.verificado = true;
 
-    let alertBox = document.querySelector('.alert-danger') || document.querySelector('.alert-warning');
-    if (txt.includes('perfil banido') || alertBox) {
-        r.banido = true;
-        let banText = alertBox ? alertBox.innerText.toLowerCase() : txt.toLowerCase();
-        if (banText.includes('vac')) r.motivo_ban = 'VAC';
-        else if (banText.includes('smurf') || banText.includes('secundária')) r.motivo_ban = 'Smurf';
-        else if (banText.includes('anti-cheat') || banText.includes('ac ') || banText.includes('trapaça')) r.motivo_ban = 'AC';
-        else if (banText.includes('comportamento') || banText.includes('toxicidade') || banText.includes('tóxico') || banText.includes('ofensivo')) r.motivo_ban = 'Toxicidade';
-        else r.motivo_ban = 'Regras GC';
+    // aviso vermelho do topo do perfil: "Player está BANIDO: <motivo> por <admin> em <data> até <data>"
+    for (const el of document.querySelectorAll('.alert')) {
+        const t = (el.innerText || '').replace(/\s+/g, ' ').trim();
+        if (/BANIDO/.test(t)) { r.banido = true; r.ban_texto = t; break; }
     }
+    if (!r.banido && /perfil banido/i.test(txt)) r.banido = true;
 
     if (txt.includes('Premium')) r.assinante_tipo = "Premium";
     else if (txt.includes('Plus')) r.assinante_tipo = "Plus";
@@ -437,7 +520,7 @@ JS_ADMIN = r"""() => {
         if (cln.length > 4) r.criado_em = cln;
     }
 
-    let mHoras = txt.match(/Horas jogadas na Steam[^\d]*([\d.,]+\s*horas?|[\d.,]+\s*hrs?|Ainda não coletado)/i);
+    let mHoras = txt.match(/Horas jogadas na Steam\s*([\d.,]+|Ainda não coletado)/i);
     if (mHoras) r.horas_cs = mHoras[1].trim();
 
     let mTitular = txt.match(/(?:Titular do Cartão|Nome no Cartão|Titular Pagamento|Nome Impresso)\s*:\s*([^\n]+)/i);
@@ -489,14 +572,6 @@ JS_REMOVER_MODAIS = "() => document.querySelectorAll('.modal, .modal-backdrop, .
 # Só as camadas que cobrem os botões (sem o .modal, que pode ser o próprio formulário): usado antes de clicar
 JS_REMOVER_SOBREPOSICOES = ("() => document.querySelectorAll('.modal-backdrop, .sweet-alert, .sweet-overlay')"
                             ".forEach(el => el.remove())")
-
-PADROES_HW = {
-    "WINDOWS": re.compile(r"WINDOWS.*?([A-Z0-9\-]{5,})"),
-    "SYSTEM UUID": re.compile(r"SYSTEM UUID.*?([A-Z0-9\-]{5,})"),
-    "RAM": re.compile(r"RAM.*?([A-Z0-9\-]{5,})"),
-    "HOSTNAME": re.compile(r"(?:HOSTNAME|COMPUTER NAME|NOME DO COMPUTADOR).*?([A-Z0-9\-_]{3,})"),
-}
-REGEX_DATA_HW = re.compile(r"(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}|\d{2}/\d{2}/\d{4}\s+\d{2}:\d{2}:\d{2})")
 
 ARGS_BASE_NAVEGADOR = [
     "--disable-blink-features=AutomationControlled",
@@ -554,8 +629,83 @@ def _novo_jogador(lid):
         "verificado": False, "assinante_tipo": "Não",
         "partidas_formatadas": "Nenhuma partida recente", "partidas_lista": [],
         "titular_pagamento": "-", "score_details": {},
-        "hw": {}, "hw_dates": {}, "banido": False, "motivo_ban": "",
+        "hw": {}, "hw_dates": {}, "voz": None, "banido": False, "motivo_ban": "", "ban_detalhe": "", "ban_data": "", "ban_ate": "", "ban_por": "",
     }
+
+
+_RE_BAN = re.compile(r"BANIDO:\s*(?P<motivo>.*?)(?:\s+por\s+(?P<por>\S+))?\s+em\s+(?P<data>\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}:\d{2})?)"
+                     r"(?:\s+até\s+(?P<ate>\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}:\d{2})?))?", re.I)
+
+
+def classificar_ban(motivo):
+    """Rótulo curto do motivo do banimento: Smurf, Cheat, Toxicidade ou Outro."""
+    t = (motivo or "").lower()
+    if "smurf" in t or "secundária" in t or "secundaria" in t:
+        return "Smurf"
+    if any(k in t for k in ("anti-cheat", "anticheat", "cheat", "trapaça", "trapaca", "vac", "hack")):
+        return "Cheat"
+    if any(k in t for k in ("tóxic", "toxic", "ofensiv", "comportamento")):
+        return "Toxicidade"
+    return "Outro" if t else ""
+
+
+def interpretar_ban(texto):
+    """Do aviso do perfil admin tira o motivo (rótulo e texto completo), quem baniu e as datas. Sem aviso legível: só 'Banido'."""
+    m = _RE_BAN.search(texto or "")
+    if not m:
+        return {"motivo_ban": "", "ban_detalhe": (texto or "").strip(), "ban_data": "", "ban_ate": "", "ban_por": ""}
+    motivo = m.group("motivo").strip()
+    return {"motivo_ban": classificar_ban(motivo), "ban_detalhe": motivo, "ban_data": m.group("data") or "",
+            "ban_ate": m.group("ate") or "", "ban_por": m.group("por") or ""}
+
+
+def pares_de_voz(steam, resposta):
+    """Pares da API de Smurfs do EMAC (voz parecida) que envolvem `steam`, só com o essencial. NUNCA guarda os links de
+    áudio (são URLs assinadas e temporárias). Ordem: do mais parecido (menor score) para o menos."""
+    pares = []
+    for z in (resposta or {}).get("suspects") or []:
+        a, b = str(z.get("steam_1") or ""), str(z.get("steam_2") or "")
+        if steam not in (a, b):
+            continue
+        try:
+            score = float(z.get("score"))
+        except (TypeError, ValueError):
+            score = None
+        pares.append({"parceiro": b if a == steam else a, "score": score, "smurf": bool(z.get("is_smurf")),
+                      "categorizado": bool(z.get("categorized_at")), "hwid": bool(z.get("hwid_link")),
+                      "ip": bool(z.get("ip_link")), "data": str(z.get("created_at") or "")[:10]})
+    return sorted(pares, key=lambda p: (p["score"] is None, p["score"] or 0))
+
+
+def aplicar_emac(jogador, dados):
+    """Copia o que foi lido do EMAC para o jogador: nick/nome/GC, `emac` (contas, PCs, HWIDs com datas, IPs, notas) e o
+    `hw`/`hw_dates` de sempre (tipo -> valores; valor -> primeira data). Devolve os Steam das outras contas ligadas."""
+    for campo in ("nick", "nome"):
+        if dados.get(campo) and dados[campo] != "-":
+            jogador[campo] = dados[campo]
+    if jogador["gc_id"] == "Não encontrado" and dados.get("gc_id") not in (None, "", "Não encontrado"):
+        jogador["gc_id"] = dados["gc_id"]
+    hwids = [h for h in dados.get("hwids") or [] if h.get("tipo") and h.get("valor")]
+    jogador["emac"] = {
+        "level": dados.get("level", ""), "tipo_conta": dados.get("tipo_conta", ""), "ip_atual": dados.get("ip_atual", ""),
+        "ultimo_login": dados.get("ultimo_login", ""), "contas": list(dados.get("contas") or []),
+        "pcs": list(dados.get("pcs") or []), "hwids": hwids, "ips": list(dados.get("ips") or []),
+        "notas": list(dados.get("notas") or []),
+    }
+    hw, datas = {}, {}
+    for h in hwids:
+        val = h["valor"].strip().upper()
+        lista = hw.setdefault(h["tipo"], [])
+        if val not in lista:
+            lista.append(val)
+        dt = parse_data_hw(h.get("primeiro"))
+        if dt and (val not in datas or dt < datas[val]):
+            datas[val] = dt
+    jogador["hw"] = hw
+    jogador["hw_dates"] = {k: v.strftime("%Y-%m-%d %H:%M:%S") for k, v in datas.items()}
+    proprio = jogador.get("steam_id")
+    return [c["steam"] for c in jogador["emac"]["contas"]
+            if _RE_STEAM.fullmatch(c.get("steam") or "") and c["steam"] != proprio]
 
 
 def _fechar(contexto):
@@ -737,8 +887,6 @@ JS_ESCONDER_SOBREPOSICOES = r"""() => {
         // A camada de fundo do pop-up fica por baixo dele: não pode sumir, senão o fundo aparece na foto
         const id = (String(el.id) + ' ' + String(el.className)).toLowerCase();
         if (id.includes('backdrop')) continue;
-        const s = getComputedStyle(el);
-        if (!['fixed', 'absolute', 'sticky'].includes(s.position)) continue;
         const b = el.getBoundingClientRect();
         const cobre = b.width > 0 && b.height > 0 && b.left < r.right && b.right > r.left
             && b.top < r.bottom && b.bottom > r.top;
@@ -751,19 +899,105 @@ JS_ESCONDER_SOBREPOSICOES = r"""() => {
 }"""
 
 
-def _capturar_modal(pagina, caminho, folga=40):
-    """Print da janela do pop-up de mensagem, com folga em volta para não cortar nada."""
+class ErroCaptura(RuntimeError):
+    """O print da prova não saiu completo e legível. A mensagem NÃO é enviada quando isto acontece."""
+
+
+# Mostra a mensagem inteira no print: o campo de texto do pop-up tem altura fixa (~200 px) e rola por dentro,
+# então a foto só pegava o começo do texto.
+JS_EXPANDIR_MENSAGEM = r"""() => {
+    const t = document.querySelector('#enviarMensagem textarea[name=message]');
+    if (!t) return 0;
+    for (const [k, v] of [['overflow', 'hidden'], ['resize', 'none'], ['max-height', 'none'], ['height', 'auto']])
+        t.style.setProperty(k, v, 'important');
+    t.style.setProperty('height', (t.scrollHeight + 4) + 'px', 'important');
+    t.scrollTop = 0;
+    return t.scrollHeight;
+}"""
+
+PRINT_TAMANHO_MIN_BYTES = 15_000
+PRINT_JANELA = (1280, 1000)     # viewport maior que o pop-up (~650 px) para ele caber inteiro, mesmo no modo fantasma
+
+
+def nome_arquivo_print(alvo, agora=None):
+    """Nome do arquivo do print (também é o nome no Drive): <GCID>_<AAAAMMDD>_<HHMMSS>.png"""
+    return f"{alvo}_{(agora or datetime.now()):%Y%m%d_%H%M%S}.png"
+
+
+def _normalizar_quebras(texto):
+    return (texto or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
+def _dimensoes_png(caminho):
+    with open(caminho, "rb") as f:
+        cab = f.read(24)
+    if cab[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    return int.from_bytes(cab[16:20], "big"), int.from_bytes(cab[20:24], "big")
+
+
+def _caixa_estavel(pagina, seletor, tentativas=30, intervalo=100):
+    """Espera o pop-up parar de se mover (a animação de entrada) e devolve a caixa final."""
+    anterior, estavel = None, 0
+    for _ in range(tentativas):
+        caixa = pagina.locator(seletor).first.bounding_box()
+        atual = None if not caixa else tuple(round(caixa[k]) for k in ("x", "y", "width", "height"))
+        estavel = estavel + 1 if (atual and atual == anterior) else 0
+        if estavel >= 3:
+            return caixa
+        anterior = atual
+        pagina.wait_for_timeout(intervalo)
+    raise ErroCaptura("o pop-up de mensagem não estabilizou na tela")
+
+
+def _dimensionar_janela(pagina, fora_da_tela):
+    """Garante uma janela grande o bastante para o pop-up caber (no modo fantasma continua fora da tela)."""
+    try:
+        sessao = pagina.context.new_cdp_session(pagina)
+        info = sessao.send("Browser.getWindowForTarget")
+        esquerda = -32000 if fora_da_tela else 100
+        sessao.send("Browser.setWindowBounds", {"windowId": info["windowId"], "bounds": {
+            "left": esquerda, "top": esquerda if fora_da_tela else 100,
+            "width": PRINT_JANELA[0], "height": PRINT_JANELA[1], "windowState": "normal"}})
+    except Exception:
+        log.exception("Não consegui dimensionar a janela do navegador para o print")
+
+
+def preparar_e_capturar_modal(pagina, caminho, texto_esperado, assunto_esperado=None, fora_da_tela=False):
+    """Print do pop-up de mensagem, completo e legível. Levanta ErroCaptura se algo não estiver certo.
+
+    Confere que o pop-up está visível e com o assunto/texto certos, espera a animação terminar, mostra o texto inteiro,
+    esconde o que vaza por cima e valida o arquivo (existe, não é minúsculo, tem o tamanho do pop-up).
+    """
+    seletor = ".panel-info-modal-account"
+    _dimensionar_janela(pagina, fora_da_tela)
+    try:
+        pagina.evaluate("window.scrollTo(0, 0)")
+        pagina.locator(seletor).first.wait_for(state="visible", timeout=5000)
+    except Exception as e:
+        raise ErroCaptura("o pop-up de mensagem não está visível") from e
+    _caixa_estavel(pagina, seletor)
+    valor = pagina.evaluate("() => { const t = document.querySelector('#enviarMensagem textarea[name=message]');"
+                            " const a = document.querySelector('#enviarMensagem input[name=subject]');"
+                            " return [t ? t.value : null, a ? a.value : null]; }")
+    if valor[0] is None or _normalizar_quebras(valor[0]) != _normalizar_quebras(texto_esperado):
+        raise ErroCaptura("o texto do alerta no pop-up não é o esperado")
+    if assunto_esperado is not None and (valor[1] or "").strip() != assunto_esperado.strip():
+        raise ErroCaptura("o assunto do alerta no pop-up não é o esperado")
+    pagina.evaluate(JS_EXPANDIR_MENSAGEM)
     pagina.evaluate(JS_ESCONDER_SOBREPOSICOES)
-    caixa = pagina.locator(".panel-info-modal-account").first.bounding_box()
-    # bounding_box é relativo à tela; o clip do print é relativo à página (inclui a rolagem)
-    sx, sy = pagina.evaluate("() => [window.scrollX, window.scrollY]")
-    x0 = max(caixa["x"] + sx - folga, 0)
-    y0 = max(caixa["y"] + sy - folga, 0)
-    pagina.screenshot(path=caminho, full_page=True, clip={
-        "x": x0, "y": y0,
-        "width": caixa["width"] + 2 * folga,
-        "height": caixa["height"] + 2 * folga,
-    })
+    caixa = _caixa_estavel(pagina, seletor)
+    if caixa["width"] < 200 or caixa["height"] < 200:
+        raise ErroCaptura("o pop-up de mensagem ficou pequeno demais para o print")
+    try:
+        pagina.locator(seletor).first.screenshot(path=caminho, animations="disabled", timeout=15000)
+    except Exception as e:
+        raise ErroCaptura(f"a captura falhou ({type(e).__name__})") from e
+    if not os.path.exists(caminho) or os.path.getsize(caminho) < PRINT_TAMANHO_MIN_BYTES:
+        raise ErroCaptura("o print saiu vazio ou pequeno demais")
+    dim = _dimensoes_png(caminho)
+    if not dim or dim[0] < caixa["width"] * 0.9 or dim[1] < caixa["height"] * 0.9:
+        raise ErroCaptura("o print saiu cortado")
 
 
 def _mostrar_janela_sync(pagina):
@@ -871,6 +1105,7 @@ class GargaWorker(threading.Thread):
         self.invisivel = invisivel
         self.timeout_base = 4000 if (os.cpu_count() or 2) >= 8 else 8000
         self._liberado = None  # asyncio.Event: fica limpo enquanto há um login pendente
+        self._vistos, self._emitidos = set(), set()   # IDs de contas já lidas / contas já mostradas (sem repetir)
 
     def run(self):
         if not _tentar_reservar_navegador(self.fila):
@@ -981,56 +1216,51 @@ class GargaWorker(threading.Thread):
 
     # --- coleta ---
 
-    async def _extrair_hardware(self, pagina):
-        try:
-            texto = (await pagina.inner_text("body", timeout=self.timeout_base)).upper()
-        except Exception:
-            return {}, {}
-
-        hw, datas = {}, {}
-        for linha in texto.split("\n"):
-            m_data = REGEX_DATA_HW.search(linha)
-            data = parse_data_hw(m_data.group(1)) if m_data else None
-            for tipo, regex in PADROES_HW.items():
-                for val in regex.findall(linha):
-                    val = val.strip()
-                    if len(val) <= 3:
-                        continue
-                    lista = hw.setdefault(tipo, [])
-                    if val not in lista:
-                        lista.append(val)
-                    if data and (val not in datas or data < datas[val]):
-                        datas[val] = data
-        return hw, {k: v.strftime("%Y-%m-%d %H:%M:%S") for k, v in datas.items()}
-
     async def _consultar_emaclab(self, pagina, jogador, worker_id, lock_login, enfileirar):
         steam = jogador["steam_id"]
         self.fila.put(("progresso_extra", f"[Aba {worker_id}] EMACLAB: Steam {steam}..."))
         if not await self._navegar_seguro(pagina, f"{EMAC_BASE}/user/{steam}", lock_login):
             return
         try:
-            await pagina.wait_for_timeout(3000)
-            dados = await pagina.evaluate(JS_EMACLAB)
-            for campo in ("nick", "nome"):
-                if dados[campo] != "-":
-                    jogador[campo] = dados[campo]
-            if jogador["gc_id"] == "Não encontrado" and dados["gc_id"] != "Não encontrado":
-                jogador["gc_id"] = dados["gc_id"]
-
-            await _clicar_texto(pagina, "HWID")
-            jogador["hw"], jogador["hw_dates"] = await self._extrair_hardware(pagina)
-
+            try:   # as tabelas das abas chegam junto com a página; espera elas existirem (sem clicar em nada)
+                await pagina.wait_for_function("document.querySelectorAll('table thead').length >= 3",
+                                               timeout=self.timeout_base * 2)
+            except Exception:
+                pass
+            ligadas = aplicar_emac(jogador, await pagina.evaluate(JS_EMAC_COMPLETO))
             if self.busca_profunda:
-                self.fila.put(("progresso_extra", f"[Aba {worker_id}] Procurando vínculos de {steam}..."))
-                await _clicar_texto(pagina, "Contas")
-                for link in await pagina.evaluate(JS_LINKS_CONTAS):
-                    lid = extrair_id_limpo(link)
-                    if lid:
-                        enfileirar(lid)
+                for lid in ligadas:
+                    enfileirar(lid)
         except Exception as e:
             if _parece_fechamento(e):
                 raise
             log.exception("Erro no EMACLAB (steam %s)", steam)
+
+    async def _consultar_voz(self, pagina, jogador, worker_id, lock_login):
+        """Página "Smurfs" do EMAC: usa a própria busca por Steam (só consulta) e guarda os pares de voz parecida em
+        `jogador["voz"]` ([] = nada detectado; None = não deu para ler). Não toca em áudio nem em categorização."""
+        steam = jogador["steam_id"]
+        self.fila.put(("progresso_extra", f"[Aba {worker_id}] EMACLAB: voz de {steam}..."))
+        try:
+            if "/panel/smurfs" not in pagina.url:
+                if not await self._navegar_seguro(pagina, f"{EMAC_BASE}/smurfs", lock_login):
+                    jogador["voz"] = None
+                    return
+            await pagina.wait_for_selector("select.custom-select", timeout=self.timeout_base * 2)
+            selects = pagina.locator("select.custom-select")
+            for i in range(await selects.count()):
+                await selects.nth(i).select_option(label="Todos")
+            await pagina.locator("input.form-control:not(.navbar-text)").first.fill(steam)
+            async with pagina.expect_response(lambda r: "api/smurfs" in r.url and f"steam64={steam}" in r.url,
+                                              timeout=20000) as info:
+                await pagina.get_by_role("button", name="Pesquisar").click()
+            resposta = await (await info.value).json()
+            jogador["voz"] = pares_de_voz(steam, resposta)
+        except Exception as e:
+            if _parece_fechamento(e):
+                raise
+            log.warning("Voz do EMAC indisponível (steam %s): %s", steam, e)
+            jogador["voz"] = None
 
     async def _consultar_admin_gc(self, pagina, jogador, worker_id, lock_login):
         gc = jogador["gc_id"]
@@ -1051,15 +1281,30 @@ class GargaWorker(threading.Thread):
                 jogador[campo] = d[campo]
         if jogador["steam_id"] == "Não encontrado" and d["steam_id"] != "Não encontrado":
             jogador["steam_id"] = d["steam_id"]
-        for campo in ("banido", "motivo_ban", "verificado", "assinante_tipo"):
+        for campo in ("banido", "verificado", "assinante_tipo"):
             jogador[campo] = d[campo]
+        jogador.update(interpretar_ban(d.get("ban_texto", "")) if d["banido"] else {"motivo_ban": "", "ban_detalhe": ""})
 
-        partidas = d["partidas_lista"]
+        partidas = await self._partidas_por_mes(pagina) or d["partidas_lista"]
         jogador["partidas_lista"] = partidas
         jogador["partidas_formatadas"] = "\n".join(partidas[:4]) if partidas else "Nenhuma partida recente"
 
+    async def _partidas_por_mes(self, pagina):
+        """Abre só a aba "Partidas (lobby)" (link-âncora da própria página, sem ação nenhuma) e lê as partidas de cada mês."""
+        try:
+            aba = pagina.locator(ABA_PARTIDAS_LOBBY).first
+            checar_partes([await aba.inner_text(timeout=2000)])
+            await aba.click(timeout=3000)
+            await pagina.wait_for_function("document.querySelectorAll('#period option').length > 0", timeout=self.timeout_base * 2)
+            return await pagina.evaluate(JS_PARTIDAS_MES)
+        except Exception as e:
+            if _parece_fechamento(e):
+                raise
+            log.info("Partidas por mês indisponíveis: %s", e)
+            return []
+
     def _enfileirar(self, fila, processados, lid):
-        if lid in processados:
+        if lid in processados or lid in self._vistos:
             return
         if self.limite and len(processados) + fila.qsize() >= self.limite:
             return
@@ -1073,14 +1318,33 @@ class GargaWorker(threading.Thread):
         def enfileirar(novo):
             self._enfileirar(fila, processados, novo)
 
+        def marcar():
+            # a mesma conta chega pelo ID da GC e pelo Steam (vínculos): os dois IDs dela já contam como vistos
+            self._vistos.update(i for i in (jogador["steam_id"], jogador["gc_id"]) if i != "Não encontrado")
+
+        marcar()
+        emaclab_feito = False
         if jogador["steam_id"] != "Não encontrado":
             await self._consultar_emaclab(pagina, jogador, worker_id, lock_login, enfileirar)
+            emaclab_feito = True
+            marcar()
         if jogador["gc_id"] != "Não encontrado":
             await self._consultar_admin_gc(pagina, jogador, worker_id, lock_login)
+            marcar()
+        # ID da GC: o painel admin é quem revela a Steam; só então dá para ler o EMACLAB (hardware e vínculos)
+        if not emaclab_feito and jogador["steam_id"] != "Não encontrado":
+            await self._consultar_emaclab(pagina, jogador, worker_id, lock_login, enfileirar)
+            marcar()
 
-        # Descarta resultados vazios (sem nick, sem GC e sem hardware)
+        if jogador["steam_id"] != "Não encontrado":
+            await self._consultar_voz(pagina, jogador, worker_id, lock_login)
+
+        # Descarta resultados vazios (sem nick, sem GC e sem hardware) e a mesma conta já mostrada por outra aba
+        chave = jogador["steam_id"] if jogador["steam_id"] != "Não encontrado" else jogador["gc_id"]
         if jogador["nick"] != "-" or jogador["gc_id"] != "Não encontrado" or jogador["hw"]:
-            self.fila.put(("resultado", jogador))
+            if chave not in self._emitidos:
+                self._emitidos.add(chave)
+                self.fila.put(("resultado", jogador))
 
     async def _varrer(self, contexto):
         lock_login = asyncio.Lock()
@@ -1089,6 +1353,7 @@ class GargaWorker(threading.Thread):
         em_andamento = {"n": 0}
         self._liberado = asyncio.Event()
         self._liberado.set()
+        self._vistos, self._emitidos = set(), set()
 
         for lid in (self.ids[: self.limite] if self.limite else self.ids):
             fila.put_nowait(lid)
@@ -1108,7 +1373,7 @@ class GargaWorker(threading.Thread):
                             break
                         await asyncio.sleep(0.5)
                         continue
-                    if lid in processados:
+                    if lid in processados or lid in self._vistos:
                         continue
 
                     processados.add(lid)
@@ -1176,13 +1441,41 @@ INFO_TOX_BAN = {"registro": "Toxicidade", "status": "Banida", "conta": None, "hi
 # ela tem registros próprios (nível e prova) na tela Registros > Toxicidade.
 INFO_TOX_PUNICAO = {"registro": "Toxicidade", "status": "Punida", "conta": None, "historico": True, "acao": "cartao"}
 INFO_ALERTA = {"registro": "Alerta", "status": "Enviado", "conta": None, "historico": True, "acao": "alerta"}
+# silencioso: só avisa na tela; não entra em placar nem no histórico da equipe (o histórico é das punições)
+INFO_RESULTADO = {"registro": "Resultado do report", "status": "Salvo", "conta": None, "historico": False,
+                  "acao": "resultado", "silencioso": True}
+
+
+def _sem_acento(texto):
+    import unicodedata
+    base = unicodedata.normalize("NFKD", str(texto or ""))
+    return "".join(c for c in base if not unicodedata.combining(c)).strip().lower()
+
+
+def escolher_opcao_resultado(opcoes, desejada):
+    """Opção do dropdown "Resultado da análise" que corresponde ao resultado desejado (sem acento nem caixa).
+    Exata primeiro; senão a única opção que começa com o texto. None se não houver (nunca chuta outra)."""
+    alvo = _sem_acento(desejada)
+    if not alvo:
+        return None
+    normais = [(o, _sem_acento(o)) for o in opcoes]
+    exatas = [o for o, n in normais if n == alvo]
+    if exatas:
+        return exatas[0]
+    prefixo = [o for o, n in normais if n.startswith(alvo)]
+    return prefixo[0] if len(prefixo) == 1 else None
 
 
 class GargaEnforcer(threading.Thread):
     def __init__(self, modo, main_id, smurfs_ids, obs_principal, obs_smurfs, admin_id,
                  nivel_punicao, main_inativa, fila_eventos, evento_login, invisivel,
-                 nivel_por_alvo=None, toxicidade=None, prova="", punir_principal=True, contexto=None):
+                 nivel_por_alvo=None, toxicidade=None, prova="", punir_principal=True, contexto=None,
+                 resultado_final=None):
         super().__init__(daemon=True)
+        configurar_logs()
+        # Passo extra no fim do plano, na mesma abertura do navegador: {report_id, url, resultado, comentario}
+        self.resultado_final = dict(resultado_final) if resultado_final else None
+        self._falhas = 0
         self.modo = modo
         self.main_id = main_id
         self.smurfs_ids = list(smurfs_ids)
@@ -1216,7 +1509,7 @@ class GargaEnforcer(threading.Thread):
         if not _tentar_reservar_navegador(self.fila):
             return
         try:
-            plano = self._montar_plano()
+            plano = self._montar_plano() + self._passo_resultado_final()
             with sync_playwright() as p:
                 self._ctx = self._abrir(p, headless=False, args=_args_navegador(self.invisivel))
                 try:
@@ -1240,9 +1533,22 @@ class GargaEnforcer(threading.Thread):
     def _alvo(self, id_, estado, detalhe=""):
         self.fila.put(("alvo", id_, estado, detalhe))
 
+    def _passo_resultado_final(self):
+        """O resultado do report entra como o último passo do plano (mesmo navegador, sem reabrir)."""
+        if not self.resultado_final:
+            return []
+        r = self.resultado_final
+        acao = {"tipo": "resultado_report", "url": r["url"], "resultado": r["resultado"], "comentario": r["comentario"]}
+        return [(str(r["report_id"]), [acao], INFO_RESULTADO)]
+
     def _executar_plano(self, p, plano):
         total = len(plano)
         for atual, (alvo, acoes, info) in enumerate(plano, start=1):
+            if info is INFO_RESULTADO and self._falhas:
+                # nunca grava "Banido/Cartão N" num report em que alguma punição falhou: o staff confere e conclui à mão
+                log.warning("Resultado do report %s NÃO gravado: %d passo(s) falharam antes", alvo, self._falhas)
+                self._alvo(alvo, "ignorado", "não gravado: houve falha antes")
+                continue
             self._com_sessao(
                 p,
                 lambda a=alvo, c=acoes, i=info, n=atual, t=total: self._executar_alvo(a, c, i, n, t),
@@ -1260,6 +1566,9 @@ class GargaEnforcer(threading.Thread):
             try:
                 resultado = passo()
                 estado, detalhe = resultado or ("concluido", "Feito")
+                if estado == "falhou":
+                    self._falhas += 1
+                    log.warning("Passo falhou em %s: %s", alvo, detalhe)
                 self._alvo(alvo, estado, detalhe)
                 return
             except SessaoExpirada as e:
@@ -1319,8 +1628,19 @@ class GargaEnforcer(threading.Thread):
         return nota + (f" - {self.obs_smurfs}" if self.obs_smurfs else "")
 
     def _nota_toxicidade(self):
+        """Observação interna da punição: "<descrição>" e, se houver, " - <partida> _ <reportante>". A Análise não manda
+        partida nem reportante aqui (eles já vão nos campos próprios do formulário), então a nota fica só com a descrição."""
         t = self.toxicidade
-        return f"{t['descricao']} - {t['partida_txt']} _ {t['reportante_txt']}"
+        partes = [x for x in (t.get("partida_txt"), t.get("reportante_txt")) if x]
+        return f"{t['descricao']} - {' _ '.join(partes)}" if partes else t["descricao"]
+
+    def _nota_ban(self):
+        """Observação interna do BAN vinda da Análise: "<descrição> - <URL da partida> - <URL do perfil do reportante>"
+        (a prova entra na frente, em `_com_prova`). Sem essas URLs na config (Garga manual) vale a nota de toxicidade."""
+        t = self.toxicidade
+        if "partida_url" not in t and "reportante_url" not in t:
+            return self._nota_toxicidade()
+        return " - ".join(x for x in (t["descricao"], t.get("partida_url"), t.get("reportante_url")) if x)
 
     def _montar_plano(self):
         """Lista de (alvo, [ações], info). Cada ação é executada na ordem."""
@@ -1335,6 +1655,9 @@ class GargaEnforcer(threading.Thread):
 
         if self.modo == MODO_ALERTA:
             return self._plano_alerta()
+
+        if self.modo == MODO_RESULTADO:
+            return self._plano_resultado()
 
         if self.modo == MODO_INVERSAO:
             # A conta que estava punida vira principal; a outra vira smurf
@@ -1363,7 +1686,7 @@ class GargaEnforcer(threading.Thread):
             if nivel is None:
                 raise ValueError(f"Nível de punição não definido para {alvo}")
             if nivel == NIVEL_BAN:
-                plano.append((alvo, [self._ban(MOTIVO_TOXICIDADE_BAN, self._nota_toxicidade())], INFO_TOX_BAN))
+                plano.append((alvo, [self._ban(MOTIVO_TOXICIDADE_BAN, self._nota_ban())], INFO_TOX_BAN))
             else:
                 acao = self._punicao(alvo, t["motivo_id"], self._nota_toxicidade(), t["reportante_id"],
                                      partida=t["partida_id"])
@@ -1376,6 +1699,12 @@ class GargaEnforcer(threading.Thread):
         acao = {"tipo": "mensagem", "nome": a["nome"], "obs": a.get("obs", a["nome"]),
                 "assunto": a["assunto"], "texto": a["texto"]}
         return [(alvo, [acao], INFO_ALERTA) for alvo in self.smurfs_ids]
+
+    def _plano_resultado(self):
+        """Resultado + comentário no report: um único passo, cujo "alvo" é o ID do report (o último pedaço da URL)."""
+        r = self.toxicidade
+        acao = {"tipo": "resultado_report", "url": r["url"], "resultado": r["resultado"], "comentario": r["comentario"]}
+        return [(str(r["report_id"]), [acao], INFO_RESULTADO)]
 
     # --- execução ---
 
@@ -1390,6 +1719,8 @@ class GargaEnforcer(threading.Thread):
                     resultado = self._aplicar_ban(pagina, alvo, acao)
                 elif acao["tipo"] == "mensagem":
                     resultado = self._enviar_mensagem(pagina, alvo, acao)
+                elif acao["tipo"] == "resultado_report":
+                    resultado = self._salvar_resultado(pagina, alvo, acao)
                 elif acao["tipo"] == "observacao":
                     resultado = self._lancar_observacao(pagina, alvo, acao)
                 else:
@@ -1409,6 +1740,9 @@ class GargaEnforcer(threading.Thread):
         return None
 
     def _registrar(self, alvo, info):
+        if info.get("silencioso"):
+            self.fila.put(("toast", f"{info['registro']} #{alvo}: {info['status'].lower()}.", "success"))
+            return
         if info["conta"] == "smurf":
             self.stats["smurfs"] += 1
             s, p_ = update_local_score(self.admin_id, 1, 0)
@@ -1504,13 +1838,59 @@ class GargaEnforcer(threading.Thread):
         _preencher(pagina, "#enviarMensagem input[name='subject']", acao["assunto"])
         _preencher(pagina, "#enviarMensagem textarea[name='message']", acao["texto"])
         # Print da janela do pop-up já preenchida, antes de enviar: é a prova do que foi mandado
-        caminho = os.path.join(PRINTS_DIR, f"{alvo}_{datetime.now():%Y%m%d_%H%M%S}.png")
-        _capturar_modal(pagina, caminho)
+        caminho = os.path.join(PRINTS_DIR, nome_arquivo_print(alvo))
+        try:
+            preparar_e_capturar_modal(pagina, caminho, acao["texto"], acao["assunto"], fora_da_tela=self.invisivel)
+        except ErroCaptura as e:
+            # Não envia sem a prova: o alerta só vale se o print saiu completo
+            raise RuntimeError(f"Alerta NÃO enviado: não foi possível tirar o print ({e}).") from e
         _clicar(pagina.locator("#enviarMensagem .enviar-mensagem-btn").first)
         # Só conta como enviado quando o site confirmar
         pagina.locator(".enviar-success-content").wait_for(state="visible", timeout=10000)
         _parar(pagina)
         self._registrar_print(pagina, alvo, acao, caminho)
+        return None
+
+    def _ler_formulario_resultado(self, pagina):
+        """(opções do dropdown, opção selecionada, comentário) da página de análise do report."""
+        sel = pagina.locator("#reportResult").first
+        sel.wait_for(state="attached", timeout=10000)
+        opcoes = [t.strip() for t in sel.locator("option").all_inner_texts()]
+        atual = sel.evaluate("e => e.options[e.selectedIndex] ? e.options[e.selectedIndex].text : ''")
+        campo = pagina.locator("textarea[name='staffComments']").first
+        campo.wait_for(state="attached", timeout=5000)
+        return sel, campo, opcoes, (atual or "").strip(), (campo.input_value() or "").strip()
+
+    def _salvar_resultado(self, pagina, report_id, acao):
+        """Escolhe o Resultado da análise, escreve o Comentário da Staff e clica em Salvar; depois reabre o report e confere
+        o que ficou gravado. Nunca chuta uma opção: se o resultado não existir no dropdown, não salva nada."""
+        log.info("Resultado do report %s: abrindo %s (resultado %r)", report_id, acao["url"], acao["resultado"])
+        self._ir_para(pagina, acao["url"])
+        sel, campo, opcoes, _, _ = self._ler_formulario_resultado(pagina)
+        log.info("Resultado do report %s: opções do dropdown %s", report_id, opcoes)
+        escolha = escolher_opcao_resultado(opcoes, acao["resultado"])
+        if escolha is None:
+            return ("falhou", f"Não existe «{acao['resultado']}» no Resultado da análise (opções: {', '.join(opcoes)}). Nada foi salvo")
+        sel.select_option(label=escolha)
+        campo.fill(acao["comentario"])
+        _, _, _, atual, comentario = self._ler_formulario_resultado(pagina)
+        if _sem_acento(atual) != _sem_acento(escolha) or comentario != acao["comentario"].strip():
+            return ("falhou", "O formulário não aceitou o resultado ou o comentário. Nada foi salvo")
+        botao = pagina.get_by_role("button", name="Salvar", exact=True)
+        if botao.count() == 0:
+            botao = pagina.locator("button:has-text('Salvar')")
+        if botao.count() == 0:
+            return ("falhou", "Botão Salvar não encontrado. Nada foi salvo")
+        _clicar(botao.first)
+        pagina.wait_for_timeout(2000)
+        _parar(pagina)
+        self._ir_para(pagina, acao["url"])   # confere o que ficou gravado
+        _, _, _, atual, comentario = self._ler_formulario_resultado(pagina)
+        if _sem_acento(atual) != _sem_acento(escolha) or comentario != acao["comentario"].strip():
+            return ("falhou", "Cliquei em Salvar, mas não consegui confirmar o resultado na página. Confira o report")
+        log.info("Resultado do report %s: gravado e conferido (%r)", report_id, escolha)
+        if self.invisivel:
+            _ocultar_janela_sync(pagina)
         return None
 
     def _registrar_print(self, pagina, alvo, acao, caminho):

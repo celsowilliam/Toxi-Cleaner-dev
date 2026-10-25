@@ -26,7 +26,7 @@ def test_janela_usa_o_icone_da_gc_dentro_da_pasta_de_assets():
 
 def test_menu_mostra_o_emblema_do_logo():
     page, h = _montar()
-    cab = h["menu"].content.controls[0]
+    cab = h["menu"].content.controls[0].content
     logo = cab.controls[0]
     assert isinstance(logo.content, ft.Image) and logo.content.src_base64   # emblema, não o escudo antigo
 

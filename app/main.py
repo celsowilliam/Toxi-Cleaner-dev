@@ -20,6 +20,10 @@ from toxigarga_core.seguranca import instalar_mascara  # noqa: E402
 
 instalar_mascara()   # segredos nunca chegam aos arquivos de log (cobre os handlers já criados)
 
+from app import sem_console  # noqa: E402
+
+sem_console.instalar()   # nenhum cmd/terminal aparece (processos filhos nascem sem janela)
+
 
 def _identidade_windows():
     """Agrupa janela e barra de tarefas sob a identidade do app (não sob o python.exe) e usa o ícone dele."""

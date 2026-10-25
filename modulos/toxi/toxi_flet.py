@@ -2,6 +2,7 @@
 GC - ToxiCleaner NextGen (Flet Enterprise Edition)
 Design UX Alinhado, Nomes de Parâmetros Corrigidos (snake_case).
 """
+from selenium.common.exceptions import TimeoutException
 import os
 import sys
 import webbrowser
@@ -316,15 +317,26 @@ class BotWorker(threading.Thread):
                 self.log(f"--- Abrindo report #{numero} ---")
                 self.fila.put(("processando", numero))   # a lista mostra "limpando…" embaixo dos já limpos
                 try:
-                    scraper.abrir_report_por_id(driver, self.config, numero)
+                    try:
+                        scraper.abrir_report_por_id(driver, self.config, numero)
+                    except TimeoutException:
+                        if scraper.esta_logado(driver, self.config, timeout=6):
+                            raise
+                        # a sessão da GC caiu no meio da rodada (a página vira o login): pede o login e refaz ESTE report,
+                        # em vez de marcar todos os seguintes como "Erro de leitura"
+                        self.log("⚠ A sessão da GC caiu no meio da leitura. Faça o login na janela do navegador; o robô continua sozinho.")
+                        driver = self._aguardar_login(driver, browser, scraper)
+                        if driver is None:
+                            motivo_parada = "parada pelo usuário"
+                            break
+                        scraper.abrir_report_por_id(driver, self.config, numero)
                     dados = scraper.ler_report_atual(driver, report_id=numero)
                     if self.modo == "analisar":
                         # Somente leitura: sem classificar, sem IA, sem invalidar e sem gravar histórico.
                         self._emitir_para_analisar(numero, dados, scraper, driver)
                         total_processados += 1
                         self.fila.put(("contador", total_processados))
-                        scraper.ir_para_pendentes(driver, self.config)
-                        continue
+                        continue   # sem voltar à lista: o próximo report abre pela URL dele
                     resultado = evidence.classificar_provas(dados["texto_provas"], self.config["whitelist_dominios"], self.config["blacklist_padroes"])
                     resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero)
                 except Exception as e:
@@ -389,7 +401,6 @@ class BotWorker(threading.Thread):
                     self.emitir_resultado(numero, status_fmt, texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original)
                     total_processados += 1
                     self.fila.put(("contador", total_processados))
-                    scraper.ir_para_pendentes(driver, self.config)
                     continue
 
                 if resultado["status"] == "invalido":
@@ -417,7 +428,6 @@ class BotWorker(threading.Thread):
 
                 total_processados += 1
                 self.fila.put(("contador", total_processados))
-                scraper.ir_para_pendentes(driver, self.config)
 
             if not motivo_parada and encontrados_dia > len(reports):
                 motivo_parada = "quantidade máxima"

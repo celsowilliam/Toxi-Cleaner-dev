@@ -9,7 +9,12 @@ log = logging.getLogger(__name__)
 
 # A chave é lida do ambiente (variável GEMINI_API_KEY), nunca fica no código.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-MODELO = "gemini-2.5-flash"
+# Modelo principal (pode ser trocado sem mexer no código: variável GEMINI_MODELO). Se ele sair do ar (404 aposentado,
+# 429/500/503/504 sobrecarga), tenta os seguintes da lista. Testados em 24/10/2026: 3.5-flash e 3.1-flash-lite respondem
+# em 1 a 3 s; o gemini-2.5-flash foi aposentado e o 3.8/3.7/flash-latest estavam sobrecarregados.
+MODELO = os.getenv("GEMINI_MODELO", "").strip() or "gemini-3.5-flash"
+MODELOS_RESERVA = ("gemini-3.1-flash-lite", "gemini-3.8-flash")
+_ERROS_DE_MODELO = ("404", "NOT_FOUND", "429", "500", "503", "504", "UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED")
 
 SYSTEM_INSTRUCTION = """
 Você é um auditor de elite para denúncias em uma plataforma de jogos online (CS / eSports).
@@ -52,7 +57,7 @@ def audit_smurf_hack_report(tipo_report: str, descricao_report: str) -> dict:
         return _fallback("variável de ambiente GEMINI_API_KEY não definida")
 
     try:
-        client = genai.Client(api_key=GEMINI_API_KEY)
+        client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=15000))   # 15 s por modelo: sem travar o robô
 
         prompt_usuario = (
             "Analise o seguinte report pré-filtrado:\n"
@@ -67,11 +72,19 @@ def audit_smurf_hack_report(tipo_report: str, descricao_report: str) -> dict:
             response_mime_type="application/json",
         )
 
-        response = client.models.generate_content(
-            model=MODELO,
-            contents=prompt_usuario,
-            config=config,
-        )
+        response = None
+        ultimo_erro = None
+        for modelo in dict.fromkeys((MODELO,) + MODELOS_RESERVA):
+            try:
+                response = client.models.generate_content(model=modelo, contents=prompt_usuario, config=config)
+                break
+            except Exception as e:
+                if not any(c in str(e) for c in _ERROS_DE_MODELO):
+                    raise            # chave inválida, resposta ruim, sem rede: outro modelo não resolve
+                ultimo_erro = e
+                log.warning("Modelo %s indisponível na API (%s); tentando o próximo.", modelo, str(e)[:60])
+        if response is None:
+            raise ultimo_erro
 
         dados = json.loads(response.text)
         if dados.get("decisao") not in ("INVALIDO_SMURF_HACK", "VALIDO_POR_TOXICIDADE"):

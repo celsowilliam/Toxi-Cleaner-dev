@@ -1,5 +1,6 @@
 """Limpar Toxi com dois botões (Limpar | Analisar), aviso de dia limpo e painel de análise em simulação.
 Página falsa, worker falso, sem navegador e sem rede."""
+from tests.toxi.painel_util import concluir_todos
 import queue
 from types import SimpleNamespace
 
@@ -41,7 +42,7 @@ def test_analisar_exige_nome(toxi):
 def test_analisar_em_dia_nao_limpo_avisa_e_espera_a_escolha(toxi):
     toxi.iniciar_analise(None)
     assert WorkerFalso.criados == []  # nada roda até o admin escolher
-    assert "AINDA NÃO" in toxi.txt_aviso_dia.value
+    assert "NÃO" in toxi.txt_aviso_dia.value
     assert toxi.btn_limpar_agora.visible and toxi.btn_analisar_assim.visible
 
 
@@ -420,8 +421,7 @@ def test_simular_durante_a_limpeza_nao_mexe_no_robo(toxi):
     p = toxi.paineis[10]
     p.definir_acao("24467", "1")
     p.definir_acao("235312", "nada")
-    p.tf_prova.value = "https://youtu.be/x"
-    p.dd_motivo.value = "5"
+    concluir_todos(p, prova="https://youtu.be/x", motivo="5")
     p.recalcular()
     p.simular(None)                  # só abre a confirmação
     assert 10 not in toxi.analisados  # ainda não concluiu: falta o staff escolher
@@ -429,6 +429,59 @@ def test_simular_durante_a_limpeza_nao_mexe_no_robo(toxi):
     next(b for b in dlg.actions if getattr(b, "text", "") == "Só simular").on_click(None)
     assert toxi.fila_eventos.empty()  # nada foi enviado ao robô/plataforma
     assert 10 in toxi.analisados
+
+
+def _preparar_e_concluir(toxi, ids, concluir, ja_analisados=()):
+    """Põe `ids` na lista, abre `concluir` com punição escolhida e confirma em 'Só simular'."""
+    toxi.iniciar_triagem(None)
+    for rid in ids:
+        toxi.fila_eventos.put(("dados_report", rid, dict(DADOS)))
+        toxi.fila_eventos.put(("resultado", rid, "válido ✅", "l", "", "5", "x", None))
+    assert _esperar(lambda: [r[0] for r in toxi.resultados_globais] == list(ids))
+    toxi.analisados.update(ja_analisados)
+    toxi.selecionar_report(concluir)
+    assert _esperar(lambda: concluir in toxi.paineis)
+    p = toxi.paineis[concluir]
+    p.definir_acao("24467", "1")
+    p.definir_acao("235312", "nada")
+    concluir_todos(p, prova="https://youtu.be/x", motivo="5")
+    p.recalcular()
+    p.simular(None)
+    dlg = toxi.pagina.abertos[-1]
+    next(b for b in dlg.actions if getattr(b, "text", "") == "Só simular").on_click(None)
+
+
+def test_concluir_report_passa_sozinho_para_o_de_baixo(toxi):
+    _preparar_e_concluir(toxi, [10, 11, 12], 10)
+    assert 10 in toxi.analisados
+    assert toxi.selecao["id"] == 11
+
+
+def test_concluir_pula_o_que_ja_foi_analisado(toxi):
+    _preparar_e_concluir(toxi, [10, 11, 12], 10, ja_analisados=(11,))
+    assert toxi.selecao["id"] == 12
+
+
+def test_concluir_o_ultimo_da_lista_nao_muda_a_selecao(toxi):
+    _preparar_e_concluir(toxi, [10, 11], 11)
+    assert toxi.selecao["id"] == 11
+
+
+def test_concluir_nao_tira_o_staff_do_report_que_ele_abriu_depois(toxi):
+    toxi.iniciar_triagem(None)
+    for rid in (10, 11, 12):
+        toxi.fila_eventos.put(("dados_report", rid, dict(DADOS)))
+        toxi.fila_eventos.put(("resultado", rid, "válido ✅", "l", "", "5", "x", None))
+    assert _esperar(lambda: len(toxi.resultados_globais) == 3)
+    toxi.selecionar_report(10)
+    assert _esperar(lambda: 10 in toxi.paineis)
+    p = toxi.paineis[10]
+    p.definir_acao("24467", "1"); p.definir_acao("235312", "nada")
+    concluir_todos(p, prova="https://youtu.be/x", motivo="5"); p.simular(None)
+    dlg = toxi.pagina.abertos[-1]
+    toxi.selecionar_report(12)       # o staff foi para outro report enquanto confirmava
+    next(b for b in dlg.actions if getattr(b, "text", "") == "Só simular").on_click(None)
+    assert toxi.selecao["id"] == 12
 
 
 def test_confirmacao_lista_prova_e_descricao_dos_jogadores(monkeypatch):
@@ -445,15 +498,31 @@ def test_confirmacao_lista_prova_e_descricao_dos_jogadores(monkeypatch):
     p = h.paineis[10]
     p.definir_acao("24467", "1")
     p.definir_acao("235312", "alerta")
-    p.tf_prova.value = "https://youtu.be/x"
-    p.tf_descricao.value = "xingou no chat"
-    p.dd_motivo.value = "5"
+    concluir_todos(p, prova="https://youtu.be/x", motivo="5", desc="xingou no chat")
     p.recalcular()
     p.simular(None)
     dlg = pagina.abertos[-1]
     textos = [t.value for t in _achar(dlg.content, ft.Text)]
-    assert sum("xingou no chat" in t for t in textos) == 2     # a descrição vale para todo jogador com ação
+    assert sum("xingou no chat" in t for t in textos) == 1     # só quem foi punido tem descrição (alerta não)
     assert any("https://youtu.be/x" in t for t in textos)
     nomes = [getattr(b, "text", "") for b in dlg.actions]
     assert nomes == ["Cancelar", "Só simular", "Aplicar de verdade"]
     assert dlg.actions[2].disabled   # só libera depois de marcar que entendeu
+
+
+def test_report_novo_na_lista_nao_refaz_o_painel_que_o_staff_esta_usando(toxi):
+    """O robô lendo mais reports não pode trocar o painel debaixo do clique do staff (punição que 'não pega')."""
+    toxi.iniciar_triagem(None)
+    toxi.fila_eventos.put(("dados_report", 10, dict(DADOS)))
+    toxi.fila_eventos.put(("resultado", 10, "válido ✅", "l", "", "5", "x", None))
+    assert _esperar(lambda: len(toxi.resultados_globais) == 1)
+    toxi.selecionar_report(10)
+    assert _esperar(lambda: 10 in toxi.paineis)
+    marca = [ft.Text("marca")]
+    toxi.detalhe_corpo.controls = marca
+    toxi.fila_eventos.put(("dados_report", 11, dict(DADOS)))
+    toxi.fila_eventos.put(("resultado", 11, "válido ✅", "l", "", "5", "x", None))
+    assert _esperar(lambda: len(toxi.resultados_globais) == 2)
+    assert toxi.detalhe_corpo.controls[0] is marca[0]              # nada foi refeito no report aberto
+    toxi.renderizar_detalhe()                                      # trocar de report / pedir de propósito refaz
+    assert toxi.detalhe_corpo.controls[0] is not marca[0]

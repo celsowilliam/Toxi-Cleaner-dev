@@ -18,6 +18,7 @@ import flet as ft
 
 from app.contexto import Visao
 from app.tema import BTN_OFF_BG, BTN_OFF_FG, COLOR_ACCENT
+from toxigarga_core.history import conexao
 from toxigarga_core.seguranca import mascarar
 from modulos.toxi import aplicar_punicoes, execucoes_equipe, leitor_nick, caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
 from modulos.toxi import toxi_flet as _tf
@@ -64,11 +65,25 @@ def construir(page: ft.Page, ctx=None):
         page.snack_bar.open = True
         page.update()
 
+    def _atualizar_tela_triagem():
+        """Atualiza só a página da triagem. O page.update() compara a árvore INTEIRA do app (todas as telas ficam
+        montadas) e, repetido a cada lote de eventos do robô, trava a fila de atualizações: o clique para trocar de
+        report ficava esperando. Fora da página (testes) cai no page.update()."""
+        try:
+            pagina_triagem.update()
+        except Exception:
+            page.update()
+
     def add_log(msg):
         cor_txt = COLOR_DANGER if "❌" in msg else COLOR_WARN if "⚠" in msg else COLOR_SUCCESS if "✅" in msg else TEXT_MUTED
         txt_logs.controls.append(ft.Text(f"{datetime.now().strftime('%H:%M:%S')}  {msg}", color=cor_txt, size=12, font_family="Consolas", selectable=True))
         lbl_log_ultimo.value = msg
-        page.update()
+        for c in (txt_logs, lbl_log_ultimo):
+            try:
+                c.update()
+            except Exception:
+                page.update()
+                break
 
     def auto_salvar(*args):
         if (val_nome.value or "").strip() and val_nome.error_text:
@@ -101,17 +116,27 @@ def construir(page: ft.Page, ctx=None):
 
     estilo_campo = dict(bgcolor=BG_INPUT, border_width=1, border_color="transparent", focused_border_color="#a3a3a3", border_radius=10, text_size=14, content_padding=ft.padding.symmetric(horizontal=14, vertical=12), label_style=ft.TextStyle(color=TEXT_MUTED, size=13))
 
-    val_nome = ft.TextField(value=prefs.get("nome", ""), on_change=auto_salvar, **estilo_campo)
-    val_inicial = ft.TextField(value=prefs.get("inicial", ""), on_change=auto_salvar, **estilo_campo)
+    def _nome_da_equipe():
+        """Nome que o staff digitou ao conectar este PC à equipe ('' se não conectado): é o nome dele no software."""
+        try:
+            cfg = conexao.config_equipe()
+            return (getattr(cfg, "nome", "") or "").strip() if cfg else ""
+        except Exception:
+            return ""
+
+    nome_equipe = _nome_da_equipe()
+    val_nome = ft.TextField(value=nome_equipe or prefs.get("nome", ""), on_change=auto_salvar, **estilo_campo)
+    val_inicial = ft.TextField(value=(nome_equipe.split(" ")[0] if nome_equipe else prefs.get("inicial", "")),
+                               on_change=auto_salvar, **estilo_campo)
     val_data = ft.TextField(value=datetime.now().strftime("%d/%m/%Y"), on_change=lambda e: _limpar_erro_data(e), **estilo_campo)
     nav_salvo = prefs.get("navegador", "edge")
     val_nav = ft.Dropdown(options=[ft.dropdown.Option("edge"), ft.dropdown.Option("chrome")], value=nav_salvo if nav_salvo in ("edge", "chrome") else "edge", on_change=auto_salvar, **estilo_campo)
     # Rótulos curtos; o BotWorker recebe "auto" in valor.lower(), então "Automático" continua valendo.
     OPCOES_MODO = ["Automático", "Manual"]
-    modo_salvo = str(prefs.get("modo", OPCOES_MODO[0]))
+    # O modo é sempre Automático: o campo saiu da tela (o controle fica só para o BotWorker e as preferências).
     val_modo = ft.Dropdown(
         options=[ft.dropdown.Option(o) for o in OPCOES_MODO],
-        value="Manual" if "manual" in modo_salvo.lower() else "Automático",
+        value="Automático",
         tooltip="Automático: o robô clica em Notificar sozinho. Manual: você confirma cada invalidação.",
         on_change=auto_salvar, **estilo_campo)
     val_qtd = ft.TextField(hint_text="Todos", **estilo_campo)
@@ -138,7 +163,7 @@ def construir(page: ft.Page, ctx=None):
     # Linha compacta do cartão de progresso (só aparece com o cabeçalho recolhido): "Triagem parcial 0/33".
     lbl_fino = ft.Text("", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, expand=True, visible=False,
                        max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
-    lbl_detalhe = ft.Text("Preencha nome, modo e data e clique em Limpar ou Analisar.", size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+    lbl_detalhe = ft.Text("Escolha a data e clique em Limpar ou Analisar.", size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     progresso = ft.ProgressBar(value=0, color=COLOR_BRAND, bgcolor=BG_INPUT, height=4, border_radius=2)
     icone_estado = ft.Icon(ft.Icons.PLAY_CIRCLE_OUTLINE_ROUNDED, size=22, color=TEXT_MUTED)
 
@@ -157,10 +182,11 @@ def construir(page: ft.Page, ctx=None):
         progresso.color = cor if cor != TEXT_MAIN else COLOR_BRAND
         if detalhe is not None:
             lbl_detalhe.value = detalhe
+            lbl_detalhe.visible = bool(detalhe)
         atualizar_fino()
 
     def atualizar_fino():
-        lbl_fino.value = lbl_estado.value + (f" {estado_prog['feitos']}/{estado_prog['total']}" if estado_prog["total"] else "")
+        lbl_fino.value = lbl_estado.value + (f" · {estado_prog['feitos']} de {estado_prog['total']}" if estado_prog["total"] else "")
         lbl_fino.color = lbl_estado.color
 
     txt_logs = ft.ListView(expand=True, spacing=6, padding=ft.padding.only(right=8))
@@ -229,8 +255,6 @@ def construir(page: ft.Page, ctx=None):
         nao_passou = totais(contagens, 0)["invalido_total"]  # hack + smurf + hack/smurf + outros; revisão e erro têm linha própria
         lbl_passou.value = str(passou)
         lbl_nao_passou.value = str(nao_passou)
-        lbl_passou_pct.value = _pct(passou, total_processado)
-        lbl_nao_passou_pct.value = _pct(nao_passou, total_processado)
         for chave, (cont, texto, rotulo) in chips.items():
             qtd = contagens["todos"] if chave == "todos" else contagens[chave]
             texto.value = f"{rotulo}  {qtd}"
@@ -238,17 +262,18 @@ def construir(page: ft.Page, ctx=None):
             cont.bgcolor = BG_INPUT if ativo else None
             texto.color = TEXT_MAIN if ativo else TEXT_MUTED
             texto.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.NORMAL
-            if chave in ("analisar", "revisao", "erro", "hacksmurf"):
-                # Revisão, erros e Hack/Smurf (caso raro) só aparecem quando há algo a mostrar.
+            if chave != "todos":
+                # só aparecem as categorias que têm report (ou a que está escolhida): menos chips zerados na tela
                 cont.visible = contagens[chave] > 0 or ativo
         t = totais(contagens, estado_total["encontrados"])
         lbl_resumo.value = linha_resumo(t)
-        lbl_invalidos_detalhe.value = texto_invalidos_detalhe(t)
+        placar_invalidos.tooltip = "Inválidos: " + texto_invalidos_detalhe(t)
         em_analise = contagens["analisar"] > 0
-        placar_validos.visible = placar_invalidos.visible = not em_analise and not estado_cab["recolhido"]   # sem placar vazio no modo Analisar
+        placar_validos.visible = placar_invalidos.visible = not em_analise   # sem placar vazio no modo Analisar
+        lbl_resumo.visible = False   # o resumo ("encontrados · para analisar") fica na dica da faixa, não em mais uma linha
         if em_analise:
-            lbl_invalidos_detalhe.value = ""
             lbl_resumo.value = f"Encontrados no dia {max(estado_total['encontrados'], contagens['analisar'])} · Para analisar {contagens['analisar']}"
+        faixa_estado.tooltip = lbl_resumo.value if em_analise else None
         feitos = len([r for r in resultados_globais if r[0] in analisados])
         lbl_selo_total.value = str(len(resultados_globais))
         lbl_selo_analisados.value = str(feitos)
@@ -282,6 +307,9 @@ def construir(page: ft.Page, ctx=None):
 
     # Cartões da lista guardados por report: selecionar NÃO reconstrói a lista nem atualiza a página inteira.
     cards = {}   # id -> {"sig": (...), "gesture": GestureDetector, "conteudo": Container}
+    # Trava da seleção e do painel. O Flet roda cada clique em uma thread e o poller mexe no painel em outra:
+    # sem a trava, um render antigo terminava depois do novo e o painel mostrava outro report que o selecionado.
+    trava_painel = threading.RLock()
 
     def _marcar_selecao(conteudo, report_id):
         sel = selecao["id"] == report_id
@@ -290,30 +318,32 @@ def construir(page: ft.Page, ctx=None):
 
     def _atualizar_detalhe_local():
         """Troca só o painel da direita (topo, miolo e rodapé); a página e a lista ficam quietas."""
-        renderizar_detalhe()
-        for c in (topo_slot, detalhe_corpo, rodape_slot):
-            try:
-                c.update()
-            except Exception:
-                pass  # fora da página (testes)
+        with trava_painel:
+            renderizar_detalhe()
+            for c in (topo_slot, detalhe_corpo, rodape_slot):
+                try:
+                    c.update()
+                except Exception:
+                    pass  # fora da página (testes)
 
     def selecionar_report(report_id):
-        anterior = selecao["id"]
-        if anterior == report_id:
-            return   # clique repetido / segundo toque do duplo clique: nada a fazer
-        selecao["id"] = report_id
-        for rid in (anterior, report_id):   # só os dois cartões afetados mudam de aparência
-            entrada = cards.get(rid)
-            if entrada is not None:
-                _marcar_selecao(entrada["conteudo"], rid)
-                try:
-                    entrada["conteudo"].update()
-                except Exception:
-                    pass
-        _atualizar_detalhe_local()
+        with trava_painel:
+            anterior = selecao["id"]
+            if anterior == report_id:
+                return   # clique repetido / segundo toque do duplo clique: nada a fazer
+            selecao["id"] = report_id
+            for rid in (anterior, report_id):   # só os dois cartões afetados mudam de aparência
+                entrada = cards.get(rid)
+                if entrada is not None:
+                    _marcar_selecao(entrada["conteudo"], rid)
+                    try:
+                        entrada["conteudo"].update()
+                    except Exception:
+                        pass
+            _atualizar_detalhe_local()
 
     def _motivo(resumo_desc):
-        return resumo_desc if resumo_desc and resumo_desc.strip() not in ["", "Outros/Sem tags"] else "Sem motivo detalhado"
+        return resumo_desc if resumo_desc and resumo_desc.strip() not in ["", "Outros/Sem tags"] else ""
 
     def criar_card(resultado):
         report_id, status, resumo_desc = resultado[0], resultado[1], resultado[4]
@@ -340,18 +370,20 @@ def construir(page: ft.Page, ctx=None):
                         ft.Text(f"#{report_id}", weight=ft.FontWeight.BOLD, size=14, color=TEXT_MAIN),
                         ft.Text(status + (" · analisado ✔" if report_id in analisados else ""), color=cor_st, size=12, weight=ft.FontWeight.W_500, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True),
                     ], spacing=10),
-                    ft.Text(_motivo(resumo_desc), size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                    *([ft.Text(_motivo(resumo_desc), size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)]
+                      if _motivo(resumo_desc) else []),
                 ], spacing=2, expand=True),
             ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=fundo, padding=ft.padding.symmetric(horizontal=14, vertical=10), border_radius=10,
             border=ft.border.only(left=ft.border.BorderSide(3, COLOR_BRAND)) if selecionado else None,
-            tooltip="Clique: ver detalhe · Duplo clique: abrir na GC · Botão direito: copiar URL",
+            tooltip="Clique: ver detalhe · Botão direito: copiar URL",
             on_hover=_hover,
         )
         gesto = ft.GestureDetector(
             content=conteudo, mouse_cursor=ft.MouseCursor.CLICK,
-            on_tap=lambda e: selecionar_report(report_id),
-            on_double_tap=lambda e: abrir_report(report_id),
+            on_tap=lambda e: selecionar_report(report_id), key=f"card-{report_id}",
+            # sem on_double_tap: com ele o Flutter segura o toque simples ~300 ms esperando o segundo (lag) e o descarta
+            # se a lista for atualizada nesse intervalo (clique perdido). Abrir na GC fica no ícone do painel.
             on_secondary_tap=lambda e: copiar_url(report_id),
         )
         cards[report_id] = {"sig": sig, "gesture": gesto, "conteudo": conteudo}
@@ -398,8 +430,8 @@ def construir(page: ft.Page, ctx=None):
         elif resultados_globais:
             lista_resultados.controls = [_estado_vazio("Nenhum report nesta categoria ainda", "Escolha outro filtro para ver os demais reports.")]
         else:
-            lista_resultados.controls = [_estado_vazio("Nenhum report ainda", "Clique em Limpar ou Analisar. Os reports aparecem aqui conforme a triagem avança.")]
-        renderizar_detalhe()
+            lista_resultados.controls = [_estado_vazio("Nenhum report ainda", "Os reports aparecem aqui conforme a triagem avança.")]
+        renderizar_detalhe(forcar=False)
         if pagina:
             page.update()
 
@@ -494,6 +526,7 @@ def construir(page: ft.Page, ctx=None):
         resultados_globais.clear()
         dados_analise.clear()
         paineis.clear()
+        estado_detalhe["chave"] = None
         txt_logs.controls.clear()
         atualizar_contadores()
         renderizar_lista()
@@ -511,6 +544,7 @@ def construir(page: ft.Page, ctx=None):
         btn_init.tooltip = "A triagem está em andamento"
         btn_init.disabled = True
         btn_analisar.disabled = True
+        btn_init.visible = btn_analisar.visible = False   # em execução só há Pausar e Parar, no mesmo lugar
         btn_pause.disabled = False
         btn_stop.disabled = False
         btn_pause.visible = btn_stop.visible = True     # só aparecem enquanto há execução
@@ -593,6 +627,7 @@ def construir(page: ft.Page, ctx=None):
                     if total_encontrados_sessao > 0:
                         progresso.value = ev[1] / total_encontrados_sessao
                     lbl_detalhe.value = f"{ev[1]} de {total_encontrados_sessao} processados"
+                    lbl_detalhe.visible = True
                     estado_prog["feitos"] = ev[1]
                     atualizar_fino()
                 elif tipo == "dados_report":
@@ -602,7 +637,7 @@ def construir(page: ft.Page, ctx=None):
                         leitor_nick.servico.pedir(jid_sem_nick, lambda info: None)
                 elif tipo == "processando":
                     processando["id"] = ev[1]
-                    renderizar_lista()
+                    renderizar_lista(pagina=False)   # o lote do poller atualiza a triagem; sem page.update no caminho quente
                 elif tipo == "resultado":
                     rid, st, prv, desc = ev[1], ev[2], ev[3], ev[4]
                     if processando["id"] == rid:
@@ -619,6 +654,7 @@ def construir(page: ft.Page, ctx=None):
                     btn_init.tooltip = "Limpa o dia: invalida duplicados, hack e smurf e lista os reports"
                     btn_init.disabled = False
                     btn_analisar.disabled = False
+                    btn_init.visible = btn_analisar.visible = True
                     btn_pause.disabled = True
                     btn_stop.disabled = True
                     btn_pause.visible = btn_stop.visible = False
@@ -635,7 +671,7 @@ def construir(page: ft.Page, ctx=None):
                         add_log(f"⚠ {parcial}")
                         mostrar_aviso(parcial, COLOR_WARN)
                     else:
-                        definir_estado("Triagem concluída", COLOR_SUCCESS, f"{ev[1]} reports processados nesta sessão")
+                        definir_estado("Triagem concluída", COLOR_SUCCESS, "")
                         mostrar_aviso("Triagem concluída")
                     atualizar_estatisticas()
                 elif tipo == "notificar":
@@ -650,7 +686,10 @@ def construir(page: ft.Page, ctx=None):
                     abrir_modal_login(f"Valide o report #{ev[1]} manualmente no navegador e confirme aqui.", ev[2], ev[3])
                 # lote: só atualiza a tela quando a fila esvaziou ou a cada 250 ms (nada de um update por evento)
                 if fila_eventos.empty() or time.monotonic() - ultimo_update > 0.25:
-                    page.update()
+                    if tipo == "fim":
+                        page.update()            # fim da rodada: também as estatísticas do Histórico
+                    else:
+                        _atualizar_tela_triagem()
                     ultimo_update = time.monotonic()
             except queue.Empty:
                 pass
@@ -700,20 +739,26 @@ def construir(page: ft.Page, ctx=None):
     # Cabeçalho recolhível: recolhido, os campos viram um resumo de uma linha, o aviso do dia vira um selo e a
     # faixa de progresso perde o texto de resumo; os botões Limpar/Analisar continuam à mão (formato compacto).
     resumo_fino = ft.Text("", size=13, color=TEXT_MAIN, expand=True, visible=False, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
-    icone_selo_dia = ft.Icon(ft.Icons.EVENT_AVAILABLE_ROUNDED, size=20, color=COLOR_WARN)
-    selo_dia = ft.Container(content=icone_selo_dia, visible=False, padding=ft.padding.symmetric(horizontal=6), tooltip="")
-    btn_cabecalho = ft.IconButton(icon=ft.Icons.KEYBOARD_ARROW_UP_ROUNDED, icon_size=22, icon_color=TEXT_MUTED,
+    icone_selo_dia = ft.Icon(ft.Icons.EVENT_AVAILABLE_ROUNDED, size=18, color=COLOR_WARN)
+    txt_selo_dia = ft.Text("", size=12, color=COLOR_WARN, no_wrap=True)
+    # Situação do dia ao lado da data (no lugar da caixa amarela): "Ainda não limpo" / "Já limpo", só aparece depois de Analisar.
+    selo_dia = ft.Container(content=ft.Row([icone_selo_dia, txt_selo_dia], spacing=6, tight=True), visible=False,
+                            padding=ft.padding.symmetric(horizontal=6), tooltip="")
+    # O cabeçalho já é enxuto (data + ações): sem botão de recolher na tela, a função continua existindo.
+    btn_cabecalho = ft.IconButton(icon=ft.Icons.KEYBOARD_ARROW_UP_ROUNDED, icon_size=22, icon_color=TEXT_MUTED, visible=False,
                                   tooltip="Recolher o cabeçalho", on_click=lambda e: recolher_cabecalho(not estado_cab["recolhido"]))
+    row_nome = _campo_linha("Nome", val_nome, 2)
+    row_nome.visible = not nome_equipe          # o nome já veio da conexão com a equipe: só pergunta se ainda não se conhece
+    val_modo.visible = False                    # modo é sempre Automático
 
     # 1) Barra de comando: os três campos da triagem e as ações, numa linha só.
     barra_comando = ft.Container(
         content=ft.Row([
-            _campo_linha("Nome", val_nome, 3),
-            _campo_linha("Modo", val_modo, 2),
-            _campo_linha("Data para limpar", val_data, 2),
-            resumo_fino,
+            ft.Container(_campo_linha("Data para limpar", val_data, None), width=190),
             selo_dia,
-            ft.Container(width=6),
+            row_nome,
+            resumo_fino,
+            ft.Container(expand=True),
             btn_pause,
             btn_stop,
             btn_init,
@@ -743,7 +788,8 @@ def construir(page: ft.Page, ctx=None):
         aviso_dia_box.border = ft.border.all(1, COLOR_SUCCESS if limpo else COLOR_WARN)
         icone_aviso_dia.color = COLOR_SUCCESS if limpo else COLOR_WARN
         btn_limpar_agora.visible = btn_analisar_assim.visible = not limpo
-        aviso_dia_box.visible = True
+        txt_selo_dia.value = "Dia já limpo" if limpo else "Dia ainda não limpo"
+        txt_selo_dia.color = COLOR_SUCCESS if limpo else COLOR_WARN
         aplicar_cabecalho()
 
     def esconder_decisao_dia():
@@ -755,8 +801,9 @@ def construir(page: ft.Page, ctx=None):
     def aplicar_cabecalho():
         """Mostra o cabeçalho completo ou a barra fina, conforme `estado_cab`."""
         rec = estado_cab["recolhido"]
-        for campo in (val_nome, val_modo, val_data):
+        for campo in (val_data,):
             campo.visible = not rec
+        row_nome.visible = not rec and not _nome_da_equipe()
         resumo_fino.visible = rec
         resumo_fino.value = " · ".join(t for t in ((val_nome.value or "").strip(), (val_data.value or "").strip(), val_modo.value or "") if t)
         for b, larg in ((btn_init, 160), (btn_analisar, 160)):
@@ -764,20 +811,20 @@ def construir(page: ft.Page, ctx=None):
             b.height = 36 if rec else 48
         tem_aviso = bool(aviso_dia["texto"])
         decisao_pendente = bool(btn_limpar_agora.visible)
-        # recolhido, o aviso vira um selo; só fica a caixa inteira se ainda houver uma decisão (botões) a tomar
-        aviso_dia_box.visible = tem_aviso and (not rec or decisao_pendente)
-        selo_dia.visible = rec and tem_aviso and not decisao_pendente
+        # o aviso é um selo ao lado da data; só vira caixa quando ainda há uma decisão (botões) a tomar
+        aviso_dia_box.visible = tem_aviso and decisao_pendente
+        selo_dia.visible = tem_aviso and not decisao_pendente
         selo_dia.tooltip = aviso_dia["texto"]
         icone_selo_dia.color = icone_aviso_dia.color
         # o cartão de progresso vira uma linha: ícone + "Triagem parcial 0/33" (sem detalhe, placares, barra nem resumo)
         atualizar_fino()
-        coluna_estado.visible = not rec
-        lbl_fino.visible = rec
-        progresso.visible = not rec
-        lbl_resumo.visible = not rec
+        coluna_estado.visible = False      # uma linha só: "Em execução · 4 de 43" + barra fina (o detalhe fica na dica)
+        lbl_fino.visible = True
+        progresso.visible = True
+        lbl_resumo.visible = False
         em_analise = contagens["analisar"] > 0
-        placar_validos.visible = placar_invalidos.visible = not rec and not em_analise
-        faixa_estado.padding = ft.padding.symmetric(horizontal=18, vertical=6 if rec else 12)
+        placar_validos.visible = placar_invalidos.visible = not em_analise
+        faixa_estado.padding = ft.padding.symmetric(horizontal=18, vertical=8)
         btn_cabecalho.icon = ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED if rec else ft.Icons.KEYBOARD_ARROW_UP_ROUNDED
         btn_cabecalho.tooltip = "Expandir o cabeçalho" if rec else "Recolher o cabeçalho"
         try:
@@ -815,23 +862,20 @@ def construir(page: ft.Page, ctx=None):
     # 3) Faixa de estado: o que o robô está fazendo e o placar Válidos x Inválidos.
     lbl_passou = ft.Text("0", size=22, weight=ft.FontWeight.BOLD, color=COLOR_SUCCESS)
     lbl_nao_passou = ft.Text("0", size=22, weight=ft.FontWeight.BOLD, color=COLOR_DANGER)
-    lbl_passou_pct = ft.Text("—", size=12, color=TEXT_MUTED)
-    lbl_nao_passou_pct = ft.Text("—", size=12, color=TEXT_MUTED)
-    lbl_invalidos_detalhe = ft.Text("Hack 0 · Smurf 0 · Hack/Smurf 0 · Outros 0", size=10, color=TEXT_MUTED, no_wrap=True)
-    lbl_resumo = ft.Text("", size=11, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
+    lbl_resumo = ft.Text("", size=11, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, visible=False,
                          tooltip="Válidos + inválidos + revisão + erros + sem processar = encontrados no dia")
 
-    def _placar(titulo, valor, pct, cor, dica, extra=None, largura=140):
+    def _placar(titulo, valor, cor, dica, largura=110):
         return ft.Container(
             content=ft.Column([
                 ft.Row([ft.Container(width=8, height=8, border_radius=4, bgcolor=cor), ft.Text(titulo, size=12, color=TEXT_MUTED)], spacing=6),
-                ft.Row([valor, pct], spacing=8, vertical_alignment=ft.CrossAxisAlignment.END),
-            ] + ([extra] if extra is not None else []), spacing=2),
+                valor,
+            ], spacing=2),
             width=largura, tooltip=dica, padding=ft.padding.symmetric(horizontal=10, vertical=2),
         )
 
-    placar_validos = _placar("Válidos", lbl_passou, lbl_passou_pct, COLOR_SUCCESS, "Reports que passaram")
-    placar_invalidos = _placar("Inválidos", lbl_nao_passou, lbl_nao_passou_pct, COLOR_DANGER, "Todos os reports invalidados pelo robô; a quebra por motivo está abaixo (revisão e erros aparecem na linha de resumo)", extra=lbl_invalidos_detalhe, largura=250)
+    placar_validos = _placar("Válidos", lbl_passou, COLOR_SUCCESS, "Reports que passaram")
+    placar_invalidos = _placar("Inválidos", lbl_nao_passou, COLOR_DANGER, "Todos os reports invalidados pelo robô")
     coluna_estado = ft.Column([lbl_estado, lbl_detalhe], spacing=2, expand=True)
     # Em repouso a faixa some (menos ruído); aparece quando uma execução começa.
     faixa_estado = ft.Container(
@@ -855,9 +899,8 @@ def construir(page: ft.Page, ctx=None):
         content=ft.Column([
             ft.Row([
                 _rotulo_secao("Reports da sessão"),
-                ft.Row([ft.Text("Duplo clique abre na GC", size=11, color=TEXT_MUTED),
-                        ft.IconButton(icon=ft.Icons.CHEVRON_LEFT_ROUNDED, icon_size=20, icon_color=TEXT_MUTED,
-                                      tooltip="Recolher a lista", on_click=lambda e: recolher_lista(True))], spacing=4),
+                ft.IconButton(icon=ft.Icons.CHEVRON_LEFT_ROUNDED, icon_size=20, icon_color=TEXT_MUTED,
+                              tooltip="Recolher a lista", on_click=lambda e: recolher_lista(True)),
             ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             linha_filtros,
             lista_resultados,
@@ -958,6 +1001,25 @@ def construir(page: ft.Page, ctx=None):
     def abrir_link(url):
         page.launch_url(url)   # navegador padrão do PC
 
+    def _avancar_para_proximo(report_id):
+        """Report concluído: o detalhe passa sozinho para o próximo de baixo ainda não analisado (sem clique).
+        Só avança se o concluído ainda é o que está na tela (se o staff já abriu outro, não o tira dali)."""
+        itens = _itens_filtrados()
+        ids = [r[0] for r in itens]
+        na_tela = selecao["id"] if selecao["id"] is not None else (resultados_globais[-1][0] if resultados_globais else None)
+        if report_id not in ids or na_tela != report_id:
+            return
+        proximo = next((r[0] for r in itens[ids.index(report_id) + 1:] if r[0] not in analisados), None)
+        if proximo is None:
+            return
+        selecionar_report(proximo)
+        entrada = cards.get(proximo)
+        if entrada is not None:
+            try:
+                lista_resultados.scroll_to(key=f"card-{proximo}", duration=250)
+            except Exception:
+                pass   # rolagem é só conforto (fora da página, testes)
+
     def abrir_simulacao(p):
         """Concluir a análise: mostra o que será feito por jogador e deixa APLICAR de verdade (com confirmação
         explícita) ou só simular. Sem `p["aplicavel"]` (painel completo antigo) só há a simulação."""
@@ -968,8 +1030,9 @@ def construir(page: ft.Page, ctx=None):
             a = j["acao"]
             rotulo = f"Cartão {a} (-REP {j['rep']}%)" if isinstance(a, int) else {"ban": "Ban", "alerta": "Alerta", "nada": "Nada"}.get(a, str(a))
             linhas.append(_linha(f"Jogador {j['id']}: {rotulo}", weight=ft.FontWeight.BOLD))
-            if a != "nada":   # cada jogador com ação tem a sua própria prova e observação
-                prova = f"nova prova: {j['nova_prova']}" if j["prova"] == "nova" else "prova do report"
+            if a not in ("nada", "alerta"):   # cada jogador punido tem o seu próprio motivo, prova e descrição
+                prova = (f"nova prova: {j['nova_prova']}" if j["prova"] == "nova"
+                         else f"prova do report: {j['nova_prova']}" if j.get("nova_prova") else "prova do report")
                 linhas.append(_linha(f"    Prova: {prova}", color=TEXT_MUTED))
                 if j["observacao"]:
                     linhas.append(_linha(f"    Descrição: {j['observacao']}"))
@@ -985,6 +1048,7 @@ def construir(page: ft.Page, ctx=None):
             analisados.add(p["report_id"])
             atualizar_contadores()
             renderizar_lista()
+            _avancar_para_proximo(p["report_id"])
 
         def _so_simular(e=None):
             add_log(f"🧪 Simulação da análise do report #{p['report_id']}: nada enviado.")
@@ -993,9 +1057,28 @@ def construir(page: ft.Page, ctx=None):
 
         dlg = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12))
         aplicavel = bool(p.get("aplicavel"))
-        alvos = aplicar_punicoes.jogadores_aplicaveis(p) if aplicavel else []
+        alvos = aplicar_punicoes.alvos_da_aplicacao(p) if aplicavel else []
+        ids_alerta = set(aplicar_punicoes.jogadores_alerta(p)) if aplicavel else set()
+        if ids_alerta:
+            try:
+                for jid, msg_alerta in aplicar_punicoes.alertas_por_jogador(p).items():
+                    linhas.append(_linha(f"Alerta para {jid}: mensagem «{msg_alerta['nome']}» (com print salvo e observação no perfil).",
+                                         color=COLOR_WARN))
+            except aplicar_punicoes.ErroAplicacao as exc:
+                linhas.append(_linha(f"Alerta: {exc}", color=COLOR_DANGER))
+        try:
+            grava = aplicar_punicoes.resultado_do_report(p) if aplicavel else None
+        except aplicar_punicoes.ErroAplicacao:
+            grava = None
+        if grava:
+            linhas.append(_linha(f"Será salvo no report: Resultado «{grava[0]}» · Comentário «{grava[1]}»", color=COLOR_WARN))
+        ja_aplicados = aplicar_punicoes.repetidos(p) if aplicavel else {}
+        for jid, info in ja_aplicados.items():
+            linhas.append(_linha(f"⚠ Jogador {jid} JÁ recebeu {info['acao']} neste report ({info['quando']}, por "
+                                 f"{info['quem'] or 'não informado'}). Não será punido de novo.",
+                                 color=COLOR_DANGER, weight=ft.FontWeight.BOLD))
         if not aplicavel or not alvos:
-            aviso = ("Nenhum cartão ou ban para aplicar neste report." if aplicavel
+            aviso = ("Nenhum cartão, ban ou alerta para aplicar neste report." if aplicavel
                      else "Modo simulação: nada é enviado à plataforma.")
             linhas.insert(0, _linha("🧪 " + aviso, color=COLOR_WARN, weight=ft.FontWeight.BOLD))
             dlg.title = ft.Text("Concluir análise", weight=ft.FontWeight.BOLD)
@@ -1008,7 +1091,9 @@ def construir(page: ft.Page, ctx=None):
         for jid, rotulo in aplicar_punicoes.ignorados(p):
             linhas.append(_linha(f"Jogador {jid}: {rotulo} — não será aplicado aqui.", color=TEXT_MUTED))
         erro_txt = ft.Text("", size=13, color=COLOR_DANGER, selectable=True)
-        ciente = ft.Checkbox(label="Entendo que as punições serão aplicadas no site e não podem ser desfeitas por aqui",
+        ciente = ft.Checkbox(label=("Entendo que as punições e os alertas serão aplicados no site e não podem ser desfeitos por aqui"
+                                    if ids_alerta else
+                                    "Entendo que as punições serão aplicadas no site e não podem ser desfeitas por aqui"),
                              value=False)
         btn_aplicar = ft.FilledButton("Aplicar de verdade", icon=ft.Icons.GAVEL_ROUNDED, disabled=True,
                                       style=ft.ButtonStyle(bgcolor={ft.ControlState.DEFAULT: COLOR_DANGER,
@@ -1016,9 +1101,14 @@ def construir(page: ft.Page, ctx=None):
                                                            color={ft.ControlState.DEFAULT: BG_BASE,
                                                                   ft.ControlState.DISABLED: BTN_OFF_FG}))
         fantasma = ft.Switch(label="Modo fantasma (navegador escondido, fora da tela)", value=True, active_color=COLOR_BRAND)
+        # só aparece quando algum jogador já recebeu neste report: repetir exige pedir de propósito
+        repetir = ft.Checkbox(label="Aplicar de novo mesmo assim (repete a punição no site)", value=False) if ja_aplicados else None
         btn_simular = ft.TextButton("Só simular", on_click=_so_simular, tooltip="Não aplica nada; só marca como analisado")
         btn_cancelar = ft.TextButton("Cancelar", on_click=_fechar)
         status = {jid: ft.Text(f"Jogador {jid}: aguardando", size=13, color=TEXT_MUTED) for jid, _ in alvos}
+        id_report = str(p["report_id"])
+        if grava and id_report not in status:
+            status[id_report] = ft.Text(f"Resultado e comentário do report #{id_report}: aguardando", size=13, color=TEXT_MUTED)
         cabeca = ft.Text("", size=13, color=TEXT_MAIN, weight=ft.FontWeight.BOLD)
 
         def _marcou(e):
@@ -1037,10 +1127,15 @@ def construir(page: ft.Page, ctx=None):
             tipo = ev[0]
             if tipo == "alvo" and ev[1] in status:
                 _, jid, estado, detalhe = ev
-                rotulo = {"pendente": "aguardando", "executando": "aplicando…", "concluido": "punição aplicada ✅",
+                if jid == id_report and jid not in ids_alerta and grava:
+                    nome_item, ok = f"Resultado e comentário do report #{jid}", "salvos na GC ✅"
+                else:
+                    nome_item, ok = f"Jogador {jid}", "alerta enviado ✅" if jid in ids_alerta else "punição aplicada ✅"
+                rotulo = {"pendente": "aguardando", "executando": "aplicando…",
+                          "concluido": ok,
                           "ignorado": f"ignorado ({detalhe})", "falhou": f"FALHOU ({detalhe})",
                           "interrompido": "interrompido"}.get(estado, estado)
-                status[jid].value = f"Jogador {jid}: {rotulo}"
+                status[jid].value = f"{nome_item}: {rotulo}"
                 status[jid].color = {"concluido": COLOR_SUCCESS, "falhou": COLOR_DANGER, "ignorado": COLOR_WARN}.get(estado, TEXT_MAIN)
             elif tipo == "pedir_login":
                 cabeca.value = "A sessão expirou: faça o login no navegador que abriu. A aplicação continua sozinha depois."
@@ -1052,6 +1147,7 @@ def construir(page: ft.Page, ctx=None):
             elif tipo == "erro":
                 cabeca.value = f"Erro: {ev[1]}"
                 cabeca.color = COLOR_DANGER
+                add_log(f"❌ Erro na aplicação do report #{p['report_id']}: {ev[1]}")
                 _terminou()
             elif tipo == "fim_ban":
                 _terminou()
@@ -1059,19 +1155,31 @@ def construir(page: ft.Page, ctx=None):
 
         def _terminou():
             if all(("✅" in t.value) for t in status.values()):
-                cabeca.value = "Todas as punições foram aplicadas."
+                cabeca.value = "Tudo foi aplicado."
                 cabeca.color = COLOR_SUCCESS
                 add_log(f"⚖️ Análise do report #{p['report_id']}: punições aplicadas.")
                 _marcar_analisado()
+                # deu tudo certo: o aviso fecha sozinho para o fluxo seguir sem clique (se falhar, fica aberto)
+                threading.Timer(1.2, _fechar).start()
             else:
                 cabeca.color = COLOR_DANGER
                 cabeca.value = cabeca.value or "Algumas punições não foram aplicadas. Confira no site antes de repetir."
                 add_log(f"⚠️ Análise do report #{p['report_id']}: aplicação incompleta.")
-            dlg.actions = [ft.TextButton("Fechar", on_click=_fechar)]
+            dlg.actions = [ft.TextButton("Ver logs", on_click=lambda e: abrir_log_garga()),
+                           ft.TextButton("Fechar", on_click=_fechar)]
 
         def _aplicar(e=None):
-            p_aplicar = dict(p)
+            # quem já recebeu neste report sai das etapas (a não ser que o staff tenha pedido para repetir)
+            p_aplicar = aplicar_punicoes.marcar_ja_aplicados(p, repetir=bool(repetir is not None and repetir.value))
+            novos = aplicar_punicoes.alvos_da_aplicacao(p_aplicar)
+            ids_alerta.clear()
+            ids_alerta.update(aplicar_punicoes.jogadores_alerta(p_aplicar))
+            status.clear()
+            status.update({jid: ft.Text(f"Jogador {jid}: aguardando", size=13, color=TEXT_MUTED) for jid, _ in novos})
+            if grava and id_report not in status:
+                status[id_report] = ft.Text(f"Resultado e comentário do report #{id_report}: aguardando", size=13, color=TEXT_MUTED)
             try:
+                p_aplicar["url_report"] = _url_report(p["report_id"])
                 aplicar_punicoes.executar(p_aplicar, _ao_evento, admin_id=admin_id, invisivel=fantasma.value,
                                           staff=(val_nome.value or "").strip())
             except aplicar_punicoes.ErroAplicacao as exc:
@@ -1086,18 +1194,38 @@ def construir(page: ft.Page, ctx=None):
 
         btn_aplicar.on_click = _aplicar
         dlg.title = ft.Text("Concluir análise", weight=ft.FontWeight.BOLD)
-        dlg.content = ft.Column(linhas + [ft.Divider(height=12), fantasma, ciente, erro_txt], spacing=8, tight=True, width=520,
-                                scroll=ft.ScrollMode.AUTO)
+        dlg.content = ft.Column(linhas + [ft.Divider(height=12), fantasma, *([repetir] if repetir is not None else []), ciente, erro_txt],
+                                spacing=8, tight=True, width=520, scroll=ft.ScrollMode.AUTO)
         dlg.actions = [btn_cancelar, btn_simular, btn_aplicar]
         page.open(dlg)
 
-    def renderizar_detalhe():
+    estado_detalhe = {"chave": None}
+
+    def _alvo_do_detalhe():
+        """Report que o painel deve mostrar e a chave que diz se o painel mudou (leitura só, sem trava)."""
         res = None
         if selecao["id"] is not None:
             res = next((r for r in resultados_globais if r[0] == selecao["id"]), None)
-        acompanhando = res is None
         if res is None and resultados_globais:
             res = resultados_globais[-1]
+        # Cada report novo que o robô lê refazia o painel que o staff estava usando: o clique numa punição caía no meio
+        # da troca e se perdia ("às vezes muda, às vezes não"). Quando nada do report mostrado mudou, não se mexe nele.
+        chave = (res[0], str(res[1]), res[0] in dados_analise) if res is not None else None
+        return res, chave
+
+    def renderizar_detalhe(forcar=True):
+        if not forcar:
+            _, chave = _alvo_do_detalhe()
+            if chave is not None and chave == estado_detalhe["chave"]:
+                return                     # caminho quente do poller: nada mudou, nem espera a trava
+        with trava_painel:
+            _renderizar_detalhe(forcar)
+
+    def _renderizar_detalhe(forcar):
+        res, chave = _alvo_do_detalhe()
+        if not forcar and chave is not None and chave == estado_detalhe["chave"]:
+            return
+        estado_detalhe["chave"] = chave
         _fixar_painel(None)
         if res is None:
             detalhe_corpo.controls = [_estado_vazio(
@@ -1122,14 +1250,7 @@ def construir(page: ft.Page, ctx=None):
         cor_grupo = COLOR_SUCCESS if passou else COLOR_DANGER
 
         cabeca = ft.Row([
-            ft.Column([
-                ft.Text("Mais recente" if acompanhando else "Selecionado", size=11, color=TEXT_MUTED),
-                ft.Text(f"#{rid}", size=26, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
-            ], spacing=2, expand=True),
-            ft.Container(
-                content=ft.Text("Válido" if passou else "Inválido", size=12, weight=ft.FontWeight.BOLD, color=cor_grupo),
-                bgcolor=BG_INPUT, border_radius=20, padding=ft.padding.symmetric(horizontal=14, vertical=6),
-            ),
+            ft.Text(f"#{rid}", size=26, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True, expand=True),
         ], vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
         acoes = ft.Row([
@@ -1139,27 +1260,37 @@ def construir(page: ft.Page, ctx=None):
                               tooltip="Copia o link deste report", style=_estilo_contorno(TEXT_MAIN)),
         ], spacing=8, wrap=True)
 
+        resultado = ft.Column([
+            _bloco_info("Resultado do robô", status + (f" · de #{original}" if original else ""), cor_do_status(status)),
+            *([_bloco_info("Motivo", _motivo(desc))] if _motivo(desc) else []),
+        ], spacing=16)
+        # Na análise o resultado e o motivo cabem numa linha só, sem títulos nem divisor (menos caixas e rótulos)
+        resumo_linha = ft.Row([
+            ft.Text(status + (f" · de #{original}" if original else ""), size=13, weight=ft.FontWeight.W_600, color=cor_do_status(status)),
+            *([ft.Text("·", size=13, color=TEXT_MUTED), ft.Text(_motivo(desc), size=13, color=TEXT_MUTED, expand=True,
+                                                            max_lines=2, overflow=ft.TextOverflow.ELLIPSIS)] if _motivo(desc) else []),
+        ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        if analisavel:
+            # Sem navegador do robô: lê dados da memória; Copiar/Abrir usam o navegador padrão do PC; nada é enviado.
+            # O topo do painel já traz #id, partida, reportados e os atalhos da GC: aqui só o resultado do robô.
+            painel = _montar_painel_seguro(rid, res)
+            if painel is None:
+                return
+            _fixar_painel(painel)
+            detalhe_corpo.controls = [resumo_linha, painel.corpo]
+            return
         blocos = [
             cabeca,
             ft.Divider(height=1, color=BORDER_COLOR),
-            _bloco_info("Resultado do robô", status, cor_do_status(status)),
-            _bloco_info("Motivo", _motivo(desc)),
+            resultado,
             ft.Row([
                 ft.Container(content=_bloco_info("Jogador reportado", nick), expand=True),
                 ft.Container(content=_bloco_info("Partida", partida), expand=True),
             ], spacing=16, vertical_alignment=ft.CrossAxisAlignment.START),
         ]
-        if original:
-            blocos.append(_bloco_info("Duplicado de", f"#{original}"))
-        blocos.append(_bloco_info("Provas", provas or "Sem provas anexadas"))
+        if provas:
+            blocos.append(_bloco_info("Provas", provas))
         blocos.append(acoes)
-        if analisavel:
-            # Sem navegador do robô: lê dados da memória; Copiar/Abrir usam o navegador padrão do PC; nada é enviado.
-            painel = _montar_painel_seguro(rid, res)
-            if painel is None:
-                return
-            _fixar_painel(painel)
-            blocos += [ft.Divider(height=1, color=BORDER_COLOR), painel.corpo]
         detalhe_corpo.controls = blocos
 
     # Três áreas: topo fixo, miolo que rola (único ListView) e rodapé fixo; sem rolagem na coluna externa.
@@ -1224,6 +1355,11 @@ def construir(page: ft.Page, ctx=None):
     # ==========================================
     # PÁGINA: CONFIGURAÇÕES
     # ==========================================
+    def abrir_log_garga(e=None):
+        """Janela com o fim do log das automações de punição (Garga e aplicação da Análise)."""
+        from modulos.garga import logs_ui
+        logs_ui.abrir_dialogo_log(page)
+
     def abrir_logs(qual):
         """Abre a pasta de logs do Toxi (a mesma onde o robô grava) ou a do Garga (~/GargaIntelData)."""
         if qual == "garga":
@@ -1266,8 +1402,10 @@ def construir(page: ft.Page, ctx=None):
         _secao_config("Logs", [
             _linha_config("Logs do Limpar Toxi", "Uma execução por arquivo (execucao_*.log), com o erro completo quando o robô para.",
                           ft.OutlinedButton("Abrir pasta", icon=ft.Icons.FOLDER_OPEN_ROUNDED, on_click=lambda e: abrir_logs("toxi"))),
-            _linha_config("Logs do Garga", "garga_system.log, na pasta de dados do Garga.",
-                          ft.OutlinedButton("Abrir pasta", icon=ft.Icons.FOLDER_OPEN_ROUNDED, on_click=lambda e: abrir_logs("garga"))),
+            _linha_config("Logs das punições e do Garga", "garga_system.log: punição, alerta, inversão e resultado do report.",
+                          ft.Row([ft.OutlinedButton("Ver log", icon=ft.Icons.ARTICLE_OUTLINED, on_click=abrir_log_garga),
+                                  ft.OutlinedButton("Abrir pasta", icon=ft.Icons.FOLDER_OPEN_ROUNDED, on_click=lambda e: abrir_logs("garga"))],
+                                 spacing=8)),
         ]),
     ], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO)
 
@@ -1315,7 +1453,7 @@ def construir(page: ft.Page, ctx=None):
         atualizar_estatisticas=atualizar_estatisticas, reports_hoje=reports_hoje, atualizar_layout_colunas=atualizar_layout_colunas,
         robo_ocupado=robo_ocupado, ao_fechar=ao_fechar,
         iniciar_triagem=iniciar_triagem, iniciar_analise=iniciar_analise, val_nome=val_nome,
-        btn_init=btn_init, btn_analisar=btn_analisar, txt_aviso_dia=txt_aviso_dia,
+        btn_init=btn_init, btn_analisar=btn_analisar, txt_aviso_dia=txt_aviso_dia, txt_selo_dia=txt_selo_dia,
         btn_limpar_agora=btn_limpar_agora, btn_analisar_assim=btn_analisar_assim,
         btn_pause=btn_pause, btn_stop=btn_stop, faixa_estado=faixa_estado, placar_validos=placar_validos,
         cabecalho_wrap=cabecalho_wrap, recolher_cabecalho=recolher_cabecalho, estado_cab=estado_cab,

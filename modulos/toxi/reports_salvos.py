@@ -135,7 +135,6 @@ def construir(page, config_data, cores, abrir_report=None, copiar_url=None, abri
         r = item.get("registro") or {}
         cor = cores.get(item.get("grupo"), TEXT_MUTED)
         alvo = ", ".join(_pessoa(j.get("id"), j.get("nick")) for j in r.get("jogadores", [])[:2])
-        sub = " · ".join(p for p in (item.get("data_report"), item.get("staff"), alvo or None) if p)
         n_links = len(item.get("links") or [])
         extra = "" if item.get("detalhes") else (f"  ·  resumo antigo{f' · {n_links} link(s)' if n_links else ''}")
         detalhe = item.get("motivo") or item.get("resultado") or "Sem detalhes"
@@ -143,11 +142,15 @@ def construir(page, config_data, cores, abrir_report=None, copiar_url=None, abri
             content=ft.Row([
                 ft.Container(width=4, height=40, bgcolor=cor, border_radius=2),
                 ft.Text(f"#{item['id']}", size=15, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, width=90),
-                ft.Container(content=ft.Text(ROTULOS.get(item.get("grupo"), "Outros"), size=11, weight=ft.FontWeight.BOLD, color=BG_SURFACE),
-                             bgcolor=cor, border_radius=999, padding=ft.padding.symmetric(horizontal=10, vertical=2)),
-                ft.Column([ft.Text(detalhe, size=13, color=TEXT_MAIN, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                           ft.Text(sub + extra, size=11, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)],
-                          spacing=1, expand=True),
+                ft.Container(ft.Container(content=ft.Text(ROTULOS.get(item.get("grupo"), "Outros"), size=11, weight=ft.FontWeight.BOLD, color=BG_SURFACE),
+                                          bgcolor=cor, border_radius=999, padding=ft.padding.symmetric(horizontal=10, vertical=2)),
+                             width=150, alignment=ft.alignment.center_left),
+                # colunas alinhadas e espalhadas pela largura: motivo | data | quem tratou | jogadores (cada coisa no seu lugar)
+                ft.Text(detalhe + extra, size=13, color=TEXT_MAIN, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=4),
+                ft.Text(item.get("data_report") or "—", size=12, color=TEXT_MUTED, width=100, no_wrap=True),
+                ft.Text(item.get("staff") or "—", size=12, color=TEXT_MUTED, width=110, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                ft.Text(alvo or "—", size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=3,
+                        tooltip="Jogadores reportados"),
                 ft.IconButton(ft.Icons.INFO_OUTLINE_ROUNDED, icon_size=18, width=34, height=34, icon_color=TEXT_MUTED,
                               tooltip="Ver o que foi salvo deste report", on_click=lambda e, it=item: abrir_detalhe(it)),
                 ft.Icon(ft.Icons.OPEN_IN_NEW_ROUNDED, size=18, color=TEXT_MUTED),

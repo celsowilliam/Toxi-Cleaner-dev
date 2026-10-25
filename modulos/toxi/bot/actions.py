@@ -70,7 +70,6 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
                         EC.presence_of_element_located((By.XPATH, xpath_notificar))
                     )
                     driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", botao_notificar)
-                    time.sleep(0.5)
                     checar_elemento(botao_notificar)  # trava: nunca "Remover Última Punição"
                     driver.execute_script("arguments[0].click();", botao_notificar)
                     
@@ -89,7 +88,6 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
                 EC.presence_of_element_located((By.XPATH, "//button[contains(normalize-space(), 'Salvar')]"))
             )
             driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", botao_salvar)
-            time.sleep(0.5)
             checar_elemento(botao_salvar)  # trava: nunca "Remover Última Punição"
             driver.execute_script("arguments[0].click();", botao_salvar)
             time.sleep(1)
