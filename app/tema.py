@@ -3,43 +3,43 @@
 NOME_APP = "ToxiCleaner + Garga Intel"
 VERSAO_APP = "1.6"
 
-# Grafite azulado profundo, superfícies em degraus claros e um único destaque violeta (cores de estado só com significado)
-BG_BASE = "#0F1115"       # fundo do app
-BG_SURFACE = "#171A20"    # menu, cards grandes, tabelas
-BG_CARD = "#1C2027"       # cards menores / itens de lista
-BG_INPUT = "#232832"      # campos, chips e itens selecionados
-COR_HOVER = "#272D38"
-BORDER_COLOR = "#2A303B"
-BORDER_HOVER = "#3B4352"
-COR_GRADE = "#14171C"
+# Fundo e superfícies (cinzas da referência: base #1E1E1E, grade #272727 a cada 20 px)
+BG_BASE = "#1E1E1E"       # fundo do app (shell e módulos usam este único token)
+BG_SURFACE = "#242424"    # menu, cards grandes, tabelas
+BG_CARD = "#262626"       # cards menores / itens de lista
+BG_INPUT = "#2C2C2C"      # campos, chips e itens selecionados
+COR_HOVER = "#2A2A2A"
+BORDER_COLOR = "#2E2E2E"
+BORDER_HOVER = "#3f3f46"
+COR_GRADE = "#272727"
 PASSO_GRADE = 20
 
-COLOR_BRAND = "#9D8CFF"   # destaque principal: seleção, ação principal, foco
-COLOR_SUCCESS = "#5FD39A"
-COLOR_DANGER = "#F06B6B"
-COLOR_WARN = "#EBC15A"
+COLOR_BRAND = "#d4d4d4"
+COLOR_SUCCESS = "#9fd3b0"
+COLOR_DANGER = "#e07070"
+COLOR_WARN = "#e0c27a"
 # Logo e ícone do app (emblema "G" da GamersClub). Ficam em app/assets/logo e entram no pacote (spec: datas).
 PASTA_ASSETS = "app/assets"
 ICONE_JANELA = "logo/app_icone_gc.ico"      # relativo a PASTA_ASSETS (é assim que o Flet resolve window.icon)
 LOGO_MENU = "app/assets/logo/gc_logo_64.png"
-COLOR_ACCENT = "#9D8CFF"   # destaque com propósito: ação de análise e item selecionado
+COLOR_ACCENT = "#8ab4e8"   # destaque com propósito: ação de análise e item selecionado
 
-TEXT_MAIN = "#F3F4F8"
-TEXT_MUTED = "#9AA1AF"    # AA sobre BG_CARD e BG_INPUT (era #8c8c8c)
-TEXT_FAINT = "#5B6270"    # só decorativo / desabilitado; nunca informação
+TEXT_MAIN = "#fafafa"
+TEXT_MUTED = "#9a9a9a"    # AA sobre BG_CARD e BG_INPUT (era #8c8c8c)
+TEXT_FAINT = "#5e5e5e"    # só decorativo / desabilitado; nunca informação
 
 # Análise de reports: cor só com significado (amarelo = pendente/alerta, verde = julgado/ok, vermelho = punição ativa/erro,
 # azul = ação principal e seleção, cinza = o resto). Os *_BG são os fundos tintados das faixas.
-BG_HOVER_CAMPO = "#2C3340"   # hover de segmento / card de prova / botão neutro
-ACCENT_BG = "#2B2850"        # prova selecionada, item da lista com foco de teclado
-WARN_BG = "#3A3324"          # faixa de aviso
-SUCCESS_BG = "#1B3328"       # faixa de concluído
-DANGER_BG = "#3A2226"        # punição ativa e erro
-COLOR_BAN = "#D14B55"        # segmento Ban selecionado (texto branco)
-COLOR_NADA = "#434A58"       # segmento Nada selecionado
-BTN_OFF_BG = "#272C36"       # botão desabilitado
-BTN_OFF_FG = "#6B7280"
-BORDER_FOCUS = "#9D8CFF"     # foco de campo
+BG_HOVER_CAMPO = "#323232"   # hover de segmento / card de prova / botão neutro
+ACCENT_BG = "#343a41"        # prova selecionada, item da lista com foco de teclado
+WARN_BG = "#403c32"          # faixa de aviso
+SUCCESS_BG = "#373e39"       # faixa de concluído
+DANGER_BG = "#403030"        # punição ativa e erro
+COLOR_BAN = "#c25050"        # segmento Ban selecionado (texto branco)
+COLOR_NADA = "#4a4a4a"       # segmento Nada selecionado
+BTN_OFF_BG = "#333333"       # botão desabilitado
+BTN_OFF_FG = "#707070"
+BORDER_FOCUS = "#a3a3a3"     # foco de campo
 
 LARGURA_MENU = 236
 LARGURA_MENU_ICONES = 72
@@ -47,11 +47,7 @@ LARGURA_MENU_OCULTO = 44
 
 
 def fundo_grade():
-    """Sem grade: o fundo liso deixa as superfícies em degraus fazerem o trabalho. Mantido para compatibilidade."""
-    return None
-
-
-def _fundo_grade_antigo():
+    """DecorationImage com a grade sutil repetida (tile 20x20 em app/assets). None se faltar o arquivo."""
     import base64
     import os
 

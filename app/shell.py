@@ -172,56 +172,35 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             ft.Text(subtitulo, size=13, color=T.TEXT_MUTED),
         ], spacing=2)
 
-    def _bloco_acao(v):
-        """Bloco grande e clicável de uma tela: ícone em quadrado tingido, nome e para que serve."""
-        fundo_ic = ft.Container(content=ft.Icon(v.icone, size=22, color=T.COLOR_BRAND), width=44, height=44,
-                                border_radius=12, bgcolor=T.ACCENT_BG, alignment=ft.alignment.center)
-        seta = ft.Icon(ft.Icons.ARROW_FORWARD_ROUNDED, size=18, color=T.TEXT_FAINT)
-        bloco = ft.Container(
-            content=ft.Column([
-                ft.Row([fundo_ic, seta], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-                ft.Container(height=6),
-                ft.Text(v.rotulo, size=15, weight=ft.FontWeight.W_600, color=T.TEXT_MAIN),
-                ft.Text(_g(v, "dica") or "", size=12, color=T.TEXT_MUTED, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
-            ], spacing=2),
-            width=252, height=138, padding=18, border_radius=16, bgcolor=T.BG_SURFACE, ink=True,
-            border=ft.border.all(1, T.BORDER_COLOR), animate=ft.Animation(140, ft.AnimationCurve.EASE_OUT),
-            on_click=lambda e, vid=v.id: mostrar(vid))
-
-        def _hover(e):
-            sobre = str(e.data).lower() == "true"
-            bloco.border = ft.border.all(1, T.COLOR_BRAND if sobre else T.BORDER_COLOR)
-            bloco.bgcolor = T.BG_CARD if sobre else T.BG_SURFACE
-            seta.color = T.COLOR_BRAND if sobre else T.TEXT_FAINT
-            try:
-                bloco.update()
-            except Exception:
-                pass
-        bloco.on_hover = _hover
-        return bloco
-
     def _cartao_modulo(titulo, descricao, lista, erro):
+        botoes = [
+            ft.OutlinedButton(
+                v.rotulo, icon=v.icone, tooltip=_g(v, "dica") or v.rotulo,
+                on_click=lambda e, vid=v.id: mostrar(vid),
+                style=ft.ButtonStyle(color=T.COLOR_BRAND, shape=ft.RoundedRectangleBorder(radius=10),
+                                     side=ft.BorderSide(1, T.BORDER_HOVER),
+                                     padding=ft.padding.symmetric(horizontal=14, vertical=10)))
+            for v in lista if not _g(v, "acao")
+        ]
         ocupados = [v for v in lista if callable(_g(v, "ocupado")) and v.ocupado()]
         estado = ("Robô em execução" if ocupados else ("Indisponível: " + erro if erro else "Pronto"))
         cor = T.COLOR_WARN if ocupados else (T.COLOR_DANGER if erro else T.COLOR_SUCCESS)
-        selo = ft.Container(
-            content=ft.Row([ft.Container(width=7, height=7, border_radius=4, bgcolor=cor),
-                            ft.Text(estado, size=12, color=T.TEXT_MUTED)], spacing=7, tight=True),
-            padding=ft.padding.symmetric(horizontal=12, vertical=6), border_radius=999, bgcolor=T.BG_SURFACE,
-            border=ft.border.all(1, T.BORDER_COLOR))
-        return ft.Column([
-            ft.Row([
-                ft.Column([
-                    ft.Text(titulo, size=11, weight=ft.FontWeight.BOLD, color=T.COLOR_BRAND,
-                            style=ft.TextStyle(letter_spacing=1.6)),
-                    ft.Text(descricao, size=13, color=T.TEXT_MUTED),
-                ], spacing=3, expand=True),
-                selo,
-            ], vertical_alignment=ft.CrossAxisAlignment.START),
-            ft.Row([_bloco_acao(v) for v in lista if not _g(v, "acao")], spacing=14, run_spacing=14, wrap=True),
-        ], spacing=14)
+        return ft.Container(
+            content=ft.Column([
+                ft.Row([
+                    ft.Text(titulo, size=11, weight=ft.FontWeight.BOLD, color=T.TEXT_MUTED,
+                            style=ft.TextStyle(letter_spacing=1.4)),
+                    ft.Row([ft.Container(width=8, height=8, border_radius=4, bgcolor=cor),
+                            ft.Text(estado, size=12, color=T.TEXT_MUTED)], spacing=6),
+                ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                ft.Text(descricao, size=13, color=T.TEXT_MUTED),
+                ft.Row(botoes, spacing=8, wrap=True),
+            ], spacing=14),
+            bgcolor=T.BG_SURFACE, padding=22, border_radius=14, border=ft.border.all(1, T.BORDER_COLOR),
+            expand=True,
+        )
 
-    cartoes_inicio = ft.Column(spacing=30)
+    cartoes_inicio = ft.Row(spacing=16, vertical_alignment=ft.CrossAxisAlignment.START)
     aba_ids: set = set()     # ids das visões que viram aba da página Histórico (preenchido mais abaixo)
 
     def _atualizar_inicio():
@@ -235,10 +214,9 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
     _atualizar_inicio()
     pagina_inicio = ft.Column([
-        _cabecalho("Início", "Escolha por onde começar."),
-        ft.Container(height=4),
+        _cabecalho("Início", "Resumo dos módulos e atalhos"),
         cartoes_inicio,
-    ], spacing=18, expand=True, scroll=ft.ScrollMode.AUTO)
+    ], spacing=18, expand=True)
     fixas["inicio"] = Visao(id="inicio", rotulo="Início", icone=ft.Icons.HOME_ROUNDED, controle=pagina_inicio,
                             ao_mostrar=lambda: (_atualizar_inicio(), page.update()),
                             dica="Resumo dos módulos")
@@ -380,8 +358,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
         cont = ft.Container(
             content=ft.Row([ic, tx], spacing=12),
-            padding=ft.padding.only(left=13 + recuo, right=14, top=10, bottom=10), border_radius=12, ink=True,
-            border=ft.border.only(left=ft.BorderSide(3, "transparent")),
+            padding=ft.padding.only(left=16 + recuo, right=16, top=10, bottom=10), border_radius=10, ink=True,
             tooltip=None if flyout else (_g(v, "dica") or v.rotulo), on_click=_clique,
         )
         if not acao:
@@ -455,7 +432,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
         pai = ft.Container(
             content=ft.Row([ic, tx, ft.Container(expand=True), seta], spacing=12),
-            padding=ft.padding.symmetric(horizontal=16, vertical=10), border_radius=12, ink=True,
+            padding=ft.padding.symmetric(horizontal=16, vertical=10), border_radius=10, ink=True,
             on_click=_alternar_inline)
         sub = ft.Column([_item(v, recuo=22) for v in filhos], spacing=2, visible=False)
         flyout = ft.Container(
@@ -515,7 +492,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
                               animate_opacity=_fade_menu)
     menu = ft.Container(
         content=conteudo_menu,
-        width=T.LARGURA_MENU, bgcolor=T.BG_SURFACE, padding=ft.padding.symmetric(vertical=16, horizontal=10),
+        width=T.LARGURA_MENU, bgcolor=T.BG_SURFACE, padding=ft.padding.symmetric(vertical=12, horizontal=10),
         clip_behavior=ft.ClipBehavior.HARD_EDGE, animate=_anim_menu,
     )
 
@@ -690,13 +667,12 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         for k, lista in itens.items():
             sel = k == vid
             for cont, ic, tx in lista:
-                cont.bgcolor = T.ACCENT_BG if sel else None
-                cont.border = ft.border.only(left=ft.BorderSide(3, T.COLOR_BRAND if sel else "transparent"))
+                cont.bgcolor = T.BG_INPUT if sel else None
                 ic.color = T.COLOR_BRAND if sel else T.TEXT_MUTED
                 tx.color = T.TEXT_MAIN if sel else T.TEXT_MUTED
         for g in grupos_menu:      # o item do grupo fica realçado enquanto uma sub-opção está aberta
             sel = vid in g["ids"]
-            g["cont"].bgcolor = T.ACCENT_BG if sel else None
+            g["cont"].bgcolor = T.BG_INPUT if sel else None
             g["ic"].color = T.COLOR_BRAND if sel else T.TEXT_MUTED
             g["tx"].color = T.TEXT_MAIN if sel else T.TEXT_MUTED
         ativo["id"] = vid

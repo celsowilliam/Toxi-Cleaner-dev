@@ -25,7 +25,7 @@ from modulos.toxi.toxi_flet import (
 
 _FILTRO_NUMERO = ft.InputFilter(allow=True, regex_string=r"^[0-9]*$", replacement_string="")
 _FILTRO_SINAL = ft.InputFilter(allow=True, regex_string=r"^[+\-−]?[0-9]*$", replacement_string="")
-_EST_CAMPO = dict(bgcolor=BG_INPUT, border_width=1, border_color="transparent", focused_border_color="#9D8CFF",
+_EST_CAMPO = dict(bgcolor=BG_INPUT, border_width=1, border_color="transparent", focused_border_color="#a3a3a3",
                   border_radius=10, text_size=14, content_padding=ft.padding.symmetric(horizontal=14, vertical=12),
                   label_style=ft.TextStyle(color=TEXT_MUTED, size=13))
 
@@ -251,7 +251,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
     def _linha_jogador(j: rp.JogadorPartida) -> ft.Control:
         campo = ft.TextField(width=120, input_filter=_FILTRO_SINAL, hint_text="ex.: 12", text_size=14, dense=True,
                              bgcolor=BG_INPUT, border_width=1, border_color="transparent",
-                             focused_border_color="#9D8CFF", border_radius=8,
+                             focused_border_color="#a3a3a3", border_radius=8,
                              content_padding=ft.padding.symmetric(horizontal=10, vertical=8),
                              tooltip="Positivo devolve; com '-' retira. Vazio = não mexe neste jogador.")
         sug = rp.devolucao_sugerida(j.pontos)
