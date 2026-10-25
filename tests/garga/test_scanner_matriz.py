@@ -307,7 +307,7 @@ def test_titulo_do_scanner_sem_cara_de_atendimento():
     import inspect
     from modulos.garga import main as gmain
     fonte = inspect.getsource(gmain)
-    assert "Comparar perfis" in fonte and "Cole IDs ou URLs para pesquisar e comparar perfis." in fonte
+    assert 'cabecalho_pagina("Scanner", "Cole IDs ou URLs para pesquisar e comparar perfis.")' in fonte
     assert "Matrix de Investigação" not in fonte and "OSINT" not in fonte
 
 

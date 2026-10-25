@@ -58,6 +58,7 @@ from .styles import (
     INPUT_STYLE,
     INPUT_STYLE_MULTI,
     INPUT_STYLE_OBS,
+    cabecalho_pagina,
 )
 
 log = logging.getLogger("garga.ui")
@@ -337,7 +338,7 @@ class GargaApp:
         self.lbl_status_ban = ft.Text("Aguardando comandos...", color=C.WHITE54, size=12)
         self.barra_ban = ft.ProgressBar(value=0, color=C.RED_700, bgcolor=BG_INPUT)
         self.painel_execucao = ft.Column(spacing=4)
-        self.chk_main_inativa = ft.Checkbox(label="Principal Inativa > 1 mês", value=False, fill_color=COLOR_WARN)
+        self.chk_main_inativa = ft.Checkbox(label="Principal Inativa > 1 mês", value=False, fill_color="#d4d4d4", check_color="#0a0a0a")
         self.txt_admin_id = ft.TextField(value=self.prefs.get("admin_id", ""), **INPUT_STYLE)
         self.txt_admin_id.on_blur = self._sincronizar_placar
         self.txt_admin_id.on_submit = self._sincronizar_placar
@@ -379,7 +380,7 @@ class GargaApp:
                 self.revela_pri.linha(56),
                 self.box_obs_pri,
             ], spacing=5),
-            padding=15,
+            padding=ft.padding.only(bottom=6),
         )
         self.bloco_smu = ft.Container(
             content=ft.Column([
@@ -390,7 +391,7 @@ class GargaApp:
                 self.revela_smu.linha(96),
                 self.box_obs_smu,
             ], spacing=5),
-            padding=5,
+            padding=ft.padding.only(bottom=6),
         )
         self.frame_smurf = ft.Column([self.bloco_pri, self.bloco_smu], visible=True)
 
@@ -421,7 +422,7 @@ class GargaApp:
                 self.revela_comp.linha(140),
                 self.box_obs_comp,
             ], spacing=5),
-            padding=5,
+            padding=ft.padding.only(bottom=6),
         )
         self.frame_comp = ft.Column([self.bloco_comp], visible=False)
 
@@ -517,30 +518,28 @@ class GargaApp:
     # ==========================================
 
     def _layout_scanner(self):
-        cabecalho = ft.Column([
-            ft.Text("Comparar perfis", weight=ft.FontWeight.BOLD, size=16),
-            ft.Text("Cole IDs ou URLs para pesquisar e comparar perfis.", size=12, color=C.WHITE54),
-            ft.Container(height=5),
+        busca = ft.Column([
+            _rotulo("IDS OU URLS"),
             self.txt_ids,
+            ft.Container(height=2),
             ft.Row([
-                ft.Row([
-                    ft.Text("Limite:"), self.txt_limite,
-                ]),
+                ft.Row([ft.Text("Limite de contas", size=13, color=C.WHITE70), self.txt_limite], spacing=10),
                 self.btn_iniciar,
-            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-            ft.Container(height=10),
-            ft.Row([ft.Text("STATUS:", size=10, weight=ft.FontWeight.BOLD, color=C.WHITE54), self.lbl_status],
+            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.Container(height=4),
+            ft.Row([ft.Text("Status", size=12, color=C.WHITE54), self.lbl_status],
                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             self.barra_scan,
-        ])
+        ], spacing=8)
         return ft.Container(
             content=ft.Column([
-                ft.Container(content=cabecalho, bgcolor=BG_PANEL, padding=30, border_radius=12,
+                cabecalho_pagina("Scanner", "Cole IDs ou URLs para pesquisar e comparar perfis."),
+                ft.Container(content=busca, bgcolor=BG_PANEL, padding=24, border_radius=14,
                              border=ft.border.all(1, BORDER_COLOR)),
-                ft.Container(height=10),
+                ft.Container(height=4),
                 self.matrix,
-            ], scroll=ft.ScrollMode.ADAPTIVE),
-            padding=25,
+            ], scroll=ft.ScrollMode.ADAPTIVE, spacing=14),
+            padding=0,
         )
 
     def _painel_nuvem(self):
@@ -589,16 +588,16 @@ class GargaApp:
         cheio = largura is None
         tabs_smurf = ft.Container(
             content=ft.Tabs(selected_index=0, expand=cheio, tabs=[
-                ft.Tab(text="📊 Nuvem", content=self._painel_nuvem()),
-                ft.Tab(text="📜 Sessão", content=ft.Container(content=self.lista_sessao, padding=15)),
-                ft.Tab(text="🗂️ Links", content=ft.Container(content=self.lista_links, padding=15)),
+                ft.Tab(text="Nuvem", content=self._painel_nuvem()),
+                ft.Tab(text="Sessão", content=ft.Container(content=self.lista_sessao, padding=15)),
+                ft.Tab(text="Links", content=ft.Container(content=self.lista_links, padding=15)),
             ]), expand=cheio,
         )
         tabs_tox = ft.Container(
             content=ft.Tabs(selected_index=0, expand=cheio, tabs=[
-                ft.Tab(text="📊 Resumo", content=self._painel_tox_resumo()),
-                ft.Tab(text="📜 Sessão", content=ft.Container(content=self.lista_sessao_tox, padding=15)),
-                ft.Tab(text="🗂️ Links", content=ft.Container(content=self.lista_links_tox, padding=15)),
+                ft.Tab(text="Resumo", content=self._painel_tox_resumo()),
+                ft.Tab(text="Sessão", content=ft.Container(content=self.lista_sessao_tox, padding=15)),
+                ft.Tab(text="Links", content=ft.Container(content=self.lista_links_tox, padding=15)),
             ]), expand=cheio, visible=False,
         )
 
@@ -623,8 +622,7 @@ class GargaApp:
     def _aba_enforcement(self, com_painel=True):
         esquerda = ft.Container(
             content=ft.Column([
-                ft.Text("AUTOMAÇÃO DE PUNIÇÕES", weight=ft.FontWeight.BOLD, size=16),
-                ft.Container(height=5),
+                _rotulo("TIPO DE PUNIÇÃO"),
                 self.cb_modo,
                 ft.Container(height=10),
                 self.frame_smurf,
@@ -649,13 +647,16 @@ class GargaApp:
                 self.barra_ban,
                 self.painel_execucao,
             ], scroll=ft.ScrollMode.ADAPTIVE),
-            bgcolor=BG_PANEL, padding=35, border_radius=12,
+            bgcolor=BG_PANEL, padding=28, border_radius=14,
             border=ft.border.all(1, BORDER_COLOR), expand=True,
         )
+        cab = cabecalho_pagina("Punição", "Escolha o tipo, informe as contas e execute. Cada ação fica registrada no histórico.")
+        padding = 0   # o recuo da página vem do shell (igual às telas do Toxi)
         if not com_painel:
-            return ft.Container(content=ft.Row([esquerda]), padding=25)
+            return ft.Container(content=ft.Column([cab, ft.Row([esquerda], expand=True)], spacing=14, expand=True), padding=padding)
         direita = self._painel_lateral(350)
-        return ft.Container(content=ft.Row([esquerda, ft.Container(width=15), direita]), padding=25)
+        return ft.Container(content=ft.Column([cab, ft.Row([esquerda, ft.Container(width=15), direita], expand=True)],
+                                              spacing=14, expand=True), padding=padding)
 
     def cabecalho(self):
         """Cabeçalho do Garga (título + Modo Fantasma). Usado no modo standalone; no app
@@ -703,7 +704,10 @@ class GargaApp:
         return self._aba_enforcement(com_painel=False)
 
     def controle_registros(self):
-        return ft.Container(content=self._painel_lateral(None), padding=25, expand=True)
+        return ft.Container(
+            content=ft.Column([cabecalho_pagina("Registros", "Placar na nuvem, sessão e links do que o robô fez."),
+                               self._painel_lateral(None)], spacing=14, expand=True),
+            padding=0, expand=True)
 
     def controle_modo_fantasma(self):
         return ft.Container(

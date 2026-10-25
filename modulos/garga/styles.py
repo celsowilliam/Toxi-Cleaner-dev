@@ -94,6 +94,19 @@ COLOR_DANGER = "#7f1d1d"  # fundo de botão destrutivo (o tema usa outro tom par
 COLOR_WARN = _T.COLOR_WARN if _T else "#e0c27a"
 
 # ==========================================
+# CABEÇALHO DE PÁGINA (mesmo padrão das telas do Toxi: título 22 + subtítulo cinza)
+# ==========================================
+
+def cabecalho_pagina(titulo, subtitulo=""):
+    cores_texto = _T.TEXT_MAIN if _T else "#fafafa"
+    cor_sub = _T.TEXT_MUTED if _T else "#9a9a9a"
+    itens = [ft.Text(titulo, size=22, weight=ft.FontWeight.BOLD, color=cores_texto)]
+    if subtitulo:
+        itens.append(ft.Text(subtitulo, size=13, color=cor_sub))
+    return ft.Column(itens, spacing=2)
+
+
+# ==========================================
 # CAMPOS
 # ==========================================
 
