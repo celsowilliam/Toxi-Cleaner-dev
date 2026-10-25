@@ -324,7 +324,7 @@ class GargaApp:
         )
         self.lbl_status = ft.Text("Ocioso.", color=C.TEAL_400, size=12)
         self.barra_scan = ft.ProgressBar(value=0, color=C.TEAL_500, bgcolor=BG_INPUT)
-        self.matrix = ft.Column(spacing=12)
+        self.matrix = ft.Column(spacing=12, controls=[self._estado_vazio_scan()])
         self.estado_scan = dict(scanner_ui.ESTADO_PADRAO)   # começa no Windows
         self.chk_invisivel = ft.Switch(label="Modo Fantasma", value=True, active_color=C.TEAL_500)
 
@@ -1015,7 +1015,7 @@ class GargaApp:
         self.lbl_status.value = "A preparar terreno para nova análise..."
         self.barra_scan.value = 0
         self.resultados.clear()
-        self.matrix.controls.clear()
+        self.matrix.controls = [self._estado_vazio_scan()]
         self.page.update()
 
         self._varredura = GargaWorker(
@@ -1024,12 +1024,23 @@ class GargaApp:
         )
         self._varredura.start()
 
+    @staticmethod
+    def _estado_vazio_scan():
+        """Antes da primeira busca: diz o que a tela mostra, em vez de um buraco vazio."""
+        return ft.Container(
+            content=ft.Column([
+                ft.Icon(ft.Icons.COMPARE_ARROWS_ROUNDED, size=34, color=C.WHITE38),
+                ft.Text("As contas pesquisadas aparecem aqui, lado a lado", size=14, weight=ft.FontWeight.W_600, color=C.WHITE70),
+                ft.Text("Cole um ou mais IDs ou URLs da GC (ou IDs da Steam) e clique em Iniciar.", size=12, color=C.WHITE54),
+            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=6),
+            alignment=ft.alignment.center, padding=ft.padding.symmetric(vertical=56))
+
     def _renderizar_resultados(self):
         contas = scanner_matriz.unificar(self.resultados)
         limite = (self.txt_limite.value or "").strip()
         self.matrix.controls = [scanner_ui.construir(contas, self.estado_scan, self._mudar_scan,
                                                      abrir_url=self.page.launch_url, copiar=self._copiar_resumo_scan,
-                                                     limite=limite if limite.isdigit() and int(limite) else None)] if contas else []
+                                                     limite=limite if limite.isdigit() and int(limite) else None)] if contas             else [self._estado_vazio_scan()]
 
     def _copiar_resumo_scan(self):
         texto = scanner_matriz.resumo_texto(scanner_matriz.unificar(self.resultados))
