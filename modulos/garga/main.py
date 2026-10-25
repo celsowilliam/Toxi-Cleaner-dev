@@ -620,36 +620,27 @@ class GargaApp:
         )
 
     def _aba_enforcement(self, com_painel=True):
-        esquerda = ft.Container(
-            content=ft.Column([
-                _rotulo("TIPO DE PUNIÇÃO"),
-                self.cb_modo,
-                ft.Container(height=10),
-                self.frame_smurf,
-                self.frame_inv,
-                self.frame_comp,
-                self.frame_tox,
-                self.frame_alerta,
-                ft.Container(height=10),
-                self.bloco_jogadores,
-                ft.Container(height=10),
-                self.bloco_prova,
-                ft.Row([self.col_admin, ft.Container(width=20), self.col_nivel]),
-                ft.Container(height=10),
-                self.chk_main_inativa,
-                ft.Container(height=10),
-                self.btn_banir,
-                ft.Container(height=5),
-                ft.Row([
-                    ft.Text("STATUS:", size=10, weight=ft.FontWeight.BOLD, color=C.WHITE54),
-                    self.lbl_status_ban,
-                ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-                self.barra_ban,
-                self.painel_execucao,
-            ], scroll=ft.ScrollMode.ADAPTIVE),
-            bgcolor=BG_PANEL, padding=28, border_radius=14,
-            border=ft.border.all(1, BORDER_COLOR), expand=True,
-        )
+        def cartao(*filhos, titulo=None):
+            corpo = ([ft.Text(titulo, size=11, weight=ft.FontWeight.BOLD, color=C.TEAL_400,
+                              style=ft.TextStyle(letter_spacing=1.4))] if titulo else []) + list(filhos)
+            return ft.Container(content=ft.Column(corpo, spacing=12), bgcolor=BG_PANEL, padding=22, border_radius=16,
+                                border=ft.border.all(1, BORDER_COLOR))
+
+        configuracao = cartao(
+            ft.Row([ft.Column([_rotulo("TIPO DE PUNIÇÃO"), self.cb_modo], spacing=6),
+                    self.col_admin, self.col_nivel], spacing=24, vertical_alignment=ft.CrossAxisAlignment.START),
+            titulo="1 · CONFIGURAÇÃO")
+        contas = cartao(
+            self.frame_smurf, self.frame_inv, self.frame_comp, self.frame_tox, self.frame_alerta,
+            self.bloco_jogadores, self.bloco_prova, self.chk_main_inativa,
+            titulo="2 · CONTAS")
+        execucao = cartao(
+            ft.Row([self.btn_banir, ft.Container(expand=True),
+                    ft.Text("Status", size=12, color=C.WHITE54), self.lbl_status_ban], spacing=14,
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            self.barra_ban, self.painel_execucao,
+            titulo="3 · EXECUÇÃO")
+        esquerda = ft.Column([configuracao, contas, execucao], spacing=14, scroll=ft.ScrollMode.ADAPTIVE, expand=True)
         cab = cabecalho_pagina("Punição", "Escolha o tipo, informe as contas e execute. Cada ação fica registrada no histórico.")
         padding = 0   # o recuo da página vem do shell (igual às telas do Toxi)
         if not com_painel:
