@@ -17,9 +17,9 @@ def _painel(n_jogadores=3, **kw):
 
 
 def test_tokens_novos_com_os_hex_da_tabela():
-    esperado = {"BG_HOVER_CAMPO": "#323232", "ACCENT_BG": "#343a41", "WARN_BG": "#403c32", "SUCCESS_BG": "#373e39",
-                "DANGER_BG": "#403030", "COLOR_BAN": "#c25050", "COLOR_NADA": "#4a4a4a", "BTN_OFF_BG": "#333333",
-                "BTN_OFF_FG": "#707070", "BORDER_FOCUS": "#a3a3a3", "TEXT_MUTED": "#9a9a9a"}
+    esperado = {"BG_HOVER_CAMPO": "#2C3340", "ACCENT_BG": "#2B2850", "WARN_BG": "#3A3324", "SUCCESS_BG": "#1B3328",
+                "DANGER_BG": "#3A2226", "COLOR_BAN": "#D14B55", "COLOR_NADA": "#434A58", "BTN_OFF_BG": "#272C36",
+                "BTN_OFF_FG": "#6B7280", "BORDER_FOCUS": "#9D8CFF", "TEXT_MUTED": "#9AA1AF"}
     for nome, hex_ in esperado.items():
         assert getattr(tema, nome) == hex_, nome
 

@@ -338,7 +338,7 @@ class GargaApp:
         self.lbl_status_ban = ft.Text("Aguardando comandos...", color=C.WHITE54, size=12)
         self.barra_ban = ft.ProgressBar(value=0, color=C.RED_700, bgcolor=BG_INPUT)
         self.painel_execucao = ft.Column(spacing=4)
-        self.chk_main_inativa = ft.Checkbox(label="Principal Inativa > 1 mês", value=False, fill_color="#d4d4d4", check_color="#0a0a0a")
+        self.chk_main_inativa = ft.Checkbox(label="Principal Inativa > 1 mês", value=False, fill_color="#9D8CFF", check_color="#0F1115")
         self.txt_admin_id = ft.TextField(value=self.prefs.get("admin_id", ""), **INPUT_STYLE)
         self.txt_admin_id.on_blur = self._sincronizar_placar
         self.txt_admin_id.on_submit = self._sincronizar_placar

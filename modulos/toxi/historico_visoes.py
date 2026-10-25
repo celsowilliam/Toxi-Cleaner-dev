@@ -152,7 +152,7 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
 
     kpis_hist = ft.Row([
         _kpi("Total no período", txt_total, det_total, COLOR_BRAND),
-        _kpi("Média por barra", txt_media, det_media, "#a3a3a3"),
+        _kpi("Média por barra", txt_media, det_media, "#9D8CFF"),
         _kpi("Pico", txt_pico, det_pico, "#d9b08c"),
         _kpi("Aprovados", txt_pct, det_aprov, COLOR_SUCCESS),
     ], spacing=14, opacity=0, offset=ft.Offset(0, 0.04), animate_opacity=ft.Animation(DURACAO_MS, CURVA),

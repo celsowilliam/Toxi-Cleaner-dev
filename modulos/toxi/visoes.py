@@ -114,7 +114,7 @@ def construir(page: ft.Page, ctx=None):
     def _rotulo_secao(titulo):
         return ft.Text(titulo.upper(), size=11, weight=ft.FontWeight.BOLD, color=TEXT_MUTED, style=ft.TextStyle(letter_spacing=1.4))
 
-    estilo_campo = dict(bgcolor=BG_INPUT, border_width=1, border_color="transparent", focused_border_color="#a3a3a3", border_radius=10, text_size=14, content_padding=ft.padding.symmetric(horizontal=14, vertical=12), label_style=ft.TextStyle(color=TEXT_MUTED, size=13))
+    estilo_campo = dict(bgcolor=BG_INPUT, border_width=1, border_color="transparent", focused_border_color="#9D8CFF", border_radius=10, text_size=14, content_padding=ft.padding.symmetric(horizontal=14, vertical=12), label_style=ft.TextStyle(color=TEXT_MUTED, size=13))
 
     def _nome_da_equipe():
         """Nome que o staff digitou ao conectar este PC à equipe ('' se não conectado): é o nome dele no software."""

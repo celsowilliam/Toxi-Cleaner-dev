@@ -19,11 +19,11 @@ _ACAO_POR_STATUS = {"banida": "ban", "punida": "cartao", "observada": "observaca
 _MOTIVOS = dict(MOTIVOS_PUNICAO)
 # (cor da barra lateral, ícone) por ação
 _ESTILO = {
-    "ban": ("#ef4444", ft.Icons.BLOCK_ROUNDED),
-    "cartao": ("#e0c27a", ft.Icons.STYLE_ROUNDED),
-    "desbanir_e_cartao": ("#e0c27a", ft.Icons.SWAP_HORIZ_ROUNDED),
-    "observacao": ("#7aa2e0", ft.Icons.EDIT_NOTE_ROUNDED),
-    "alerta": ("#5eead4", ft.Icons.MARK_EMAIL_READ_ROUNDED),
+    "ban": ("#F06B6B", ft.Icons.BLOCK_ROUNDED),
+    "cartao": ("#EBC15A", ft.Icons.STYLE_ROUNDED),
+    "desbanir_e_cartao": ("#EBC15A", ft.Icons.SWAP_HORIZ_ROUNDED),
+    "observacao": ("#8FB4F0", ft.Icons.EDIT_NOTE_ROUNDED),
+    "alerta": ("#5FD39A", ft.Icons.MARK_EMAIL_READ_ROUNDED),
 }
 
 
@@ -159,7 +159,7 @@ def construir(page, criar_leitor=None):
 
     def renderizar():
         if estado["erro"]:
-            lista.controls = [_mensagem("Não foi possível carregar o histórico", estado["erro"], "#e0c27a")]
+            lista.controls = [_mensagem("Não foi possível carregar o histórico", estado["erro"], "#EBC15A")]
         else:
             achados = filtrar(estado["registros"], busca.value, filtro.value or "todos")
             lista.controls = [_cartao(d) for _r, d in achados] or [
