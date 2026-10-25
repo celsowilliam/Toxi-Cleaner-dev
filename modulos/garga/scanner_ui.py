@@ -270,7 +270,7 @@ def _secao_itens(contas, estado, ao_mudar):
     return controles
 
 
-def _aviso(contas, limite):
+def _aviso(contas, limite, copiar=None):
     """Faixa no topo: quantas contas foram achadas, quantas estão ligadas (últimos 3 meses) e se vale subir o limite."""
     r = sm.resumo_ligadas(contas)
     if r["grupo"] <= 1:
@@ -285,11 +285,18 @@ def _aviso(contas, limite):
     linhas = [ft.Text(titulo, size=14, weight=ft.FontWeight.BOLD, color=C.WHITE, selectable=True)]
     if extra:
         linhas.append(ft.Text(extra, size=12, color=C.AMBER_400, selectable=True))
-    return ft.Container(content=ft.Column(linhas, spacing=2, tight=True), bgcolor=BG_CARD, border_radius=12,
+    corpo = ft.Column(linhas, spacing=2, tight=True)
+    if copiar is not None:
+        corpo = ft.Row([corpo, ft.Container(width=24),
+                        ft.TextButton("Copiar resumo", icon=ft.Icons.CONTENT_COPY_ROUNDED, on_click=lambda e: copiar(),
+                                      tooltip="Copia as contas, o que elas dividem e a voz, em texto",
+                                      style=ft.ButtonStyle(color=C.WHITE70))],
+                       vertical_alignment=ft.CrossAxisAlignment.CENTER)
+    return ft.Container(content=corpo, bgcolor=BG_CARD, border_radius=12,
                         padding=ft.padding.symmetric(horizontal=16, vertical=10), border=ft.border.all(1, BORDER_COLOR))
 
 
-def construir(contas, estado, ao_mudar, abrir_url=None, limite=None):
+def construir(contas, estado, ao_mudar, abrir_url=None, limite=None, copiar=None):
     """`estado` = ESTADO_PADRAO (filtro, tudo); `ao_mudar(chave, valor)` muda um deles; `limite` = o limite da busca."""
     if not contas:
         return ft.Column([])
@@ -297,4 +304,4 @@ def construir(contas, estado, ao_mudar, abrir_url=None, limite=None):
     corpo = ft.Column([_tabela_dados(contas, abrir_url), *_secao_itens(contas, estado, ao_mudar)], spacing=4, tight=True)
     tabela = ft.Container(content=ft.Row([corpo], scroll=ft.ScrollMode.AUTO, vertical_alignment=ft.CrossAxisAlignment.START),
                           bgcolor=BG_INPUT, border_radius=14, padding=16)
-    return ft.Column([_aviso(contas, limite), tabela], spacing=12)
+    return ft.Column([_aviso(contas, limite, copiar), tabela], spacing=12)

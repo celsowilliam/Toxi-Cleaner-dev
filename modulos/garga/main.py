@@ -773,9 +773,13 @@ class GargaApp:
 
     def _ev_fim_varredura(self):
         self._btn_iniciar_estado(TXT_BTN_SCAN, ft.Icons.PLAY_ARROW_ROUNDED, False)
-        self.lbl_status.value = "Análise concluída."
         self.barra_scan.value = 1
-        self._toast("Busca finalizada!", "info")
+        if self.resultados:
+            self.lbl_status.value = "Análise concluída."
+            self._toast("Busca finalizada!", "info")
+        else:
+            self.lbl_status.value = "Nenhuma conta encontrada para os IDs informados."
+            self._toast("Nenhuma conta encontrada. Confira os IDs ou as URLs.", "warning")
 
     def _ev_progresso_ban(self, msg, atual, total):
         self.lbl_status_ban.value = msg
@@ -1020,8 +1024,13 @@ class GargaApp:
         contas = scanner_matriz.unificar(self.resultados)
         limite = (self.txt_limite.value or "").strip()
         self.matrix.controls = [scanner_ui.construir(contas, self.estado_scan, self._mudar_scan,
-                                                     abrir_url=self.page.launch_url,
+                                                     abrir_url=self.page.launch_url, copiar=self._copiar_resumo_scan,
                                                      limite=limite if limite.isdigit() and int(limite) else None)] if contas else []
+
+    def _copiar_resumo_scan(self):
+        texto = scanner_matriz.resumo_texto(scanner_matriz.unificar(self.resultados))
+        self.page.set_clipboard(texto)
+        self._toast("Resumo copiado!", "success")
 
     def _mudar_scan(self, chave, valor):
         """Filtro, ordem, "só o que bate" e "mostrar mais" da matriz: muda e redesenha só a matriz."""

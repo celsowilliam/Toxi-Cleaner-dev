@@ -331,3 +331,32 @@ def test_matriz_nao_usa_expand_nem_wrap_dentro_da_rolagem_horizontal():
         for ordem in ("acesso", "nome"):
             tela = scanner_ui.construir(contas, {"filtro": filtro, "ordem": ordem, "tudo": True}, lambda k, v: None, limite="3")
             assert percorrer(tela) == [], (filtro, ordem)
+
+
+def test_resumo_texto_traz_contas_vinculos_ban_e_voz_sem_links_de_audio():
+    contas = sm.unificar(_tres_contas())
+    media = next(c for c in contas if c["nick"] == "Media")
+    media.update(banido=True, **core.interpretar_ban("Player está BANIDO: Comportamento Tóxico por 41237 em 2026-10-24 20:08:23 até 2031-10-23 20:08:23"))
+    par = {"parceiro": "76561199999999999", "score": 0.214, "smurf": True, "categorizado": True, "hwid": True, "ip": True, "data": "x"}
+    media["voz"] = [par]
+    next(c for c in contas if c["nick"] == "Nova")["voz"] = [dict(par, score=0.23)]   # duas contas com a mesma voz parecida
+    texto = sm.resumo_texto(contas)
+    for esperado in ("Contas analisadas: 3", "- Media:", "BANIDA Toxicidade em 24/10/2026", "Windows em comum:", "QPEK93AA211F9BB72910A71BE1",
+                     "Media (14/10/2024)", "Nova (24/10/2026)", "Nome de PC em comum:", "DESKTOP-5NVQ4B4", "Voz parecida"):
+        assert esperado in texto, esperado
+    assert "http" not in texto
+    copiado = []
+    tela = " | ".join(_textos(scanner_ui.construir(contas, {}, lambda k, v: None, copiar=lambda: copiado.append(1))))
+    assert "Copiar resumo" in tela
+
+
+def test_fim_da_busca_sem_nenhuma_conta_avisa():
+    from types import SimpleNamespace
+    from modulos.garga import main as gmain
+    avisos = []
+    app = gmain.GargaApp.__new__(gmain.GargaApp)
+    app.resultados, app.lbl_status, app.barra_scan = [], SimpleNamespace(value=""), SimpleNamespace(value=0)
+    app.btn_iniciar = SimpleNamespace(text="", icon=None, disabled=True)
+    app._toast = lambda m, t="info": avisos.append((m, t))
+    app._ev_fim_varredura()
+    assert "Nenhuma conta encontrada" in app.lbl_status.value and avisos[0][1] == "warning"

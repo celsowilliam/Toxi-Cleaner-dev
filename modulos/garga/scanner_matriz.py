@@ -332,6 +332,38 @@ def resumo_ligadas(contas, hoje=None, meses=3):
             "pendentes_recentes": len(pend_rec), "sugestao": len(contas) + len(pend_rec), "meses": meses}
 
 
+def resumo_texto(contas):
+    """Texto pronto para colar (observação, relatório): as contas, o que elas dividem e a voz. Só dados, sem links de áudio."""
+    linhas_ = [f"Contas analisadas: {len(contas)}"]
+    for p in contas:
+        ban = ban_resumo(p)
+        partes = [f"GC {p.get('gc_id')}", f"Steam {p.get('steam_id')}"]
+        if ban:
+            partes.append(f"BANIDA {ban[0]}" + (f" em {ban[1]}" if ban[1] else ""))
+        meses = partidas_ultimos_meses(p, 3)
+        if meses:
+            partes.append("partidas " + ", ".join(f"{m} {n}" for m, n in meses))
+        linhas_.append(f"- {_nick_conta(p)}: " + " | ".join(partes))
+    for filtro, titulo in (("windows", "Windows em comum"), ("hardware", "Hardware em comum"), ("pc", "Nome de PC em comum")):
+        batem = [ln for ln in linhas(contas, filtro) if ln.bate]
+        if not batem:
+            continue
+        linhas_.append("")
+        linhas_.append(titulo + ":")
+        for ln in batem[:40]:
+            quem = ", ".join(f"{_nick_conta(contas[i])} ({fmt_data(c.ultima)})" for i, c in sorted(ln.celulas.items()))
+            linhas_.append(f"- {ROTULOS_TIPO.get(ln.tipo, ln.tipo) if filtro == 'hardware' else ''} {curto(ln.tipo, ln.valor)}: {quem}".replace("-  ", "- "))
+    voz = [ln for ln in linhas_voz(contas) if ln.bate]
+    if voz:
+        linhas_.append("")
+        linhas_.append("Voz parecida (EMAC):")
+        for ln in voz:
+            quem = ", ".join(f"{_nick_conta(contas[i])} {p['score']:.3f} ({status_voz(p)})" for i, p in sorted(ln.pares.items())
+                             if p.get("score") is not None)
+            linhas_.append(f"- {ln.rotulo}: {quem}")
+    return "\n".join(linhas_)
+
+
 def fmt_data(dt):
     return dt.strftime("%d/%m/%Y") if dt else "—"
 
