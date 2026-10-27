@@ -396,13 +396,17 @@ class GargaApp:
         self.frame_smurf = ft.Column([self.bloco_pri, self.bloco_smu], visible=True)
 
         # --- Inversão: troca de punições entre duas contas ---
-        self.txt_inv_atual = ft.TextField(hint_text="ID ou URL da conta com punição atual", **INPUT_STYLE)
-        self.txt_inv_nova = ft.TextField(hint_text="ID ou URL da conta que vira smurf", **INPUT_STYLE)
+        self.txt_inv_atual = ft.TextField(hint_text="ID ou URL da conta A", **INPUT_STYLE)
+        self.txt_inv_nova = ft.TextField(hint_text="ID ou URL da conta B", **INPUT_STYLE)
         self.txt_nota_inv = ft.TextField(hint_text="Anotação: o que o jogador pediu", **INPUT_STYLE_OBS)
         self.frame_inv = ft.Column([
-            _rotulo("CONTA COM PUNIÇÃO ATUAL (VIRA PRINCIPAL)"), self.txt_inv_atual,
+            _rotulo("CONTA A · TEM A PUNIÇÃO ATUAL"),
+            ft.Text("Será desbanida e recebe o cartão: passa a ser a principal.", size=12, color=C.WHITE54),
+            self.txt_inv_atual,
             ft.Container(height=6),
-            _rotulo("CONTA QUE VIRA SMURF (PERMABAN)"), self.txt_inv_nova,
+            _rotulo("CONTA B · VIRA SMURF"),
+            ft.Text("Recebe o permaban.", size=12, color=C.WHITE54),
+            self.txt_inv_nova,
             ft.Container(height=6),
             _rotulo("ANOTAÇÃO"), self.txt_nota_inv,
         ], visible=False)
@@ -1150,13 +1154,13 @@ class GargaApp:
     def _config_inversao(self, base):
         atual = extrair_id_limpo(self.txt_inv_atual.value or "")
         if not atual:
-            self._toast("Conta com punição atual inválida!", "error")
+            self._toast("Conta A (punição atual) inválida!", "error")
             return None
         novas = self._ler_ids(self.txt_inv_nova.value)
         if novas is None:
             return None
         if not novas:
-            self._toast("Informe a conta que vira smurf!", "error")
+            self._toast("Informe a conta B (a que vira smurf)!", "error")
             return None
         if atual in novas:
             self._toast("As duas contas precisam ser diferentes.", "error")
@@ -1164,8 +1168,8 @@ class GargaApp:
 
         base.update(main_id=atual, smurfs_ids=novas, obs_principal=self.txt_nota_inv.value or "")
         resumo = [
-            f"{atual}: desbanir e receber cartão {self._rotulo_nivel(self.cb_nivel.value)} como principal",
-            "Vira smurf (permaban automático):",
+            f"Conta A {atual}: desbanir e receber cartão {self._rotulo_nivel(self.cb_nivel.value)} como principal",
+            "Conta B vira smurf (permaban automático):",
             *[f"  • {s}" for s in novas],
         ]
         return base, resumo
