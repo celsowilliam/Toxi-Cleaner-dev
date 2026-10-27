@@ -46,6 +46,14 @@ from modulos.toxi.resumo import texto_parada
 
 VERSAO_ATUAL = "2.0"
 
+
+def _motivo_leitura(erro) -> str:
+    """Texto do motivo de uma falha de leitura: a mensagem própria do robô (report indisponível, não carregou) ou só o tipo."""
+    from modulos.toxi.bot.scraper import ErroAbrirReport
+    if isinstance(erro, ErroAbrirReport):
+        return str(erro).split(" (")[0].replace("Message: ", "")
+    return type(erro).__name__
+
 # ==========================================
 # PALETA GARGA INTEL (preto e cinza; cor só onde indica estado)
 # ==========================================
@@ -342,7 +350,7 @@ class BotWorker(threading.Thread):
                 except Exception as e:
                     self.log(f"❌ Erro ao ler report #{numero}: {e}")
                     # conta como tratado (com erro) para os cartões fecharem a soma do dia
-                    self.emitir_resultado(numero, "Erro de leitura ❌", "", f"Erro ao ler: {type(e).__name__}", "", "", None, categoria="Erro de leitura")
+                    self.emitir_resultado(numero, "Erro de leitura ❌", "", f"Erro ao ler: {_motivo_leitura(e)}", "", "", None, categoria="Erro de leitura")
                     total_processados += 1
                     self.fila.put(("contador", total_processados))
                     continue

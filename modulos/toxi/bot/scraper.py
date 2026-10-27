@@ -323,16 +323,47 @@ class ErroAbrirReport(TimeoutException):
     """A página do report não mostrou o conteúdo esperado (a mensagem traz o endereço e o título para o log)."""
 
 
+class ReportIndisponivel(ErroAbrirReport):
+    """A GC devolveu a lista de pendentes em vez do report (já tratado, apagado ou em análise por outro staff)."""
+
+
+def _esperar_report(driver, numero, timeout, passo=0.5):
+    """'ok' quando o report abriu; 'redirecionou' se a GC levou para outra página de toxicidade (a lista de pendentes);
+    'tempo' se esgotou sem nenhum dos dois. Falha rápido no redirecionamento em vez de esperar o prazo inteiro."""
+    limite = time.monotonic() + timeout
+    fora = 0
+    while time.monotonic() < limite:
+        try:
+            if driver.find_elements(By.XPATH, _MARCAS_REPORT):
+                return "ok"
+            url = (driver.current_url or "").lower()
+        except Exception:
+            url = ""
+        if url and f"/analisar/{numero}" not in url and "login" not in url and "/admin/toxicidade" in url:
+            fora += 1
+            if fora >= 3:
+                return "redirecionou"
+        else:
+            fora = 0
+        time.sleep(passo)
+    return "tempo"
+
+
 def abrir_report_por_id(driver, config, numero, timeout=30):
-    """Abre a página individual de análise do report pelo ID. Se a página não mostrar o conteúdo, recarrega UMA vez
-    (lentidão/sessão) antes de desistir; ao desistir diz onde parou (endereço e título), sem o texto da página."""
+    """Abre a página individual de análise do report pelo ID. Se a GC mandar de volta à lista de pendentes, tenta mais
+    uma vez e, se repetir, levanta ReportIndisponivel (em segundos, sem esperar o prazo). Se a página só não mostrar o
+    conteúdo, recarrega UMA vez (lentidão/sessão) antes de desistir; ao desistir diz onde parou, sem o texto da página."""
     url = config["url_analisar_template"].format(id=numero)
     driver.get(url)
-    try:
-        WebDriverWait(driver, timeout).until(EC.presence_of_element_located((By.XPATH, _MARCAS_REPORT)))
+    estado = _esperar_report(driver, numero, timeout)
+    if estado == "redirecionou":
+        driver.get(url)
+        estado = _esperar_report(driver, numero, 10)
+        if estado == "redirecionou":
+            raise ReportIndisponivel(f"a GC não abriu o report #{numero} e voltou para a lista de pendentes "
+                                     f"(já tratado, apagado ou em análise por outro staff)")
+    if estado == "ok":
         return
-    except TimeoutException:
-        pass
     try:
         driver.refresh()
         WebDriverWait(driver, max(10, timeout // 2)).until(EC.presence_of_element_located((By.XPATH, _MARCAS_REPORT)))
