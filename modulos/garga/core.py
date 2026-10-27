@@ -1817,7 +1817,13 @@ class GargaEnforcer(threading.Thread):
         btn = pagina.locator("#unBan").first
         btn.wait_for(state="attached", timeout=4000)
         _clicar(btn)
-        pagina.wait_for_timeout(2000)
+        # O desbanimento recarrega a página: espera o botão sumir (ou o prazo antigo de 2 s) para a próxima navegação não
+        # esbarrar nesse recarregamento (ERR_ABORTED) e a punição seguinte não ficar sem a tabela.
+        try:
+            pagina.wait_for_selector("#unBan", state="detached", timeout=6000)
+            pagina.wait_for_timeout(800)
+        except Exception:
+            pagina.wait_for_timeout(2000)
         _parar(pagina)
         return None
 
@@ -1945,9 +1951,26 @@ class GargaEnforcer(threading.Thread):
         _parar(pagina)
         return None
 
+    def _abrir_punicoes_do_membro(self, pagina, alvo):
+        """Abre o perfil admin e a aba de punições. Se a tabela não aparecer (página interrompida por um recarregamento,
+        como logo depois de desbanir), recarrega e tenta de novo, até 3 vezes."""
+        for tentativa in (1, 2, 3):
+            self._ir_para(pagina, f"{GC_BASE}/admins/membros/view/{alvo}")
+            try:
+                _abrir_punicoes(pagina)
+                return
+            except (SessaoExpirada, NavegadorFechado):
+                raise
+            except Exception as e:
+                if _parece_fechamento(e):
+                    raise NavegadorFechado() from e
+                if tentativa == 3:
+                    raise
+                log.warning("Aba de punições de %s não abriu (tentativa %d/3): %s. Recarregando.", alvo, tentativa, e)
+                pagina.wait_for_timeout(1500)
+
     def _aplicar_punicao(self, pagina, alvo, acao):
-        self._ir_para(pagina, f"{GC_BASE}/admins/membros/view/{alvo}")
-        _abrir_punicoes(pagina)
+        self._abrir_punicoes_do_membro(pagina, alvo)
         _preencher(pagina, "select#reasonId", acao["reason"])
         _preencher(pagina, "input#reputationDrop", acao["reputacao"])
         _preencher(pagina, "select#punishmentLevel", acao["nivel"])
