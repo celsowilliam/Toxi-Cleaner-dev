@@ -21,6 +21,7 @@ import logging
 import queue
 import re
 import threading
+import unicodedata
 from urllib.parse import urlparse
 
 from modulos.toxi import punicoes_aplicadas
@@ -166,6 +167,27 @@ def montar_config(payload, admin_id="", invisivel=False, staff=""):
                     "partida_url": f"https://gamersclub.com.br/lobby/partida/{partida}" if partida else "",
                     "reportante_url": f"https://gamersclub.com.br/player/{reportante}" if reportante else ""},
     )
+
+
+ANTIJOGO_MOTIVOS = {"4", "22", "28"}     # Antijogo, Antijogo (4fun), Antijogo + Mau uso de chat (valores do site)
+
+
+def partida_para_devolver_rp(payload):
+    """ID da partida quando a análise puniu por antijogo (motivo do cartão ou tipo do report) e a partida é conhecida;
+    senão None. Serve para oferecer, ao fim da aplicação, a devolução dos pontos daquela partida."""
+    partida = str(payload.get("partida") or "").strip()
+    if not _ID.fullmatch(partida):
+        return None
+    try:
+        if not jogadores_aplicaveis(payload):
+            return None
+    except Exception:
+        return None
+    motivos = {str(j.get("motivo_id") or "") for j in payload.get("jogadores", [])} | {str(payload.get("motivo_id") or "")}
+    tipo = unicodedata.normalize("NFKD", str(payload.get("motivo") or "")).encode("ascii", "ignore").decode().lower()
+    if motivos & ANTIJOGO_MOTIVOS or re.search(r"anti[\s-]?jogo", tipo):
+        return partida
+    return None
 
 
 def grupos_de_punicao(payload):

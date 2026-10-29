@@ -1153,12 +1153,25 @@ def construir(page: ft.Page, ctx=None):
                 _terminou()
             page.update()
 
+        def _abrir_devolver_rp(pid):
+            _fechar()
+            ctx.navegar("toxi.rp_partida")
+            rp_ui.abrir_partida(pid, p.get("nomes") or {})
+
         def _terminou():
             if all(("✅" in t.value) for t in status.values()):
                 cabeca.value = "Tudo foi aplicado."
                 cabeca.color = COLOR_SUCCESS
                 add_log(f"⚖️ Análise do report #{p['report_id']}: punições aplicadas.")
                 _marcar_analisado()
+                partida_rp = aplicar_punicoes.partida_para_devolver_rp(p)
+                if partida_rp and ctx is not None and getattr(ctx, "navegar", None):
+                    # antijogo: oferece devolver os pontos da partida (abre o Devolver RP já nela, com nick e ID de cada um)
+                    cabeca.value = f"Tudo foi aplicado. Antijogo na partida #{partida_rp}: quer devolver os pontos dela?"
+                    dlg.actions = [ft.TextButton("Agora não", on_click=_fechar),
+                                   ft.FilledButton("Devolver pontos da partida", icon=ft.Icons.UNDO_ROUNDED,
+                                                   on_click=lambda e, pid=partida_rp: _abrir_devolver_rp(pid))]
+                    return
                 # deu tudo certo: o aviso fecha sozinho para o fluxo seguir sem clique (se falhar, fica aberto)
                 threading.Timer(1.2, _fechar).start()
             else:
@@ -1418,6 +1431,7 @@ def construir(page: ft.Page, ctx=None):
         triagem_ocupada=lambda: worker_ativo is not None and worker_ativo.is_alive(),
         admin=lambda: (val_inicial.value or "").strip(),
         aviso=mostrar_aviso,
+        pedir_nick=lambda jid, entregar: leitor_nick.servico.pedir(jid, entregar),
     ))
 
     # A inicial vem do primeiro nome; garante que exista já na abertura.
@@ -1447,7 +1461,7 @@ def construir(page: ft.Page, ctx=None):
     except Exception:
         pass
     return SimpleNamespace(
-        txt_logs=txt_logs, pagina_triagem=pagina_triagem, pagina_rp_partida=rp_ui.pagina_partida, pagina_rp_jogador=rp_ui.pagina_jogador,
+        txt_logs=txt_logs, pagina_triagem=pagina_triagem, pagina_rp_partida=rp_ui.pagina_partida, rp=rp_ui, pagina_rp_jogador=rp_ui.pagina_jogador,
         rp_ocupado=rp_ui.ocupado, rp_ao_fechar=rp_ui.ao_fechar, pagina_estatisticas=pagina_estatisticas,
         pagina_config=pagina_config,
         atualizar_estatisticas=atualizar_estatisticas, reports_hoje=reports_hoje, atualizar_layout_colunas=atualizar_layout_colunas,

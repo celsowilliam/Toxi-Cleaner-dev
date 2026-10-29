@@ -3,6 +3,7 @@ Motor falso: nunca abre navegador nem toca na plataforma."""
 from tests.toxi.painel_util import concluir_todos
 import queue
 import threading
+from types import SimpleNamespace
 
 import flet as ft
 import pytest
@@ -808,3 +809,56 @@ def test_prova_aceita_varios_links_separados_por_espaco_ou_quebra():
 def test_prova_com_texto_ou_link_invalido_continua_recusada(prova):
     with pytest.raises(ap.ErroAplicacao, match="http"):
         ap.montar_config(_payload(prova=prova))
+
+
+# ---- antijogo: oferece devolver os pontos da partida ----
+def _toxi_com_ctx(monkeypatch, motivo, tipo="MAU USO CHAT"):
+    WorkerFalso.criados = []
+    monkeypatch.setattr(visoes, "carregar_preferencias_usuario", lambda: {"nome": "Celso", "inicial": "Celso"})
+    monkeypatch.setattr(visoes, "salvar_preferencias_usuario", lambda dados: None)
+    monkeypatch.setattr(visoes, "carregar_config", lambda fila: {})
+    monkeypatch.setattr(visoes, "BotWorker", WorkerFalso)
+    monkeypatch.setattr(visoes, "ultima_limpeza_completa", lambda pasta, data: None)
+    destinos = []
+    pagina = PaginaFalsa()
+    t = visoes.construir(pagina, SimpleNamespace(navegar=destinos.append))
+    t.pagina, t.destinos = pagina, destinos
+    t.iniciar_triagem(None)
+    t.fila_eventos.put(("dados_report", 10, dict(DADOS, id_partida="28066362", tipo_report=tipo)))
+    t.fila_eventos.put(("resultado", 10, "válido ✅", "l", "", "5", "x", None))
+    assert _esperar(lambda: 10 in t.paineis)
+    p = t.paineis[10]
+    p.definir_acao("24467", "2")
+    p.definir_acao("235312", "ban")
+    concluir_todos(p, prova="https://youtu.be/x", motivo=motivo)
+    return t
+
+
+def _aplicar_tudo(t, monkeypatch):
+    eventos = {}
+    monkeypatch.setattr(ap, "executar", lambda payload, ao_evento, **k: eventos.setdefault("cb", ao_evento))
+    t.paineis[10].simular(None)
+    dlg = t.pagina.abertos[-1]
+    _botao(dlg, "Aplicar de verdade").on_click(None)
+    cb = eventos["cb"]
+    for jid in ("24467", "235312", "10"):      # os dois jogadores e o resultado gravado no report
+        cb(("alvo", jid, "concluido", "Feito"))
+    cb(("fim_ban", 0, 0, "Vários", []))
+    return dlg
+
+
+def test_antijogo_oferece_devolver_pontos_e_abre_a_partida_com_os_nomes(monkeypatch):
+    t = _toxi_com_ctx(monkeypatch, motivo="4")
+    dlg = _aplicar_tudo(t, monkeypatch)
+    assert [b.text for b in dlg.actions] == ["Agora não", "Devolver pontos da partida"]
+    pedidos = []
+    t.rp.abrir_partida = lambda pid, nomes: pedidos.append((pid, nomes))
+    _botao(dlg, "Devolver pontos da partida").on_click(None)
+    assert t.destinos == ["toxi.rp_partida"]
+    assert pedidos and pedidos[0][0] == "28066362" and "24467" in pedidos[0][1]
+
+
+def test_outro_motivo_nao_oferece_e_fecha_sozinho(monkeypatch):
+    t = _toxi_com_ctx(monkeypatch, motivo="5")
+    dlg = _aplicar_tudo(t, monkeypatch)
+    assert "Devolver pontos da partida" not in [getattr(b, "text", "") for b in dlg.actions]

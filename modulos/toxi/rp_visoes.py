@@ -46,7 +46,8 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
     """`cfg` traz callables do módulo: config_data, navegador(), headless(), limite(), triagem_ocupada(),
     admin(), aviso(msg, cor). Devolve as duas páginas e os ganchos de ocupação/fechamento."""
     eventos: "queue.Queue" = queue.Queue()
-    st: Dict[str, Any] = {"worker": None, "origem": None, "partida": None, "jogador": None}
+    st: Dict[str, Any] = {"worker": None, "origem": None, "partida": None, "jogador": None,
+                          "nomes": {}, "tx_nick": {}}      # nomes: {id: {"nick", "papel"}} vindos da Análise; tx_nick: textos na tela
 
     # ------------------------------------------------------------------ worker
     def worker() -> RPWorker:
@@ -248,6 +249,36 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
             card_resultados_p.visible = False
             page.update()
 
+    def _buscar_nicks(p: rp.PartidaRP) -> None:
+        """Nick de quem a Análise não trouxe: lido em segundo plano pelo serviço de nicks (se a tela o recebeu)."""
+        pedir_nick = getattr(cfg, "pedir_nick", None)
+        for j in p.jogadores:
+            tx = st["tx_nick"].get(j.id)
+            if tx is None or (st["nomes"].get(j.id) or {}).get("nick") or pedir_nick is None:
+                continue
+
+            def _entregar(info, tx=tx):
+                nick = (info or {}).get("nick")
+                tx.value = nick or "Nick indisponível"
+                tx.color = TEXT_MAIN if nick else TEXT_MUTED
+                tx.weight = ft.FontWeight.BOLD if nick else None
+                try:
+                    tx.update()
+                except Exception:
+                    pass
+            try:
+                pedir_nick(str(j.id), _entregar)
+            except Exception:
+                _entregar({})
+
+    def abrir_partida(pid, conhecidos=None) -> None:
+        """Preenche o ID da partida e já busca (vindo da Análise). `conhecidos`: {id: {"nick", "papel"}} para rotular quem
+        é reportante/reportado. Com o robô ocupado a busca não começa (aparece o aviso) e a tela fica com o ID preenchido."""
+        st["nomes"] = {int(k): v for k, v in (conhecidos or {}).items() if str(k).isdigit()}
+        txt_partida.value = str(pid)
+        page.update()
+        buscar_partida()
+
     def _linha_jogador(j: rp.JogadorPartida) -> ft.Control:
         campo = ft.TextField(width=120, input_filter=_FILTRO_SINAL, hint_text="ex.: 12", text_size=14, dense=True,
                              bgcolor=BG_INPUT, border_width=1, border_color="transparent",
@@ -262,8 +293,19 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
 
         campos_p[j.id] = {"campo": campo, "pontos": j.pontos}
         cor_pts = COLOR_DANGER if (j.pontos or 0) < 0 else COLOR_SUCCESS
+        info = st["nomes"].get(j.id) or {}
+        nick = info.get("nick") or ""
+        tx_nick = ft.Text(nick or "Carregando…", size=14, weight=ft.FontWeight.BOLD if nick else None,
+                          color=TEXT_MAIN if nick else TEXT_MUTED, selectable=True, max_lines=1,
+                          overflow=ft.TextOverflow.ELLIPSIS)
+        st["tx_nick"][j.id] = tx_nick
+        papel = info.get("papel") or ""
+        chip = (ft.Container(ft.Text(papel, size=11, weight=ft.FontWeight.BOLD, color=BG_BASE),
+                             bgcolor=COLOR_WARN if papel == "Reportado" else COLOR_BRAND, border_radius=999,
+                             padding=ft.padding.symmetric(horizontal=8, vertical=2)) if papel else None)
         return ft.Row([
-            ft.Text(str(j.id), size=14, color=TEXT_MAIN, width=92, selectable=True),
+            ft.Column([tx_nick, ft.Text(f"ID {j.id}", size=12, color=TEXT_MUTED, selectable=True)], spacing=0, width=190),
+            ft.Container(chip, width=84),
             ft.Text(_fmt(j.pontos), size=14, weight=ft.FontWeight.BOLD, color=cor_pts, width=56,
                     tooltip="Pontos ganhos (ou perdidos, se negativo) nesta partida"),
             campo,
@@ -275,6 +317,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
     def render_partida(p: rp.PartidaRP) -> None:
         prog_p.visible = False
         campos_p.clear()
+        st["tx_nick"].clear()
         st["partida"] = p
         if not p.encontrada:
             lbl_estado_p.value = p.mensagem or "Partida não encontrada."
@@ -288,13 +331,15 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
         for nome in ("A", "B"):
             membros = [j for j in p.jogadores if j.time == nome] or ([] if nome == "B" else p.jogadores)
             colunas.append(ft.Container(ft.Column([rotulo_secao(f"Time {nome}"),
-                                                   ft.Row([ft.Text("ID", size=11, color=TEXT_MUTED, width=92),
+                                                   ft.Row([ft.Text("Jogador", size=11, color=TEXT_MUTED, width=190),
+                                                           ft.Container(width=84),
                                                            ft.Text("Pontos", size=11, color=TEXT_MUTED, width=56),
                                                            ft.Text("RP a adicionar", size=11, color=TEXT_MUTED)], spacing=8)]
                                                   + [_linha_jogador(j) for j in membros], spacing=8),
                                          bgcolor=BG_SURFACE, padding=16, border_radius=14, border=ft.border.all(1, BORDER_COLOR)))
         times_p.controls = colunas
         times_p.visible = True
+        _buscar_nicks(p)
         card_envio_p.visible = True          # o envio só existe depois que a partida foi encontrada
         lbl_estado_p.value = f"Partida #{p.id}: {len(p.jogadores)} jogadores. Negativo = perdeu pontos na partida."
         lbl_estado_p.color = COLOR_SUCCESS
@@ -630,6 +675,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
     threading.Thread(target=_poll, daemon=True, name="RPPoll").start()
 
     return SimpleNamespace(pagina_partida=pagina_partida, pagina_jogador=pagina_jogador, ocupado=ocupado,
+                           abrir_partida=abrir_partida,
                            navegador_aberto=navegador_aberto, fechar_navegador=fechar_navegador, ao_fechar=ao_fechar,
                            worker=worker, tratar=_tratar,
                            _internos=SimpleNamespace(txt_partida=txt_partida, campos_p=campos_p, buscar_partida=buscar_partida,

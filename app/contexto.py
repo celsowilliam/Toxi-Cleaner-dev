@@ -47,5 +47,6 @@ class Contexto:
     cofre: Any = None            # cofre de segredos (toxigarga_core.secrets)
     fila_historico: Any = None   # fila de envio do histórico (toxigarga_core.history)
     nuvem: Any = None            # cliente do canal compartilhado (Supabase etc.)
+    navegar: Any = None          # navegar(id_da_visao): o shell troca de tela (ex.: da Análise para o Devolver RP)
     log: logging.Logger = field(default_factory=lambda: logging.getLogger("toxigarga.app"))
     raiz: str = RAIZ_PROJETO

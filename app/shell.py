@@ -684,6 +684,8 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
                 log.error("ao_mostrar(%s) falhou:\n%s", vid, traceback.format_exc())
         page.update()
 
+    ctx.navegar = mostrar
+
     # ---------------- fechamento seguro ----------------
     def _todas_visoes():
         return list(por_id.values())

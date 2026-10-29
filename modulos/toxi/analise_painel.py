@@ -1208,7 +1208,18 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
             "descricao": primeiro.get("observacao", ""),
             "motivo_id": next((i["motivo_id"] for i in itens if i["motivo_id"]), motivo_padrao or ""),
             "reportante_id": dados.get("perfil_reportante", ""),
+            "nomes": _nomes_da_partida(),
         }
+
+    def _nomes_da_partida():
+        """{id: {"nick", "papel"}} de quem a análise conhece (reportados e reportante), para rotular o Devolver RP."""
+        nomes = {}
+        rep = str(dados.get("perfil_reportante") or "").strip()
+        if rep:
+            nomes[rep] = {"nick": str(dados.get("nick_reportante") or "").strip(), "papel": "Reportante"}
+        for j in jogadores:
+            nomes[str(j["id"])] = {"nick": (j.get("nick") or "").strip(), "papel": "Reportado"}
+        return nomes
 
     def simular(e=None):
         faltas = _faltas()
