@@ -31,7 +31,8 @@ ACAO_ALERTA = "alerta"
 NIVEL_BAN = "ban"
 NIVEIS_CARTAO = (1, 2, 3, 4, 5)
 _ID = re.compile(r"\d{1,12}")          # IDs da GC são só números: nada de "/", "?" ou texto na URL do admin
-_PROVA = re.compile(r"https?://[^\s<>\"']{4,500}", re.IGNORECASE)
+_URL_PROVA = r"https?://[^\s<>\"']{4,500}"
+_PROVA = re.compile(rf"{_URL_PROVA}(?:\s+{_URL_PROVA})*", re.IGNORECASE)   # um ou mais links (prints, Drive, vídeo) separados por espaço
 LIMITE_TEXTO = 2000
 URL_REPORT_PADRAO = "https://cx.gamersclub.com.br/admin/toxicidade/analisar/{id}"
 
@@ -137,11 +138,11 @@ def montar_config(payload, admin_id="", invisivel=False, staff=""):
         raise ErroAplicacao("ID de jogador inválido (use só números).")
     if not alvos:
         raise ErroAplicacao("Nenhum jogador com cartão ou ban para aplicar.")
-    prova = (payload.get("prova") or "").strip()
+    prova = " ".join((payload.get("prova") or "").split())      # vários links: espaços e quebras viram um espaço só
     if not prova:
         raise ErroAplicacao("Informe o link da prova.")
     if not _PROVA.fullmatch(prova):
-        raise ErroAplicacao("O link da prova precisa começar com http:// ou https://.")
+        raise ErroAplicacao("Cada link da prova precisa começar com http:// ou https:// (separe vários por espaço).")
     niveis = {jid: nivel for jid, nivel in alvos}
     if len(niveis) != len(alvos):
         raise ErroAplicacao("Há jogador repetido na análise.")

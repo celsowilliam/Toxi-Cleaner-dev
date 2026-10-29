@@ -796,3 +796,15 @@ def test_jogadores_com_motivo_prova_ou_descricao_diferentes_rodam_em_etapas_sepa
     assert etapas[1]["nivel_por_alvo"] == {"222": "3", "444": "ban"}
     uma = ap.montar_configs(_payload(jogadores=[dict(j, motivo_id="5", nova_prova="https://youtu.be/a", observacao="x") for j in jogadores[:3]]))
     assert len(uma) == 1 and uma[0]["smurfs_ids"] == ["111", "222", "333"]               # tudo igual: uma etapa só, como sempre
+
+
+def test_prova_aceita_varios_links_separados_por_espaco_ou_quebra():
+    links = "https://i.imgur.com/AscCmom.png  https://i.imgur.com/Outra.png\nhttps://drive.google.com/file/d/1rskzgpvfl4nc6pto80k2c371yw0qvs4r/view?usp=drive_link"
+    cfg = ap.montar_config(_payload(prova=links))
+    assert cfg["prova"] == "https://i.imgur.com/AscCmom.png https://i.imgur.com/Outra.png https://drive.google.com/file/d/1rskzgpvfl4nc6pto80k2c371yw0qvs4r/view?usp=drive_link"
+
+
+@pytest.mark.parametrize("prova", ["print sem link", "https://i.imgur.com/a.png olha isso", "ftp://x.com/a.png"])
+def test_prova_com_texto_ou_link_invalido_continua_recusada(prova):
+    with pytest.raises(ap.ErroAplicacao, match="http"):
+        ap.montar_config(_payload(prova=prova))
