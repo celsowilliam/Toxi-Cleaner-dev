@@ -45,3 +45,39 @@ def test_abre_de_primeira_sem_recarregar(monkeypatch):
     motor, pagina = _motor(monkeypatch, falhas=0)
     motor._abrir_punicoes_do_membro(pagina, "1272658")
     assert pagina.visitas == 1
+
+
+class _PaginaResultado:
+    def __init__(self, textos):
+        self.textos = list(textos)
+
+    def inner_text(self, seletor, timeout=0):
+        return self.textos.pop(0) if len(self.textos) > 1 else self.textos[0]
+
+    def wait_for_timeout(self, ms): pass
+    def reload(self, **kw): pass
+
+
+def _motor_sem_formulario(monkeypatch):
+    motor = core.GargaEnforcer.__new__(core.GargaEnforcer)
+    monkeypatch.setattr(motor, "_ler_formulario_resultado", lambda pg: (None, None, [], "", ""), raising=False)
+    return motor
+
+
+def test_confere_o_resultado_no_bloco_da_gc_mesmo_com_o_formulario_vazio(monkeypatch):
+    motor = _motor_sem_formulario(monkeypatch)
+    pg = _PaginaResultado(["Resultado do Report:\nResultado:\nCartão 1\nComentário:\nCelso - toxicidade\nResultado da analise:\n"])
+    assert motor._resultado_gravado(pg, "Cartão 1", "Celso - toxicidade") is True
+
+
+def test_aceita_o_bloco_aparecendo_so_depois_de_um_instante(monkeypatch):
+    motor = _motor_sem_formulario(monkeypatch)
+    pg = _PaginaResultado(["Resultado do Report:\nResultado da analise:\n",
+                           "Resultado do Report:\nResultado:\nCartão 1\nComentário:\nCelso - toxicidade\nResultado da analise:\n"])
+    assert motor._resultado_gravado(pg, "Cartão 1", "Celso - toxicidade") is True
+
+
+def test_nao_confirma_quando_o_bloco_tem_outro_resultado(monkeypatch):
+    motor = _motor_sem_formulario(monkeypatch)
+    pg = _PaginaResultado(["Resultado do Report:\nResultado:\nAlerta\nComentário:\nC\nResultado da analise:\n"])
+    assert motor._resultado_gravado(pg, "Cartão 1", "Celso - toxicidade") is False

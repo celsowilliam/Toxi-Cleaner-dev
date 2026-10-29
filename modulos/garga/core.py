@@ -1882,6 +1882,30 @@ class GargaEnforcer(threading.Thread):
         campo.wait_for(state="attached", timeout=5000)
         return sel, campo, opcoes, (atual or "").strip(), (campo.input_value() or "").strip()
 
+    def _resultado_gravado(self, pagina, escolha, comentario):
+        """Confere no bloco "Resultado do Report" (o que a GC guardou) se o resultado e o comentário estão lá. Depois de
+        salvar, o formulário de baixo volta vazio, então ele não serve para conferir. Aceita também o formulário preenchido."""
+        for _ in range(4):      # o bloco pode demorar um instante para refletir o salvamento
+            try:
+                corpo = _sem_acento(" ".join(pagina.inner_text("body", timeout=3000).split()))
+                ini = corpo.find("resultado do report")
+                if ini != -1:
+                    fim = corpo.find("resultado da analise", ini)
+                    bloco = corpo[ini: fim if fim != -1 else len(corpo)]
+                    if _sem_acento(escolha) in bloco and _sem_acento(" ".join(comentario.split())) in bloco:
+                        return True
+                _, _, _, atual, escrito = self._ler_formulario_resultado(pagina)
+                if _sem_acento(atual) == _sem_acento(escolha) and escrito == comentario.strip():
+                    return True
+            except Exception:
+                pass
+            pagina.wait_for_timeout(1000)
+            try:
+                pagina.reload(wait_until="domcontentloaded", timeout=15000)
+            except Exception:
+                pass
+        return False
+
     def _salvar_resultado(self, pagina, report_id, acao):
         """Escolhe o Resultado da análise, escreve o Comentário da Staff e clica em Salvar; depois reabre o report e confere
         o que ficou gravado. Nunca chuta uma opção: se o resultado não existir no dropdown, não salva nada."""
@@ -1906,8 +1930,7 @@ class GargaEnforcer(threading.Thread):
         pagina.wait_for_timeout(2000)
         _parar(pagina)
         self._ir_para(pagina, acao["url"])   # confere o que ficou gravado
-        _, _, _, atual, comentario = self._ler_formulario_resultado(pagina)
-        if _sem_acento(atual) != _sem_acento(escolha) or comentario != acao["comentario"].strip():
+        if not self._resultado_gravado(pagina, escolha, acao["comentario"]):
             return ("falhou", "Cliquei em Salvar, mas não consegui confirmar o resultado na página. Confira o report")
         log.info("Resultado do report %s: gravado e conferido (%r)", report_id, escolha)
         if self.invisivel:
