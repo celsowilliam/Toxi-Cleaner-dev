@@ -347,7 +347,8 @@ def construir(page: ft.Page, ctx=None):
 
     def criar_card(resultado):
         report_id, status, resumo_desc = resultado[0], resultado[1], resultado[4]
-        sig = (status, resumo_desc, report_id in analisados)
+        original = resultado[7] if len(resultado) > 7 else None
+        sig = (status, resumo_desc, report_id in analisados, original)
         entrada = cards.get(report_id)
         if entrada is not None and entrada["sig"] == sig:   # nada mudou neste report: reaproveita o cartão
             _marcar_selecao(entrada["conteudo"], report_id)
@@ -370,8 +371,10 @@ def construir(page: ft.Page, ctx=None):
                         ft.Text(f"#{report_id}", weight=ft.FontWeight.BOLD, size=14, color=TEXT_MAIN),
                         ft.Text(status + (" · analisado ✔" if report_id in analisados else ""), color=cor_st, size=12, weight=ft.FontWeight.W_500, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True),
                     ], spacing=10),
-                    *([ft.Text(_motivo(resumo_desc), size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)]
-                      if _motivo(resumo_desc) else []),
+                    *([ft.Text((f"Duplicado do #{original}" if original else "") + (" · " if original and _motivo(resumo_desc) else "")
+                               + (_motivo(resumo_desc) if _motivo(resumo_desc) else ""),
+                               size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)]
+                      if (_motivo(resumo_desc) or original) else []),
                 ], spacing=2, expand=True),
             ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=fundo, padding=ft.padding.symmetric(horizontal=14, vertical=10), border_radius=10,
@@ -1255,6 +1258,21 @@ def construir(page: ft.Page, ctx=None):
             _fixar_painel(painel)
             detalhe_corpo.controls = [painel.corpo]
             return
+        def _linha_principal(original):
+            """Duplicado: mostra qual é o report principal e deixa abrir/ver para conferir."""
+            if not original:
+                return []
+            na_lista = any(str(r[0]) == str(original) for r in resultados_globais)
+            return [ft.Container(bgcolor=BG_INPUT, border_radius=8, padding=ft.padding.symmetric(horizontal=12, vertical=8),
+                                 content=ft.Row([
+                ft.Text("Duplicado do principal", size=12, color=TEXT_MUTED),
+                ft.Text(f"#{original}", size=15, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True, expand=True),
+                *([ft.TextButton("Ver aqui", on_click=lambda e: selecionar_report(str(original)),
+                                 tooltip="Mostra o principal na lista desta limpeza")] if na_lista else []),
+                ft.TextButton("Abrir na GC", icon=ft.Icons.OPEN_IN_NEW_ROUNDED, on_click=lambda e: abrir_report(original),
+                              tooltip="Abre o report principal no navegador para conferir"),
+            ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER))]
+
         analisavel = rid in dados_analise   # já limpo e lido: a Análise usa só os dados em memória
         partida = res[5] if len(res) > 5 else ""
         nick = res[6] if len(res) > 6 else ""
@@ -1290,12 +1308,13 @@ def construir(page: ft.Page, ctx=None):
             if painel is None:
                 return
             _fixar_painel(painel)
-            detalhe_corpo.controls = [resumo_linha, painel.corpo]
+            detalhe_corpo.controls = [resumo_linha, *_linha_principal(original), painel.corpo]
             return
         blocos = [
             cabeca,
             ft.Divider(height=1, color=BORDER_COLOR),
             resultado,
+            *_linha_principal(original),
             ft.Row([
                 ft.Container(content=_bloco_info("Jogador reportado", nick), expand=True),
                 ft.Container(content=_bloco_info("Partida", partida), expand=True),

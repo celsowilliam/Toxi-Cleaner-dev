@@ -61,7 +61,7 @@ class MemoriaDuplicados:
             return False, "", None
         if atual == original:
             return False, "", None
-        return True, f"Duplicado do report #{original}", original
+        return True, f"Duplicado do report #{original} (mesmo jogador, partida e prova)", original
 
 
 def id_citado_no_texto(corpo_pagina, texto_descricao="", texto_provas="") -> Optional[int]:
@@ -84,7 +84,7 @@ def avaliar_duplicado(memoria: MemoriaDuplicados, *, report_id, id_reportado, id
     atual = _num(report_id)
     citado = id_citado_no_texto(corpo_pagina, texto_descricao, texto_provas)
     if citado is not None and atual is not None and citado < atual:
-        return True, f"Duplicado do report #{citado}", citado
+        return True, f"Duplicado do report #{citado} (citado no texto da página)", citado
     return False, "", None
 
 

@@ -33,6 +33,7 @@ def texto_de_busca(item):
     r = item.get("registro") or {}
     jogadores = " ".join(f"{j.get('id', '')} {j.get('nick', '')}" for j in r.get("jogadores", []))
     partes = [item["id"], item.get("resultado"), item.get("motivo"), item.get("staff"), r.get("descricao"), r.get("reportante"),
+              r.get("duplicado_de"),
               r.get("partida"), r.get("tipo_report"), r.get("categoria"), jogadores, r.get("provas"), " ".join(item.get("links") or [])]
     return " ".join(str(p) for p in partes if p).lower()
 
@@ -74,9 +75,21 @@ def campos_do_detalhe(item):
               ("Tipo de report", r.get("tipo_report")), ("Modo de jogo", r.get("modo_jogo")), ("Partida", r.get("partida")),
               ("Reportante", r.get("reportante")),
               ("Reportado(s)", ", ".join(_pessoa(j.get("id"), j.get("nick")) for j in r.get("jogadores", [])) or None),
-              ("Duplicado de", f"#{r['duplicado_de']}" if r.get("duplicado_de") else None),
+              ("Critério do duplicado", r.get("duplicado_motivo")),
               ("Motivo / tags", item.get("motivo")), ("Salvo em", (r.get("salvo_em") or "").replace("T", " ") or None)]
     return [(k, str(v)) for k, v in campos if v not in (None, "", "None")]
+
+
+def principal_de(item):
+    """Número do report principal (original) de um duplicado, ou '' se não for duplicado."""
+    return str((item.get("registro") or {}).get("duplicado_de") or "").strip()
+
+
+def duplicados_do(item, itens):
+    """Números dos reports salvos que foram marcados como duplicados deste (do mais antigo ao mais novo)."""
+    rid = str(item.get("id", ""))
+    achados = [i["id"] for i in itens if i is not item and principal_de(i) == rid]
+    return sorted(achados, key=lambda x: int(x) if str(x).isdigit() else 0)
 
 
 def _links_do_detalhe(item):
@@ -138,6 +151,8 @@ def construir(page, config_data, cores, abrir_report=None, copiar_url=None, abri
         n_links = len(item.get("links") or [])
         extra = "" if item.get("detalhes") else (f"  ·  resumo antigo{f' · {n_links} link(s)' if n_links else ''}")
         detalhe = item.get("motivo") or item.get("resultado") or "Sem detalhes"
+        if principal_de(item):
+            detalhe = f"Duplicado do #{principal_de(item)}"
         return ft.Container(
             content=ft.Row([
                 ft.Container(width=4, height=40, bgcolor=cor, border_radius=2),
@@ -220,6 +235,26 @@ def construir(page, config_data, cores, abrir_report=None, copiar_url=None, abri
             linhas.append(ft.Container(content=ft.Text("Este report foi limpo antes do arquivo de reports existir: só há o "
                                                        "resumo (resultado, data, motivo e links).", size=12, color=TEXT_MUTED),
                                        bgcolor=BG_INPUT, border_radius=8, padding=10))
+        principal = principal_de(item)
+        if principal:
+            achado = next((i for i in estado["itens"] if i["id"] == principal), None)
+            botoes = [ft.TextButton("Abrir na GC", icon=ft.Icons.OPEN_IN_NEW_ROUNDED, on_click=lambda e, p=principal: abrir_report(p))]
+            if achado is not None:
+                botoes.append(ft.TextButton("Ver aqui", on_click=lambda e, a=achado: (_fechar_atual(), abrir_detalhe(a))))
+            situacao = (f"{ROTULOS.get(achado.get('grupo'), 'Outros')} · {achado.get('data_report') or '—'}" if achado is not None
+                        else "ainda não está nos reports salvos")
+            linhas.append(ft.Container(bgcolor=BG_INPUT, border_radius=8, padding=10, content=ft.Column([
+                ft.Text("Duplicado do report principal", size=11, color=TEXT_MUTED),
+                ft.Row([ft.Text(f"#{principal}", size=16, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True),
+                        ft.Text(situacao, size=12, color=TEXT_MUTED, expand=True), *botoes], spacing=8,
+                       vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ], spacing=4)))
+        filhos = duplicados_do(item, estado["itens"])
+        if filhos:
+            linhas.append(ft.Column([ft.Text("Reports marcados como duplicados deste", size=11, color=TEXT_MUTED),
+                                     ft.Row([ft.TextButton(f"#{f}", on_click=lambda e, f=f: abrir_report(f),
+                                                           tooltip="Abrir este duplicado na GC") for f in filhos],
+                                            wrap=True, spacing=4)], spacing=1))
         for rotulo, valor in campos_do_detalhe(item):
             linhas.append(ft.Column([ft.Text(rotulo, size=11, color=TEXT_MUTED),
                                      ft.Text(valor, size=13, color=TEXT_MAIN, selectable=True)], spacing=1))
@@ -250,6 +285,9 @@ def construir(page, config_data, cores, abrir_report=None, copiar_url=None, abri
         def _fechar(e=None):
             dlg.open = False
             page.update()
+
+        def _fechar_atual():
+            dlg.open = False
 
         dlg = ft.AlertDialog(
             modal=False, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=14),

@@ -70,6 +70,7 @@ def montar_registro(numero, resultado, categoria, motivo, links, data_report, st
         "partida": dados.get("id_partida") or extraidos.get("id_partida", ""),
         "jogadores": extraidos.get("jogadores") or ([{"id": "", "nick": dados["nick_reportado"]}] if dados.get("nick_reportado") else []),
         "duplicado_de": str(dados.get("id_original") or ""),
+        "duplicado_motivo": str(dados.get("motivo_duplicado") or "") if dados.get("id_original") else "",
         "provas": provas,
         "descricao": descricao[:LIMITE_DESCRICAO],
         "corpo": (corpo or "")[:LIMITE_CORPO],
