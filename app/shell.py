@@ -686,6 +686,10 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
     ctx.navegar = mostrar
 
+    # Win+V (histórico da Área de Transferência): o Flutter não cola sozinho, o app cola por ele
+    from app import colar_historico
+    colar_historico.instalar()
+
     # ---------------- fechamento seguro ----------------
     def _todas_visoes():
         return list(por_id.values())
