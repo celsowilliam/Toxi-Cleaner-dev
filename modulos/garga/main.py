@@ -532,9 +532,10 @@ class GargaApp:
                 self.btn_iniciar,
             ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
         ], spacing=8)
+        # aparece depois da primeira pesquisa e alterna: "Nova pesquisa" (abre os campos) / "Recolher" (fecha de novo)
         self.btn_nova_pesquisa = ft.TextButton("Nova pesquisa", icon=ft.Icons.EXPAND_MORE_ROUNDED, visible=False,
-                                               on_click=lambda e: self._recolher_busca(False),
-                                               tooltip="Mostra de novo os campos para pesquisar outros jogadores")
+                                               on_click=lambda e: self._recolher_busca(self.entrada_scan.visible),
+                                               tooltip="Mostra ou esconde os campos para pesquisar outros jogadores")
         busca = ft.Column([
             self.entrada_scan,
             ft.Container(height=4),
@@ -559,7 +560,9 @@ class GargaApp:
         if not hasattr(self, "entrada_scan"):   # layout ainda não montado
             return
         self.entrada_scan.visible = not recolher
-        self.btn_nova_pesquisa.visible = recolher
+        self.btn_nova_pesquisa.visible = True
+        self.btn_nova_pesquisa.text = "Nova pesquisa" if recolher else "Recolher"
+        self.btn_nova_pesquisa.icon = ft.Icons.EXPAND_MORE_ROUNDED if recolher else ft.Icons.EXPAND_LESS_ROUNDED
         try:
             self.page.update()
         except Exception:

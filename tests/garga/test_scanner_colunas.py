@@ -50,3 +50,25 @@ def test_matriz_usa_a_ordem_e_o_cabecalho_arrasta():
     achar(ctl)
     assert len(alvos) == 3
     assert [a.content.data for a in alvos] == [K[2], K[0], K[1]]
+
+
+def test_soltar_um_cartao_em_cima_de_outro_pede_a_nova_ordem():
+    from types import SimpleNamespace
+    mudancas = []
+    ctl = ui.construir(CONTAS, {}, lambda k, v: mudancas.append((k, v)))
+    alvos = []
+
+    def achar(c):
+        if isinstance(c, ft.DragTarget):
+            alvos.append(c)
+        for f in ("content", "controls"):
+            v = getattr(c, f, None)
+            for x in (v if isinstance(v, list) else [v]):
+                if x is not None and not isinstance(x, (str, int)):
+                    achar(x)
+    achar(ctl)
+    assert isinstance(alvos[0].content.content, ft.Container) and alvos[0].content.content.width == ui.COL_CONTA   # o cartão todo
+    origem = alvos[0].content                                      # arrastou a 1ª conta...
+    e = SimpleNamespace(src_id="x", page=SimpleNamespace(get_control=lambda _id: origem))
+    alvos[2].on_accept(e)                                          # ...e soltou na 3ª
+    assert mudancas == [("colunas", [K[1], K[2], K[0]])]

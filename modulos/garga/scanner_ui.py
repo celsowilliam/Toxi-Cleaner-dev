@@ -82,7 +82,7 @@ def _celula(conteudo, altura, fundo=None, centro=False, dica=None):
                         padding=ft.padding.symmetric(horizontal=4), alignment=ft.alignment.center if centro else ft.alignment.center_left)
 
 
-def _tabela(cabecalhos, linhas, bordas_vermelhas=None):
+def _tabela(cabecalhos, linhas, bordas_vermelhas=None, envolver=None):
     """`cabecalhos` = um controle por conta; `linhas` = [(rótulo, altura, [célula por conta])].
     Rótulos à esquerda e um cartão por conta, todos com as mesmas alturas de linha."""
     bordas_vermelhas = bordas_vermelhas or [False] * len(cabecalhos)
@@ -90,12 +90,14 @@ def _tabela(cabecalhos, linhas, bordas_vermelhas=None):
                          *[ft.Container(content=r, height=h, alignment=ft.alignment.center_left) for r, h, _ in linhas]],
                         spacing=0, width=COL_ROTULO)
     cartoes = []
+    altura = ALTURA_CABECALHO + sum(h for _, h, _ in linhas)
     for i, cab in enumerate(cabecalhos):
-        cartoes.append(ft.Container(
+        cartao = ft.Container(
             content=ft.Column([ft.Container(content=cab, height=ALTURA_CABECALHO, alignment=ft.alignment.center_left),
                                *[celulas[i] for _, _, celulas in linhas]], spacing=0),
             width=COL_CONTA, bgcolor=BG_CARD, border_radius=14, padding=ft.padding.symmetric(horizontal=PAD_CARTAO),
-            border=ft.border.all(1, VERMELHO) if bordas_vermelhas[i] else ft.border.all(1, BORDER_COLOR)))
+            border=ft.border.all(1, VERMELHO) if bordas_vermelhas[i] else ft.border.all(1, BORDER_COLOR))
+        cartoes.append(envolver(i, cartao, altura) if envolver else cartao)
     return ft.Row([rotulos, *cartoes], spacing=ESPACO_CARTOES, vertical_alignment=ft.CrossAxisAlignment.START)
 
 
@@ -142,15 +144,17 @@ def _celula_voz_resumo(p):
                    ALTURA_INFO + (14 if confirmados else 0), dica=dica)
 
 
-def _arrastavel(fazer_cab, p, mover):
-    """Cabeçalho que dá para segurar e soltar em cima de outra coluna para trocar a ordem (`fazer_cab` cria uma cópia
-    do cabeçalho: o mesmo controle não pode estar em três lugares)."""
+def _arrastavel(fazer_cab, p, mover, cartao, altura):
+    """O cartão inteiro da conta dá para segurar e soltar em cima de outra coluna para trocar a ordem (`fazer_cab` cria
+    uma cópia do cabeçalho para acompanhar o mouse: o mesmo controle não pode estar em dois lugares)."""
     chave = chave_conta(p)
+    fantasma = ft.Container(width=COL_CONTA, height=altura, bgcolor=BG_CARD, border_radius=14, opacity=0.25)
     return ft.DragTarget(
         group="coluna_scanner",
-        content=ft.Draggable(group="coluna_scanner", data=chave, content=fazer_cab(),
-                             content_feedback=ft.Container(fazer_cab(), bgcolor=BG_CARD, border_radius=8, padding=8, opacity=0.9),
-                             content_when_dragging=ft.Container(fazer_cab(), opacity=0.3)),
+        content=ft.Draggable(group="coluna_scanner", data=chave, content=cartao,
+                             content_feedback=ft.Container(fazer_cab(), width=COL_CONTA, bgcolor=BG_CARD, border_radius=14,
+                                                           padding=ft.padding.symmetric(horizontal=PAD_CARTAO, vertical=6), opacity=0.9),
+                             content_when_dragging=fantasma),
         on_accept=lambda e: mover(getattr(e.page.get_control(e.src_id), "data", None), chave))
 
 
@@ -188,11 +192,10 @@ def _tabela_dados(contas, abrir_url, mover=None):
     if any(p.get("voz") is not None for p in contas):
         alt = ALTURA_INFO + (14 if any(sm.voz_resumo(p)[2] for p in contas) else 0)
         linhas.append((_rot("Voz detectada"), alt, [_celula_voz_resumo(p) for p in contas]))
-    if mover:
-        cabs = [_arrastavel(lambda p=p: _cabecalho_conta(p, abrir_url), p, mover) for p in contas]
-    else:
-        cabs = [_cabecalho_conta(p, abrir_url) for p in contas]
-    return _tabela(cabs, linhas, [bool(p.get("banido")) for p in contas])
+    cabs = [_cabecalho_conta(p, abrir_url) for p in contas]
+    envolver = ((lambda i, cartao, altura: _arrastavel(lambda: _cabecalho_conta(contas[i], abrir_url), contas[i], mover,
+                                                       cartao, altura)) if mover else None)
+    return _tabela(cabs, linhas, [bool(p.get("banido")) for p in contas], envolver)
 
 
 def _linha_item(ln, filtro, contas):
