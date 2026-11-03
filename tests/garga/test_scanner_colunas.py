@@ -12,6 +12,13 @@ CONTAS = [_c("7656119000000001", "A"), _c("7656119000000002", "B"), _c("76561190
 K = [ui.chave_conta(p) for p in CONTAS]
 
 
+def _com_tabela_de_baixo():
+    """Três contas que dividem Windows: a tabela de baixo (onde se arrasta) aparece."""
+    from modulos.garga import scanner_matriz as sm
+    from tests.garga.test_scanner_matriz import _tres_contas
+    return sm.unificar(_tres_contas())
+
+
 def test_sem_ordem_escolhida_nada_muda():
     assert ui.ordenar_colunas(CONTAS, None) == CONTAS
 
@@ -36,7 +43,9 @@ def test_soltar_em_si_mesma_ou_em_desconhecida_nao_muda():
 
 def test_matriz_usa_a_ordem_e_o_cabecalho_arrasta():
     mudancas = []
-    ctl = ui.construir(CONTAS, {"colunas": [K[2], K[0], K[1]]}, lambda k, v: mudancas.append((k, v)))
+    contas = _com_tabela_de_baixo()
+    chaves = [ui.chave_conta(p) for p in contas]
+    ctl = ui.construir(contas, {"colunas": [chaves[2], chaves[0], chaves[1]]}, lambda k, v: mudancas.append((k, v)))
     alvos = []
 
     def achar(c):
@@ -49,13 +58,15 @@ def test_matriz_usa_a_ordem_e_o_cabecalho_arrasta():
                     achar(x)
     achar(ctl)
     assert len(alvos) == 3
-    assert [a.content.data for a in alvos] == [K[2], K[0], K[1]]
+    assert [a.content.data for a in alvos] == [chaves[2], chaves[0], chaves[1]]
 
 
 def test_soltar_um_cartao_em_cima_de_outro_pede_a_nova_ordem():
     from types import SimpleNamespace
     mudancas = []
-    ctl = ui.construir(CONTAS, {}, lambda k, v: mudancas.append((k, v)))
+    contas = _com_tabela_de_baixo()
+    chaves = [ui.chave_conta(p) for p in contas]
+    ctl = ui.construir(contas, {}, lambda k, v: mudancas.append((k, v)))
     alvos = []
 
     def achar(c):
@@ -67,8 +78,8 @@ def test_soltar_um_cartao_em_cima_de_outro_pede_a_nova_ordem():
                 if x is not None and not isinstance(x, (str, int)):
                     achar(x)
     achar(ctl)
-    assert isinstance(alvos[0].content.content, ft.Container) and alvos[0].content.content.width == ui.COL_CONTA   # o cartão todo
+    assert len(alvos) == 3 and alvos[0].content.content.width == ui.COL_CONTA   # cartão inteiro da tabela de baixo
     origem = alvos[0].content                                      # arrastou a 1ª conta...
     e = SimpleNamespace(src_id="x", page=SimpleNamespace(get_control=lambda _id: origem))
     alvos[2].on_accept(e)                                          # ...e soltou na 3ª
-    assert mudancas == [("colunas", [K[1], K[2], K[0]])]
+    assert mudancas == [("colunas", [chaves[1], chaves[2], chaves[0]])]

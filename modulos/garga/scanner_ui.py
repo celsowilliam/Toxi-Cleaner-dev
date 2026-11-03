@@ -158,7 +158,16 @@ def _arrastavel(fazer_cab, p, mover, cartao, altura):
         on_accept=lambda e: mover(getattr(e.page.get_control(e.src_id), "data", None), chave))
 
 
-def _tabela_dados(contas, abrir_url, mover=None):
+def _envolver_arrasto(contas, mover):
+    """Faz cada cartão da tabela de baixo (Windows/Hardware/Voz...) arrastável para trocar a ordem das colunas."""
+    if not mover:
+        return None
+    return lambda i, cartao, altura: _arrastavel(
+        lambda: ft.Text(_nick(contas[i]), size=14, weight=ft.FontWeight.BOLD, color=C.WHITE, max_lines=1,
+                        overflow=ft.TextOverflow.ELLIPSIS), contas[i], mover, cartao, altura)
+
+
+def _tabela_dados(contas, abrir_url):
     def emac(p, chave):
         return (p.get("emac") or {}).get(chave, "")
 
@@ -192,10 +201,7 @@ def _tabela_dados(contas, abrir_url, mover=None):
     if any(p.get("voz") is not None for p in contas):
         alt = ALTURA_INFO + (14 if any(sm.voz_resumo(p)[2] for p in contas) else 0)
         linhas.append((_rot("Voz detectada"), alt, [_celula_voz_resumo(p) for p in contas]))
-    cabs = [_cabecalho_conta(p, abrir_url) for p in contas]
-    envolver = ((lambda i, cartao, altura: _arrastavel(lambda: _cabecalho_conta(contas[i], abrir_url), contas[i], mover,
-                                                       cartao, altura)) if mover else None)
-    return _tabela(cabs, linhas, [bool(p.get("banido")) for p in contas], envolver)
+    return _tabela([_cabecalho_conta(p, abrir_url) for p in contas], linhas, [bool(p.get("banido")) for p in contas])
 
 
 def _linha_item(ln, filtro, contas):
@@ -253,7 +259,7 @@ def _linha_voz(ln, contas):
     return (rotulo, ALTURA_VOZ, celulas)
 
 
-def _secao_voz(contas, estado, ao_mudar):
+def _secao_voz(contas, estado, ao_mudar, mover=None):
     ln_voz = sm.linhas_voz(contas)
     controles = [ft.Text("Contas com voz parecida (detectada pelo EMAC). Menor número = voz mais parecida. Não mostra o áudio.",
                          size=11, color=C.WHITE54)]
@@ -265,11 +271,12 @@ def _secao_voz(contas, estado, ao_mudar):
         controles.append(ft.Container(ft.Text("Nenhuma voz parecida detectada para estas contas.", size=12, color=C.WHITE54),
                                       padding=ft.padding.symmetric(vertical=10, horizontal=4)))
     else:
-        controles.append(_tabela(cabecalhos, [_linha_voz(ln, contas) for ln in ln_voz], [bool(p.get("banido")) for p in contas]))
+        controles.append(_tabela(cabecalhos, [_linha_voz(ln, contas) for ln in ln_voz], [bool(p.get("banido")) for p in contas],
+                                 _envolver_arrasto(contas, mover)))
     return controles
 
 
-def _secao_itens(contas, estado, ao_mudar):
+def _secao_itens(contas, estado, ao_mudar, mover=None):
     filtro = estado["filtro"]
     todas = sm.linhas(contas, filtro, ordem=estado["ordem"]) if filtro != "voz" else []
     batem = [ln for ln in todas if ln.bate]
@@ -295,14 +302,14 @@ def _secao_itens(contas, estado, ao_mudar):
     controles = [ft.Container(height=14), ft.Row([abas, ft.Container(width=40), ordem],
                                                  vertical_alignment=ft.CrossAxisAlignment.CENTER)]
     if filtro == "voz":
-        return controles + [ft.Container(height=6), *_secao_voz(contas, estado, ao_mudar)]
+        return controles + [ft.Container(height=6), *_secao_voz(contas, estado, ao_mudar, mover)]
     controles.append(ft.Container(content=explica, padding=ft.padding.only(left=4, bottom=8)))
     mostrar = batem + (resto[:LIMITE_LINHAS] if estado["tudo"] else [])
     cabecalhos = [ft.Text(_nick(p), size=13, weight=ft.FontWeight.BOLD, color=VERMELHO if p.get("banido") else C.WHITE70,
                           max_lines=1, overflow=ft.TextOverflow.ELLIPSIS) for p in contas]
     if mostrar:
         controles.append(_tabela(cabecalhos, [_linha_item(ln, filtro, contas) for ln in mostrar],
-                                 [bool(p.get("banido")) for p in contas]))
+                                 [bool(p.get("banido")) for p in contas], _envolver_arrasto(contas, mover)))
     else:
         controles.append(ft.Container(ft.Text("Nada em comum entre as contas neste filtro.", size=12, color=C.WHITE54),
                                       padding=ft.padding.symmetric(vertical=10, horizontal=4)))
@@ -351,7 +358,7 @@ def construir(contas, estado, ao_mudar, abrir_url=None, limite=None, copiar=None
         if origem and destino and origem != destino:
             ao_mudar("colunas", mover_coluna(estado.get("colunas"), contas, origem, destino))
 
-    corpo = ft.Column([_tabela_dados(contas, abrir_url, mover), *_secao_itens(contas, estado, ao_mudar)], spacing=4, tight=True)
+    corpo = ft.Column([_tabela_dados(contas, abrir_url), *_secao_itens(contas, estado, ao_mudar, mover)], spacing=4, tight=True)
     tabela = ft.Container(content=ft.Row([corpo], scroll=ft.ScrollMode.AUTO, vertical_alignment=ft.CrossAxisAlignment.START),
                           bgcolor=BG_INPUT, border_radius=14, padding=16)
     return ft.Column([_aviso(contas, limite, copiar), tabela], spacing=12)
