@@ -2172,19 +2172,21 @@ class GargaSheetAPIWorker(threading.Thread):
         self.fila = fila
         self.admin_id = admin_id
         self.ja_enviado = ja_enviado
+        self.externo = 0   # bans que o staff lançou direto na planilha e o software passou a contar
 
     def run(self):
         try:
             self.fila.put(("notificacao_planilha", "Sincronizando placar com os servidores Google..."))
             hoje_txt, hoje_iso = datetime.now().strftime("%d/%m/%Y"), _hoje()
             acao, novo_valor, delta = self._sincronizar(hoje_txt, hoje_iso)
+            extra = f" Contei +{self.externo} lançados por fora na planilha." if self.externo else ""
             if acao == "nada":
-                self.fila.put(("fim_planilha", f"Nada novo para enviar: a planilha já recebeu os {self.ja_enviado} bans de hoje."))
+                self.fila.put(("fim_planilha", f"Nada novo para enviar: a planilha já recebeu os {self.ja_enviado} bans de hoje.{extra}"))
                 return
             if acao == "criada":
-                self.fila.put(("fim_planilha", f"Planilha: linha do dia criada com {novo_valor} (+{delta})."))
+                self.fila.put(("fim_planilha", f"Planilha: linha do dia criada com {novo_valor} (+{delta}).{extra}"))
             else:
-                self.fila.put(("fim_planilha", f"Planilha atualizada: +{delta} (agora {novo_valor})."))
+                self.fila.put(("fim_planilha", f"Planilha atualizada: +{delta} (agora {novo_valor}).{extra}"))
         except Exception as e:
             log.exception("Falha na API do Google Sheets")
             self.fila.put(("erro", f"Falha na API Sheets: {e}"))
@@ -2211,6 +2213,17 @@ class GargaSheetAPIWorker(threading.Thread):
             # Primeiro envio com a lógica nova neste dia: o envio antigo gravava o TOTAL numa linha "BOT AUTO". Isso já
             # está na planilha, então conta como enviado (senão seria somado de novo).
             self.ja_enviado = min(int(self.quantidade), soma_bot_do_dia(linhas, self.nome, hoje))
+        # O que o staff lançou direto na planilha (ban feito por fora) passa a contar no software: a planilha tem mais do
+        # que o software já enviou. A diferença entra no placar e no "já enviado", então nunca é somada de novo.
+        externo = max(0, soma_do_dia(linhas, self.nome, hoje) - self.ja_enviado)
+        if externo:
+            self.ja_enviado += externo
+            self.quantidade = int(self.quantidade) + externo
+            self.externo = externo
+            set_planilha_enviado(self.admin_id, self.nome, self.ja_enviado, hoje_iso)
+            if self.admin_id:
+                s, p = update_local_score(self.admin_id, externo, 0)
+                self.fila.put(("placar", s, p))
         delta = calcular_delta_planilha(self.quantidade, self.ja_enviado)
         if delta == 0:
             set_planilha_enviado(self.admin_id, self.nome, self.quantidade, hoje_iso)
@@ -2218,6 +2231,15 @@ class GargaSheetAPIWorker(threading.Thread):
         acao, novo = somar_na_aba(aba, self.nome, hoje, delta, linhas)
         set_planilha_enviado(self.admin_id, self.nome, self.quantidade, hoje_iso)
         return acao, novo, delta
+
+
+def soma_do_dia(linhas, nome, hoje):
+    """Soma de todas as linhas do dia desta pessoa na planilha, seja quem for que lançou (à mão ou o bot)."""
+    total = 0
+    for row in linhas:
+        if len(row) >= 3 and row[0].strip().lower() == nome.strip().lower() and row[1].strip() == hoje:
+            total += _inteiro_da_celula(row[2])
+    return total
 
 
 def soma_bot_do_dia(linhas, nome, hoje):

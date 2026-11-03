@@ -1402,9 +1402,7 @@ class GargaApp:
         # ajustado à mão): a diferença entre o total de hoje no software e o que já foi enviado.
         admin = self._admin_id()
         ja_enviado = get_planilha_enviado(admin, self.cb_planilha.value)   # None: o worker confere na planilha
-        if ja_enviado is not None and calcular_delta_planilha(total, ja_enviado) == 0:
-            self._toast(f"Nada novo para enviar: a planilha já recebeu os {ja_enviado} bans de hoje.", "warning")
-            return
+        # (mesmo sem novidade no software o worker confere a planilha: bans lançados por fora passam a contar aqui)
         self.btn_planilha.text = "Enviando..."
         self.btn_planilha.disabled = True
         self.page.update()

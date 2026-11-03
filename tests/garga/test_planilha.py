@@ -90,6 +90,9 @@ def planilha(monkeypatch):
     monkeypatch.setattr(core.os.path, "exists", lambda p: True)
     memoria = {}
     monkeypatch.setattr(core, "set_planilha_enviado", lambda admin, nome, total, dia=None: memoria.__setitem__((admin, nome.lower()), total))
+    placar = []
+    monkeypatch.setattr(core, "update_local_score", lambda admin, s, p: placar.append(s) or (sum(placar), 0))
+    aba.placar = placar
     return aba, memoria
 
 
@@ -106,11 +109,11 @@ def _enviar(planilha, total, ja):
 def test_worker_envia_so_a_diferenca_e_lembra_do_total_enviado(planilha):
     aba, memoria = planilha
     ev = _enviar(planilha, total=10, ja=0)
-    assert aba.linhas[1][2] == "11" and memoria[("42", "celso")] == 10
+    assert aba.linhas[1][2] == "11" and memoria[("42", "celso")] == 11   # 10 do software + 1 lançado à mão
     assert any(e[0] == "fim_planilha" and "+10" in e[1] and "agora 11" in e[1] for e in ev)
     aba.linhas[1][2] = "13"                                    # ajuste manual
     ev = _enviar(planilha, total=12, ja=10)
-    assert aba.linhas[1][2] == "15" and memoria[("42", "celso")] == 12
+    assert aba.linhas[1][2] == "15" and memoria[("42", "celso")] == 15
     assert any(e[0] == "fim_planilha" and "+2" in e[1] and "agora 15" in e[1] for e in ev)
 
 
@@ -128,7 +131,7 @@ def test_worker_se_falhar_nao_marca_como_enviado(planilha):
     assert memoria == {} and any(e[0] == "erro" and "não é um número" in e[1] for e in ev)
     aba.linhas[1][2] = "1"                                     # corrigiu na planilha: a próxima tentativa envia a mesma diferença
     _enviar(planilha, total=10, ja=0)
-    assert aba.linhas[1][2] == "11" and memoria[("42", "celso")] == 10
+    assert aba.linhas[1][2] == "11" and memoria[("42", "celso")] == 11   # 10 do software + 1 lançado à mão
 
 
 def test_memoria_local_por_dia_e_pessoa(monkeypatch):
@@ -150,7 +153,7 @@ def test_transicao_envio_antigo_ja_estava_na_planilha_nao_soma_de_novo(planilha)
     aba.linhas = [CAB, ["Kauê", hoje, "13", "Não", ""], ["Celso", hoje, "1", "Não", ""], ["Celso", hoje, "10", "Não", "BOT AUTO"]]
     ev = _enviar(planilha, total=10, ja=None)                       # sem memória local: o worker confere na planilha
     assert [l[2] for l in aba.linhas[1:]] == ["13", "1", "10"]       # nada mudou: os 10 já estavam lá (soma de Celso = 11)
-    assert memoria[("42", "celso")] == 10 and any("Nada novo" in e[1] for e in ev if e[0] == "fim_planilha")
+    assert memoria[("42", "celso")] == 11 and any("Nada novo" in e[1] for e in ev if e[0] == "fim_planilha")
     # depois o software bane mais 2 (total 12): entra só a diferença, na primeira linha do dia da Celso
     aba.linhas[2][2] = "3"                                           # (ajuste manual: 1 -> 3, p. ex.)
     _enviar(planilha, total=12, ja=10)
@@ -160,7 +163,7 @@ def test_transicao_envio_antigo_ja_estava_na_planilha_nao_soma_de_novo(planilha)
 def test_transicao_sem_linha_bot_o_primeiro_envio_soma_tudo(planilha):
     aba, memoria = planilha                                          # só a linha manual (1)
     _enviar(planilha, total=10, ja=None)
-    assert aba.linhas[1][2] == "11" and memoria[("42", "celso")] == 10
+    assert aba.linhas[1][2] == "11" and memoria[("42", "celso")] == 11   # 10 do software + 1 lançado à mão
 
 
 def test_transicao_nunca_considera_enviado_mais_que_o_total_do_software(planilha):
@@ -168,4 +171,32 @@ def test_transicao_nunca_considera_enviado_mais_que_o_total_do_software(planilha
     hoje = aba.linhas[1][1]
     aba.linhas = [CAB, ["Celso", hoje, "50", "Não", "BOT AUTO"]]     # linha do bot maior que o contador local atual
     _enviar(planilha, total=10, ja=None)
-    assert aba.linhas[1][2] == "50" and memoria[("42", "celso")] == 10
+    assert aba.linhas[1][2] == "50" and memoria[("42", "celso")] == 50   # a planilha tem 50: o software passa a contar 50
+
+
+# ---- ban feito por fora e lançado direto na planilha: o software passa a contar, sem somar de novo
+def test_ban_lancado_por_fora_entra_no_software_e_nao_e_contado_de_novo(planilha):
+    aba, memoria = planilha
+    aba.linhas[1][2] = "12"                                    # software e planilha em 12
+    aba.linhas[1][2] = "14"                                    # +2 lançados por fora na planilha
+    ev = _enviar(planilha, total=13, ja=12)                    # o software baniu mais 1 (12 -> 13)
+    assert aba.linhas[1][2] == "15"                            # 14 da planilha + só o 1 novo
+    assert memoria[("42", "celso")] == 15 and aba.placar == [2]   # placar do software ganha os 2 de fora
+    assert any(e[0] == "placar" and e[1] == 2 for e in ev)
+    assert any(e[0] == "fim_planilha" and "+2 lançados por fora" in e[1] for e in ev)
+    ev = _enviar(planilha, total=15, ja=15)                    # enviar de novo: nada muda e nada é recontado
+    assert aba.linhas[1][2] == "15" and aba.placar == [2] and memoria[("42", "celso")] == 15
+
+
+def test_planilha_menor_que_o_software_nao_diminui_nada(planilha):
+    aba, memoria = planilha
+    aba.linhas[1][2] = "10"
+    _enviar(planilha, total=12, ja=12)                         # alguém baixou o valor na planilha
+    assert aba.linhas[1][2] == "10" and aba.placar == [] and memoria[("42", "celso")] == 12
+
+
+def test_sem_linha_do_dia_o_bot_cria(planilha):
+    aba, memoria = planilha
+    aba.linhas = [CAB]
+    _enviar(planilha, total=3, ja=0)
+    assert aba.linhas[1][2:] == ["3", "Não", "BOT AUTO"] and aba.placar == []
