@@ -341,9 +341,9 @@ def test_resumo_texto_traz_contas_vinculos_ban_e_voz_sem_links_de_audio():
     media["voz"] = [par]
     next(c for c in contas if c["nick"] == "Nova")["voz"] = [dict(par, score=0.23)]   # duas contas com a mesma voz parecida
     texto = sm.resumo_texto(contas)
-    for esperado in ("Contas analisadas: 3", "- Media:", "BANIDA Toxicidade em 24/10/2026", "Windows em comum:", "QPEK93AA211F9BB72910A71BE1",
-                     "Media (14/10/2024)", "Nova (24/10/2026)", "Nome de PC em comum:", "DESKTOP-5NVQ4B4", "Voz parecida"):
+    for esperado in ("3 contas", "- Media (GC", "BANIDA Toxicidade", "Em comum:", "Windows", "Nome do PC", "Voz 1"):
         assert esperado in texto, esperado
+    assert len(texto.splitlines()) == 5 and len(texto) < 400   # enxuto: uma linha por conta + o que dividem
     assert "http" not in texto
     copiado = []
     tela = " | ".join(_textos(scanner_ui.construir(contas, {}, lambda k, v: None, copiar=lambda: copiado.append(1))))

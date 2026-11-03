@@ -522,7 +522,8 @@ class GargaApp:
     # ==========================================
 
     def _layout_scanner(self):
-        busca = ft.Column([
+        # A entrada (IDs, limite, Iniciar) recolhe sozinha ao pesquisar; "Nova pesquisa" a reabre (sem rolar a tela).
+        self.entrada_scan = ft.Column([
             _rotulo("IDS OU URLS"),
             self.txt_ids,
             ft.Container(height=2),
@@ -530,9 +531,16 @@ class GargaApp:
                 ft.Row([ft.Text("Limite de contas", size=13, color=C.WHITE70), self.txt_limite], spacing=10),
                 self.btn_iniciar,
             ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        ], spacing=8)
+        self.btn_nova_pesquisa = ft.TextButton("Nova pesquisa", icon=ft.Icons.EXPAND_MORE_ROUNDED, visible=False,
+                                               on_click=lambda e: self._recolher_busca(False),
+                                               tooltip="Mostra de novo os campos para pesquisar outros jogadores")
+        busca = ft.Column([
+            self.entrada_scan,
             ft.Container(height=4),
-            ft.Row([ft.Text("Status", size=12, color=C.WHITE54), self.lbl_status],
-                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            ft.Row([ft.Row([ft.Text("Status", size=12, color=C.WHITE54), self.btn_nova_pesquisa], spacing=12,
+                           vertical_alignment=ft.CrossAxisAlignment.CENTER), self.lbl_status],
+                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             self.barra_scan,
         ], spacing=8)
         return ft.Container(
@@ -545,6 +553,17 @@ class GargaApp:
             ], scroll=ft.ScrollMode.ADAPTIVE, spacing=14),
             padding=0,
         )
+
+    def _recolher_busca(self, recolher):
+        """Recolhe (ou reabre) IDs/limite/Iniciar; o status e a barra continuam à vista."""
+        if not hasattr(self, "entrada_scan"):   # layout ainda não montado
+            return
+        self.entrada_scan.visible = not recolher
+        self.btn_nova_pesquisa.visible = recolher
+        try:
+            self.page.update()
+        except Exception:
+            pass
 
     def _painel_nuvem(self):
         return ft.Container(
@@ -1018,7 +1037,9 @@ class GargaApp:
         self._btn_iniciar_estado(TXT_BTN_SCAN_OCUPADO, ft.Icons.HOURGLASS_BOTTOM_ROUNDED, True)
         self.lbl_status.value = "A preparar terreno para nova análise..."
         self.barra_scan.value = 0
+        self._recolher_busca(True)
         self.resultados.clear()
+        self.estado_scan.pop("colunas", None)   # nova busca: colunas na ordem de sempre
         self.matrix.controls = [self._estado_vazio_scan()]
         self.page.update()
 
@@ -1054,7 +1075,7 @@ class GargaApp:
     def _mudar_scan(self, chave, valor):
         """Filtro, ordem, "só o que bate" e "mostrar mais" da matriz: muda e redesenha só a matriz."""
         self.estado_scan[chave] = valor
-        if chave != "tudo":
+        if chave not in ("tudo", "colunas"):
             self.estado_scan["tudo"] = False
         self._renderizar_resultados()
         try:

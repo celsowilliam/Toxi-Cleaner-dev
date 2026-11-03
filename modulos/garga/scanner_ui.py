@@ -47,6 +47,31 @@ def _nick(p):
     return p.get("nick") if p.get("nick") not in (None, "", "-") else p.get("steam_id", "?")
 
 
+def chave_conta(p):
+    """Identifica a conta na matriz (Steam64, senão ID da GC): é o que guarda a ordem das colunas."""
+    for campo in ("steam_id", "gc_id"):
+        if p.get(campo) not in (None, "", sm.SEM):
+            return str(p[campo])
+    return str(p.get("nick") or "?")
+
+
+def ordenar_colunas(contas, ordem):
+    """Aplica a ordem escolhida pelo staff (lista de chaves). Conta fora da lista fica depois, na ordem de sempre."""
+    pos = {c: i for i, c in enumerate(ordem or [])}
+    return sorted(contas, key=lambda p: pos.get(chave_conta(p), len(pos)))
+
+
+def mover_coluna(ordem, contas, origem, destino):
+    """Nova ordem depois de soltar a coluna `origem` em cima da coluna `destino`: ela assume o lugar do destino."""
+    chaves = [chave_conta(p) for p in ordenar_colunas(contas, ordem)]
+    if origem == destino or origem not in chaves or destino not in chaves:
+        return chaves
+    alvo = chaves.index(destino)
+    chaves.remove(origem)
+    chaves.insert(alvo, origem)
+    return chaves
+
+
 def _url_perfil(p):
     return f"https://gamersclub.com.br/player/{p['gc_id']}" if p.get("gc_id") not in (None, "", sm.SEM) else None
 
@@ -117,7 +142,19 @@ def _celula_voz_resumo(p):
                    ALTURA_INFO + (14 if confirmados else 0), dica=dica)
 
 
-def _tabela_dados(contas, abrir_url):
+def _arrastavel(fazer_cab, p, mover):
+    """Cabeçalho que dá para segurar e soltar em cima de outra coluna para trocar a ordem (`fazer_cab` cria uma cópia
+    do cabeçalho: o mesmo controle não pode estar em três lugares)."""
+    chave = chave_conta(p)
+    return ft.DragTarget(
+        group="coluna_scanner",
+        content=ft.Draggable(group="coluna_scanner", data=chave, content=fazer_cab(),
+                             content_feedback=ft.Container(fazer_cab(), bgcolor=BG_CARD, border_radius=8, padding=8, opacity=0.9),
+                             content_when_dragging=ft.Container(fazer_cab(), opacity=0.3)),
+        on_accept=lambda e: mover(getattr(e.page.get_control(e.src_id), "data", None), chave))
+
+
+def _tabela_dados(contas, abrir_url, mover=None):
     def emac(p, chave):
         return (p.get("emac") or {}).get(chave, "")
 
@@ -151,7 +188,11 @@ def _tabela_dados(contas, abrir_url):
     if any(p.get("voz") is not None for p in contas):
         alt = ALTURA_INFO + (14 if any(sm.voz_resumo(p)[2] for p in contas) else 0)
         linhas.append((_rot("Voz detectada"), alt, [_celula_voz_resumo(p) for p in contas]))
-    return _tabela([_cabecalho_conta(p, abrir_url) for p in contas], linhas, [bool(p.get("banido")) for p in contas])
+    if mover:
+        cabs = [_arrastavel(lambda p=p: _cabecalho_conta(p, abrir_url), p, mover) for p in contas]
+    else:
+        cabs = [_cabecalho_conta(p, abrir_url) for p in contas]
+    return _tabela(cabs, linhas, [bool(p.get("banido")) for p in contas])
 
 
 def _linha_item(ln, filtro, contas):
@@ -301,7 +342,13 @@ def construir(contas, estado, ao_mudar, abrir_url=None, limite=None, copiar=None
     if not contas:
         return ft.Column([])
     estado = {**ESTADO_PADRAO, **(estado or {})}
-    corpo = ft.Column([_tabela_dados(contas, abrir_url), *_secao_itens(contas, estado, ao_mudar)], spacing=4, tight=True)
+    contas = ordenar_colunas(contas, estado.get("colunas"))
+
+    def mover(origem, destino):
+        if origem and destino and origem != destino:
+            ao_mudar("colunas", mover_coluna(estado.get("colunas"), contas, origem, destino))
+
+    corpo = ft.Column([_tabela_dados(contas, abrir_url, mover), *_secao_itens(contas, estado, ao_mudar)], spacing=4, tight=True)
     tabela = ft.Container(content=ft.Row([corpo], scroll=ft.ScrollMode.AUTO, vertical_alignment=ft.CrossAxisAlignment.START),
                           bgcolor=BG_INPUT, border_radius=14, padding=16)
     return ft.Column([_aviso(contas, limite, copiar), tabela], spacing=12)
