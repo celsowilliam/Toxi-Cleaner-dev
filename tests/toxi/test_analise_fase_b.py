@@ -14,7 +14,7 @@ from tests.toxi import test_antecedentes_card as card
 
 def _p(n=3, **kw):
     dados = dict(DADOS, jogadores=[{"id": str(100 + i), "nick": f"N{i}"} for i in range(n)])
-    return ap.construir_painel(5, dados, lambda: "Celso", {}, lambda x: None, **kw)
+    return ap.construir_painel(5, dados, lambda: "Celso", {}, lambda x: None, **{"hoje": HOJE, **kw})
 
 
 def test_segmentos_tem_uma_cor_por_acao_e_clique_chama_on_change():

@@ -265,6 +265,11 @@ def extrair_id_limpo(texto):
     return None
 
 
+def eh_id_steam(valor):
+    """True se o ID é um Steam64 (a URL do painel EMAC traz esse, não o ID da GC)."""
+    return bool(_RE_STEAM.fullmatch(str(valor or "").strip()))
+
+
 def parse_data_hw(texto):
     """Converte a data de hardware (dois formatos aceitos) em datetime, ou None."""
     if not texto:
@@ -1116,6 +1121,11 @@ class GargaWorker(threading.Thread):
         self.evento_login = evento_login
         self.busca_profunda = busca_profunda
         self.limite = int(limite or 0)
+        # Regra: com 2 ou mais IDs informados, só eles são lidos (o limite de contas e as contas ligadas não entram);
+        # o limite só vale quando há um único ID, para achar as contas ligadas a ele.
+        self.so_informados = len(self.ids) >= 2
+        if self.so_informados:
+            self.limite = 0
         self.invisivel = invisivel
         self.timeout_base = 4000 if (os.cpu_count() or 2) >= 8 else 8000
         self._liberado = None  # asyncio.Event: fica limpo enquanto há um login pendente
@@ -1319,7 +1329,7 @@ class GargaWorker(threading.Thread):
             return []
 
     def _enfileirar(self, fila, processados, lid):
-        if lid in processados or lid in self._vistos:
+        if self.so_informados or lid in processados or lid in self._vistos:
             return
         if self.limite and len(processados) + fila.qsize() >= self.limite:
             return
@@ -1511,6 +1521,7 @@ class GargaEnforcer(threading.Thread):
         # dados extras que vão junto de cada registro do histórico na nuvem (ex.: origem "analise", report, quem operou)
         self.contexto = dict(contexto or {})
 
+        self._exibir = {}   # ID da GC -> ID como o staff digitou (Steam64 da URL do painel), para a tela reconhecer o alvo
         self.stats = {"smurfs": 0, "principais": 0}
         self.smurfs_executadas = []
         self._ctx = None
@@ -1524,15 +1535,19 @@ class GargaEnforcer(threading.Thread):
         if not _tentar_reservar_navegador(self.fila):
             return
         try:
-            plano = self._montar_plano() + self._passo_resultado_final()
+            tem_steam = bool(self._ids_steam())
+            plano = None if tem_steam else self._montar_plano() + self._passo_resultado_final()
             with sync_playwright() as p:
                 self._ctx = self._abrir(p, headless=False, args=_args_navegador(self.invisivel))
                 try:
+                    if tem_steam:   # URL do painel (Steam64): descobre a conta da GC antes de montar o plano
+                        self._resolver_ids_steam(p)
+                        plano = self._montar_plano() + self._passo_resultado_final()
                     self._executar_plano(p, plano)
                 finally:
                     _fechar(self._ctx)
 
-            principal = self.main_id if self.modo in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO, MODO_INVERSAO) else "Vários"
+            principal = self._exibir.get(self.main_id, self.main_id) if self.modo in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO, MODO_INVERSAO) else "Vários"
             self.fila.put(("fim_ban", self.stats["smurfs"], self.stats["principais"], principal, self.smurfs_executadas))
         except NavegadorFechado:
             self.fila.put(("erro", "Operação abortada: navegador fechado."))
@@ -1546,7 +1561,45 @@ class GargaEnforcer(threading.Thread):
             _liberar_navegador()
 
     def _alvo(self, id_, estado, detalhe=""):
-        self.fila.put(("alvo", id_, estado, detalhe))
+        self.fila.put(("alvo", self._exibir.get(id_, id_), estado, detalhe))
+
+    def _ids_steam(self):
+        """Steam64 entre os IDs da operação (principal, alvos e reportante), sem repetir."""
+        ids = [self.main_id, *self.smurfs_ids, *self.nivel_por_alvo, self.toxicidade.get("reportante_id")]
+        return list(dict.fromkeys(i for i in ids if i and eh_id_steam(i)))
+
+    def _resolver_ids_steam(self, p):
+        """O staff pode colar a URL do painel (ac.gcsys.ws/panel/user/<Steam64>) em vez da URL da GC. A punição é na
+        página do membro da GC, então cada Steam64 é traduzido para o ID da GC lendo o EMAC (só leitura). Se alguma
+        conta não for achada, nada é aplicado."""
+        mapa = {}
+        for steam in self._ids_steam():
+            self.fila.put(("progresso_ban", f"Procurando a conta da GC do Steam {steam}...", 0, 1))
+            pagina = self._pagina()
+            while True:
+                try:
+                    self._ir_para(pagina, f"{EMAC_BASE}/user/{steam}")
+                    break
+                except SessaoExpirada as e:
+                    self._ctx = self._relogin(p, self._ctx, e.args[0] if e.args else GC_BASE)
+                    pagina = self._pagina()
+            try:
+                pagina.wait_for_function("document.querySelectorAll('.card-body .mb-2 span.text-muted').length > 0", timeout=8000)
+            except Exception:
+                pass
+            gc = str((pagina.evaluate(JS_EMAC_COMPLETO) or {}).get("gc_id") or "")
+            if not gc.isdigit():
+                raise RuntimeError(f"Não achei a conta da GC do Steam {steam} no painel. Nada foi aplicado.")
+            mapa[steam] = gc
+        if not mapa:
+            return
+        troca = lambda i: mapa.get(i, i)
+        self._exibir = {gc: steam for steam, gc in mapa.items()}
+        self.main_id = troca(self.main_id)
+        self.smurfs_ids = [troca(i) for i in self.smurfs_ids]
+        self.nivel_por_alvo = {troca(k): v for k, v in self.nivel_por_alvo.items()}
+        if self.toxicidade.get("reportante_id"):
+            self.toxicidade["reportante_id"] = troca(self.toxicidade["reportante_id"])
 
     def _passo_resultado_final(self):
         """O resultado do report entra como o último passo do plano (mesmo navegador, sem reabrir)."""
