@@ -76,3 +76,4 @@ backup_cofre/
 equipe_servidor.json
 # Servidor da equipe injetado só no build de produção (tools/gerar_servidor_build.py)
 toxigarga_core/cofre/servidor_build.py
+punicoes_aplicadas.json
