@@ -45,7 +45,7 @@ class _Pagina:
         pass
 
     def evaluate(self, js):
-        return {"gc_id": self.gcs.get(self.atual, "Não encontrado")}
+        return {"gc_id": self.gcs.get(self.atual, "Não encontrado"), "steam": self.atual}
 
 
 def _motor(monkeypatch, gcs, **k):

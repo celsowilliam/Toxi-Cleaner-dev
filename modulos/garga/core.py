@@ -21,6 +21,7 @@ import re
 import sys
 import threading
 import time
+from urllib.parse import urlsplit
 from datetime import datetime
 
 from .nucleo import criar_config
@@ -617,6 +618,19 @@ def _pagina_inexistente(texto, titulo):
     return "rushando sem direção" in texto or "404" in titulo or "não encontrada" in titulo
 
 
+def _url_e_do_alvo(url_atual, alvo):
+    """True se a URL tem o ID do alvo inteiro. Um pedaço não vale: o ID 186184 está "dentro" de 1861849 (outro jogador
+    ou outro report), e agir nessa página seria agir no alvo errado."""
+    caminho = urlsplit(str(url_atual)).path.lower()     # só o caminho: ?ref=186184 e #186184 não provam nada
+    return bool(re.search(rf"(?<![0-9a-z]){re.escape(str(alvo).lower())}(?![0-9a-z])", caminho))
+
+
+def numero_do_report(texto):
+    """Número do report que a página de análise mostra no título ("ANALISANDO REPORT ID 186184"), ou None."""
+    m = re.search(r"analisando report id\D{0,4}(\d+)", " ".join(str(texto or "").lower().split()))
+    return m.group(1) if m else None
+
+
 def _precisa_login(titulo, url, texto):
     if "um momento" in titulo or "entrar" in titulo:
         return True
@@ -685,6 +699,10 @@ def pares_de_voz(steam, resposta):
 def aplicar_emac(jogador, dados):
     """Copia o que foi lido do EMAC para o jogador: nick/nome/GC, `emac` (contas, PCs, HWIDs com datas, IPs, notas) e o
     `hw`/`hw_dates` de sempre (tipo -> valores; valor -> primeira data). Devolve os Steam das outras contas ligadas."""
+    vista = _RE_STEAM.search(str(dados.get("steam") or ""))
+    if vista and _RE_STEAM.fullmatch(str(jogador.get("steam_id") or "")) and vista.group(1) != jogador["steam_id"]:
+        log.warning("EMAC abriu o Steam %s em vez de %s: dados descartados", vista.group(1), jogador["steam_id"])
+        return []
     for campo in ("nick", "nome"):
         if dados.get(campo) and dados[campo] != "-":
             jogador[campo] = dados[campo]
@@ -806,7 +824,7 @@ DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 DRIVE_PASTA_NOME = "Provas Garga Intel"
 
 
-def _credenciais_drive():
+def _credenciais_drive(interativo=True):
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
@@ -817,6 +835,8 @@ def _credenciais_drive():
         return creds
     if creds and creds.refresh_token:
         creds.refresh(Request())
+    elif not interativo:
+        raise RuntimeError("Drive das provas não conectado neste computador")
     else:
         flow = InstalledAppFlow.from_client_secrets_file(OAUTH_CLIENT_PATH, [DRIVE_SCOPE])
         creds = flow.run_local_server(port=0)
@@ -842,11 +862,12 @@ def _pasta_drive(headers):
     return resp.json()["id"]
 
 
-def _enviar_drive(caminho):
-    """Envia o print à pasta do Drive e devolve o link público (qualquer pessoa com o link vê)."""
+def _enviar_drive(caminho, interativo=True):
+    """Envia o print à pasta do Drive e devolve o link público (qualquer pessoa com o link vê). Sem `interativo`, nunca
+    abre a tela de login do Google: um robô rodando sozinho ficaria preso nela."""
     import requests
 
-    creds = _credenciais_drive()
+    creds = _credenciais_drive(interativo)
     headers = {"Authorization": f"Bearer {creds.token}"}
     pasta_id = _pasta_drive(headers)
     nome = os.path.basename(caminho)
@@ -1301,6 +1322,11 @@ class GargaWorker(threading.Thread):
             log.exception("Erro no painel admin (GC %s)", gc)
             return
 
+        if (_RE_STEAM.fullmatch(str(d.get("steam_id") or "")) and _RE_STEAM.fullmatch(jogador["steam_id"])
+                and d["steam_id"] != jogador["steam_id"]):
+            log.warning("Painel admin da GC %s mostra o Steam %s, não %s: dados descartados", gc, d["steam_id"], jogador["steam_id"])
+            return
+
         for campo in ("email", "criado_em", "horas_cs", "titular_pagamento"):
             if d[campo] != "-":
                 jogador[campo] = d[campo]
@@ -1503,7 +1529,9 @@ class GargaEnforcer(threading.Thread):
         self._falhas = 0
         self.modo = modo
         self.main_id = main_id
-        self.smurfs_ids = list(smurfs_ids)
+        self.smurfs_ids = list(dict.fromkeys(smurfs_ids))   # o mesmo ID duas vezes não pune duas vezes
+        self._feitas = {}             # (alvo, registro) -> índices das ações já feitas (um passo refeito após o relogin não repete)
+        self._mensagens_enviadas = {}   # alvo -> caminho do print do alerta que JÁ foi enviado
         self.obs_principal = (obs_principal or "").strip()
         self.obs_smurfs = (obs_smurfs or "").strip()
         self.admin_id = admin_id
@@ -1587,16 +1615,25 @@ class GargaEnforcer(threading.Thread):
                 pagina.wait_for_function("document.querySelectorAll('.card-body .mb-2 span.text-muted').length > 0", timeout=8000)
             except Exception:
                 pass
-            gc = str((pagina.evaluate(JS_EMAC_COMPLETO) or {}).get("gc_id") or "")
+            dados = pagina.evaluate(JS_EMAC_COMPLETO) or {}
+            vista = _RE_STEAM.search(str(dados.get("steam") or ""))
+            if not vista or vista.group(1) != steam:    # falha fechada: sem o Steam da página igual ao pedido, nada é aplicado
+                raise RuntimeError(f"O painel não confirmou o Steam {steam} (mostrou {vista.group(1) if vista else 'nenhum'}). "
+                                   "Nada foi aplicado.")
+            gc = str(dados.get("gc_id") or "")
             if not gc.isdigit():
                 raise RuntimeError(f"Não achei a conta da GC do Steam {steam} no painel. Nada foi aplicado.")
             mapa[steam] = gc
         if not mapa:
             return
         troca = lambda i: mapa.get(i, i)
+        principal, smurfs = troca(self.main_id), [troca(i) for i in self.smurfs_ids]
+        # Steam64 e ID da GC digitados podem ser a MESMA conta: não vira dois alvos nem principal que também é smurf
+        if len(set(smurfs)) != len(smurfs) or (principal and principal in smurfs):
+            raise RuntimeError("Duas contas informadas são a mesma conta da GC. Nada foi aplicado.")
         self._exibir = {gc: steam for steam, gc in mapa.items()}
-        self.main_id = troca(self.main_id)
-        self.smurfs_ids = [troca(i) for i in self.smurfs_ids]
+        self.main_id = principal
+        self.smurfs_ids = smurfs
         self.nivel_por_alvo = {troca(k): v for k, v in self.nivel_por_alvo.items()}
         if self.toxicidade.get("reportante_id"):
             self.toxicidade["reportante_id"] = troca(self.toxicidade["reportante_id"])
@@ -1779,8 +1816,11 @@ class GargaEnforcer(threading.Thread):
     def _executar_alvo(self, alvo, acoes, info, atual, total):
         self.fila.put(("progresso_ban", f"Aplicando em {alvo}...", atual, total))
         pagina = self._pagina()
+        feitas = self._feitas.setdefault((alvo, info["registro"]), set())   # o ID de um jogador pode ser igual ao de um report
         try:
-            for acao in acoes:
+            for i, acao in enumerate(acoes):
+                if i in feitas:     # passo refeito após o relogin: o que já foi feito não se repete
+                    continue
                 if acao["tipo"] == "desbanir":
                     resultado = self._desbanir(pagina, alvo)
                 elif acao["tipo"] == "ban":
@@ -1795,6 +1835,7 @@ class GargaEnforcer(threading.Thread):
                     resultado = self._aplicar_punicao(pagina, alvo, acao)
                 if resultado:
                     return resultado
+                feitas.add(i)
         except (SessaoExpirada, NavegadorFechado):
             raise
         except Exception as e:
@@ -1904,24 +1945,27 @@ class GargaEnforcer(threading.Thread):
 
     def _enviar_mensagem(self, pagina, alvo, acao):
         """Abre a mensagem pelo botão de envelope da página do jogador e envia o alerta."""
-        self._ir_para(pagina, f"{GC_BASE}/player/{alvo}")
-        envelope = pagina.locator("a:has(i.fa-envelope)").first
-        envelope.wait_for(state="attached", timeout=4000)
-        _clicar(envelope)
-        pagina.locator("#enviarMensagem").wait_for(state="visible", timeout=8000)
-        _preencher(pagina, "#enviarMensagem input[name='subject']", acao["assunto"])
-        _preencher(pagina, "#enviarMensagem textarea[name='message']", acao["texto"])
-        # Print da janela do pop-up já preenchida, antes de enviar: é a prova do que foi mandado
-        caminho = os.path.join(PRINTS_DIR, nome_arquivo_print(alvo))
-        try:
-            preparar_e_capturar_modal(pagina, caminho, acao["texto"], acao["assunto"], fora_da_tela=self.invisivel)
-        except ErroCaptura as e:
-            # Não envia sem a prova: o alerta só vale se o print saiu completo
-            raise RuntimeError(f"Alerta NÃO enviado: não foi possível tirar o print ({e}).") from e
-        _clicar(pagina.locator("#enviarMensagem .enviar-mensagem-btn").first)
-        # Só conta como enviado quando o site confirmar
-        pagina.locator(".enviar-success-content").wait_for(state="visible", timeout=10000)
-        _parar(pagina)
+        caminho = self._mensagens_enviadas.get(alvo)
+        if caminho is None:     # se o passo for refeito depois do relogin, a mensagem não é enviada de novo
+            self._ir_para(pagina, f"{GC_BASE}/player/{alvo}")
+            envelope = pagina.locator("a:has(i.fa-envelope)").first
+            envelope.wait_for(state="attached", timeout=4000)
+            _clicar(envelope)
+            pagina.locator("#enviarMensagem").wait_for(state="visible", timeout=8000)
+            _preencher(pagina, "#enviarMensagem input[name='subject']", acao["assunto"])
+            _preencher(pagina, "#enviarMensagem textarea[name='message']", acao["texto"])
+            # Print da janela do pop-up já preenchida, antes de enviar: é a prova do que foi mandado
+            caminho = os.path.join(PRINTS_DIR, nome_arquivo_print(alvo))
+            try:
+                preparar_e_capturar_modal(pagina, caminho, acao["texto"], acao["assunto"], fora_da_tela=self.invisivel)
+            except ErroCaptura as e:
+                # Não envia sem a prova: o alerta só vale se o print saiu completo
+                raise RuntimeError(f"Alerta NÃO enviado: não foi possível tirar o print ({e}).") from e
+            _clicar(pagina.locator("#enviarMensagem .enviar-mensagem-btn").first)
+            # Só conta como enviado quando o site confirmar
+            pagina.locator(".enviar-success-content").wait_for(state="visible", timeout=10000)
+            _parar(pagina)
+            self._mensagens_enviadas[alvo] = caminho
         self._registrar_print(pagina, alvo, acao, caminho)
         return None
 
@@ -1965,6 +2009,13 @@ class GargaEnforcer(threading.Thread):
         log.info("Resultado do report %s: abrindo %s (resultado %r)", report_id, acao["url"], acao["resultado"])
         self._ir_para(pagina, acao["url"])
         sel, campo, opcoes, _, _ = self._ler_formulario_resultado(pagina)
+        try:        # a GC pode abrir outro report na URL pedida: só grava se o título da página for deste report
+            aberto = numero_do_report(pagina.inner_text("body", timeout=5000))
+        except Exception:
+            aberto = None
+        if aberto != str(report_id):
+            return ("falhou", f"A página aberta não é o report #{report_id} "
+                              f"({'mostra o #' + aberto if aberto else 'não mostra o número do report'}). Nada foi salvo")
         log.info("Resultado do report %s: opções do dropdown %s", report_id, opcoes)
         escolha = escolher_opcao_resultado(opcoes, acao["resultado"])
         if escolha is None:
@@ -2085,7 +2136,7 @@ class GargaEnforcer(threading.Thread):
                 raise NavegadorFechado() from e
             log.warning("Falha ao abrir %s: %s", url, e)
 
-        alvo = url.rstrip("/").split("/")[-1].lower()
+        alvo = urlsplit(url).path.rstrip("/").split("/")[-1].lower()
         erros = 0
         espera = ESPERA_ESTABILIZAR_INICIAL
         while True:
@@ -2093,7 +2144,7 @@ class GargaEnforcer(threading.Thread):
             espera = 2500   # se precisou repetir (redirecionamento/erro), volta à pausa longa de antes
             try:
                 url_atual = pagina.url.lower()
-                if alvo not in url_atual and not any(t in url_atual for t in ("login", "auth")):
+                if not _url_e_do_alvo(url_atual, alvo) and not any(t in url_atual for t in ("login", "auth")):
                     # Redirecionamento inesperado: nunca age numa página que não é a do alvo
                     erros += 1
                     if erros > 5:
