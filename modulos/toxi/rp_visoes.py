@@ -415,7 +415,6 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
     card_envio_p = cartao(ft.Row([
         dd_motivo_p,
         lbl_notifica_p,
-        ft.Container(expand=True),
         botao_contorno("Preencher quem perdeu", ft.Icons.UNDO_ROUNDED, preencher_perdedores,
                        "Preenche com o oposto do que cada perdedor perdeu"),
         botao_contorno("Limpar", ft.Icons.CLEAR_ALL_ROUNDED, limpar_campos, "Esvazia todos os campos"),
