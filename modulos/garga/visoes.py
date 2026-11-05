@@ -6,8 +6,8 @@ Não toca em janela, tema, título nem faz page.add: só devolve controles. O do
 Visões: Scanner, Punição (garga.enforcement), Registros (+ `garga.config`, painel da página
 Configurações com o Modo Fantasma, `secao_config=True`, sem scroll/expand nem título próprio).
 
-Toxicidade e Alerta NÃO são mais visões: são modos do formulário de Punição, escolhidos no dropdown
-'AUTOMAÇÃO DE PUNIÇÕES' (ids garga.toxicidade e garga.alerta deixaram de existir).
+Punição é um grupo do menu (Smurf, Compartilhamento, Toxicidade e Alerta). O formulário é um só: a visão
+garga.enforcement tem a tela e as outras usam `tela_de` para abri-la já no tipo certo.
 """
 import flet as ft
 
@@ -32,11 +32,18 @@ except ImportError:  # pragma: no cover - fora do app unificado
         acao: Optional[Callable[[], None]] = None
         secao_config: bool = False
         dica: str = ""
+        grupo_menu: str = ""
+        icone_grupo: Any = None
+        tela_de: str = ""
         aba_de: str = ""
         rotulo_aba: str = ""
         icone_aba: Any = None
         ordem_aba: int = 0
         badge: Optional[Callable[[], Optional[int]]] = None
+
+
+GRUPO_PUNICAO = "Punição"
+TELA_PUNICAO = "garga.enforcement"
 
 
 def criar_visoes(page: ft.Page, ctx=None):
@@ -48,14 +55,19 @@ def criar_visoes(page: ft.Page, ctx=None):
     fechar = app.encerrar  # idempotente: pode ser chamado por qualquer visão
     historico = historico_equipe.construir(page)
 
+    def tipo_de_punicao(vid, categoria, icone, dica):
+        return Visao(vid, categoria, icone, ft.Container(), ao_mostrar=lambda: app.cb_modo.ir_para(categoria),
+                     tela_de=TELA_PUNICAO, grupo_menu=GRUPO_PUNICAO, icone_grupo=ft.Icons.GAVEL, dica=dica)
+
     visoes = [
         Visao("garga.scanner", "Scanner", ft.Icons.RADAR, app.controle_scanner(),
               ao_fechar=fechar, ocupado=app.ocupado_scanner, dica="Varredura OSINT e análise de hardware"),
-        # Uma tela só: o modo (Ban por Smurf, Compartilhamento, Inversão, Toxicidade, Alerta) é escolhido
-        # no dropdown 'AUTOMAÇÃO DE PUNIÇÕES' do formulário.
-        Visao("garga.enforcement", "Punição", ft.Icons.GAVEL, app.controle_enforcement(),
-              ao_fechar=fechar, ocupado=app.ocupado_enforcement,
-              dica="Ban por smurf, compartilhamento, inversão, toxicidade e alerta"),
+        Visao(TELA_PUNICAO, "Smurf", ft.Icons.PERSON_OFF_ROUNDED, app.controle_enforcement(),
+              ao_mostrar=lambda: app.cb_modo.ir_para("Smurf"), ao_fechar=fechar, ocupado=app.ocupado_enforcement,
+              grupo_menu=GRUPO_PUNICAO, icone_grupo=ft.Icons.GAVEL, dica="Banir smurfs e inverter punição"),
+        tipo_de_punicao("garga.compartilhamento", "Compartilhamento", ft.Icons.PEOPLE_ROUNDED, "Punir contas compartilhadas"),
+        tipo_de_punicao("garga.toxicidade", "Toxicidade", ft.Icons.WARNING_AMBER_ROUNDED, "Cartão ou ban por toxicidade"),
+        tipo_de_punicao("garga.alerta", "Alerta", ft.Icons.MAIL_OUTLINE_ROUNDED, "Mandar alerta ao jogador"),
         Visao("garga.registros", "Registros", ft.Icons.FOLDER_OPEN, app.controle_registros(),
               ao_fechar=fechar, dica="Placar na nuvem, sessão e links"),
         # O histórico da equipe é aba da página "Histórico" do shell (sem item próprio no menu).

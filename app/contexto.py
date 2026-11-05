@@ -31,6 +31,7 @@ class Visao:
     dica: str = ""                                    # tooltip do item de menu
     grupo_menu: str = ""                              # visões com o mesmo grupo viram UM item com sub-opções
     icone_grupo: Any = None                           # ícone do item do grupo (padrão: o da primeira visão)
+    tela_de: str = ""                                 # item de menu que abre a tela de outra visão; o ao_mostrar ajusta o conteúdo
     # Aba de uma página do shell (ex.: aba_de="historico"): sem item próprio no menu; a tela aparece como aba
     # da página e o id continua valendo em mostrar(id). `badge` devolve um número (ou None) para o contador.
     aba_de: str = ""

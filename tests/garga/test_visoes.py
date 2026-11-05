@@ -60,18 +60,22 @@ def app_stub(monkeypatch):
 def test_criar_visoes_contrato_e_ordem(app_stub):
     page = app_stub
     vs = visoes.criar_visoes(page, ctx=None)
-    assert [v.id for v in vs] == ["garga.scanner", "garga.enforcement", "garga.registros", "garga.historico", "garga.config"]
-    assert [v.rotulo for v in vs[:4]] == ["Scanner", "Punição", "Registros", "Histórico da equipe"]
+    assert [v.id for v in vs] == ["garga.scanner", "garga.enforcement", "garga.compartilhamento", "garga.toxicidade", "garga.alerta",
+                                  "garga.registros", "garga.historico", "garga.config"]
+    assert [v.rotulo for v in vs[:7]] == ["Scanner", "Smurf", "Compartilhamento", "Toxicidade", "Alerta", "Registros",
+                                          "Histórico da equipe"]
     assert all(isinstance(v.controle, ft.Control) and v.icone for v in vs)
-    assert vs[4].secao_config is True and not any(v.secao_config for v in vs[:4])
-    assert vs[3].ao_mostrar is not None   # o histórico carrega da nuvem ao abrir
+    assert vs[7].secao_config is True and not any(v.secao_config for v in vs[:7])
+    assert vs[6].ao_mostrar is not None   # o histórico carrega da nuvem ao abrir
     # os módulos não mexem na janela nem fazem page.add
     assert page.adicionados == [] and page.title == "intocado" and page.bgcolor is None and page.theme is None
 
 
 def test_punicao_e_uma_tela_so_com_todos_os_modos_no_dropdown(app_stub):
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
-    assert "garga.toxicidade" not in vs and "garga.alerta" not in vs
+    assert all(vs[i].tela_de == "garga.enforcement" for i in ("garga.compartilhamento", "garga.toxicidade", "garga.alerta"))
+    assert {vs[i].grupo_menu for i in vs if i != "garga.scanner" and i in
+            ("garga.enforcement", "garga.compartilhamento", "garga.toxicidade", "garga.alerta")} == {"Punição"}
     app = CRIADOS[-1]
     assert [t[0] for t in TIPOS] == [MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO, core.MODO_COMPARTILHAMENTO, core.MODO_INVERSAO,
                                      MODO_TOXICIDADE, MODO_ALERTA]
@@ -556,16 +560,18 @@ def test_nuvem_falha_ao_gravar_nunca_derruba_o_motor(monkeypatch):
     core.GargaEnforcer._historico_nuvem(enf, "222", core.INFO_SMURF)   # não levanta
 
 
-def test_tipo_tem_quatro_categorias_e_inversao_fica_dentro_de_smurf(app_stub):
-    visoes.criar_visoes(app_stub, None)
-    seletor = CRIADOS[-1].cb_modo
-    assert [c.value for c in seletor.categoria.segments] == ["Smurf", "Compartilhamento", "Toxicidade", "Alerta"]
-    assert [c.value for c in seletor.opcao_smurf.segments] == [MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO, core.MODO_INVERSAO]
-    assert seletor.opcao_smurf.visible is True
-    seletor.value = core.MODO_INVERSAO
-    assert seletor.categoria.selected == {"Smurf"} and seletor.opcao_smurf.visible is True
-    seletor.value = core.MODO_COMPARTILHAMENTO
-    assert seletor.categoria.selected == {"Compartilhamento"} and seletor.opcao_smurf.visible is False
+def test_menu_abre_cada_tipo_e_inversao_fica_dentro_de_smurf(app_stub):
+    vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
+    app = CRIADOS[-1]
+    seletor = app.cb_modo
+    assert [r.controls[0].value for r in seletor.opcoes.content.controls] == [
+        MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO, core.MODO_INVERSAO]
+    for vid, modo, quadro in (("garga.toxicidade", MODO_TOXICIDADE, app.frame_tox), ("garga.alerta", MODO_ALERTA, app.frame_alerta),
+                              ("garga.compartilhamento", core.MODO_COMPARTILHAMENTO, app.frame_comp),
+                              ("garga.enforcement", MODO_SMURF, app.frame_smurf)):
+        vs[vid].ao_mostrar()
+        assert seletor.value == modo and quadro.visible is True, vid
+        assert seletor.opcoes.visible is (vid == "garga.enforcement")
 
 
 def test_toda_opcao_tem_explicacao_e_mantem_o_valor_do_motor(app_stub):
@@ -579,27 +585,35 @@ def test_toda_opcao_tem_explicacao_e_mantem_o_valor_do_motor(app_stub):
     app.cb_modo.value = MODO_SMURF
     chamadas = []
     app.cb_modo.on_change = lambda: chamadas.append(app.cb_modo.value)
-    app.cb_modo.escolher_categoria("Toxicidade")
-    app.cb_modo.escolher_categoria("Toxicidade")   # clicar de novo no escolhido não refaz a tela
+    app.cb_modo.ir_para("Toxicidade")
+    app.cb_modo.ir_para("Toxicidade")   # abrir de novo o escolhido não refaz a tela
     assert chamadas == [MODO_TOXICIDADE] and app.cb_modo.value == "Toxicidade"
     assert nome_do_tipo(core.MODO_SMURF_SEM_PUNICAO) == "Smurf sem punir a principal"
     assert nome_do_tipo("Modo antigo") == "Modo antigo"
 
 
+def test_tipo_desconhecido_nao_muda_o_que_vai_executar(app_stub):
+    visoes.criar_visoes(app_stub, None)
+    seletor = CRIADOS[-1].cb_modo
+    with pytest.raises(StopIteration):
+        seletor.value = core.MODO_RESULTADO
+    assert seletor.value == MODO_SMURF
+
+
 def test_voltar_para_smurf_mantem_a_opcao_escolhida(app_stub):
     visoes.criar_visoes(app_stub, None)
     seletor = CRIADOS[-1].cb_modo
-    seletor.opcao_smurf.selected = {core.MODO_INVERSAO}
+    seletor.opcoes.value = core.MODO_INVERSAO
     seletor._mudou_opcao(None)
-    seletor.escolher_categoria("Alerta")
-    seletor.escolher_categoria("Smurf")
+    seletor.ir_para("Alerta")
+    seletor.ir_para("Smurf")
     assert seletor.value == core.MODO_INVERSAO and CRIADOS[-1].frame_inv.visible is True
 
 
 def test_trocar_categoria_abre_os_campos_do_tipo(app_stub):
     visoes.criar_visoes(app_stub, None)
     app = CRIADOS[-1]
-    app.cb_modo.escolher_categoria("Toxicidade")
+    app.cb_modo.ir_para("Toxicidade")
     assert app.frame_tox.visible and app.bloco_jogadores.visible and not app.frame_smurf.visible
     assert app.linhas_tox[0]["dd"].visible and app.btn_banir.text == "APLICAR PUNIÇÃO"
     assert any(o.key == "ban" and o.text == "Ban permanente" for o in app.linhas_tox[0]["dd"].options)

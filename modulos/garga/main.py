@@ -647,8 +647,7 @@ class GargaApp:
     def _aba_enforcement(self, com_painel=True):
         esquerda = ft.Container(
             content=ft.Column([
-                _rotulo("O QUE VOCÊ QUER FAZER?"),
-                self.cb_modo.controle(),
+                self.cb_modo.controle(com_menu=com_painel),
                 ft.Container(height=10),
                 self.frame_smurf,
                 self.frame_inv,
@@ -675,7 +674,7 @@ class GargaApp:
             bgcolor=BG_PANEL, padding=28, border_radius=14,
             border=ft.border.all(1, BORDER_COLOR), expand=True,
         )
-        cab = cabecalho_pagina("Punição", "Escolha o que fazer, preencha os campos e execute. Cada ação fica registrada no histórico.")
+        cab = cabecalho_pagina("Punição", "Preencha os campos e execute. Cada ação fica registrada no histórico.")
         padding = 0   # o recuo da página vem do shell (igual às telas do Toxi)
         if not com_painel:
             return ft.Container(content=ft.Column([cab, ft.Row([esquerda], expand=True)], spacing=14, expand=True), padding=padding)

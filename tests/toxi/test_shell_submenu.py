@@ -129,3 +129,22 @@ def test_menu_reabre_no_modo_salvo():
     from app import tema
     h = shell.montar(page, carregador=_carregador)
     assert h["menu"].width == tema.LARGURA_MENU_ICONES
+
+
+def test_item_com_tela_de_abre_a_tela_de_outra_visao():
+    abertos = []
+
+    def carregador(page, ctx):
+        visoes = [Visao("garga.enforcement", "Smurf", ft.Icons.GAVEL, ft.Container(), grupo_menu="Punição"),
+                  Visao("garga.toxicidade", "Toxicidade", ft.Icons.GAVEL, ft.Container(), grupo_menu="Punição",
+                        tela_de="garga.enforcement", ao_mostrar=lambda: abertos.append("tox"))]
+        return {"toxi": {"titulo": "TOXICLEANER", "visoes": [], "erro": None},
+                "garga": {"titulo": "GARGA", "visoes": visoes, "erro": None}}
+
+    page = MagicMock()
+    page.overlay = []
+    h = shell.montar(page, carregador=carregador)
+    assert "garga.toxicidade" not in h["envoltorios"]
+    h["mostrar"]("garga.toxicidade")
+    assert [k for k, w in h["envoltorios"].items() if w.visible] == ["garga.enforcement"]
+    assert abertos == ["tox"]

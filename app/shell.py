@@ -650,7 +650,8 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
     # ---------------- área de conteúdo: tudo montado, só alterna 'visible' ----------------
     envoltorios: Dict[str, ft.Container] = {}
     for vid, v in por_id.items():
-        if _g(v, "acao") or vid in aba_ids:     # as abas do Histórico vivem dentro da página Histórico
+        # as abas do Histórico vivem dentro da página Histórico; `tela_de` usa a tela de outra visão
+        if _g(v, "acao") or vid in aba_ids or _g(v, "tela_de"):
             continue
         envoltorios[vid] = ft.Container(content=v.controle, expand=True, visible=False,
                                         padding=ft.padding.only(left=24, right=24, top=20, bottom=16))
@@ -660,10 +661,11 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         if vid in aba_ids:          # rota antiga de uma aba: abre a página Histórico já nessa aba
             _selecionar_aba(vid)
             vid = PAGINA_HISTORICO
-        if vid not in envoltorios:
+        tela = _g(por_id.get(vid), "tela_de") or vid
+        if tela not in envoltorios:
             return
         for k, w in envoltorios.items():
-            w.visible = k == vid
+            w.visible = k == tela
         for k, lista in itens.items():
             sel = k == vid
             for cont, ic, tx in lista:
