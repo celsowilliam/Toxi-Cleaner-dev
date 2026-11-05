@@ -4,7 +4,7 @@ Para editar um texto, mexa só aqui. "assunto" é o título da mensagem e "texto
 """
 
 ASSUNTO_ALERTA = "Alerta - Regras de conduta"
-ASSUNTO_DENUNCIA = "Denúncia bem-sucedida - Regras de conduta"
+ASSUNTO_DENUNCIA = "Denúncia bem-sucedida"
 
 ALERTAS = [
     {

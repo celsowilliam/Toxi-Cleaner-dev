@@ -157,3 +157,10 @@ def test_alerta_nao_e_enviado_se_o_print_falhar(monkeypatch):
         enf._enviar_mensagem(Pag(), "2512789", acao)
     assert "NÃO enviado" in str(e.value) and "cortado" in str(e.value)
     assert len(cliques) == 1      # só o envelope; o botão Enviar nunca foi clicado
+
+def test_denuncia_bem_sucedida_tem_titulo_proprio_e_alertas_seguem_iguais():
+    por_chave = {a["chave"]: a["assunto"] for a in ALERTAS}
+    assert por_chave["denuncia_ok"] == "Denúncia bem-sucedida"
+    assert por_chave["denuncia_ok_smurfs"] == "Denúncia bem-sucedida"
+    outros = [v for k, v in por_chave.items() if not k.startswith("denuncia_ok")]
+    assert outros and all(v == "Alerta - Regras de conduta" for v in outros)
