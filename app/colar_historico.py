@@ -12,9 +12,12 @@ import threading
 import time
 
 LIMITE_TEXTO = 20000          # colar algo gigante digitando seria lento: corta aqui
-PAINEL_ABERTO_SEG = 300       # quanto tempo depois do Win+V um Ctrl+V injetado ainda conta como "do painel"
+PAINEL_ABERTO_SEG = 60        # quanto tempo depois do Win+V um Ctrl+V injetado ainda conta como "do painel"
 _MARCA = 0x54584943           # "TXIC": identifica as teclas que o próprio app injeta (o gancho as ignora)
-_TITULO = "ToxiCleaner"
+_TITULO = "ToxiCleaner + Garga Intel"
+_CLASSE = "FLUTTER_RUNNER_WIN32_WINDOW"
+
+_instalado = False
 
 VK_CTRL, VK_LCTRL, VK_RCTRL = 0x11, 0xA2, 0xA3
 VK_LWIN, VK_RWIN, VK_V, VK_RETURN, VK_SHIFT, VK_ESC = 0x5B, 0x5C, 0x56, 0x0D, 0x10, 0x1B
@@ -131,6 +134,8 @@ def digitar(eventos):
     u = ctypes.windll.user32
     u.SendInput.argtypes = [ctypes.c_uint, ctypes.POINTER(INPUT), ctypes.c_int]
     for ini in range(0, len(seq), 200):
+        if not janela_do_app_na_frente():     # o foco saiu no meio da colagem: o resto não vai para a outra janela
+            return
         lote = seq[ini:ini + 200]
         u.SendInput(len(lote), (INPUT * len(lote))(*lote), ctypes.sizeof(INPUT))
         time.sleep(0.005)
@@ -139,26 +144,35 @@ def digitar(eventos):
 def colar_do_historico():
     time.sleep(0.12)      # o painel do Windows ainda está acertando a Área de Transferência e soltando o Ctrl
     texto = ler_texto_da_area()
-    if texto:
+    if texto and janela_do_app_na_frente():     # o foco pode ter mudado: nunca digitar o texto em outra janela
         digitar(eventos_de_texto(texto))
 
 
-def _titulo_da_janela_da_frente():
+def eh_janela_do_app(titulo, classe):
+    """Só a janela do app: uma pasta ou aba do navegador com 'ToxiCleaner' no nome não conta."""
+    return classe == _CLASSE and (titulo or "").startswith(_TITULO)
+
+
+def janela_do_app_na_frente():
     import ctypes
 
     u = ctypes.windll.user32
     u.GetForegroundWindow.restype = ctypes.c_void_p
     u.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+    u.GetClassNameW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
     h = u.GetForegroundWindow()
-    buf = ctypes.create_unicode_buffer(200)
-    u.GetWindowTextW(h, buf, 200)
-    return buf.value
+    titulo, classe = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(200)
+    u.GetWindowTextW(h, titulo, 200)
+    u.GetClassNameW(h, classe, 200)
+    return eh_janela_do_app(titulo.value, classe.value)
 
 
 def instalar():
     """Liga o gancho em uma thread própria. Não faz nada fora do Windows e nunca levanta erro."""
-    if sys.platform != "win32":
+    global _instalado
+    if sys.platform != "win32" or _instalado:
         return
+    _instalado = True     # dois ganchos colariam tudo em dobro
     threading.Thread(target=_gancho, daemon=True, name="colar-historico").start()
 
 
@@ -188,7 +202,7 @@ def _gancho():
                     if t.extra != _MARCA and t.vk in (VK_LWIN, VK_RWIN, VK_V, VK_ESC):
                         descendo = w in (0x100, 0x104)
                         injetada = bool(t.flags & 0x10)
-                        no_app = descendo and t.vk == VK_V and injetada and _TITULO in _titulo_da_janela_da_frente()
+                        no_app = descendo and t.vk == VK_V and injetada and janela_do_app_na_frente()
                         if estado.tecla(t.vk, descendo, injetada, no_app):
                             threading.Thread(target=colar_do_historico, daemon=True).start()
             except Exception:
