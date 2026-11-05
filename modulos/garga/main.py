@@ -60,6 +60,7 @@ from .styles import (
     INPUT_STYLE_OBS,
     cabecalho_pagina,
 )
+from .seletor_tipo import SeletorTipo, nome_do_tipo
 
 log = logging.getLogger("garga.ui")
 
@@ -67,12 +68,13 @@ TITULO_APP = "🛡️ Garga Intel - Enterprise Edition (HARDWARE CLUSTERING)"
 TXT_BTN_SCAN = "Iniciar"
 TXT_BTN_SCAN_OCUPADO = "Varrendo..."
 TXT_BTN_LOGIN = "⚠ RESOLVER LOGIN"
+TXT_PRINCIPAL_PUNIDA = "CONTA PRINCIPAL · RECEBE O CARTÃO"
 TXT_BTN_BANIR = {
-    MODO_SMURF: "EXECUTAR BANIMENTO",
-    MODO_SMURF_SEM_PUNICAO: "EXECUTAR BAN (SEM PUNIR A PRINCIPAL)",
-    MODO_INVERSAO: "EXECUTAR INVERSÃO",
-    MODO_COMPARTILHAMENTO: "PUNIR POR COMPARTILHAMENTO",
-    MODO_TOXICIDADE: "EXECUTAR PUNIÇÕES DE TOXICIDADE",
+    MODO_SMURF: "BANIR SMURFS E PUNIR A PRINCIPAL",
+    MODO_SMURF_SEM_PUNICAO: "BANIR SMURFS",
+    MODO_INVERSAO: "INVERTER PUNIÇÃO",
+    MODO_COMPARTILHAMENTO: "PUNIR CONTAS",
+    MODO_TOXICIDADE: "APLICAR PUNIÇÃO",
     MODO_ALERTA: "ENVIAR ALERTAS",
 }
 PLANILHAS = ["Celso", "Caue", "Bob", "Gui", "Johansson", "Kauê", "Guh"]
@@ -329,16 +331,13 @@ class GargaApp:
         self.chk_invisivel = ft.Switch(label="Modo Fantasma", value=True, active_color=C.TEAL_500)
 
         # --- Enforcement: escolha do modo e campos comuns ---
-        self.cb_modo = ft.Dropdown(
-            options=[ft.dropdown.Option(m) for m in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO, MODO_COMPARTILHAMENTO, MODO_INVERSAO, MODO_TOXICIDADE, MODO_ALERTA)],
-            value=MODO_SMURF, width=250, **DROPDOWN_STYLE,
-        )
+        self.cb_modo = SeletorTipo(MODO_SMURF)
         self.cb_modo.on_change = self._on_mudar_modo
         self.btn_banir = ft.ElevatedButton(TXT_BTN_BANIR[MODO_SMURF], style=BTN_DANGER, on_click=self._on_banir)
         self.lbl_status_ban = ft.Text("Aguardando comandos...", color=C.WHITE54, size=12)
         self.barra_ban = ft.ProgressBar(value=0, color=C.RED_700, bgcolor=BG_INPUT)
         self.painel_execucao = ft.Column(spacing=4)
-        self.chk_main_inativa = ft.Checkbox(label="Principal Inativa > 1 mês", value=False, fill_color="#d4d4d4", check_color="#0a0a0a")
+        self.chk_main_inativa = ft.Checkbox(label="Principal inativa há mais de 1 mês", value=False, fill_color="#d4d4d4", check_color="#0a0a0a")
         self.txt_admin_id = ft.TextField(value=self.prefs.get("admin_id", ""), **INPUT_STYLE)
         self.txt_admin_id.on_blur = self._sincronizar_placar
         self.txt_admin_id.on_submit = self._sincronizar_placar
@@ -356,7 +355,7 @@ class GargaApp:
         self.col_admin = ft.Column([_rotulo("SEU ID DE ADMIN"), self.txt_admin_id], expand=True)
 
         # --- Smurf: principal + smurfs ---
-        self.txt_main_id = ft.TextField(**INPUT_STYLE)
+        self.txt_main_id = ft.TextField(hint_text="ID ou URL da conta principal", **INPUT_STYLE)
         self.txt_obs_pri = ft.TextField(hint_text="Observação da Principal (Opcional)...", **INPUT_STYLE_OBS)
         self.box_obs_pri = ft.Container(content=self.txt_obs_pri, height=0, opacity=0, animate_size=250,
                                         clip_behavior=ft.ClipBehavior.HARD_EDGE)
@@ -364,13 +363,13 @@ class GargaApp:
 
         self.txt_main_id.on_change = self._on_mudar_acao_principal
 
-        self.txt_smurfs = ft.TextField(**INPUT_STYLE_MULTI, min_lines=3, max_lines=4)
+        self.txt_smurfs = ft.TextField(hint_text="Um ID ou URL por linha", **INPUT_STYLE_MULTI, min_lines=3, max_lines=4)
         self.txt_obs_smu = ft.TextField(hint_text="Observação das Smurfs (Opcional)...", **INPUT_STYLE_OBS)
         self.box_obs_smu = ft.Container(content=self.txt_obs_smu, height=0, opacity=0, animate_size=250,
                                         clip_behavior=ft.ClipBehavior.HARD_EDGE)
         self.revela_smu = RevelarObs(self.page, self.txt_smurfs, self.txt_obs_smu, self.box_obs_smu)
 
-        self.lbl_principal = ft.Text("ID / URL GC (PRINCIPAL - será punida)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54)
+        self.lbl_principal = ft.Text(TXT_PRINCIPAL_PUNIDA, weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54)
         self.bloco_pri = ft.Container(
             content=ft.Column([
                 ft.Row([
@@ -385,7 +384,7 @@ class GargaApp:
         self.bloco_smu = ft.Container(
             content=ft.Column([
                 ft.Row([
-                    ft.Text("IDs / URLs GC (SECUNDÁRIAS / SMURFS - Uma por linha)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
+                    ft.Text("SMURFS · SERÃO BANIDAS", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
                     ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
                 self.revela_smu.linha(96),
@@ -405,14 +404,14 @@ class GargaApp:
             self.txt_inv_atual,
             ft.Container(height=6),
             _rotulo("CONTA B · VIRA SMURF"),
-            ft.Text("Recebe o permaban.", size=12, color=C.WHITE54),
+            ft.Text("Será banida como smurf.", size=12, color=C.WHITE54),
             self.txt_inv_nova,
             ft.Container(height=6),
             _rotulo("ANOTAÇÃO"), self.txt_nota_inv,
         ], visible=False)
 
         # --- Compartilhamento ---
-        self.txt_comp_ids = ft.TextField(**INPUT_STYLE_MULTI, min_lines=5, max_lines=6)
+        self.txt_comp_ids = ft.TextField(hint_text="Um ID ou URL por linha", **INPUT_STYLE_MULTI, min_lines=5, max_lines=6)
         self.txt_obs_comp = ft.TextField(hint_text="Observação do Compartilhamento (Opcional)...", **INPUT_STYLE_OBS)
         self.box_obs_comp = ft.Container(content=self.txt_obs_comp, height=0, opacity=0, animate_size=250,
                                          clip_behavior=ft.ClipBehavior.HARD_EDGE)
@@ -420,7 +419,7 @@ class GargaApp:
         self.bloco_comp = ft.Container(
             content=ft.Column([
                 ft.Row([
-                    ft.Text("IDs / URLs GC (COMPARTILHAMENTO)", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
+                    ft.Text("CONTAS · RECEBEM O CARTÃO", weight=ft.FontWeight.BOLD, size=11, color=C.WHITE54),
                     ft.Icon(ft.Icons.EDIT_NOTE, size=14, color=C.WHITE24),
                 ], spacing=5),
                 self.revela_comp.linha(140),
@@ -431,22 +430,22 @@ class GargaApp:
         self.frame_comp = ft.Column([self.bloco_comp], visible=False)
 
         # --- Toxicidade: reportante, partida, motivo e jogadores com nível ---
-        self.txt_reportante = ft.TextField(hint_text="ID ou URL do reportante", **INPUT_STYLE)
-        self.txt_partida = ft.TextField(hint_text="ID ou URL da partida", **INPUT_STYLE)
+        self.txt_reportante = ft.TextField(hint_text="Cole a URL do perfil de quem denunciou", **INPUT_STYLE)
+        self.txt_partida = ft.TextField(hint_text="Cole a URL da partida", **INPUT_STYLE)
         self.dd_motivo = ft.Dropdown(
             options=[ft.dropdown.Option(key=k, text=t) for k, t in MOTIVOS_PUNICAO],
             hint_text="Selecione o motivo", **DROPDOWN_STYLE,
         )
-        self.txt_descricao = ft.TextField(hint_text="O que ele disse ou fez na partida", **INPUT_STYLE_OBS)
+        self.txt_descricao = ft.TextField(hint_text="Escreva o que aconteceu na partida", **INPUT_STYLE_OBS)
         self.lista_tox = ft.Column(spacing=8)
         self.frame_tox = ft.Column([
-            _rotulo("REPORTANTE"), self.txt_reportante,
+            _rotulo("QUEM DENUNCIOU"), self.txt_reportante,
             ft.Container(height=6),
             _rotulo("PARTIDA"), self.txt_partida,
             ft.Container(height=6),
             _rotulo("MOTIVO DA PUNIÇÃO"), self.dd_motivo,
             ft.Container(height=6),
-            _rotulo("DESCRIÇÃO"), self.txt_descricao,
+            _rotulo("O QUE O JOGADOR DISSE OU FEZ"), self.txt_descricao,
             ft.Container(height=10),
         ], visible=False)
 
@@ -467,7 +466,7 @@ class GargaApp:
 
         # --- Jogadores e nível: compartilhado por Toxicidade e Alerta ---
         self.bloco_jogadores = ft.Column([
-            _rotulo("JOGADORES E NÍVEL (OBRIGATÓRIO PARA CADA UM)"),
+            _rotulo("JOGADORES E PUNIÇÃO"),
             self.lista_tox,
             ft.OutlinedButton("+ Adicionar jogador", style=BTN_OUTLINE, on_click=self._adicionar_linha_tox),
         ], visible=False)
@@ -496,9 +495,9 @@ class GargaApp:
     # --- linhas de jogadores da toxicidade ---
 
     def _adicionar_linha_tox(self, e=None, id_inicial=""):
-        txt = ft.TextField(value=id_inicial, hint_text="ID ou URL", expand=True, **INPUT_STYLE)
+        txt = ft.TextField(value=id_inicial, hint_text="ID ou URL do jogador", expand=True, **INPUT_STYLE)
         # O nível só aparece nos modos que punem por jogador (Toxicidade); ver _on_mudar_modo
-        dd = ft.Dropdown(options=OPCOES_NIVEL_TOX, hint_text="Nível", width=170, visible=False, **DROPDOWN_STYLE)
+        dd = ft.Dropdown(options=OPCOES_NIVEL_TOX, hint_text="Punição", width=170, visible=False, **DROPDOWN_STYLE)
         registro = {"txt": txt, "dd": dd}
         btn_remover = ft.IconButton(
             ft.Icons.CLOSE, icon_size=16, icon_color=C.WHITE38,
@@ -648,16 +647,16 @@ class GargaApp:
     def _aba_enforcement(self, com_painel=True):
         esquerda = ft.Container(
             content=ft.Column([
-                _rotulo("TIPO DE PUNIÇÃO"),
-                self.cb_modo,
+                _rotulo("O QUE VOCÊ QUER FAZER?"),
+                self.cb_modo.controle(),
                 ft.Container(height=10),
                 self.frame_smurf,
                 self.frame_inv,
                 self.frame_comp,
+                self.bloco_jogadores,
+                ft.Container(height=10),
                 self.frame_tox,
                 self.frame_alerta,
-                ft.Container(height=10),
-                self.bloco_jogadores,
                 ft.Container(height=10),
                 self.bloco_prova,
                 ft.Row([self.col_admin, ft.Container(width=20), self.col_nivel]),
@@ -676,7 +675,7 @@ class GargaApp:
             bgcolor=BG_PANEL, padding=28, border_radius=14,
             border=ft.border.all(1, BORDER_COLOR), expand=True,
         )
-        cab = cabecalho_pagina("Punição", "Escolha o tipo, informe as contas e execute. Cada ação fica registrada no histórico.")
+        cab = cabecalho_pagina("Punição", "Escolha o que fazer, preencha os campos e execute. Cada ação fica registrada no histórico.")
         padding = 0   # o recuo da página vem do shell (igual às telas do Toxi)
         if not com_painel:
             return ft.Container(content=ft.Column([cab, ft.Row([esquerda], expand=True)], spacing=14, expand=True), padding=padding)
@@ -1012,8 +1011,7 @@ class GargaApp:
         modo = self.cb_modo.value
         if modo in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO):
             punir = modo == MODO_SMURF   # sem punição: a principal só recebe observação
-            self.lbl_principal.value = ("ID / URL GC (PRINCIPAL - só recebe observação)" if modo == MODO_SMURF_SEM_PUNICAO
-                                        else "ID / URL GC (PRINCIPAL - será punida)")
+            self.lbl_principal.value = TXT_PRINCIPAL_PUNIDA if punir else "CONTA PRINCIPAL · SÓ RECEBE OBSERVAÇÃO"
             self.col_nivel.visible = punir
             self.chk_main_inativa.visible = punir
         else:
@@ -1338,7 +1336,7 @@ class GargaApp:
 
         dlg = ft.AlertDialog(
             modal=True,
-            title=ft.Text(f"Confirmar: {cfg['modo']}", weight=ft.FontWeight.BOLD),
+            title=ft.Text(f"Confirmar: {nome_do_tipo(cfg['modo'])}", weight=ft.FontWeight.BOLD),
             content=ft.Column([
                 ft.Column(linhas, spacing=4, tight=True),
                 ft.Divider(height=12),

@@ -9,6 +9,7 @@ import pytest
 
 from modulos.garga import core, main as gmain, visoes
 from modulos.garga.core import MODO_ALERTA, MODO_SMURF, MODO_TOXICIDADE, _novo_jogador
+from modulos.garga.seletor_tipo import TIPOS, nome_do_tipo
 
 
 CRIADOS = []
@@ -72,8 +73,8 @@ def test_punicao_e_uma_tela_so_com_todos_os_modos_no_dropdown(app_stub):
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
     assert "garga.toxicidade" not in vs and "garga.alerta" not in vs
     app = CRIADOS[-1]
-    assert [o.key for o in app.cb_modo.options] == [MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO, core.MODO_COMPARTILHAMENTO, core.MODO_INVERSAO,
-                                                   MODO_TOXICIDADE, MODO_ALERTA]
+    assert [t[0] for t in TIPOS] == [MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO, core.MODO_COMPARTILHAMENTO, core.MODO_INVERSAO,
+                                     MODO_TOXICIDADE, MODO_ALERTA]
     for modo, frame in ((MODO_TOXICIDADE, app.frame_tox), (MODO_ALERTA, app.frame_alerta), (MODO_SMURF, app.frame_smurf)):
         app.cb_modo.value = modo
         app._on_mudar_modo()
@@ -430,7 +431,7 @@ def test_tela_smurf_exige_principal_e_secundaria_nos_dois_tipos(app_stub):
     app._on_mudar_modo()
     cfg, resumo = app._ler_config_banimento()
     assert cfg["punir_principal"] is True and "cartão" in resumo[0] and app.col_nivel.visible is True
-    assert [o.key for o in app.cb_modo.options][:2] == [MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO]
+    assert [t[0] for t in TIPOS][:2] == [MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO]
 
 
 def _ev(v):
@@ -553,3 +554,26 @@ def test_nuvem_falha_ao_gravar_nunca_derruba_o_motor(monkeypatch):
     monkeypatch.setattr(nucleo, "registrar_historico", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("sem rede")))
     enf = _enforcer(main_id="111")
     core.GargaEnforcer._historico_nuvem(enf, "222", core.INFO_SMURF)   # não levanta
+
+
+def test_cartoes_de_tipo_explicam_cada_opcao_e_mantem_o_valor_do_motor(app_stub):
+    visoes.criar_visoes(app_stub, None)
+    app = CRIADOS[-1]
+    assert all(nome.strip() and explicacao.strip() for _, nome, explicacao in TIPOS)
+    assert len({nome for _, nome, _ in TIPOS}) == len(TIPOS)
+    chamadas = []
+    app.cb_modo.on_change = lambda: chamadas.append(app.cb_modo.value)
+    app.cb_modo._clicar(MODO_TOXICIDADE)
+    app.cb_modo._clicar(MODO_TOXICIDADE)   # clicar de novo no escolhido não refaz a tela
+    assert chamadas == [MODO_TOXICIDADE] and app.cb_modo.value == "Toxicidade"
+    assert nome_do_tipo(core.MODO_SMURF_SEM_PUNICAO) == "Smurf sem punir a principal"
+    assert nome_do_tipo("Modo antigo") == "Modo antigo"
+
+
+def test_clique_no_cartao_abre_os_campos_do_tipo(app_stub):
+    visoes.criar_visoes(app_stub, None)
+    app = CRIADOS[-1]
+    app.cb_modo._clicar(MODO_TOXICIDADE)
+    assert app.frame_tox.visible and app.bloco_jogadores.visible and not app.frame_smurf.visible
+    assert app.linhas_tox[0]["dd"].visible and app.btn_banir.text == "APLICAR PUNIÇÃO"
+    assert any(o.key == "ban" and o.text == "Ban permanente" for o in app.linhas_tox[0]["dd"].options)
