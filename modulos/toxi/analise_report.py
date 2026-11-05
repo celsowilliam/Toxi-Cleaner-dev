@@ -200,6 +200,9 @@ def extrair_dados_report(texto):
         dados[chave] = m.group(0) if m else ""
     for chave in ("modo_jogo", "tipo_report", "email_reportante"):
         dados[chave] = dados[chave].splitlines()[0].strip() if dados[chave] else ""
+    # número do report que a página MOSTRA (pode não ser o que foi pedido: quem usa confere antes de agir)
+    m_id = re.search(r"ANALISANDO REPORT ID\s*(\d+)", texto, re.IGNORECASE)
+    dados["report_id_pagina"] = m_id.group(1) if m_id else ""
     return dados
 
 

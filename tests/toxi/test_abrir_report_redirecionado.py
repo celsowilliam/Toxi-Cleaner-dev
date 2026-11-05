@@ -1,4 +1,6 @@
 """Limpeza: quando a GC devolve a lista de pendentes em vez do report, o robô falha rápido e diz o motivo."""
+from types import SimpleNamespace
+
 import pytest
 
 from modulos.toxi.bot import scraper
@@ -24,6 +26,9 @@ class _Driver:
 
     def find_elements(self, *_):
         return [object()] if self._mostra == "report" else []
+
+    def find_element(self, *_):
+        return SimpleNamespace(text="ANALISANDO REPORT ID: 186231" if self._mostra == "report" else "Reports pendentes")
 
     def refresh(self):
         pass

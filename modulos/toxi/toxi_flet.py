@@ -182,6 +182,14 @@ class BotWorker(threading.Thread):
         except Exception as e:
             self.log(f"⚠️ Não foi possível salvar o report #{numero} no arquivo: {e}")
 
+    def _assentar_apos_salvar(self, driver, scraper):
+        """Depois de Salvar a GC volta uma página no histórico. Ir para a lista faz essa volta cair nela, e não no report
+        seguinte (sem isso o robô leu e gravou em reports errados)."""
+        try:
+            scraper.ir_para_pendentes(driver, self.config)
+        except Exception as e:
+            self.log(f"⚠ Não voltei à lista depois de salvar: {type(e).__name__}. O próximo report é conferido ao abrir.")
+
     def _emitir_para_analisar(self, numero, dados, scraper, driver):
         """Modo Analisar: o card leva só os dados lidos do report (sem palpite do robô)."""
         from modulos.toxi import analise_report
@@ -190,8 +198,9 @@ class BotWorker(threading.Thread):
         self.fila.put(("resultado", numero, "Para analisar", dados.get("texto_provas", ""), dados.get("resumo_desc", ""),
                        dados.get("id_partida", ""), dados.get("nick_reportado", ""), dados.get("id_original")))
 
-    def _avaliar_drive(self, texto_provas, resultado, numero):
-        """Checa todos os links do Drive da prova. Demo de 1 slide e sem permissão viram inválido."""
+    def _avaliar_drive(self, texto_provas, resultado, numero, com_print=False):
+        """Checa todos os links do Drive da prova. Demo de 1 slide e sem permissão viram inválido. Com `com_print`, sem
+        permissão só invalida se o print subir: sem a prova, vai para revisão manual."""
         links = [l for l in evidence.extrair_links(texto_provas) if drive_check.eh_link_drive(l)]
         if not links:
             return resultado
@@ -199,17 +208,43 @@ class BotWorker(threading.Thread):
         if self._drive is None:
             self._drive = drive_check.VerificadorDrive(self.navegador)
         self.log(f"Report #{numero}: verificando {len(links)} link(s) do Drive...")
-        avaliacoes = [self._drive.verificar(l) for l in links]
+        avaliacoes = [self._drive.verificar(l, capturar=com_print) for l in links]
         for a in avaliacoes:
             self.log(f"Report #{numero}: Drive -> {a['status']} ({a['motivo']})")
 
         reprovados = [a for a in avaliacoes if a["status"] in ("so_demo", "sem_permissao")]
+        sem_acesso = bool(reprovados) and reprovados[0]["status"] == "sem_permissao"
+        link_print = self._enviar_print_sem_acesso(avaliacoes, numero, enviar=sem_acesso) if com_print else None
         if reprovados:
-            categoria = "Link sem acesso" if reprovados[0]["status"] == "sem_permissao" else "Link inválido"
-            return {"status": "invalido", "motivo": reprovados[0]["motivo"], "categoria": categoria}
+            if sem_acesso and com_print and not link_print:
+                return {"status": "ambiguo", "motivo": "Link do Drive sem acesso, mas o print não foi enviado."}
+            categoria = "Link sem acesso" if sem_acesso else "Link inválido"
+            return {"status": "invalido", "motivo": reprovados[0]["motivo"], "categoria": categoria,
+                    "link_print": link_print}
         if any(a["status"] == "indeterminado" for a in avaliacoes):
             return {"status": "ambiguo", "motivo": "Link do Drive não pôde ser verificado automaticamente."}
         return resultado
+
+    def _enviar_print_sem_acesso(self, avaliacoes, numero, enviar=True):
+        """Sobe o print do primeiro link sem acesso e apaga os arquivos locais. Devolve o link, ou None se não conseguir.
+        Sem `enviar`, só apaga: o link do print é público e não deve existir se o comentário não for usá-lo."""
+        caminhos = [a["print"] for a in avaliacoes if a.get("print")]
+        try:
+            if not caminhos or not enviar:
+                return None
+            from modulos.garga.core import _enviar_drive
+            link = _enviar_drive(caminhos[0], interativo=False)
+            self.log(f"Report #{numero}: print do Drive sem acesso enviado.")
+            return link
+        except Exception as e:
+            self.log(f"⚠ Report #{numero}: print do Drive sem acesso não foi enviado ({type(e).__name__}).")
+            return None
+        finally:
+            for caminho in caminhos:
+                try:
+                    os.remove(caminho)
+                except OSError:
+                    pass
 
     def _fechar_drive(self):
         if self._drive is not None:
@@ -338,7 +373,11 @@ class BotWorker(threading.Thread):
                             motivo_parada = "parada pelo usuário"
                             break
                         scraper.abrir_report_por_id(driver, self.config, numero)
-                    dados = scraper.ler_report_atual(driver, report_id=numero)
+                    try:
+                        dados = scraper.ler_report_atual(driver, report_id=numero)
+                    except scraper.ReportTrocado:   # a página mudou sozinha depois de abrir: reabre uma vez
+                        scraper.abrir_report_por_id(driver, self.config, numero)
+                        dados = scraper.ler_report_atual(driver, report_id=numero)
                     if self.modo == "analisar":
                         # Somente leitura: sem classificar, sem IA, sem invalidar e sem gravar histórico.
                         self._emitir_para_analisar(numero, dados, scraper, driver)
@@ -346,7 +385,8 @@ class BotWorker(threading.Thread):
                         self.fila.put(("contador", total_processados))
                         continue   # sem voltar à lista: o próximo report abre pela URL dele
                     resultado = evidence.classificar_provas(dados["texto_provas"], self.config["whitelist_dominios"], self.config["blacklist_padroes"])
-                    resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero)
+                    resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero,
+                                                    com_print=not self.zona_teste and not dados.get("eh_duplicado"))
                 except Exception as e:
                     self.log(f"❌ Erro ao ler report #{numero}: {e}")
                     # conta como tratado (com erro) para os cartões fecharem a soma do dia
@@ -421,10 +461,17 @@ class BotWorker(threading.Thread):
                         actions.marcar_como_invalido(
                             driver, self.config, inicial_usada, self.modo_automatico, 
                             callback_aguardar_manual=lambda rid=numero: self.pedir_ok_manual(rid),
-                            eh_duplicado=eh_duplicado, eh_hack=eh_report_silencioso, motivo=categoria
+                            eh_duplicado=eh_duplicado, eh_hack=eh_report_silencioso, report_id=numero,
+                            motivo=actions.motivo_do_comentario(
+                                categoria, self.config, id_original if eh_duplicado else None,
+                                resultado.get("link_print") if categoria == "Link sem acesso" else None),
                         )
                         status_card = "Inválido - Duplicado ❌" if eh_duplicado else f"Inválido - {categoria} ❌" if eh_report_silencioso else "inválido ❌"
                         self.emitir_resultado(numero, status_card, texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria=categoria)
+                        self._assentar_apos_salvar(driver, scraper)
+                    except scraper.ReportTrocado as e:
+                        self.log(f"❌ Report #{numero} não foi gravado: {_motivo_leitura(e)}.")
+                        self.emitir_resultado(numero, "Erro de leitura ❌", texto_provas_bruto, f"Erro ao gravar: {_motivo_leitura(e)}", id_partida, nick_reportado, None, categoria="Erro de leitura")
                     except Exception as e:
                         self.log("⚠️ Ação cancelada pelo usuário ou falhou.")
                         self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria="Cancelado")

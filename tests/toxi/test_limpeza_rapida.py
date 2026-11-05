@@ -8,12 +8,12 @@ from modulos.toxi.bot import actions, scraper
 from tests.toxi import harness_limpeza as h
 
 
-def test_cada_report_abre_pela_url_dele_sem_voltar_a_lista():
+def test_so_volta_a_lista_depois_de_salvar():
     reports = h.gerar_reports(8)
     r = h.rodar(reports, modo="limpar")
     # 1 vez a lista no início + 1 abertura por report (antes eram 2 por report: abrir e voltar à lista)
-    assert r["navegacoes"] == len(reports) + 1
-    assert r["navegacoes_por_report"] < 1.2
+    # e mais 1 volta à lista por report salvo: a GC volta uma página depois de Salvar (caso do report 186184)
+    assert r["navegacoes"] == len(reports) + 1 + r["invalidacoes"]
 
 
 def test_decisoes_de_cada_tipo_de_report_continuam_as_mesmas():

@@ -144,7 +144,7 @@ def rodar(reports, modo="limpar", monkeypatch=None):
         def __init__(self, navegador="edge"):
             pass
 
-        def verificar(self, url):
+        def verificar(self, url, capturar=False):
             medidor.drive += 1
             esperar(DRIVE_S)
             return {"link": url, "status": "ok", "motivo": "ok"}
@@ -153,6 +153,7 @@ def rodar(reports, modo="limpar", monkeypatch=None):
             pass
 
     def marcar_como_invalido(*a, **k):
+        assert k.get("report_id"), "gravar sem dizer o report deixa a conferência da página desligada"
         medidor.invalidacoes += 1
         esperar(INVALIDAR_S)
 

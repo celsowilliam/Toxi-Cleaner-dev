@@ -19,6 +19,7 @@ Segurança:
 import os
 import re
 import sys
+import tempfile
 from modulos.toxi.caminhos import raiz_dados
 import time
 import unicodedata
@@ -64,6 +65,34 @@ EXT_OUTROS = (
 REGEX_EXT_FIM_DE_LINHA = re.compile(r"\.([a-z0-9]{2,5})$")
 # Título de página de arquivo: "nome.dem - Google Drive"
 REGEX_EXT_TITULO_ARQUIVO = re.compile(r"\.([a-z0-9]{2,5})\s+-\s+google drive$")
+
+
+# Antes do print (o link dele é público): esconde a conta do verificador, mascara e-mails e carimba o link testado e a
+# hora, porque o print não mostra a barra de endereço. Devolve false se ainda sobrar algo que possa identificar alguém
+# (um '@' em qualquer lugar visível, ou um iframe, que o script não enxerga): aí o print não é tirado.
+JS_PREPARAR_PRINT = r"""
+const email = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
+document.querySelectorAll("a[href*='SignOutOptions'], a[aria-label*='@'], img[src*='googleusercontent']")
+  .forEach(el => { el.style.visibility = 'hidden'; });
+const andar = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+while (andar.nextNode()) {
+  const no = andar.currentNode;
+  no.nodeValue = no.nodeValue.replace(email, 'e-mail oculto');
+}
+const visivel = el => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
+const todos = [...document.querySelectorAll('*')];
+const sobrou = document.body.innerText.includes('@')
+  || todos.some(el => el.shadowRoot && (el.shadowRoot.textContent || '').includes('@'))
+  || todos.some(el => (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && (el.value || '').includes('@'))
+  || todos.some(el => (el.tagName === 'IFRAME' || el.tagName === 'FRAME') && visivel(el));
+if (sobrou) { return false; }
+const faixa = document.createElement('div');
+faixa.textContent = arguments[0];
+faixa.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#000;color:#fff;' +
+  'font:14px Arial,sans-serif;padding:8px 12px;word-break:break-all';
+document.body.appendChild(faixa);
+return true;
+"""
 
 
 def _norm(texto):
@@ -206,7 +235,24 @@ class VerificadorDrive:
             self.sessao_ok = (not _em_tela_de_login(self._driver.current_url)) and len(texto.strip()) > 40
         return self.sessao_ok
 
-    def verificar(self, url):
+    def _capturar_print(self, url):
+        """Caminho do print da página aberta, ou None. Quem pediu o print apaga o arquivo."""
+        descritor, caminho = tempfile.mkstemp(prefix="sem_acesso_", suffix=".png")
+        os.close(descritor)
+        try:
+            carimbo = f"ToxiCleaner | {time.strftime('%d/%m/%Y %H:%M:%S')} | {url}"
+            if self._driver.execute_script(JS_PREPARAR_PRINT, carimbo) is True and self._driver.save_screenshot(caminho):
+                return caminho
+        except Exception:
+            pass
+        try:
+            os.remove(caminho)
+        except OSError:
+            pass
+        return None
+
+    def verificar(self, url, capturar=False):
+        """Com `capturar`, um link sem permissão volta com o caminho do print em 'print' (None se o print falhar)."""
         if not eh_link_drive(url):
             return {"link": url, "status": "ok", "motivo": "Não é link do Drive."}
         try:
@@ -216,6 +262,8 @@ class VerificadorDrive:
             self._driver.get(url)
             titulo, texto = _texto_pagina(self._driver)
             status, motivo = classificar_pagina(self._driver.current_url, titulo, texto)
+            if capturar and status == "sem_permissao":
+                return {"link": url, "status": status, "motivo": motivo, "print": self._capturar_print(url)}
         except Exception as e:
             status, motivo = "indeterminado", f"Erro ao abrir o link do Drive: {e}"
         return {"link": url, "status": status, "motivo": motivo}

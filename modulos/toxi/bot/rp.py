@@ -522,7 +522,8 @@ class SessaoRP:
                                   detalhe="A página não voltou dentro do tempo; confira o rating antes de repetir.")
         depois = parse_jogador(self.driver.page_source)
         esperado = (pagina.rating or 0) + quantidade if pagina.rating is not None else None
-        confirmou = depois.rating is not None and esperado is not None and depois.rating == esperado
+        # só confirma se a página recarregada é MESMO este jogador (rating igual de outro jogador não basta)
+        confirmou = depois.id == jogador_id and depois.rating is not None and esperado is not None and depois.rating == esperado
         return ResultadoEnvio("confirmado" if confirmou else "enviado", mensagem=depois.mensagem,
                               rating_antes=pagina.rating, rating_depois=depois.rating,
                               detalhe="" if confirmou else "O rating não mudou exatamente pela quantidade enviada; confira na GC.")

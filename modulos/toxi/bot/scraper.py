@@ -327,6 +327,51 @@ class ReportIndisponivel(ErroAbrirReport):
     """A GC devolveu a lista de pendentes em vez do report (já tratado, apagado ou em análise por outro staff)."""
 
 
+class ReportTrocado(ErroAbrirReport):
+    """A página aberta não é a do report pedido. Depois de Salvar, a GC volta uma página no histórico do navegador, e essa
+    volta pode cair em cima do report seguinte: ler ou gravar sem conferir atinge outro report."""
+
+
+_RE_CABECALHO = re.compile(r"analisando\s+report(?:\s+id)?\s*:?\s*#?\s*(\d+)", re.IGNORECASE)
+ESPERA_CABECALHO_SEG = 5
+TENTATIVAS_ABRIR = 3
+
+
+def numero_na_pagina(texto):
+    """Número do cabeçalho 'ANALISANDO REPORT ID: N' no texto da página, ou None."""
+    achado = _RE_CABECALHO.search(texto or "")
+    return achado.group(1) if achado else None
+
+
+def numero_do_report_aberto(driver):
+    try:
+        return numero_na_pagina(driver.find_element(By.TAG_NAME, "body").text)
+    except Exception:
+        return None
+
+
+def _erro_trocado(numero, aberto):
+    onde = f"era a do report #{aberto}" if aberto else "sem número na página"
+    return ReportTrocado(f"a página aberta não é a do report #{numero} ({onde})")
+
+
+def exigir_report(driver, numero):
+    """Levanta ReportTrocado se a página aberta não provar que é a do report `numero`."""
+    aberto = numero_do_report_aberto(driver)
+    if aberto != str(numero):
+        raise _erro_trocado(numero, aberto)
+
+
+def _esperar_cabecalho(driver, limite=ESPERA_CABECALHO_SEG, passo=0.2):
+    """Número do report aberto assim que o cabeçalho aparecer; None se não aparecer no prazo."""
+    fim = time.monotonic() + limite
+    while True:
+        aberto = numero_do_report_aberto(driver)
+        if aberto is not None or time.monotonic() >= fim:
+            return aberto
+        time.sleep(passo)
+
+
 def _esperar_report(driver, numero, timeout, passo=0.5):
     """'ok' quando o report abriu; 'redirecionou' se a GC levou para outra página de toxicidade (a lista de pendentes);
     'tempo' se esgotou sem nenhum dos dois. Falha rápido no redirecionamento em vez de esperar o prazo inteiro."""
@@ -350,6 +395,17 @@ def _esperar_report(driver, numero, timeout, passo=0.5):
 
 
 def abrir_report_por_id(driver, config, numero, timeout=30):
+    """Abre o report e só devolve quando o cabeçalho da página provar que é ele; senão levanta ReportTrocado."""
+    aberto = None
+    for _ in range(TENTATIVAS_ABRIR):
+        _abrir_pagina_do_report(driver, config, numero, timeout)
+        aberto = _esperar_cabecalho(driver)
+        if aberto == str(numero):
+            return
+    raise _erro_trocado(numero, aberto)
+
+
+def _abrir_pagina_do_report(driver, config, numero, timeout=30):
     """Abre a página individual de análise do report pelo ID. Se a GC mandar de volta à lista de pendentes, tenta mais
     uma vez e, se repetir, levanta ReportIndisponivel (em segundos, sem esperar o prazo). Se a página só não mostrar o
     conteúdo, recarrega UMA vez (lentidão/sessão) antes de desistir; ao desistir diz onde parou, sem o texto da página."""
@@ -425,6 +481,10 @@ def ler_report_atual(driver, report_id=None):
         debug_contexto = f"(método principal falhou: {e})"
 
     corpo_pagina = driver.find_element(By.TAG_NAME, "body").text
+    # Antes da checagem de duplicado: a página de outro report casaria com ele mesmo na memória e viraria "duplicado".
+    aberto = numero_na_pagina(corpo_pagina)
+    if aberto != str(report_id):
+        raise _erro_trocado(report_id, aberto)
     
     if not texto_provas:
         idx = corpo_pagina.find("Provas")

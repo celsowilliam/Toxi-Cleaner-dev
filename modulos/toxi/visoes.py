@@ -634,10 +634,15 @@ def construir(page: ft.Page, ctx=None):
                     estado_prog["feitos"] = ev[1]
                     atualizar_fino()
                 elif tipo == "dados_report":
-                    dados_analise[ev[1]] = ev[2]
-                    # nick já na chegada do report (o mais recente é lido primeiro; cache por ID evita repetir)
-                    for jid_sem_nick in analise_painel.ids_sem_nick(ev[2]):
-                        leitor_nick.servico.pedir(jid_sem_nick, lambda info: None)
+                    pagina_do = str((ev[2] or {}).get("report_id_pagina") or "")
+                    if pagina_do and pagina_do != str(ev[1]):
+                        # a página lida era de OUTRO report: esses jogadores/partida não são deste; não entram na Análise
+                        add_log(f"⚠ Os dados lidos para o report #{ev[1]} são da página #{pagina_do}; não usei na Análise.")
+                    else:
+                        dados_analise[ev[1]] = ev[2]
+                        # nick já na chegada do report (o mais recente é lido primeiro; cache por ID evita repetir)
+                        for jid_sem_nick in analise_painel.ids_sem_nick(ev[2]):
+                            leitor_nick.servico.pedir(jid_sem_nick, lambda info: None)
                 elif tipo == "processando":
                     processando["id"] = ev[1]
                     renderizar_lista(pagina=False)   # o lote do poller atualiza a triagem; sem page.update no caminho quente

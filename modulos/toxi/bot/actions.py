@@ -1,5 +1,6 @@
 import time
 from toxigarga_core.seguranca import checar_elemento
+from modulos.toxi.bot.scraper import ReportTrocado, exigir_report, numero_do_report_aberto
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait, Select
@@ -30,18 +31,37 @@ def _gravado_na_pagina(driver, comentario):
     return alvo in bloco or (len(alvo) > 12 and alvo[:12] in bloco)
 
 
-def _esperar_gravacao(driver, comentario, limite=5.0):
-    """Espera o comentário aparecer; sem aparecer, recarrega a página e espera mais um pouco antes de dizer que não gravou."""
+def _conferir_alvo(driver, report_id):
+    if report_id is not None:
+        exigir_report(driver, report_id)
+
+
+def _esperar_gravacao(driver, comentario, limite=5.0, report_id=None, config=None):
+    """Espera o comentário aparecer; sem aparecer, recarrega a página e espera mais um pouco antes de dizer que não gravou.
+    Com `report_id`, só vale o que estiver na página desse report: se a GC sair dela depois de Salvar, reabre pela URL."""
+    alvo = None if report_id is None else str(report_id)
     for recarregar in (False, True):
         if recarregar:
             try:
-                driver.refresh()
+                if alvo and config:
+                    driver.get(config["url_analisar_template"].format(id=alvo))
+                else:
+                    driver.refresh()
             except Exception:
-                return None
+                return False if alvo else None
         fim = time.monotonic() + (limite if not recarregar else limite + 3)
         while True:
+            if alvo:
+                aberto = numero_do_report_aberto(driver)
+                if aberto is not None and aberto != alvo:
+                    break
+                if aberto is None:      # saiu para a lista ou página em branco: nada aqui prova a gravação
+                    if recarregar and time.monotonic() < fim:
+                        time.sleep(0.5)     # a página reaberta ainda não mostrou o cabeçalho
+                        continue
+                    break
             visto = _gravado_na_pagina(driver, comentario)
-            if visto is None or visto:
+            if visto or (visto is None and not alvo):
                 return visto
             if time.monotonic() >= fim:
                 break
@@ -49,25 +69,23 @@ def _esperar_gravacao(driver, comentario, limite=5.0):
     return False
 
 
-def _escolher_resultado(select_el, config, eh_duplicado):
-    dropdown = Select(select_el)
-    # Decide qual opção escolher
-    if eh_duplicado:
-        try:
-            dropdown.select_by_visible_text("Insuficiente")
-        except Exception:
-            for option in dropdown.options:
-                if "insuficiente" in option.text.lower():
-                    dropdown.select_by_visible_text(option.text)
-                    break
-    else:
-        dropdown.select_by_visible_text(config["resultado_invalido_texto_opcao"])
+def _escolher_resultado(select_el, config):
+    Select(select_el).select_by_visible_text(config["resultado_invalido_texto_opcao"])
 
 
-def _preencher_de_novo(driver, config, comentario, eh_duplicado):
+def motivo_do_comentario(categoria, config, id_original=None, link_print=None):
+    """Parte final do comentário do robô. Duplicado aponta o report válido; sem acesso leva o link do print que prova."""
+    if id_original:
+        return f"Duplicado - {config['url_analisar_template'].format(id=id_original)}"
+    if link_print:
+        return f"Inválido - Sem acesso - {link_print}"
+    return categoria
+
+
+def _preencher_de_novo(driver, config, comentario):
     """Reescolhe o resultado e reescreve o comentário (segunda tentativa de salvar)."""
     select_el = WebDriverWait(driver, 10).until(EC.presence_of_element_located((By.ID, "reportResult")))
-    _escolher_resultado(select_el, config, eh_duplicado)
+    _escolher_resultado(select_el, config)
     campo = driver.find_element(By.NAME, "staffComments")
     campo.clear()
     campo.send_keys(comentario)
@@ -75,7 +93,9 @@ def _preencher_de_novo(driver, config, comentario, eh_duplicado):
     time.sleep(0.5)
 
 
-def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None):
+def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None):
+    """Com `report_id`, confere a página antes de preencher, de notificar e de cada Salvar (ReportTrocado se for outra)."""
+    _conferir_alvo(driver, report_id)
     
     # 1. PREENCHIMENTO DO FORMULÁRIO 
     try:
@@ -88,7 +108,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
             "//*[contains(text(),'Resultado da analise') or contains(text(),'Resultado da análise')]/following::select[1]"
         )
     
-    _escolher_resultado(select_el, config, eh_duplicado)
+    _escolher_resultado(select_el, config)
 
     # 2. Campo "Comentários da Staff"
     comentario = config["comentario_staff_template"].format(inicial=inicial_staff)
@@ -110,6 +130,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
 
     # 3. CLIQUES AUTOMÁTICOS
     if modo_automatico:
+        _conferir_alvo(driver, report_id)
         
         # --- BLOCO SILENCIOSO (PULA NOTIFICAÇÃO AMARELA) ---
         if eh_duplicado or eh_hack:
@@ -144,22 +165,29 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
             )
             driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", botao_salvar)
             checar_elemento(botao_salvar)  # trava: nunca "Remover Última Punição"
+            _conferir_alvo(driver, report_id)
             driver.execute_script("arguments[0].click();", botao_salvar)
             time.sleep(1)
+        except ReportTrocado:
+            raise
         except Exception as e:
             print(f"Aviso: Falha ao tentar clicar em Salvar: {e}")
         # Só vale como feito se a GC realmente guardou o comentário (antes o robô seguia para o próximo report sem conferir
         # e um Salvar que não pegou passava batido). Uma nova tentativa; se ainda assim não gravar, acusa erro.
-        if _esperar_gravacao(driver, comentario) is False:
+        if _esperar_gravacao(driver, comentario, report_id=report_id, config=config) is False:
             try:
-                _preencher_de_novo(driver, config, comentario, eh_duplicado)
+                _conferir_alvo(driver, report_id)
+                _preencher_de_novo(driver, config, comentario)
                 botao_salvar = WebDriverWait(driver, 5).until(
                     EC.presence_of_element_located((By.XPATH, "//button[contains(normalize-space(), 'Salvar')]")))
                 checar_elemento(botao_salvar)
+                _conferir_alvo(driver, report_id)
                 driver.execute_script("arguments[0].click();", botao_salvar)
+            except ReportTrocado:
+                raise
             except Exception as e:
                 print(f"Aviso: segunda tentativa de Salvar falhou: {e}")
-            if _esperar_gravacao(driver, comentario) is False:
+            if _esperar_gravacao(driver, comentario, report_id=report_id, config=config) is False:
                 raise RuntimeError("A GC não gravou o resultado do report (Salvar não confirmado)")
             
     else:
