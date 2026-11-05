@@ -788,6 +788,13 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
         _bloqueio = equipe_ui.exigir_conexao(page)
         _conexao.ao_revogar(_bloqueio.revogado)
+
+        def _avisar_versao(versao, link):
+            page.open(ft.SnackBar(ft.Text(f"Nova versão {versao} disponível."), action="Baixar", duration=60000,
+                                  on_action=lambda _: page.launch_url(link)))
+
+        from app import aviso_versao
+        aviso_versao.verificar(T.VERSAO_APP, _avisar_versao)
     return {"ctx": ctx, "modulos": modulos, "por_id": por_id, "mostrar": mostrar, "menu": menu, "area": area,
             "envoltorios": envoltorios, "itens": itens, "encerrar": encerrar,
             "ao_evento_janela": ao_evento_janela, "robo_rodando": _robo_rodando,
