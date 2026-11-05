@@ -556,24 +556,50 @@ def test_nuvem_falha_ao_gravar_nunca_derruba_o_motor(monkeypatch):
     core.GargaEnforcer._historico_nuvem(enf, "222", core.INFO_SMURF)   # não levanta
 
 
-def test_cartoes_de_tipo_explicam_cada_opcao_e_mantem_o_valor_do_motor(app_stub):
+def test_tipo_tem_quatro_categorias_e_inversao_fica_dentro_de_smurf(app_stub):
+    visoes.criar_visoes(app_stub, None)
+    seletor = CRIADOS[-1].cb_modo
+    assert [c.value for c in seletor.categoria.segments] == ["Smurf", "Compartilhamento", "Toxicidade", "Alerta"]
+    assert [c.value for c in seletor.opcao_smurf.segments] == [MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO, core.MODO_INVERSAO]
+    assert seletor.opcao_smurf.visible is True
+    seletor.value = core.MODO_INVERSAO
+    assert seletor.categoria.selected == {"Smurf"} and seletor.opcao_smurf.visible is True
+    seletor.value = core.MODO_COMPARTILHAMENTO
+    assert seletor.categoria.selected == {"Compartilhamento"} and seletor.opcao_smurf.visible is False
+
+
+def test_toda_opcao_tem_explicacao_e_mantem_o_valor_do_motor(app_stub):
     visoes.criar_visoes(app_stub, None)
     app = CRIADOS[-1]
     assert all(nome.strip() and explicacao.strip() for _, nome, explicacao in TIPOS)
     assert len({nome for _, nome, _ in TIPOS}) == len(TIPOS)
+    for modo, _, explicacao in TIPOS:
+        app.cb_modo.value = modo
+        assert app.cb_modo.explicacao.value == explicacao
+    app.cb_modo.value = MODO_SMURF
     chamadas = []
     app.cb_modo.on_change = lambda: chamadas.append(app.cb_modo.value)
-    app.cb_modo._clicar(MODO_TOXICIDADE)
-    app.cb_modo._clicar(MODO_TOXICIDADE)   # clicar de novo no escolhido não refaz a tela
+    app.cb_modo.escolher_categoria("Toxicidade")
+    app.cb_modo.escolher_categoria("Toxicidade")   # clicar de novo no escolhido não refaz a tela
     assert chamadas == [MODO_TOXICIDADE] and app.cb_modo.value == "Toxicidade"
     assert nome_do_tipo(core.MODO_SMURF_SEM_PUNICAO) == "Smurf sem punir a principal"
     assert nome_do_tipo("Modo antigo") == "Modo antigo"
 
 
-def test_clique_no_cartao_abre_os_campos_do_tipo(app_stub):
+def test_voltar_para_smurf_mantem_a_opcao_escolhida(app_stub):
+    visoes.criar_visoes(app_stub, None)
+    seletor = CRIADOS[-1].cb_modo
+    seletor.opcao_smurf.selected = {core.MODO_INVERSAO}
+    seletor._mudou_opcao(None)
+    seletor.escolher_categoria("Alerta")
+    seletor.escolher_categoria("Smurf")
+    assert seletor.value == core.MODO_INVERSAO and CRIADOS[-1].frame_inv.visible is True
+
+
+def test_trocar_categoria_abre_os_campos_do_tipo(app_stub):
     visoes.criar_visoes(app_stub, None)
     app = CRIADOS[-1]
-    app.cb_modo._clicar(MODO_TOXICIDADE)
+    app.cb_modo.escolher_categoria("Toxicidade")
     assert app.frame_tox.visible and app.bloco_jogadores.visible and not app.frame_smurf.visible
     assert app.linhas_tox[0]["dd"].visible and app.btn_banir.text == "APLICAR PUNIÇÃO"
     assert any(o.key == "ban" and o.text == "Ban permanente" for o in app.linhas_tox[0]["dd"].options)

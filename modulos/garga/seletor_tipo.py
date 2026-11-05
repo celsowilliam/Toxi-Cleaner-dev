@@ -1,4 +1,4 @@
-"""Escolha do tipo de punição: um cartão por tipo, com o nome simples e o que ele faz.
+"""Escolha do tipo de punição: Smurf, Compartilhamento, Toxicidade ou Alerta. Smurf abre as suas três opções.
 
 O valor continua sendo o MODO_* do motor, que também fica gravado nos registros; aqui muda só o que o staff lê.
 """
@@ -13,7 +13,9 @@ from .core import (
     MODO_SMURF_SEM_PUNICAO,
     MODO_TOXICIDADE,
 )
-from .styles import BG_INPUT, BORDER_COLOR
+from .styles import BORDER_COLOR
+
+COR_ESCOLHIDO = "#4A4A4A"
 
 TIPOS = [
     (MODO_SMURF, "Smurf e punir a principal", "Bane as smurfs e dá cartão na conta principal."),
@@ -23,11 +25,37 @@ TIPOS = [
     (MODO_TOXICIDADE, "Toxicidade", "Dá cartão ou ban por algo que o jogador disse ou fez."),
     (MODO_ALERTA, "Alerta", "Manda uma mensagem ao jogador, sem punição."),
 ]
-POR_LINHA = 3
+OPCOES_SMURF = [
+    (MODO_SMURF, "Punir a principal"),
+    (MODO_SMURF_SEM_PUNICAO, "Sem punir a principal"),
+    (MODO_INVERSAO, "Inverter punição"),
+]
+GRUPO_SMURF = "Smurf"
+CATEGORIAS = [
+    (GRUPO_SMURF, None),
+    ("Compartilhamento", MODO_COMPARTILHAMENTO),
+    ("Toxicidade", MODO_TOXICIDADE),
+    ("Alerta", MODO_ALERTA),
+]
+_MODOS_SMURF = {modo for modo, _ in OPCOES_SMURF}
 
 
 def nome_do_tipo(modo):
     return next((nome for chave, nome, _ in TIPOS if chave == modo), modo)
+
+
+def _categoria(modo):
+    return GRUPO_SMURF if modo in _MODOS_SMURF else next((nome for nome, chave in CATEGORIAS if chave == modo), GRUPO_SMURF)
+
+
+def _seletor(opcoes, ao_mudar):
+    return ft.SegmentedButton(
+        segments=[ft.Segment(value=valor, label=ft.Text(texto, size=13)) for valor, texto in opcoes],
+        selected={opcoes[0][0]}, allow_multiple_selection=False, allow_empty_selection=False,
+        show_selected_icon=False, on_change=ao_mudar,
+        style=ft.ButtonStyle(bgcolor={ft.ControlState.SELECTED: COR_ESCOLHIDO, ft.ControlState.DEFAULT: C.TRANSPARENT}, side=ft.BorderSide(1, BORDER_COLOR),
+                             shape=ft.RoundedRectangleBorder(radius=8)),
+    )
 
 
 class SeletorTipo:
@@ -35,17 +63,11 @@ class SeletorTipo:
 
     def __init__(self, valor):
         self.on_change = None
-        self._cards = {modo: self._card(nome, explicacao) for modo, nome, explicacao in TIPOS}
+        self._ultimo_smurf = MODO_SMURF
+        self.categoria = _seletor([(nome, nome) for nome, _ in CATEGORIAS], self._mudou_categoria)
+        self.opcao_smurf = _seletor(OPCOES_SMURF, self._mudou_opcao)
+        self.explicacao = ft.Text(size=12, color=C.WHITE54)
         self.value = valor
-
-    def _card(self, nome, explicacao):
-        return ft.Container(
-            content=ft.Column([
-                ft.Text(nome, size=13, weight=ft.FontWeight.BOLD),
-                ft.Text(explicacao, size=12, color=C.WHITE54),
-            ], spacing=4),
-            height=84, padding=12, border_radius=10,
-        )
 
     @property
     def value(self):
@@ -54,18 +76,27 @@ class SeletorTipo:
     @value.setter
     def value(self, modo):
         self._valor = modo
-        for chave, card in self._cards.items():
-            escolhido = chave == modo
-            card.bgcolor = BG_INPUT if escolhido else None
-            card.border = ft.border.all(1, C.WHITE54 if escolhido else BORDER_COLOR)
+        em_smurf = modo in _MODOS_SMURF
+        if em_smurf:
+            self._ultimo_smurf = modo
+            self.opcao_smurf.selected = {modo}
+        self.categoria.selected = {_categoria(modo)}
+        self.opcao_smurf.visible = em_smurf
+        self.explicacao.value = next((texto for chave, _, texto in TIPOS if chave == modo), "")
 
-    def _clicar(self, modo):
+    def _escolher(self, modo):
         if modo != self._valor:
             self.value = modo
             self.on_change()
 
+    def escolher_categoria(self, nome):
+        self._escolher(self._ultimo_smurf if nome == GRUPO_SMURF else dict(CATEGORIAS)[nome])
+
+    def _mudou_categoria(self, e):
+        self.escolher_categoria(next(iter(self.categoria.selected)))
+
+    def _mudou_opcao(self, e):
+        self._escolher(next(iter(self.opcao_smurf.selected)))
+
     def controle(self):
-        botoes = [ft.GestureDetector(content=self._cards[modo], expand=True, mouse_cursor=ft.MouseCursor.CLICK,
-                                     on_tap=lambda _, m=modo: self._clicar(m)) for modo, _, _ in TIPOS]
-        linhas = [ft.Row(botoes[i:i + POR_LINHA], spacing=10) for i in range(0, len(botoes), POR_LINHA)]
-        return ft.Container(ft.Column(linhas, spacing=10), padding=ft.padding.only(right=14))   # não fica sob a barra de rolagem
+        return ft.Column([self.categoria, self.opcao_smurf, self.explicacao], spacing=10)
