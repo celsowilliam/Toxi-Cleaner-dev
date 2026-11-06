@@ -243,6 +243,10 @@ def _campo(rotulo, controle, expand=True):
                      horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
 
+def _coluna(*campos):
+    return ft.Column(list(campos), spacing=16, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+
+
 GRUPO_TOXICIDADE = ("Toxicidade", "Alerta")  # tipos de registro e modos do robô do grupo Toxicidade
 
 
@@ -349,7 +353,7 @@ class GargaApp:
         self.txt_admin_id.on_submit = self._sincronizar_placar
         self.txt_prova = ft.TextField(hint_text="Cole o link da prova", **INPUT_STYLE)
         # Só a Toxicidade tem link de prova; Smurf, Inversão, Compartilhamento e Alerta não usam
-        self.bloco_prova = _campo("LINK DA PROVA", self.txt_prova)
+        self.bloco_prova = _campo("LINK DA PROVA", self.txt_prova, expand=False)
         self.bloco_prova.visible = False
         self.cb_nivel = ft.Dropdown(
             options=[ft.dropdown.Option(key=v, text=t) for v, t in NIVEIS_PUNICAO],
@@ -434,19 +438,21 @@ class GargaApp:
         self.frame_comp = ft.Column([self.bloco_comp], visible=False)
 
         # --- Toxicidade: reportante, partida, motivo e jogadores com nível ---
-        self.txt_reportante = ft.TextField(hint_text="Cole a URL do perfil de quem denunciou", **INPUT_STYLE)
-        self.txt_partida = ft.TextField(hint_text="Cole a URL da partida", **INPUT_STYLE)
+        self.txt_reportante = ft.TextField(hint_text="ID ou URL de quem denunciou", **INPUT_STYLE)
+        self.txt_partida = ft.TextField(hint_text="ID ou URL da partida", **INPUT_STYLE)
         self.dd_motivo = ft.Dropdown(
             options=[ft.dropdown.Option(key=k, text=t) for k, t in MOTIVOS_PUNICAO],
             hint_text="Selecione o motivo", expand=True, **DROPDOWN_STYLE,
         )
         self.txt_descricao = ft.TextField(hint_text="Escreva o que aconteceu na partida", **INPUT_STYLE_OBS)
         self.lista_tox = ft.Column(spacing=8)
-        self.frame_tox = ft.Column([
-            ft.Row([_campo("QUEM DENUNCIOU", self.txt_reportante), _campo("PARTIDA", self.txt_partida)], spacing=16),
-            ft.Row([_campo("MOTIVO DA PUNIÇÃO", ft.Row([self.dd_motivo])), self.bloco_prova], spacing=16),
-            _campo("O QUE O JOGADOR DISSE OU FEZ", self.txt_descricao, expand=False),
-        ], spacing=16, visible=False)
+        # Mesma ordem do fluxo da equipe: à esquerda o motivo e a descrição (link e fala); à direita partida e denunciante
+        self.frame_tox = ft.Row([
+            _coluna(_campo("MOTIVO DA PUNIÇÃO", ft.Row([self.dd_motivo]), expand=False), self.bloco_prova,
+                    _campo("O QUE O JOGADOR DISSE OU FEZ", self.txt_descricao, expand=False)),
+            _coluna(_campo("PARTIDA", self.txt_partida, expand=False),
+                    _campo("QUEM DENUNCIOU", self.txt_reportante, expand=False)),
+        ], spacing=16, vertical_alignment=ft.CrossAxisAlignment.START, visible=False)
 
         # --- Alerta: tipo de alerta + descrição; os jogadores usam o mesmo bloco da toxicidade ---
         self.dd_alerta = ft.Dropdown(
