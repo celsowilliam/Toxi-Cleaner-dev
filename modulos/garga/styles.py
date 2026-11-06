@@ -131,6 +131,8 @@ INPUT_STYLE_OBS = {
 
 DROPDOWN_STYLE = {
     "bgcolor": BG_INPUT,
+    "filled": True,          # o campo fechado fica igual às caixas de texto
+    "fill_color": BG_INPUT,
     "border_color": "transparent",
     "focused_border_color": "#a3a3a3",
     "border_radius": 10,

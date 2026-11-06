@@ -237,6 +237,12 @@ def _rotulo(texto):
     return ft.Text(texto, size=11, weight=ft.FontWeight.BOLD, color=C.WHITE54)
 
 
+def _campo(rotulo, controle, expand=True):
+    """Rótulo com o campo embaixo, ocupando a largura da coluna; `expand` divide a linha em partes iguais."""
+    return ft.Column([_rotulo(rotulo), controle], spacing=8, expand=expand,
+                     horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+
+
 GRUPO_TOXICIDADE = ("Toxicidade", "Alerta")  # tipos de registro e modos do robô do grupo Toxicidade
 
 
@@ -343,10 +349,8 @@ class GargaApp:
         self.txt_admin_id.on_submit = self._sincronizar_placar
         self.txt_prova = ft.TextField(hint_text="Cole o link da prova", **INPUT_STYLE)
         # Só a Toxicidade tem link de prova; Smurf, Inversão, Compartilhamento e Alerta não usam
-        self.bloco_prova = ft.Column(
-            [_rotulo("LINK DA PROVA"), self.txt_prova, ft.Container(height=10)],
-            spacing=10, visible=False,
-        )
+        self.bloco_prova = _campo("LINK DA PROVA", self.txt_prova)
+        self.bloco_prova.visible = False
         self.cb_nivel = ft.Dropdown(
             options=[ft.dropdown.Option(key=v, text=t) for v, t in NIVEIS_PUNICAO],
             value=NIVEL_PADRAO, **DROPDOWN_STYLE,
@@ -434,20 +438,15 @@ class GargaApp:
         self.txt_partida = ft.TextField(hint_text="Cole a URL da partida", **INPUT_STYLE)
         self.dd_motivo = ft.Dropdown(
             options=[ft.dropdown.Option(key=k, text=t) for k, t in MOTIVOS_PUNICAO],
-            hint_text="Selecione o motivo", **DROPDOWN_STYLE,
+            hint_text="Selecione o motivo", expand=True, **DROPDOWN_STYLE,
         )
         self.txt_descricao = ft.TextField(hint_text="Escreva o que aconteceu na partida", **INPUT_STYLE_OBS)
         self.lista_tox = ft.Column(spacing=8)
         self.frame_tox = ft.Column([
-            _rotulo("QUEM DENUNCIOU"), self.txt_reportante,
-            ft.Container(height=6),
-            _rotulo("PARTIDA"), self.txt_partida,
-            ft.Container(height=6),
-            _rotulo("MOTIVO DA PUNIÇÃO"), self.dd_motivo,
-            ft.Container(height=6),
-            _rotulo("O QUE O JOGADOR DISSE OU FEZ"), self.txt_descricao,
-            ft.Container(height=10),
-        ], visible=False)
+            ft.Row([_campo("QUEM DENUNCIOU", self.txt_reportante), _campo("PARTIDA", self.txt_partida)], spacing=16),
+            ft.Row([_campo("MOTIVO DA PUNIÇÃO", ft.Row([self.dd_motivo])), self.bloco_prova], spacing=16),
+            _campo("O QUE O JOGADOR DISSE OU FEZ", self.txt_descricao, expand=False),
+        ], spacing=16, visible=False)
 
         # --- Alerta: tipo de alerta + descrição; os jogadores usam o mesmo bloco da toxicidade ---
         self.dd_alerta = ft.Dropdown(
@@ -646,7 +645,7 @@ class GargaApp:
 
     def _aba_enforcement(self, com_painel=True):
         esquerda = ft.Container(
-            content=ft.Column([
+            content=ft.Column([ft.Container(padding=ft.padding.only(right=14), content=ft.Column([   # fora da barra de rolagem
                 self.cb_modo.controle(com_menu=com_painel),
                 ft.Container(height=10),
                 self.frame_smurf,
@@ -657,8 +656,7 @@ class GargaApp:
                 self.frame_tox,
                 self.frame_alerta,
                 ft.Container(height=10),
-                self.bloco_prova,
-                ft.Row([self.col_admin, ft.Container(width=20), self.col_nivel]),
+                ft.Row([self.col_admin, self.col_nivel], spacing=20),
                 ft.Container(height=10),
                 self.chk_main_inativa,
                 ft.Container(height=10),
@@ -670,7 +668,7 @@ class GargaApp:
                 ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                 self.barra_ban,
                 self.painel_execucao,
-            ], scroll=ft.ScrollMode.ADAPTIVE),
+            ]))], scroll=ft.ScrollMode.ADAPTIVE),
             bgcolor=BG_PANEL, padding=28, border_radius=14,
             border=ft.border.all(1, BORDER_COLOR), expand=True,
         )
