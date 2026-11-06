@@ -1,4 +1,4 @@
-"""Item de menu com sub-opções (Devolver RP): flyout ao passar o mouse e expansão ao clicar. Página falsa."""
+"""Item de menu com sub-opções (Devolver RP): expansão ao clicar e, só com ícones, flyout ao passar o mouse. Página falsa."""
 import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -50,8 +50,17 @@ def test_grupo_vira_um_unico_item_com_duas_subopcoes_nos_dois_lugares():
     assert "toxi.rp_partida" in h["envoltorios"] and "toxi.rp_jogador" in h["envoltorios"]
 
 
+def test_menu_completo_nao_abre_flyout_junto_com_as_opcoes_expandidas():
+    page, h = _montar()
+    det = [c for c in _todos(h["menu"]) if isinstance(c, ft.GestureDetector)][0]
+    det.content.on_click(None)
+    det.on_enter(SimpleNamespace(global_y=320, local_y=18))
+    assert page.overlay[0].visible is False
+
+
 def test_mouse_sobre_o_item_abre_o_flyout_alinhado_e_sair_fecha():
     page, h = _montar()
+    h["definir_menu"]("icones")
     det = [c for c in _todos(h["menu"]) if isinstance(c, ft.GestureDetector)][0]
     flyout = page.overlay[0]
     assert flyout.visible is False
@@ -148,3 +157,6 @@ def test_item_com_tela_de_abre_a_tela_de_outra_visao():
     h["mostrar"]("garga.toxicidade")
     assert [k for k, w in h["envoltorios"].items() if w.visible] == ["garga.enforcement"]
     assert abertos == ["tox"]
+    h["mostrar"]("inicio")
+    atalhos = [c.text for c in _todos(h["por_id"]["inicio"].controle) if isinstance(c, ft.OutlinedButton)]
+    assert "Punição" in atalhos and "Smurf" not in atalhos and "Toxicidade" not in atalhos

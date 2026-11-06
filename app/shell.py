@@ -173,14 +173,22 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
         ], spacing=2)
 
     def _cartao_modulo(titulo, descricao, lista, erro):
+        # Visões que dividem uma tela (`tela_de`) viram um só atalho, com o nome e o ícone do grupo
+        dona_de_tela = {_g(v, "tela_de") for v in lista}
+
+        def _atalho(v):
+            if v.id in dona_de_tela:
+                return _g(v, "grupo_menu") or v.rotulo, _g(v, "icone_grupo") or v.icone
+            return v.rotulo, v.icone
+
         botoes = [
             ft.OutlinedButton(
-                v.rotulo, icon=v.icone, tooltip=_g(v, "dica") or v.rotulo,
+                _atalho(v)[0], icon=_atalho(v)[1], tooltip=_g(v, "dica") or v.rotulo,
                 on_click=lambda e, vid=v.id: mostrar(vid),
                 style=ft.ButtonStyle(color=T.COLOR_BRAND, shape=ft.RoundedRectangleBorder(radius=10),
                                      side=ft.BorderSide(1, T.BORDER_HOVER),
                                      padding=ft.padding.symmetric(horizontal=14, vertical=10)))
-            for v in lista if not _g(v, "acao")
+            for v in lista if not _g(v, "acao") and not _g(v, "tela_de")
         ]
         ocupados = [v for v in lista if callable(_g(v, "ocupado")) and v.ocupado()]
         estado = ("Robô em execução" if ocupados else ("Indisponível: " + erro if erro else "Pronto"))
@@ -358,7 +366,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
         cont = ft.Container(
             content=ft.Row([ic, tx], spacing=12),
-            padding=ft.padding.only(left=16 + recuo, right=16, top=10, bottom=10), border_radius=10, ink=True,
+            padding=ft.padding.only(left=16 + recuo, right=4 if recuo else 16, top=10, bottom=10), border_radius=10, ink=True,
             tooltip=None if flyout else (_g(v, "dica") or v.rotulo), on_click=_clique,
         )
         if not acao:
@@ -367,8 +375,8 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             rotulos_menu.append(tx)
         return cont
 
-    # Item de menu com sub-opções (ex.: Devolver RP): passar o mouse abre um flyout ao lado; clicar expande
-    # as opções logo abaixo (para toque/teclado). O flyout fica no overlay da página, sobre o conteúdo.
+    # Item de menu com sub-opções (ex.: Devolver RP): no menu completo, clicar expande as opções logo abaixo; só com
+    # ícones não há onde expandir, então passar o mouse abre um flyout ao lado, no overlay da página.
     def _item_grupo(titulo: str, icone, filhos: List[Visao]) -> ft.Control:
         ic = ft.Icon(icone, size=20, color=T.TEXT_MUTED)
         tx = ft.Text(titulo, size=13, color=T.TEXT_MUTED, no_wrap=True, max_lines=1, overflow=ft.TextOverflow.CLIP,
@@ -405,6 +413,8 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
 
         def _entrou_no_pai(e):
             _cancelar_timer()
+            if estado_menu["modo"] == "expandido":
+                return
             gy, ly = getattr(e, "global_y", None), getattr(e, "local_y", None)
             if gy is not None and ly is not None:
                 flyout.top = max(0, gy - ly - 6)
@@ -434,7 +444,7 @@ def montar(page: ft.Page, carregador: Callable = carregar_visoes) -> dict:
             content=ft.Row([ic, tx, ft.Container(expand=True), seta], spacing=12),
             padding=ft.padding.symmetric(horizontal=16, vertical=10), border_radius=10, ink=True,
             on_click=_alternar_inline)
-        sub = ft.Column([_item(v, recuo=22) for v in filhos], spacing=2, visible=False)
+        sub = ft.Column([_item(v, recuo=14) for v in filhos], spacing=2, visible=False)
         flyout = ft.Container(
             content=ft.Column([ft.Text(titulo, size=10, weight=ft.FontWeight.BOLD, color=T.TEXT_FAINT)] +
                               [_item(v, depois=lambda: _ocultar_flyout(), flyout=True) for v in filhos], spacing=2, tight=True),
