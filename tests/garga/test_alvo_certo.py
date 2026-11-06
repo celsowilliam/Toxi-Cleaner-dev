@@ -2,6 +2,7 @@
 relogin não repete o que já foi feito."""
 import queue
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -69,6 +70,27 @@ class _PaginaReport:
     def inner_text(self, seletor, timeout=0):
         return self.corpo
 
+    def wait_for_timeout(self, ms):
+        pass
+
+
+class _PaginaTituloAtrasado(_PaginaReport):
+    """A GC desenha o formulário antes do título: as primeiras leituras do corpo vêm sem o número."""
+
+    def __init__(self, corpo, leituras_sem_titulo):
+        super().__init__(corpo)
+        self.faltam = leituras_sem_titulo
+
+    def inner_text(self, seletor, timeout=0):
+        self.faltam -= 1
+        return "Resultado da análise" if self.faltam >= 0 else self.corpo
+
+    def get_by_role(self, *a, **k):
+        return SimpleNamespace(count=lambda: 0)
+
+    def locator(self, *a, **k):
+        return SimpleNamespace(count=lambda: 0)
+
 
 def _acao(report="186184"):
     return {"tipo": "resultado_report", "url": f"https://cx.gamersclub.com.br/admin/toxicidade/analisar/{report}",
@@ -102,6 +124,41 @@ def test_resultado_nao_grava_se_a_pagina_nao_mostra_o_numero(monkeypatch):
     m, salvou = _motor_report(monkeypatch)
     estado, _ = m._salvar_resultado(_PaginaReport("lista de pendentes"), "186184", _acao())
     assert estado == "falhou" and salvou == []
+
+
+def test_resultado_espera_o_titulo_que_aparece_depois_do_formulario(monkeypatch):
+    m, salvou = _motor_report(monkeypatch)
+    m._salvar_resultado(_PaginaTituloAtrasado("ANALISANDO REPORT ID 186184", 5), "186184", _acao())
+    assert salvou[:2] == ["select", "fill"]
+
+
+def test_resultado_reabre_a_pagina_uma_vez_se_o_titulo_nao_aparecer(monkeypatch):
+    m, salvou = _motor_report(monkeypatch)
+    aberturas = []
+    monkeypatch.setattr(m, "_ir_para", lambda pg, url: aberturas.append(url))
+    leituras = core.ESPERA_TITULO_REPORT_MS // core.PASSO_TITULO_REPORT_MS
+    m._salvar_resultado(_PaginaTituloAtrasado("ANALISANDO REPORT ID 186184", leituras), "186184", _acao())
+    assert len(aberturas) == 2 and salvou[:2] == ["select", "fill"]
+
+
+def test_resultado_nao_reabre_nem_grava_quando_o_titulo_e_de_outro_report(monkeypatch):
+    m, salvou = _motor_report(monkeypatch)
+    aberturas = []
+    monkeypatch.setattr(m, "_ir_para", lambda pg, url: aberturas.append(url))
+    estado, _ = m._salvar_resultado(_PaginaTituloAtrasado("ANALISANDO REPORT ID 186184", 3), "186196", _acao("186196"))
+    assert estado == "falhou" and salvou == [] and len(aberturas) == 1
+
+
+def test_navegador_fechado_durante_a_espera_do_titulo_nao_vira_pagina_errada(monkeypatch):
+    m, salvou = _motor_report(monkeypatch)
+
+    class Fechada(_PaginaReport):
+        def inner_text(self, seletor, timeout=0):
+            raise RuntimeError("Target page, context or browser has been closed")
+
+    with pytest.raises(core.NavegadorFechado):
+        m._salvar_resultado(Fechada(""), "186184", _acao())
+    assert salvou == []
 
 
 # ------------------------------------------------------------------ Steam64 da URL do painel

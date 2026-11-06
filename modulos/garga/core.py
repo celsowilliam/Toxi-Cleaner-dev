@@ -587,6 +587,9 @@ ARGS_BASE_NAVEGADOR = [
 ]
 TERMOS_LOGIN_URL = ("login", "auth", "2fa", "steamcommunity.com")
 ESPERA_ESTABILIZAR_INICIAL = 800   # ms depois de abrir a página do alvo (antes: 2500) antes de conferir login/alvo
+ESPERA_TITULO_REPORT_MS = 8000     # o formulário do report aparece antes do título com o número
+PASSO_TITULO_REPORT_MS = 250
+ABERTURAS_DO_REPORT = 2            # sem título depois da espera, reabre a página uma vez antes de desistir
 
 
 def _args_navegador(invisivel):
@@ -2003,17 +2006,32 @@ class GargaEnforcer(threading.Thread):
                 pass
         return False
 
+    def _esperar_numero_do_report(self, pagina):
+        """Número no título da página, esperando ele aparecer; None se não aparecer dentro do limite."""
+        for _ in range(ESPERA_TITULO_REPORT_MS // PASSO_TITULO_REPORT_MS):
+            try:
+                aberto = numero_do_report(pagina.inner_text("body", timeout=2000))
+            except Exception as e:
+                if _parece_fechamento(e):
+                    raise NavegadorFechado() from e
+                aberto = None
+            if aberto:
+                return aberto
+            pagina.wait_for_timeout(PASSO_TITULO_REPORT_MS)
+        return None
+
     def _salvar_resultado(self, pagina, report_id, acao):
         """Escolhe o Resultado da análise, escreve o Comentário da Staff e clica em Salvar; depois reabre o report e confere
         o que ficou gravado. Nunca chuta uma opção: se o resultado não existir no dropdown, não salva nada."""
         log.info("Resultado do report %s: abrindo %s (resultado %r)", report_id, acao["url"], acao["resultado"])
-        self._ir_para(pagina, acao["url"])
-        sel, campo, opcoes, _, _ = self._ler_formulario_resultado(pagina)
-        try:        # a GC pode abrir outro report na URL pedida: só grava se o título da página for deste report
-            aberto = numero_do_report(pagina.inner_text("body", timeout=5000))
-        except Exception:
-            aberto = None
-        if aberto != str(report_id):
+        aberto = None
+        for _ in range(ABERTURAS_DO_REPORT):
+            self._ir_para(pagina, acao["url"])
+            sel, campo, opcoes, _, _ = self._ler_formulario_resultado(pagina)
+            aberto = self._esperar_numero_do_report(pagina)
+            if aberto:
+                break
+        if aberto != str(report_id):    # a GC pode abrir outro report na URL pedida: só grava se o título for deste report
             return ("falhou", f"A página aberta não é o report #{report_id} "
                               f"({'mostra o #' + aberto if aberto else 'não mostra o número do report'}). Nada foi salvo")
         log.info("Resultado do report %s: opções do dropdown %s", report_id, opcoes)
