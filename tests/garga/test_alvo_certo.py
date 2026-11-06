@@ -161,6 +161,34 @@ def test_navegador_fechado_durante_a_espera_do_titulo_nao_vira_pagina_errada(mon
     assert salvou == []
 
 
+class _PaginaComSalvar(_PaginaReport):
+    """Página com o botão Salvar; `corpos` são as leituras do corpo em sequência (a última se repete)."""
+
+    def __init__(self, corpos, salvou):
+        super().__init__("")
+        self.corpos, self.salvou = list(corpos), salvou
+
+    def inner_text(self, seletor, timeout=0):
+        return self.corpos.pop(0) if len(self.corpos) > 1 else self.corpos[0]
+
+    def get_by_role(self, *a, **k):
+        return SimpleNamespace(count=lambda: 1, first="botão")
+
+
+def test_resultado_nao_clica_em_salvar_se_a_pagina_mudou_depois_de_preencher(monkeypatch):
+    m, salvou = _motor_report(monkeypatch)
+    pagina = _PaginaComSalvar(["ANALISANDO REPORT ID 186184", "ANALISANDO REPORT ID 186196"], salvou)
+    estado, detalhe = m._salvar_resultado(pagina, "186184", _acao())
+    assert estado == "falhou" and "Nada foi salvo" in detalhe and "clicou" not in salvou
+
+
+def test_confirmacao_nao_vale_na_pagina_de_outro_report(monkeypatch):
+    m, _ = _motor_report(monkeypatch)
+    corpo = "ANALISANDO REPORT ID 186196 Resultado do Report Cartão 1 Celso - toxicidade Resultado da análise"
+    assert m._resultado_gravado(_PaginaReport(corpo), "186184", "Cartão 1", "Celso - toxicidade") is False
+    assert m._resultado_gravado(_PaginaReport(corpo), "186196", "Cartão 1", "Celso - toxicidade") is True
+
+
 # ------------------------------------------------------------------ Steam64 da URL do painel
 class _PaginaEmac:
     def __init__(self, dados):

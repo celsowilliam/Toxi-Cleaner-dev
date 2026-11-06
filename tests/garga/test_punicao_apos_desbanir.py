@@ -47,6 +47,9 @@ def test_abre_de_primeira_sem_recarregar(monkeypatch):
     assert pagina.visitas == 1
 
 
+TITULO = "ANALISANDO REPORT ID 186184\n"
+
+
 class _PaginaResultado:
     def __init__(self, textos):
         self.textos = list(textos)
@@ -66,18 +69,18 @@ def _motor_sem_formulario(monkeypatch):
 
 def test_confere_o_resultado_no_bloco_da_gc_mesmo_com_o_formulario_vazio(monkeypatch):
     motor = _motor_sem_formulario(monkeypatch)
-    pg = _PaginaResultado(["Resultado do Report:\nResultado:\nCartão 1\nComentário:\nCelso - toxicidade\nResultado da analise:\n"])
-    assert motor._resultado_gravado(pg, "Cartão 1", "Celso - toxicidade") is True
+    pg = _PaginaResultado([TITULO + "Resultado do Report:\nResultado:\nCartão 1\nComentário:\nCelso - toxicidade\nResultado da analise:\n"])
+    assert motor._resultado_gravado(pg, "186184", "Cartão 1", "Celso - toxicidade") is True
 
 
 def test_aceita_o_bloco_aparecendo_so_depois_de_um_instante(monkeypatch):
     motor = _motor_sem_formulario(monkeypatch)
-    pg = _PaginaResultado(["Resultado do Report:\nResultado da analise:\n",
-                           "Resultado do Report:\nResultado:\nCartão 1\nComentário:\nCelso - toxicidade\nResultado da analise:\n"])
-    assert motor._resultado_gravado(pg, "Cartão 1", "Celso - toxicidade") is True
+    pg = _PaginaResultado([TITULO, TITULO + "Resultado do Report:\nResultado da analise:\n",
+                           TITULO + "Resultado do Report:\nResultado:\nCartão 1\nComentário:\nCelso - toxicidade\nResultado da analise:\n"])
+    assert motor._resultado_gravado(pg, "186184", "Cartão 1", "Celso - toxicidade") is True
 
 
 def test_nao_confirma_quando_o_bloco_tem_outro_resultado(monkeypatch):
     motor = _motor_sem_formulario(monkeypatch)
-    pg = _PaginaResultado(["Resultado do Report:\nResultado:\nAlerta\nComentário:\nC\nResultado da analise:\n"])
-    assert motor._resultado_gravado(pg, "Cartão 1", "Celso - toxicidade") is False
+    pg = _PaginaResultado([TITULO + "Resultado do Report:\nResultado:\nAlerta\nComentário:\nC\nResultado da analise:\n"])
+    assert motor._resultado_gravado(pg, "186184", "Cartão 1", "Celso - toxicidade") is False

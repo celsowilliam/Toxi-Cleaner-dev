@@ -1982,9 +1982,12 @@ class GargaEnforcer(threading.Thread):
         campo.wait_for(state="attached", timeout=5000)
         return sel, campo, opcoes, (atual or "").strip(), (campo.input_value() or "").strip()
 
-    def _resultado_gravado(self, pagina, escolha, comentario):
+    def _resultado_gravado(self, pagina, report_id, escolha, comentario):
         """Confere no bloco "Resultado do Report" (o que a GC guardou) se o resultado e o comentário estão lá. Depois de
-        salvar, o formulário de baixo volta vazio, então ele não serve para conferir. Aceita também o formulário preenchido."""
+        salvar, o formulário de baixo volta vazio, então ele não serve para conferir. Aceita também o formulário preenchido.
+        Só vale na página deste report: o mesmo comentário pode existir em outro."""
+        if self._esperar_numero_do_report(pagina) != str(report_id):
+            return False
         for _ in range(4):      # o bloco pode demorar um instante para refletir o salvamento
             try:
                 corpo = _sem_acento(" ".join(pagina.inner_text("body", timeout=3000).split()))
@@ -2048,11 +2051,13 @@ class GargaEnforcer(threading.Thread):
             botao = pagina.locator("button:has-text('Salvar')")
         if botao.count() == 0:
             return ("falhou", "Botão Salvar não encontrado. Nada foi salvo")
+        if self._esperar_numero_do_report(pagina) != str(report_id):    # a GC pode trocar de página no meio do preenchimento
+            return ("falhou", f"A página mudou antes de salvar o report #{report_id}. Nada foi salvo")
         _clicar(botao.first)
         pagina.wait_for_timeout(2000)
         _parar(pagina)
         self._ir_para(pagina, acao["url"])   # confere o que ficou gravado
-        if not self._resultado_gravado(pagina, escolha, acao["comentario"]):
+        if not self._resultado_gravado(pagina, report_id, escolha, acao["comentario"]):
             return ("falhou", "Cliquei em Salvar, mas não consegui confirmar o resultado na página. Confira o report")
         log.info("Resultado do report %s: gravado e conferido (%r)", report_id, escolha)
         if self.invisivel:
