@@ -617,3 +617,57 @@ def test_trocar_categoria_abre_os_campos_do_tipo(app_stub):
     assert app.frame_tox.visible and app.bloco_jogadores.visible and not app.frame_smurf.visible
     assert app.linhas_tox[0]["dd"].visible and app.btn_banir.text == "APLICAR PUNIÇÃO"
     assert any(o.key == "ban" and o.text == "Ban permanente" for o in app.linhas_tox[0]["dd"].options)
+
+
+def _app_alerta(app_stub):
+    visoes.criar_visoes(app_stub, None)
+    app = CRIADOS[-1]
+    app.cb_modo.ir_para("Alerta")
+    app.dd_alerta.value = "denuncia_ok"
+    app.txt_alerta_ids.value = "123456"
+    return app
+
+
+def test_edicao_do_alerta_vai_para_o_envio_e_nao_muda_o_texto_padrao(app_stub):
+    app = _app_alerta(app_stub)
+    original = dict(gmain.ALERTAS[0])
+    assert app._salvar_mensagem(" Título novo ", "Texto novo\n") is True
+    cfg, resumo = app._ler_config_banimento()
+    assert cfg["toxicidade"]["assunto"] == "Título novo" and cfg["toxicidade"]["texto"] == "Texto novo"
+    assert "editada" in resumo[0] and "Assunto: Título novo" in resumo and "Texto: Texto novo" in resumo
+    assert gmain.ALERTAS[0] == original and "editada" in app.btn_ver_alerta.text
+
+
+def test_sem_edicao_o_alerta_sai_com_o_texto_padrao(app_stub):
+    app = _app_alerta(app_stub)
+    cfg, resumo = app._ler_config_banimento()
+    assert cfg["toxicidade"]["assunto"] == gmain.ALERTAS[0]["assunto"] and cfg["toxicidade"]["texto"] == gmain.ALERTAS[0]["texto"]
+    assert "editada" not in resumo[0] and not any(linha.startswith("Texto:") for linha in resumo)
+
+
+def test_edicao_do_alerta_exige_titulo_e_texto_e_igual_ao_padrao_nao_conta(app_stub):
+    app = _app_alerta(app_stub)
+    assert app._salvar_mensagem("", "x") is False and app._salvar_mensagem("x", "  ") is False
+    assert app._mensagem_editada is None
+    assert app._salvar_mensagem(gmain.ALERTAS[0]["assunto"], gmain.ALERTAS[0]["texto"]) is True
+    assert app._mensagem_editada is None
+
+
+def test_edicao_do_alerta_some_ao_trocar_de_tipo_e_depois_do_envio(app_stub):
+    app = _app_alerta(app_stub)
+    app._salvar_mensagem("A", "B")
+    app.dd_alerta.value = "padrao"
+    app._mudou_alerta()
+    assert app._mensagem_editada is None and app._alerta_escolhido()["assunto"] == gmain.ALERTAS[2]["assunto"]
+    app._salvar_mensagem("A", "B")
+    app._limpar_campos(MODO_ALERTA)
+    assert app._mensagem_editada is None and app.btn_ver_alerta.text == gmain.TXT_VER_ALERTA
+
+
+def test_botao_ver_mensagem_mostra_titulo_e_texto_do_tipo_escolhido(app_stub):
+    app = _app_alerta(app_stub)
+    abertos = []
+    app.page.open = abertos.append
+    app._abrir_mensagem_alerta()
+    campos = [c for c in abertos[0].content.controls if isinstance(c, ft.TextField)]
+    assert [c.value for c in campos] == [gmain.ALERTAS[0]["assunto"], gmain.ALERTAS[0]["texto"]]

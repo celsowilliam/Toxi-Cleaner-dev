@@ -69,6 +69,8 @@ TXT_BTN_SCAN = "Iniciar"
 TXT_BTN_SCAN_OCUPADO = "Varrendo..."
 TXT_BTN_LOGIN = "⚠ RESOLVER LOGIN"
 TXT_PRINCIPAL_PUNIDA = "CONTA PRINCIPAL · RECEBE O CARTÃO"
+TXT_VER_ALERTA = "Ver e editar mensagem"
+TXT_VER_ALERTA_EDITADA = "Ver e editar mensagem (editada)"
 TXT_BTN_BANIR = {
     MODO_SMURF: "BANIR SMURFS E PUNIR A PRINCIPAL",
     MODO_SMURF_SEM_PUNICAO: "BANIR SMURFS",
@@ -463,8 +465,13 @@ class GargaApp:
             **INPUT_STYLE_MULTI, min_lines=4, max_lines=8,
             hint_text="Um ID ou URL por linha. Todos recebem o mesmo alerta",
         )
+        self.dd_alerta.on_change = self._mudou_alerta
+        self._mensagem_editada = None    # {assunto, texto} só deste envio; o texto padrão não muda
+        self.btn_ver_alerta = ft.OutlinedButton(TXT_VER_ALERTA, icon=ft.Icons.VISIBILITY_OUTLINED, style=BTN_OUTLINE,
+                                                on_click=self._abrir_mensagem_alerta)
         self.frame_alerta = ft.Column([
             _rotulo("TIPO DE ALERTA (MENSAGEM ENVIADA AO JOGADOR)"), self.dd_alerta,
+            ft.Row([self.btn_ver_alerta]),
             ft.Container(height=6),
             _rotulo("JOGADORES (UM POR LINHA)"), self.txt_alerta_ids,
         ], visible=False)
@@ -869,6 +876,7 @@ class GargaApp:
             self.txt_descricao.value = ""
             self.dd_motivo.value = None
             self.dd_alerta.value = None
+            self._guardar_mensagem(None)
             self.txt_alerta_ids.value = ""
             self.linhas_tox = self.linhas_tox[:1]
             self.linhas_tox[0]["txt"].value = ""
@@ -1278,9 +1286,70 @@ class GargaApp:
             niveis[alvo] = reg["dd"].value
         return alvos, niveis
 
+    def _alerta_padrao(self):
+        return next((a for a in ALERTAS if a["chave"] == self.dd_alerta.value), None)
+
+    def _alerta_escolhido(self):
+        """O alerta da lista com o título e o texto deste envio, se foram editados."""
+        alerta = self._alerta_padrao()
+        return alerta and {**alerta, **(self._mensagem_editada or {})}
+
+    def _guardar_mensagem(self, editada):
+        self._mensagem_editada = editada
+        self.btn_ver_alerta.text = TXT_VER_ALERTA_EDITADA if editada else TXT_VER_ALERTA
+
+    def _mudou_alerta(self, e=None):
+        self._guardar_mensagem(None)     # a edição era da mensagem anterior
+        self.page.update()
+
+    def _salvar_mensagem(self, assunto, texto):
+        """Guarda a edição deste envio. Devolve False se faltar título ou texto."""
+        assunto, texto = (assunto or "").strip(), (texto or "").strip()
+        if not assunto or not texto:
+            return False
+        padrao = self._alerta_padrao()
+        igual = assunto == padrao["assunto"].strip() and texto == padrao["texto"].strip()
+        self._guardar_mensagem(None if igual else {"assunto": assunto, "texto": texto})
+        return True
+
+    def _abrir_mensagem_alerta(self, e=None):
+        alerta = self._alerta_escolhido()
+        if alerta is None:
+            self._toast("Escolha o tipo de alerta.", "warning")
+            return
+        padrao = self._alerta_padrao()
+        tf_assunto = ft.TextField(value=alerta["assunto"], label="Título", **INPUT_STYLE)
+        tf_texto = ft.TextField(value=alerta["texto"], label="Texto", min_lines=10, max_lines=16, **INPUT_STYLE_MULTI)
+        aviso = ft.Text("", size=12, color=C.RED_400)
+
+        def restaurar(_):
+            tf_assunto.value, tf_texto.value, aviso.value = padrao["assunto"], padrao["texto"], ""
+            self.page.update()
+
+        def salvar(_):
+            if self._salvar_mensagem(tf_assunto.value, tf_texto.value):
+                self.page.close(dlg)
+                self.page.update()
+            else:
+                aviso.value = "Preencha o título e o texto."
+                self.page.update()
+
+        dlg = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(alerta["nome"], weight=ft.FontWeight.BOLD),
+            content=ft.Column([
+                ft.Text("É isto que o jogador vai receber. A edição vale só para este envio.", size=12, color=C.WHITE54),
+                tf_assunto, tf_texto, aviso,
+            ], tight=True, spacing=12, width=560, scroll=ft.ScrollMode.AUTO),
+            actions=[ft.TextButton("Restaurar padrão", on_click=restaurar),
+                     ft.TextButton("Cancelar", on_click=lambda _: self.page.close(dlg)),
+                     ft.ElevatedButton("Salvar", style=BTN_PRIMARY, on_click=salvar)],
+        )
+        self.page.open(dlg)
+
     def _config_alerta(self, base):
         """Alerta: envia a mensagem padrão a cada jogador. Não exige nível nem motivo."""
-        alerta = next((a for a in ALERTAS if a["chave"] == self.dd_alerta.value), None)
+        alerta = self._alerta_escolhido()
         if alerta is None:
             self._toast("Escolha o tipo de alerta.", "error")
             return None
@@ -1302,8 +1371,9 @@ class GargaApp:
             },
         )
         resumo = [
-            f"Mensagem: {alerta['nome']}",
+            f"Mensagem: {alerta['nome']}" + (" (editada para este envio)" if self._mensagem_editada else ""),
             f"Assunto: {alerta['assunto']}",
+            *([f"Texto: {alerta['texto']}"] if self._mensagem_editada else []),
             "Jogadores que receberão a mensagem:",
             *[f"  • {a}" for a in alvos],
         ]
