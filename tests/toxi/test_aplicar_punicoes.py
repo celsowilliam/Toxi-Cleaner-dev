@@ -436,32 +436,48 @@ def _botao(dlg, texto):
     return next(b for b in dlg.actions if getattr(b, "text", "") == texto)
 
 
-def test_aplicar_so_depois_de_marcar_que_entendeu_e_so_com_clique(toxi, monkeypatch):
+def _executar_falso(monkeypatch):
     chamadas = []
-    monkeypatch.setattr(ap, "executar", lambda payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True, staff="": chamadas.append(payload))
+    monkeypatch.setattr(ap, "executar", lambda payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True, staff="":
+                        chamadas.append((payload, ao_evento)))
+    return chamadas
+
+
+def test_concluir_aplica_direto_sem_perguntar(toxi, monkeypatch):
+    chamadas = _executar_falso(monkeypatch)
     toxi.paineis[10].simular(None)
+    assert len(chamadas) == 1 and [j["acao"] for j in chamadas[0][0]["jogadores"]] == [2, "ban"]
     dlg = toxi.pagina.abertos[-1]
-    assert chamadas == [] and _botao(dlg, "Aplicar de verdade").disabled
-    ciente = next(c for c in _achar(dlg.content, ft.Checkbox))
-    ciente.value = True
-    ciente.on_change(None)
-    assert not _botao(dlg, "Aplicar de verdade").disabled and chamadas == []   # marcar não aplica
-    _botao(dlg, "Aplicar de verdade").on_click(None)
-    assert len(chamadas) == 1 and [j["acao"] for j in chamadas[0]["jogadores"]] == [2, "ban"]
+    assert not _achar(dlg.content, ft.Checkbox) and dlg.actions == []      # só o andamento: nada para marcar ou confirmar
     assert 10 not in toxi.analisados   # só conta como analisado quando terminar com sucesso
 
 
-def test_sucesso_marca_analisado_e_falha_nao(toxi, monkeypatch):
-    eventos = {}
+def test_duplo_clique_em_concluir_nao_aplica_duas_vezes(toxi, monkeypatch):
+    chamadas = _executar_falso(monkeypatch)
+    toxi.paineis[10].simular(None)
+    toxi.paineis[10].simular(None)
+    assert len(chamadas) == 1
 
-    def falso(payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True, staff=""):
-        eventos["cb"] = ao_evento
 
-    monkeypatch.setattr(ap, "executar", falso)
+def test_erro_ao_iniciar_aparece_na_tela_e_libera_concluir_de_novo(toxi, monkeypatch):
+    def falha(*a, **k):
+        raise ap.ErroAplicacao("ID de admin inválido")
+
+    monkeypatch.setattr(ap, "executar", falha)
     toxi.paineis[10].simular(None)
     dlg = toxi.pagina.abertos[-1]
-    _botao(dlg, "Aplicar de verdade").on_click(None)
-    cb = eventos["cb"]
+    assert "ID de admin inválido" in " ".join(getattr(c, "value", "") or "" for c in _achar(dlg.content, ft.Text))
+    assert [b.text for b in dlg.actions] == ["Ver logs", "Fechar"]
+    chamadas = _executar_falso(monkeypatch)
+    toxi.paineis[10].simular(None)
+    assert len(chamadas) == 1
+
+
+def test_sucesso_marca_analisado_e_falha_nao(toxi, monkeypatch):
+    chamadas = _executar_falso(monkeypatch)
+    toxi.paineis[10].simular(None)
+    dlg = toxi.pagina.abertos[-1]
+    cb = chamadas[-1][1]
     cb(("alvo", "24467", "concluido", "Feito"))
     cb(("alvo", "235312", "falhou", "Erro, ver logs"))
     cb(("fim_ban", 0, 0, "Vários", []))
@@ -469,9 +485,7 @@ def test_sucesso_marca_analisado_e_falha_nao(toxi, monkeypatch):
     assert [b.text for b in dlg.actions] == ["Ver logs", "Fechar"]       # falhou: dá para abrir o log pela tela
     # segunda análise: tudo certo
     toxi.paineis[10].simular(None)
-    dlg2 = toxi.pagina.abertos[-1]
-    _botao(dlg2, "Aplicar de verdade").on_click(None)
-    cb = eventos["cb"]
+    cb = chamadas[-1][1]
     cb(("alvo", "24467", "concluido", "Feito"))
     cb(("alvo", "235312", "concluido", "Feito"))
     cb(("fim_ban", 2, 0, "Vários", []))
@@ -481,10 +495,8 @@ def test_sucesso_marca_analisado_e_falha_nao(toxi, monkeypatch):
     assert 10 in toxi.analisados
 
 
-def test_dialogo_lista_o_alerta_e_conclui_quando_o_alerta_foi_enviado(toxi, monkeypatch):
-    eventos = {}
-    monkeypatch.setattr(ap, "executar", lambda payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True, staff="":
-                        eventos.update(cb=ao_evento, payload=payload))
+def test_alerta_conclui_quando_o_alerta_foi_enviado(toxi, monkeypatch):
+    chamadas = _executar_falso(monkeypatch)
     p = toxi.paineis[10]
     p.definir_acao("24467", "alerta")
     p.definir_acao("235312", "alerta")
@@ -492,15 +504,7 @@ def test_dialogo_lista_o_alerta_e_conclui_quando_o_alerta_foi_enviado(toxi, monk
     assert not p.btn_final.disabled
     p.simular(None)
     dlg = toxi.pagina.abertos[-1]
-    textos = " ".join(getattr(c, "value", "") or "" for c in _achar(dlg.content, ft.Text))
-    assert "Toxicidade por antijogo" in textos
-    assert _botao(dlg, "Aplicar de verdade").disabled   # só libera depois de marcar que entendeu
-    ciente = next(c for c in _achar(dlg.content, ft.Checkbox))
-    assert "alertas" in ciente.label
-    ciente.value = True
-    ciente.on_change(None)
-    _botao(dlg, "Aplicar de verdade").on_click(None)
-    cb = eventos["cb"]
+    cb = chamadas[-1][1]
     cb(("alvo", "24467", "concluido", "Feito"))
     cb(("alvo", "235312", "concluido", "Feito"))
     cb(("alvo", "10", "concluido", "Feito"))               # resultado e comentário gravados no report
@@ -510,45 +514,36 @@ def test_dialogo_lista_o_alerta_e_conclui_quando_o_alerta_foi_enviado(toxi, monk
     assert 10 in toxi.analisados
 
 
-def test_dialogo_avisa_quem_ja_recebeu_e_so_repete_se_pedir_de_proposito(toxi, monkeypatch):
+def test_concluir_de_novo_nunca_repete_quem_ja_recebeu(toxi, monkeypatch):
     from modulos.toxi import punicoes_aplicadas as pa
     pa.registrar(10, "24467", "C2", quem="Celso")
-    recebidos = []
-    monkeypatch.setattr(ap, "executar", lambda payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True, staff="":
-                        recebidos.append(payload))
+    chamadas = _executar_falso(monkeypatch)
     toxi.paineis[10].simular(None)
-    dlg = toxi.pagina.abertos[-1]
-    textos = " ".join(getattr(c, "value", "") or "" for c in _achar(dlg.content, ft.Text))
-    assert "24467 JÁ recebeu C2 neste report" in textos and "Não será punido de novo" in textos
-    caixas = _achar(dlg.content, ft.Checkbox)
-    repetir = next(c for c in caixas if "de novo mesmo assim" in c.label)
-    ciente = next(c for c in caixas if c is not repetir)
-    ciente.value = True
-    ciente.on_change(None)
-    _botao(dlg, "Aplicar de verdade").on_click(None)                      # sem marcar "repetir"
-    assert [j.get("ja_aplicado") for j in recebidos[0]["jogadores"]] == [True, None]
-    # de novo, agora pedindo para repetir
+    assert [j.get("ja_aplicado") for j in chamadas[0][0]["jogadores"]] == [True, None]
+    textos = " ".join(getattr(c, "value", "") or "" for c in _achar(toxi.pagina.abertos[-1].content, ft.Text))
+    assert "24467: já recebeu C2 neste report" in textos and "Não será punido de novo" in textos
+
+
+def test_todos_ja_receberam_grava_so_o_resultado_que_faltou(toxi, monkeypatch):
+    from modulos.toxi import punicoes_aplicadas as pa
+    pa.registrar(10, "24467", "C2", quem="Celso")
+    pa.registrar(10, "235312", "Ban", quem="Celso")
+    chamadas = _executar_falso(monkeypatch)
     toxi.paineis[10].simular(None)
-    dlg2 = toxi.pagina.abertos[-1]
-    caixas = _achar(dlg2.content, ft.Checkbox)
-    repetir = next(c for c in caixas if "de novo mesmo assim" in c.label)
-    ciente = next(c for c in caixas if c is not repetir)
-    ciente.value = repetir.value = True
-    ciente.on_change(None)
-    _botao(dlg2, "Aplicar de verdade").on_click(None)
-    assert [j.get("ja_aplicado") for j in recebidos[1]["jogadores"]] == [None, None]
+    assert all(j.get("ja_aplicado") for j in chamadas[0][0]["jogadores"])
+    cb = chamadas[-1][1]
+    cb(("alvo", "10", "concluido", "Feito"))
+    cb(("fim_ban", 0, 0, "Vários", []))
+    assert 10 in toxi.analisados
 
 
-def test_sem_repeticao_o_dialogo_nao_mostra_a_caixa_de_repetir(toxi, monkeypatch):
-    toxi.paineis[10].simular(None)
-    dlg = toxi.pagina.abertos[-1]
-    assert not [c for c in _achar(dlg.content, ft.Checkbox) if "de novo mesmo assim" in c.label]
-
-
-def test_so_simular_nao_chama_o_motor(toxi, monkeypatch):
+def test_sem_punicao_conclui_direto_e_nao_chama_o_motor(toxi, monkeypatch):
     monkeypatch.setattr(ap, "executar", lambda *a, **k: pytest.fail("não deveria aplicar"))
-    toxi.paineis[10].simular(None)
-    _botao(toxi.pagina.abertos[-1], "Só simular").on_click(None)
+    p = toxi.paineis[10]
+    p.definir_acao("24467", "nada")
+    p.definir_acao("235312", "nada")
+    concluir_todos(p)
+    p.simular(None)
     assert 10 in toxi.analisados
 
 
@@ -717,21 +712,27 @@ def test_servico_encerrar_avisa_quem_estava_esperando():
     assert reg["fechados"] == 1
 
 
-def test_modo_fantasma_do_dialogo_chega_ao_motor(toxi, monkeypatch):
+def test_modo_fantasma_das_configuracoes_chega_ao_motor(monkeypatch):
     recebidos = []
     monkeypatch.setattr(ap, "executar", lambda payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True, staff="":
                         recebidos.append(invisivel))
-    toxi.paineis[10].simular(None)
-    dlg = toxi.pagina.abertos[-1]
-    fantasma = next(c for c in _achar(dlg.content, ft.Switch))
-    assert fantasma.value is True                       # ligado por padrão: o navegador fica escondido
-    _botao(dlg, "Aplicar de verdade").on_click(None)
-    assert recebidos == [True]
-    toxi.paineis[10].simular(None)
-    dlg2 = toxi.pagina.abertos[-1]
-    next(c for c in _achar(dlg2.content, ft.Switch)).value = False
-    _botao(dlg2, "Aplicar de verdade").on_click(None)
-    assert recebidos == [True, False]
+    monkeypatch.setattr(visoes, "carregar_preferencias_usuario",
+                        lambda: {"nome": "Celso", "inicial": "Celso", "modo_fantasma": False})
+    monkeypatch.setattr(visoes, "salvar_preferencias_usuario", lambda dados: None)
+    monkeypatch.setattr(visoes, "carregar_config", lambda fila: {})
+    monkeypatch.setattr(visoes, "BotWorker", WorkerFalso)
+    monkeypatch.setattr(visoes, "ultima_limpeza_completa", lambda pasta, data: None)
+    t = visoes.construir(PaginaFalsa())
+    t.iniciar_triagem(None)
+    t.fila_eventos.put(("dados_report", 10, dict(DADOS)))
+    t.fila_eventos.put(("resultado", 10, "válido ✅", "l", "", "5", "x", None))
+    assert _esperar(lambda: 10 in t.paineis)
+    p = t.paineis[10]
+    p.definir_acao("24467", "2")
+    p.definir_acao("235312", "ban")
+    concluir_todos(p, prova="https://youtu.be/x", motivo="5")
+    p.simular(None)
+    assert recebidos == [False]
 
 
 def test_config_leva_o_modo_fantasma_ao_enforcer():
@@ -839,7 +840,6 @@ def _aplicar_tudo(t, monkeypatch):
     monkeypatch.setattr(ap, "executar", lambda payload, ao_evento, **k: eventos.setdefault("cb", ao_evento))
     t.paineis[10].simular(None)
     dlg = t.pagina.abertos[-1]
-    _botao(dlg, "Aplicar de verdade").on_click(None)
     cb = eventos["cb"]
     for jid in ("24467", "235312", "10"):      # os dois jogadores e o resultado gravado no report
         cb(("alvo", jid, "concluido", "Feito"))

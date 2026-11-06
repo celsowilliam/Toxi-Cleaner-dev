@@ -4,7 +4,7 @@ começa "Pendente") e RODAPÉ fixo (motivo do bloqueio, erros e o botão "Revisa
 jogadores julgados). `controle` junta as três áreas (compatibilidade); a tela usa `topo`, `corpo` e `rodape`.
 
 Só monta controles e calcula textos (via analise_report). NÃO envia nada à plataforma: o botão final só
-chama `ao_simular(payload)`, que na primeira versão abre a tela de confirmação em modo simulação.
+chama `ao_simular(payload)`, que aplica direto o que foi decidido.
 """
 import math
 import re

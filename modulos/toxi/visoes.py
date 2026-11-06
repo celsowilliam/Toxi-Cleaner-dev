@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import flet as ft
 
 from app.contexto import Visao
-from app.tema import BTN_OFF_BG, BTN_OFF_FG, COLOR_ACCENT
+from app.tema import COLOR_ACCENT
 from toxigarga_core.history import conexao
 from toxigarga_core.seguranca import mascarar
 from modulos.toxi import aplicar_punicoes, execucoes_equipe, leitor_nick, caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
@@ -969,7 +969,7 @@ def construir(page: ft.Page, ctx=None):
         if rid not in paineis:
             dados = dados_analise.get(rid) or {"provas": res[2], "id_partida": res[5] if len(res) > 5 else "", "jogadores": []}
             paineis[rid] = analise_painel.construir_painel(
-                rid, dados, lambda: (val_inicial.value or "").strip(), estilo_campo, abrir_simulacao, aviso_dia["texto"],
+                rid, dados, lambda: (val_inicial.value or "").strip(), estilo_campo, concluir_analise, aviso_dia["texto"],
                 copiar=copiar_link, abrir=abrir_link, consultar=_consultar_com_log, consultar_nick=_consultar_nick,
                 abrir_report=lambda r=rid: abrir_report(r), copiar_url=lambda r=rid: copiar_url(r),
                 ao_rolar=lambda chave: detalhe_corpo.scroll_to(key=chave, duration=240, curve=ft.AnimationCurve.EASE_OUT),
@@ -1028,25 +1028,13 @@ def construir(page: ft.Page, ctx=None):
             except Exception:
                 pass   # rolagem é só conforto (fora da página, testes)
 
-    def abrir_simulacao(p):
-        """Concluir a análise: mostra o que será feito por jogador e deixa APLICAR de verdade (com confirmação
-        explícita) ou só simular. Sem `p["aplicavel"]` (painel completo antigo) só há a simulação."""
-        def _linha(txt, **kw):
-            return ft.Text(txt, size=13, color=kw.pop("color", TEXT_MAIN), selectable=True, **kw)
-        linhas = [_linha(f"Report #{p['report_id']} · Partida {p['partida'] or '—'} · Motivo (tipo do report): {p['motivo'] or '—'}")]
-        for j in p["jogadores"]:
-            a = j["acao"]
-            rotulo = f"Cartão {a} (-REP {j['rep']}%)" if isinstance(a, int) else {"ban": "Ban", "alerta": "Alerta", "nada": "Nada"}.get(a, str(a))
-            linhas.append(_linha(f"Jogador {j['id']}: {rotulo}", weight=ft.FontWeight.BOLD))
-            if a not in ("nada", "alerta"):   # cada jogador punido tem o seu próprio motivo, prova e descrição
-                prova = (f"nova prova: {j['nova_prova']}" if j["prova"] == "nova"
-                         else f"prova do report: {j['nova_prova']}" if j.get("nova_prova") else "prova do report")
-                linhas.append(_linha(f"    Prova: {prova}", color=TEXT_MUTED))
-                if j["observacao"]:
-                    linhas.append(_linha(f"    Descrição: {j['observacao']}"))
-        linhas += [_linha(f"Resultado: {p['resultado']}", weight=ft.FontWeight.BOLD)]
-        if p.get("comentario"):
-            linhas.append(_linha(f"Comentário: {p['comentario']}"))
+    aplicando = set()                   # sem confirmação antes, é isto que impede o duplo clique de punir duas vezes
+    trava_aplicando = threading.Lock()
+
+    def concluir_analise(p):
+        """Concluir: aplica direto, sem perguntar, e mostra só o andamento. Quem já recebeu neste report não é punido de
+        novo e, se a etapa anterior falhou, concluir outra vez grava só o que faltou. Sem nada a aplicar, só marca analisado."""
+        id_report = str(p["report_id"])
 
         def _fechar(e=None):
             dlg.open = False
@@ -1058,72 +1046,36 @@ def construir(page: ft.Page, ctx=None):
             renderizar_lista()
             _avancar_para_proximo(p["report_id"])
 
-        def _so_simular(e=None):
-            add_log(f"🧪 Simulação da análise do report #{p['report_id']}: nada enviado.")
-            _marcar_analisado()
-            _fechar()
+        def _liberar():
+            with trava_aplicando:
+                aplicando.discard(id_report)
 
-        dlg = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12))
         aplicavel = bool(p.get("aplicavel"))
-        alvos = aplicar_punicoes.alvos_da_aplicacao(p) if aplicavel else []
-        ids_alerta = set(aplicar_punicoes.jogadores_alerta(p)) if aplicavel else set()
-        if ids_alerta:
-            try:
-                for jid, msg_alerta in aplicar_punicoes.alertas_por_jogador(p).items():
-                    linhas.append(_linha(f"Alerta para {jid}: mensagem «{msg_alerta['nome']}» (com print salvo e observação no perfil).",
-                                         color=COLOR_WARN))
-            except aplicar_punicoes.ErroAplicacao as exc:
-                linhas.append(_linha(f"Alerta: {exc}", color=COLOR_DANGER))
-        try:
-            grava = aplicar_punicoes.resultado_do_report(p) if aplicavel else None
-        except aplicar_punicoes.ErroAplicacao:
-            grava = None
-        if grava:
-            linhas.append(_linha(f"Será salvo no report: Resultado «{grava[0]}» · Comentário «{grava[1]}»", color=COLOR_WARN))
-        ja_aplicados = aplicar_punicoes.repetidos(p) if aplicavel else {}
-        for jid, info in ja_aplicados.items():
-            linhas.append(_linha(f"⚠ Jogador {jid} JÁ recebeu {info['acao']} neste report ({info['quando']}, por "
-                                 f"{info['quem'] or 'não informado'}). Não será punido de novo.",
-                                 color=COLOR_DANGER, weight=ft.FontWeight.BOLD))
-        if not aplicavel or not alvos:
-            aviso = ("Nenhum cartão, ban ou alerta para aplicar neste report." if aplicavel
-                     else "Modo simulação: nada é enviado à plataforma.")
-            linhas.insert(0, _linha("🧪 " + aviso, color=COLOR_WARN, weight=ft.FontWeight.BOLD))
-            dlg.title = ft.Text("Concluir análise", weight=ft.FontWeight.BOLD)
-            dlg.content = ft.Column(linhas, spacing=8, tight=True, width=520, scroll=ft.ScrollMode.AUTO)
-            dlg.actions = [ft.TextButton("Cancelar", on_click=_fechar),
-                           ft.FilledButton("Concluir sem aplicar", on_click=_so_simular)]
-            page.open(dlg)
+        if not aplicavel or not aplicar_punicoes.alvos_da_aplicacao(p):
+            add_log(f"✅ Report #{p['report_id']} concluído: nada a aplicar.")
+            _marcar_analisado()
             return
+        with trava_aplicando:
+            if id_report in aplicando:
+                return
+            aplicando.add(id_report)
 
-        for jid, rotulo in aplicar_punicoes.ignorados(p):
-            linhas.append(_linha(f"Jogador {jid}: {rotulo} — não será aplicado aqui.", color=TEXT_MUTED))
-        erro_txt = ft.Text("", size=13, color=COLOR_DANGER, selectable=True)
-        ciente = ft.Checkbox(label=("Entendo que as punições e os alertas serão aplicados no site e não podem ser desfeitos por aqui"
-                                    if ids_alerta else
-                                    "Entendo que as punições serão aplicadas no site e não podem ser desfeitas por aqui"),
-                             value=False)
-        btn_aplicar = ft.FilledButton("Aplicar de verdade", icon=ft.Icons.GAVEL_ROUNDED, disabled=True,
-                                      style=ft.ButtonStyle(bgcolor={ft.ControlState.DEFAULT: COLOR_DANGER,
-                                                                    ft.ControlState.DISABLED: BTN_OFF_BG},
-                                                           color={ft.ControlState.DEFAULT: BG_BASE,
-                                                                  ft.ControlState.DISABLED: BTN_OFF_FG}))
-        fantasma = ft.Switch(label="Modo fantasma (navegador escondido, fora da tela)", value=True, active_color=COLOR_BRAND)
-        # só aparece quando algum jogador já recebeu neste report: repetir exige pedir de propósito
-        repetir = ft.Checkbox(label="Aplicar de novo mesmo assim (repete a punição no site)", value=False) if ja_aplicados else None
-        btn_simular = ft.TextButton("Só simular", on_click=_so_simular, tooltip="Não aplica nada; só marca como analisado")
-        btn_cancelar = ft.TextButton("Cancelar", on_click=_fechar)
-        status = {jid: ft.Text(f"Jogador {jid}: aguardando", size=13, color=TEXT_MUTED) for jid, _ in alvos}
-        id_report = str(p["report_id"])
+        dlg = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
+                             title=ft.Text("Aplicando punições…", weight=ft.FontWeight.BOLD))
+        cabeca = ft.Text("", size=13, color=TEXT_MAIN, weight=ft.FontWeight.BOLD)
+        try:
+            grava = aplicar_punicoes.resultado_do_report(p)
+        except aplicar_punicoes.ErroAplicacao:
+            grava = None        # `executar` recusa o mesmo erro logo abaixo e a mensagem aparece na tela
+        ja_aplicados = aplicar_punicoes.repetidos(p)
+        p_aplicar = aplicar_punicoes.marcar_ja_aplicados(p)
+        ids_alerta = set(aplicar_punicoes.jogadores_alerta(p_aplicar))
+        status = {jid: ft.Text(f"Jogador {jid}: aguardando", size=13, color=TEXT_MUTED)
+                  for jid, _ in aplicar_punicoes.alvos_da_aplicacao(p_aplicar)}
         if grava and id_report not in status:
             status[id_report] = ft.Text(f"Resultado e comentário do report #{id_report}: aguardando", size=13, color=TEXT_MUTED)
-        cabeca = ft.Text("", size=13, color=TEXT_MAIN, weight=ft.FontWeight.BOLD)
-
-        def _marcou(e):
-            btn_aplicar.disabled = not ciente.value
-            page.update()
-
-        ciente.on_change = _marcou
+        avisos = [ft.Text(f"Jogador {jid}: já recebeu {info['acao']} neste report ({info['quando']}). Não será punido de novo.",
+                          size=13, color=TEXT_MUTED) for jid, info in ja_aplicados.items()]
         admin_id = ""
         try:
             from modulos.garga.core import load_local_prefs
@@ -1167,6 +1119,7 @@ def construir(page: ft.Page, ctx=None):
             rp_ui.abrir_partida(pid, p.get("nomes") or {})
 
         def _terminou():
+            _liberar()
             if all(("✅" in t.value) for t in status.values()):
                 cabeca.value = "Tudo foi aplicado."
                 cabeca.color = COLOR_SUCCESS
@@ -1189,36 +1142,21 @@ def construir(page: ft.Page, ctx=None):
             dlg.actions = [ft.TextButton("Ver logs", on_click=lambda e: abrir_log_garga()),
                            ft.TextButton("Fechar", on_click=_fechar)]
 
-        def _aplicar(e=None):
-            # quem já recebeu neste report sai das etapas (a não ser que o staff tenha pedido para repetir)
-            p_aplicar = aplicar_punicoes.marcar_ja_aplicados(p, repetir=bool(repetir is not None and repetir.value))
-            novos = aplicar_punicoes.alvos_da_aplicacao(p_aplicar)
-            ids_alerta.clear()
-            ids_alerta.update(aplicar_punicoes.jogadores_alerta(p_aplicar))
-            status.clear()
-            status.update({jid: ft.Text(f"Jogador {jid}: aguardando", size=13, color=TEXT_MUTED) for jid, _ in novos})
-            if grava and id_report not in status:
-                status[id_report] = ft.Text(f"Resultado e comentário do report #{id_report}: aguardando", size=13, color=TEXT_MUTED)
-            try:
-                p_aplicar["url_report"] = _url_report(p["report_id"])
-                aplicar_punicoes.executar(p_aplicar, _ao_evento, admin_id=admin_id, invisivel=fantasma.value,
-                                          staff=(val_nome.value or "").strip())
-            except aplicar_punicoes.ErroAplicacao as exc:
-                erro_txt.value = str(exc)
-                page.update()
-                return
-            add_log(f"⚖️ Aplicando as punições do report #{p['report_id']} (cartão/ban de verdade).")
-            dlg.title = ft.Text("Aplicando punições…", weight=ft.FontWeight.BOLD)
-            dlg.content = ft.Column([cabeca] + list(status.values()), spacing=8, tight=True, width=520)
-            dlg.actions = []
-            page.update()
-
-        btn_aplicar.on_click = _aplicar
-        dlg.title = ft.Text("Concluir análise", weight=ft.FontWeight.BOLD)
-        dlg.content = ft.Column(linhas + [ft.Divider(height=12), fantasma, *([repetir] if repetir is not None else []), ciente, erro_txt],
-                                spacing=8, tight=True, width=520, scroll=ft.ScrollMode.AUTO)
-        dlg.actions = [btn_cancelar, btn_simular, btn_aplicar]
+        dlg.content = ft.Column([cabeca] + avisos + list(status.values()), spacing=8, tight=True, width=520)
+        dlg.actions = []
         page.open(dlg)
+        add_log(f"⚖️ Aplicando as punições do report #{p['report_id']} (cartão/ban de verdade).")
+        try:
+            p_aplicar["url_report"] = _url_report(p["report_id"])
+            aplicar_punicoes.executar(p_aplicar, _ao_evento, admin_id=admin_id, invisivel=bool(cfg_fantasma.value),
+                                      staff=(val_nome.value or "").strip())
+        except Exception as exc:    # qualquer erro aqui precisa aparecer: o diálogo é modal e sem isso ficaria sem botão
+            _liberar()
+            cabeca.value, cabeca.color = str(exc) or type(exc).__name__, COLOR_DANGER
+            add_log(f"❌ Report #{p['report_id']}: nada foi aplicado ({cabeca.value}).")
+            dlg.actions = [ft.TextButton("Ver logs", on_click=lambda e: abrir_log_garga()),
+                           ft.TextButton("Fechar", on_click=_fechar)]
+            page.update()
 
     estado_detalhe = {"chave": None}
 

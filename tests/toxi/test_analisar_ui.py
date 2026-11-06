@@ -22,10 +22,21 @@ def toxi(monkeypatch):
     monkeypatch.setattr(visoes, "carregar_config", lambda fila: {})
     monkeypatch.setattr(visoes, "BotWorker", WorkerFalso)
     monkeypatch.setattr(visoes, "ultima_limpeza_completa", lambda pasta, data: None)
+    aplicacoes = []
+    monkeypatch.setattr(visoes.aplicar_punicoes, "executar", lambda payload, ao_evento, **k: aplicacoes.append(ao_evento))
     pagina = PaginaFalsa()
     t = visoes.construir(pagina)
     t.pagina = pagina
+    t.aplicacoes = aplicacoes
     return t
+
+
+def _terminar_aplicacao(toxi, rid, jogador="24467"):
+    """O motor avisa que punição e resultado do report deram certo."""
+    cb = toxi.aplicacoes[-1]
+    cb(("alvo", jogador, "concluido", "Feito"))
+    cb(("alvo", str(rid), "concluido", "Feito"))
+    cb(("fim_ban", 1, 0, "Vários", []))
 
 
 def test_limpar_segue_igual_sem_modo(toxi):
@@ -423,16 +434,15 @@ def test_simular_durante_a_limpeza_nao_mexe_no_robo(toxi):
     p.definir_acao("235312", "nada")
     concluir_todos(p, prova="https://youtu.be/x", motivo="5")
     p.recalcular()
-    p.simular(None)                  # só abre a confirmação
-    assert 10 not in toxi.analisados  # ainda não concluiu: falta o staff escolher
-    dlg = toxi.pagina.abertos[-1]
-    next(b for b in dlg.actions if getattr(b, "text", "") == "Só simular").on_click(None)
-    assert toxi.fila_eventos.empty()  # nada foi enviado ao robô/plataforma
+    p.simular(None)
+    assert 10 not in toxi.analisados  # só conta quando a aplicação terminar
+    _terminar_aplicacao(toxi, 10)
+    assert toxi.fila_eventos.empty()  # a aplicação não passa pela fila do robô da limpeza
     assert 10 in toxi.analisados
 
 
 def _preparar_e_concluir(toxi, ids, concluir, ja_analisados=()):
-    """Põe `ids` na lista, abre `concluir` com punição escolhida e confirma em 'Só simular'."""
+    """Põe `ids` na lista, abre `concluir` com punição escolhida e conclui com a aplicação dando certo."""
     toxi.iniciar_triagem(None)
     for rid in ids:
         toxi.fila_eventos.put(("dados_report", rid, dict(DADOS)))
@@ -447,8 +457,7 @@ def _preparar_e_concluir(toxi, ids, concluir, ja_analisados=()):
     concluir_todos(p, prova="https://youtu.be/x", motivo="5")
     p.recalcular()
     p.simular(None)
-    dlg = toxi.pagina.abertos[-1]
-    next(b for b in dlg.actions if getattr(b, "text", "") == "Só simular").on_click(None)
+    _terminar_aplicacao(toxi, concluir)
 
 
 def test_concluir_report_passa_sozinho_para_o_de_baixo(toxi):
@@ -478,17 +487,18 @@ def test_concluir_nao_tira_o_staff_do_report_que_ele_abriu_depois(toxi):
     p = toxi.paineis[10]
     p.definir_acao("24467", "1"); p.definir_acao("235312", "nada")
     concluir_todos(p, prova="https://youtu.be/x", motivo="5"); p.simular(None)
-    dlg = toxi.pagina.abertos[-1]
-    toxi.selecionar_report(12)       # o staff foi para outro report enquanto confirmava
-    next(b for b in dlg.actions if getattr(b, "text", "") == "Só simular").on_click(None)
+    toxi.selecionar_report(12)       # o staff foi para outro report enquanto o robô aplicava
+    _terminar_aplicacao(toxi, 10)
     assert toxi.selecao["id"] == 12
 
 
-def test_confirmacao_lista_prova_e_descricao_dos_jogadores(monkeypatch):
+def test_concluir_leva_prova_e_descricao_de_cada_jogador_para_a_aplicacao(monkeypatch):
     monkeypatch.setattr(visoes, "carregar_preferencias_usuario", lambda: {"nome": "Celso", "inicial": "Celso"})
     monkeypatch.setattr(visoes, "salvar_preferencias_usuario", lambda dados: None)
     monkeypatch.setattr(visoes, "carregar_config", lambda fila: {})
     monkeypatch.setattr(visoes, "BotWorker", WorkerFalso)
+    recebidos = []
+    monkeypatch.setattr(visoes.aplicar_punicoes, "executar", lambda payload, ao_evento, **k: recebidos.append(payload))
     pagina = PaginaFalsa()
     h = visoes.construir(pagina)
     h.iniciar_triagem(None)
@@ -501,13 +511,9 @@ def test_confirmacao_lista_prova_e_descricao_dos_jogadores(monkeypatch):
     concluir_todos(p, prova="https://youtu.be/x", motivo="5", desc="xingou no chat")
     p.recalcular()
     p.simular(None)
-    dlg = pagina.abertos[-1]
-    textos = [t.value for t in _achar(dlg.content, ft.Text)]
-    assert sum("xingou no chat" in t for t in textos) == 1     # só quem foi punido tem descrição (alerta não)
-    assert any("https://youtu.be/x" in t for t in textos)
-    nomes = [getattr(b, "text", "") for b in dlg.actions]
-    assert nomes == ["Cancelar", "Só simular", "Aplicar de verdade"]
-    assert dlg.actions[2].disabled   # só libera depois de marcar que entendeu
+    punido, alertado = recebidos[0]["jogadores"]
+    assert "xingou no chat" in punido["observacao"] and punido["nova_prova"] == "https://youtu.be/x"
+    assert alertado["acao"] == "alerta"
 
 
 def test_report_novo_na_lista_nao_refaz_o_painel_que_o_staff_esta_usando(toxi):

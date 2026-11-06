@@ -12,7 +12,7 @@ da última etapa (sem reabrir). Só grava se nada falhou antes.
 Cada punição concluída fica registrada em `punicoes_aplicadas`; quem já recebeu neste report não é punido de novo
 (a não ser que o staff peça de propósito para repetir).
 Regras de segurança:
-- nada roda sem `executar(...)`, e a tela só o chama depois da confirmação explícita do staff;
+- nada roda sem `executar(...)`, e a tela só o chama quando o staff clica em Concluir, com todos os jogadores conferidos;
 - "nada" não é aplicado;
 - a configuração é validada antes de abrir o navegador (motivo, prova, jogadores), sem tocar na rede;
 - os eventos do motor chegam por uma fila própria e são repassados ao `ao_evento` da tela.
