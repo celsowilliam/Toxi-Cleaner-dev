@@ -20,6 +20,7 @@ from app.contexto import Visao
 from app.tema import COLOR_ACCENT
 from toxigarga_core.history import conexao
 from toxigarga_core.seguranca import mascarar
+from modulos.toxi import reports_equipe
 from modulos.toxi import aplicar_punicoes, execucoes_equipe, leitor_nick, caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
 from modulos.toxi import toxi_flet as _tf
 from modulos.toxi.bot import rp
@@ -1326,6 +1327,17 @@ def construir(page: ft.Page, ctx=None):
     def atualizar_limpezas():
         hist_ui.reports.atualizar(sem_update=True)    # lê de novo o que o robô guardou (inclui a limpeza de agora)
         hist_ui.dias.renderizar()
+        reports_equipe.avisar()                        # e busca já o que a equipe limpou
+
+    def _chegou_da_equipe():
+        """Volta da sincronização (em segundo plano): os dias se refazem com o que os outros PCs limparam."""
+        try:
+            hist_ui.dias.renderizar()
+            hist_ui.dias.controle.update()
+        except Exception:
+            pass   # aba ainda não montada na página: aparece ao abrir
+
+    reports_equipe.iniciar(config_data, ao_atualizar=_chegou_da_equipe)
 
     def reports_hoje():
         """Reports limpos hoje (contador discreto da aba 'Reports GC')."""

@@ -117,3 +117,14 @@ def test_leitor_erros_de_rede_e_limite():
         LeitorHistorico(URL, CHAVE, CODIGO, transporte=Falso(200, {"ok": False, "erro": "limite_excedido"})).listar()
     with pytest.raises(ValueError):
         LeitorHistorico(URL, CHAVE, "")
+
+
+def test_reports_limpos_gravam_com_o_admin_e_leem_so_com_o_codigo():
+    f = Falso(200, {"ok": True, "recebidas": 2, "linhas": [{"report_id": "1"}]})
+    c = cliente(f)
+    assert c.registrar_reports([{"report_id": "1"}, {"report_id": "2"}]) == 2
+    assert c.ler_reports(dt.date(2026, 11, 1), "2026-11-09") == [{"report_id": "1"}]
+    (_m, url1, _c1, corpo1), (_m2, url2, _c2, corpo2) = f.chamadas
+    assert url1.endswith("/rpc/registrar_reports") and (corpo1["p_gcid"], corpo1["p_nome"]) == ("1234567", "Ana")
+    assert url2.endswith("/rpc/ler_reports")
+    assert corpo2 == {"p_codigo": CODIGO, "p_desde": "2026-11-01", "p_ate": "2026-11-09"}

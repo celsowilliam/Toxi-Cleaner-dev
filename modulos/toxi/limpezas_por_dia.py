@@ -42,7 +42,7 @@ def status_do_item(item):
         return "Revisão Manual ⚠️", motivo
     if "erro de leitura" in resultado.lower():
         return "Erro de leitura", motivo
-    original = principal_de(item)
+    original = principal_de(item) or str(item.get("duplicado_de") or "")
     detalhe = f"Duplicado do #{original}" if original else resultado
     return "inválido ❌", " · ".join(x for x in (detalhe, motivo) if x)
 
@@ -77,9 +77,11 @@ def construir(page, carregar_itens, abrir_report=None, abrir_detalhe=None):
                           ft.Text(status, size=13, weight=ft.FontWeight.W_600, color=cor)], spacing=10)]
         if motivo:
             linhas.append(ft.Text(motivo, size=12, color=TEXT_MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS))
-        acoes = ([ft.IconButton(ft.Icons.INFO_OUTLINE_ROUNDED, icon_size=18, width=34, height=34, icon_color=TEXT_MUTED,
+        acoes = ([] if item.get("nuvem") else [ft.IconButton(ft.Icons.INFO_OUTLINE_ROUNDED, icon_size=18, width=34, height=34, icon_color=TEXT_MUTED,
                                 tooltip="Ver o que foi salvo deste report",
                                 on_click=lambda e, it=item: abrir_detalhe(it))] if abrir_detalhe else [])
+        if item.get("nuvem") and item.get("staff"):
+            linhas.append(ft.Text(f"Limpo por {item['staff']}", size=11, color=TEXT_MUTED))
         return ft.Container(
             content=ft.Row([ft.Container(width=8, height=8, border_radius=4, bgcolor=cor),
                             ft.Column(linhas, spacing=2, expand=True), *acoes],

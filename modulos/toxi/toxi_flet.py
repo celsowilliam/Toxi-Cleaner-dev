@@ -181,6 +181,11 @@ class BotWorker(threading.Thread):
                 self.staff_inicial, ctx_dados, ctx_corpo))
         except Exception as e:
             self.log(f"⚠️ Não foi possível salvar o report #{numero} no arquivo: {e}")
+        try:   # a equipe vê este report quase na hora (envio em segundo plano; nunca segura o robô)
+            from modulos.toxi import reports_equipe
+            reports_equipe.avisar()
+        except Exception:
+            pass
 
     def _assentar_apos_salvar(self, driver, scraper):
         """Depois de Salvar a GC volta uma página no histórico. Ir para a lista faz essa volta cair nela, e não no report

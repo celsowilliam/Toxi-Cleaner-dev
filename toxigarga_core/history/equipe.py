@@ -116,6 +116,13 @@ class ClienteEquipe:
         """Cada item: id, dia, status (incompleto|completo), iniciada_em, finalizada_em, numeros, app_versao."""
         return int(self._rpc("registrar_execucoes", p_execucoes=list(execucoes)).get("recebidas", 0))
 
+    def registrar_reports(self, reports: Iterable[Mapping[str, Any]]) -> int:
+        """Reports limpos: report_id, dia, grupo, resultado, motivo, duplicado_de, limpo_em (migration 0004)."""
+        return int(self._rpc("registrar_reports", p_reports=list(reports)).get("recebidas", 0))
+
+    def ler_reports(self, desde, ate) -> List[Dict[str, Any]]:
+        return self._rpc("ler_reports", admin=False, p_desde=_iso(desde), p_ate=_iso(ate))["linhas"]
+
     def resumo_limpezas(self, desde, ate, gcid: Optional[str] = None) -> List[Dict[str, Any]]:
         return self._rpc("resumo_limpezas", admin=False, p_desde=_iso(desde), p_ate=_iso(ate), p_gcid=gcid)["linhas"]
 
