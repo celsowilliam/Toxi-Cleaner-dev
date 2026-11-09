@@ -94,3 +94,20 @@ def test_clicar_no_dia_abre_a_lista_com_filtros_e_o_filtro_funciona():
     assert len(lista.controls) == 1 and "#187010" in _textos(lista)
     lista.controls[0].on_click(None)            # clicar no report abre na GC
     assert abertos == ["187010"]
+
+
+def test_limpezas_tem_aba_propria_no_historico_e_saiu_da_aba_reports_gc(monkeypatch):
+    from modulos.toxi import visoes
+    from tests.toxi.test_analisar_ui import WorkerFalso
+    from tests.toxi.test_nome_obrigatorio import PaginaFalsa
+    monkeypatch.setattr(visoes, "carregar_preferencias_usuario", lambda: {"nome": "Celso", "inicial": "Celso"})
+    monkeypatch.setattr(visoes, "salvar_preferencias_usuario", lambda dados: None)
+    monkeypatch.setattr(visoes, "carregar_config", lambda fila: {})
+    monkeypatch.setattr(visoes, "BotWorker", WorkerFalso)
+    vs = {v.id: v for v in visoes.criar_visoes(PaginaFalsa(), None)}
+    aba = vs["toxi.limpezas"]
+    assert (aba.aba_de, aba.rotulo_aba, aba.ordem_aba) == ("historico", "Limpezas por dia", 2)
+    assert vs["toxi.historico"].ordem_aba < aba.ordem_aba
+    assert "Limpezas por dia" not in _textos(vs["toxi.historico"].controle)
+    assert "Limpezas por dia" in _textos(aba.controle)
+    aba.ao_mostrar()                     # abrir a aba lê o que está salvo, sem erro

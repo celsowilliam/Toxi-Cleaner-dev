@@ -73,7 +73,7 @@ def criar_visoes(page: ft.Page, ctx=None):
         # O histórico da equipe é aba da página "Histórico" do shell (sem item próprio no menu).
         Visao("garga.historico", "Histórico da equipe", ft.Icons.HISTORY, historico.controle, ao_mostrar=historico.ao_mostrar,
               dica="Quem baniu e quem puniu quem (nuvem, toda a equipe)",
-              aba_de="historico", rotulo_aba="Equipe", icone_aba=ft.Icons.GROUPS_ROUNDED, ordem_aba=2),
+              aba_de="historico", rotulo_aba="Equipe", icone_aba=ft.Icons.GROUPS_ROUNDED, ordem_aba=3),
         Visao("garga.config", "Garga Intel", ft.Icons.TUNE, app.controle_modo_fantasma(),
               ao_fechar=fechar, secao_config=True, dica="Modo Fantasma do robô do Garga"),
     ]

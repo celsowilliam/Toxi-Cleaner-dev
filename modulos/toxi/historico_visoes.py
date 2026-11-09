@@ -374,7 +374,6 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
             ], spacing=14),
             bgcolor=BG_SURFACE, padding=22, border_radius=14, shadow=SOMBRA,
         ),
-        dias_ui.controle,
         reports_ui.controle,
     ], spacing=18, scroll=ft.ScrollMode.AUTO, expand=True)
 

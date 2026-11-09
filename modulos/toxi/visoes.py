@@ -1320,6 +1320,12 @@ def construir(page: ft.Page, ctx=None):
     hist_ui = historico_visoes.construir_historico(page, config_data, abrir_report=abrir_report, copiar_url=copiar_url)
     pagina_estatisticas = hist_ui.pagina
     atualizar_estatisticas = hist_ui.atualizar
+    # "Limpezas por dia" fica numa aba própria da página Histórico, para não poluir a aba Reports GC
+    pagina_limpezas = ft.Column([hist_ui.dias.controle], scroll=ft.ScrollMode.AUTO, expand=True)
+
+    def atualizar_limpezas():
+        hist_ui.reports.atualizar(sem_update=True)    # lê de novo o que o robô guardou (inclui a limpeza de agora)
+        hist_ui.dias.renderizar()
 
     def reports_hoje():
         """Reports limpos hoje (contador discreto da aba 'Reports GC')."""
@@ -1426,7 +1432,8 @@ def construir(page: ft.Page, ctx=None):
         txt_logs=txt_logs, pagina_triagem=pagina_triagem, pagina_rp_partida=rp_ui.pagina_partida, rp=rp_ui, pagina_rp_jogador=rp_ui.pagina_jogador,
         rp_ocupado=rp_ui.ocupado, rp_ao_fechar=rp_ui.ao_fechar, pagina_estatisticas=pagina_estatisticas,
         pagina_config=pagina_config,
-        atualizar_estatisticas=atualizar_estatisticas, reports_hoje=reports_hoje, atualizar_layout_colunas=atualizar_layout_colunas,
+        atualizar_estatisticas=atualizar_estatisticas, pagina_limpezas=pagina_limpezas, atualizar_limpezas=atualizar_limpezas,
+        reports_hoje=reports_hoje, atualizar_layout_colunas=atualizar_layout_colunas,
         robo_ocupado=robo_ocupado, ao_fechar=ao_fechar,
         iniciar_triagem=iniciar_triagem, iniciar_analise=iniciar_analise, val_nome=val_nome,
         btn_init=btn_init, btn_analisar=btn_analisar, txt_aviso_dia=txt_aviso_dia, txt_selo_dia=txt_selo_dia,
@@ -1472,6 +1479,10 @@ def criar_visoes(page: ft.Page, ctx=None):
               dica="Histórico GC: resultados e motivos de invalidação",
               aba_de="historico", rotulo_aba="Reports GC", icone_aba=ft.Icons.FLAG_ROUNDED, ordem_aba=1,
               badge=h.reports_hoje),
+        Visao(id="toxi.limpezas", rotulo="Limpezas por dia", icone=ft.Icons.CALENDAR_MONTH_ROUNDED,
+              controle=h.pagina_limpezas, ao_mostrar=h.atualizar_limpezas,
+              dica="Os reports de cada dia limpo, como na lista da sessão",
+              aba_de="historico", rotulo_aba="Limpezas por dia", icone_aba=ft.Icons.CALENDAR_MONTH_ROUNDED, ordem_aba=2),
         # Seção de configuração: o shell a coloca na página Configurações (não aparece no menu).
         Visao(id="toxi.config", rotulo="ToxiCleaner", icone=ft.Icons.SETTINGS_ROUNDED,
               controle=h.pagina_config, secao_config=True,
