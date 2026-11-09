@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import flet as ft
 
-from modulos.toxi import reports_salvos
+from modulos.toxi import limpezas_por_dia, reports_salvos
 from modulos.toxi.bot import estatisticas
 from modulos.toxi.toxi_flet import (
     BG_BASE, BG_CARD, BG_SURFACE, BORDER_COLOR, BORDER_HOVER, COLOR_BRAND, COLOR_SUCCESS, TEXT_MAIN, TEXT_MUTED,
@@ -292,6 +292,7 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
         try:
             reports_ui.atualizar(sem_update=True)    # a lista de reports salvos acompanha o gráfico
             _montar_menu_ver()                        # e o menu "Ver reports" mostra as contagens novas
+            dias_ui.renderizar()                      # por último: se falhar, não leva o menu junto
         except Exception:
             pass
 
@@ -348,6 +349,8 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
 
     # lista de todos os reports limpos (clicar no card abre o report na GC); cresce conforme o robô limpa
     reports_ui = reports_salvos.construir(page, config_data, CORES, abrir_report=abrir_report, copiar_url=copiar_url)
+    dias_ui = limpezas_por_dia.construir(page, lambda: reports_ui.estado["itens"], abrir_report=abrir_report,
+                                         abrir_detalhe=reports_ui.abrir_detalhe)
 
     pagina = ft.Column([
         ft.Row([
@@ -371,10 +374,11 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
             ], spacing=14),
             bgcolor=BG_SURFACE, padding=22, border_radius=14, shadow=SOMBRA,
         ),
+        dias_ui.controle,
         reports_ui.controle,
     ], spacing=18, scroll=ft.ScrollMode.AUTO, expand=True)
 
-    return SimpleNamespace(pagina=pagina, atualizar=atualizar, reports=reports_ui, grupos_visiveis=grupos_visiveis, periodo=periodo_hist,
+    return SimpleNamespace(pagina=pagina, atualizar=atualizar, reports=reports_ui, dias=dias_ui, grupos_visiveis=grupos_visiveis, periodo=periodo_hist,
                            barras=barras, kpis=kpis_hist, animador=animador, eixo=eixo_hist,
                            textos=SimpleNamespace(total=txt_total, media=txt_media, pico=txt_pico, pct=txt_pct,
                                                   aprovados=det_aprov, maximo=lbl_pico_hist, nota=nota_hist))
