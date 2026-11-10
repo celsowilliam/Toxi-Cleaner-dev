@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import Cruzamento from "./Cruzamento.jsx";
 import { dataHora, emac, mesCurto, quando, rotuloCampo, urlAdminGc, urlGc, valorTexto } from "./formato.js";
 
 const ruidIgual = (a, b) => {
@@ -77,7 +78,8 @@ function Emac({ e, igual }) {
   );
 }
 
-function Lobby({ p }) {
+function Lobby({ p, lidoEm }) {
+  const hora = typeof lidoEm === "string" && /^\d{2}:\d{2}:\d{2}$/.test(lidoEm) ? ` (lido às ${lidoEm})` : "";
   const n = (v) => (v == null ? "—" : v);
   return (
     <>
@@ -86,8 +88,8 @@ function Lobby({ p }) {
         <div><b>{n(p.vitorias)}</b><span>Vitórias</span></div>
         <div><b>{n(p.derrotas)}</b><span>Derrotas</span></div>
       </div>
-      {p.em_partida === true && <p className="em-partida">Em partida agora</p>}
-      {p.em_partida === false && <p className="em-partida fora">Fora de partida</p>}
+      {p.em_partida === true && <p className="em-partida">Em partida agora{hora}</p>}
+      {p.em_partida === false && <p className="em-partida fora">Sem partida ao vivo segundo a GC{hora}</p>}
       {p.em_partida !== true && p.em_partida !== false && <p className="em-partida nv">Em partida: não verificado</p>}
     </>
   );
@@ -189,7 +191,7 @@ function Conta({ lado, steam, conta, buscando, igualRuid, meses, maximo, loginEm
       </nav>
 
       <Bloco titulo="EMAC" valor={conta?.emac} buscando={buscando} falhou={falhas.includes("emac")}>{(v) => <Emac e={v} igual={igualRuid} />}</Bloco>
-      <Bloco titulo="Lobby" valor={conta?.perfil_publico} buscando={buscando} falhou={falhas.includes("perfil_publico")}>{(v) => <Lobby p={v} />}</Bloco>
+      <Bloco titulo="Lobby" valor={conta?.perfil_publico} buscando={buscando} falhou={falhas.includes("perfil_publico")}>{(v) => <Lobby p={v} lidoEm={conta?.lido_em} />}</Bloco>
       {conta?.admin == null || falhas.includes("admin")
         ? <Bloco titulo="Admin GC" valor={conta?.admin} buscando={buscando} falhou={falhas.includes("admin")}>{() => null}</Bloco>
         : <section className="bloco"><h4>Admin GC</h4><Admin a={conta.admin} meses={meses} maximo={maximo} /></section>}
@@ -197,7 +199,7 @@ function Conta({ lado, steam, conta, buscando, igualRuid, meses, maximo, loginEm
   );
 }
 
-export default function Detalhe({ par, leitura, repetir, fechar }) {
+export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao }) {
   const contas = leitura?.contas;
   const buscando = leitura?.estado === "buscando";
   const { A, B } = contas || {};
@@ -261,6 +263,10 @@ export default function Detalhe({ par, leitura, repetir, fechar }) {
         <Conta lado="B" steam={par.steam_b} conta={B} buscando={buscando} igualRuid={igual} meses={meses} maximo={maximo}
                loginEmTabela={par.login_b} reservaBanner={algumBanido} />
       </div>
+
+      <Cruzamento key={par.id ?? `${par.steam_a}-${par.steam_b}`} par={par} aoSemSessao={aoSemSessao}
+                  podeCruzar={A?.emac?.gc_id != null && B?.emac?.gc_id != null && !buscando}
+                  motivo={buscando ? "Espere a leitura das contas terminar." : "Precisa do GC ID das duas contas (EMAC lido)."} />
 
       <footer className="decisao">
         <button className="botao secundario" disabled title="Fase 3: a decisão será confirmada no app">Punir a principal</button>

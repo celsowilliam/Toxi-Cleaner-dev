@@ -49,3 +49,16 @@ export async function lerPar() {
   if (r.status === 401) throw new Error("sem_sessao");
   return r;
 }
+
+// Cruzamento das partidas das duas contas (só leitura).
+export async function iniciarCruzar(par, meses = 3) {
+  const r = await post("/api/cruzar", { steam_a: par.steam_a, steam_b: par.steam_b, meses });
+  if (r.status === 401) throw new Error("sem_sessao");
+  return r;
+}
+
+export async function lerCruzar() {
+  const r = await pedir("/api/cruzar");
+  if (r.status === 401) throw new Error("sem_sessao");
+  return r;
+}

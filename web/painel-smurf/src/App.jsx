@@ -226,7 +226,7 @@ export default function App() {
             </table>
           </div>
         </section>
-        <Detalhe par={escolhido} leitura={leitura} repetir={repetir} fechar={() => setEscolhido(null)} />
+        <Detalhe par={escolhido} leitura={leitura} repetir={repetir} aoSemSessao={semSessao} fechar={() => setEscolhido(null)} />
       </div>
     </main>
   );

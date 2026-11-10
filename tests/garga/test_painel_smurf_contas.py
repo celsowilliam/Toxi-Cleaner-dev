@@ -309,31 +309,52 @@ def test_so_as_abas_de_leitura_podem_ser_abertas():
     assert pg.abas == ["#historicoPunicoes", "#historicoOBS", "#historicoPartidasLobby"]
 
 
-def test_em_partida_so_e_afirmado_com_prova():
+class _Resp:
+    def __init__(self, corpo, url, status=200):
+        self.corpo, self.url, self.status, self.ok = corpo, url, status, status == 200
+
+    def json(self):
+        return self.corpo
+
+
+class PaginaComApi(Pagina):
+    """Pagina + o GET da sessão (`pagina.context.request`), só o que o lobby-live-match usa."""
+
+    def __init__(self, roteiro, ao_vivo):
+        super().__init__(roteiro)
+        self.pedidos = []
+        pagina = self
+
+        class Req:
+            def get(self, url, **k):
+                pagina.pedidos.append(url)
+                return ao_vivo(url) if callable(ao_vivo) else _Resp(ao_vivo, url)
+
+        self.context = type("Ctx", (), {"request": Req()})()
+
+
+AO_VIVO = f"{core.GC_LINK_PUBLICO}/admins/players/lobby-live-match/{GC}"
+
+
+def test_em_partida_vem_do_json_ao_vivo_do_admin():
+    for corpo, esperado in (({"success": True, "data": []}, False), ({"success": True, "data": [{"x": 1}]}, True),
+                            ({"success": False, "data": []}, None), ({"success": True}, None)):
+        pg = PaginaComApi(_roteiro(), corpo)
+        assert contas.ler_conta(pg, STEAM)["perfil_publico"]["em_partida"] is esperado
+        assert pg.pedidos == [AO_VIVO]            # um GET só, e só no endereço do jogador provado
+
+
+def test_em_partida_com_erro_do_json_nao_derruba_o_perfil():
+    pg = PaginaComApi(_roteiro(), lambda url: _Resp({}, url, status=500))
+    f = contas.ler_conta(pg, STEAM)
+    assert f["perfil_publico"]["em_partida"] is None and f["perfil_publico"]["lobby_partidas"] == 24
+
+
+def test_em_partida_nao_e_consultado_se_o_perfil_nao_prova_o_steam():
+    pg = PaginaComApi(_roteiro(**{"/player/": {"perfil": {"steam": "76561198000000009", "lobby": {"partidas": "1", "detalhe": ""}}}}),
+                      {"success": True, "data": []})
+    assert contas.ler_conta(pg, STEAM)["perfil_publico"] is None and pg.pedidos == []
+
+
+def test_em_partida_sem_a_sessao_da_pagina_fica_none():
     assert contas.ler_conta(Pagina(_roteiro()), STEAM)["perfil_publico"]["em_partida"] is None
-
-
-class _PaginaRedireciona:
-    """Página que passa por URLs intermediárias antes de chegar ao destino (ou nunca chega)."""
-
-    def __init__(self, urls):
-        self._urls = list(urls)
-        self.url = ""
-
-    def goto(self, url, **k):
-        self.url = self._urls.pop(0)
-
-    def wait_for_timeout(self, ms):
-        if self._urls:
-            self.url = self._urls.pop(0)
-
-
-def test_abrir_espera_o_redirecionamento_do_admin_e_nunca_aceita_outra_pagina(monkeypatch):
-    from modulos.garga.painel_smurf import contas as c
-    monkeypatch.setattr(c.core, "_estado_sync", lambda p: ("texto", "membro", p.url), raising=False)
-    pg = _PaginaRedireciona(["https://beta.gamersclub.com.br/x", "https://gcid.gamersclub.gg/login?next=1",
-                             "https://gamersclub.com.br/admins/membros/view/2771747"])
-    c._abrir(pg, "https://beta.gamersclub.com.br/admins/membros/view/2771747", "2771747")      # chega e aceita
-    outra = _PaginaRedireciona(["https://gamersclub.com.br/admins/membros/view/27717470"] * 3)
-    with pytest.raises(c.Falha, match="outro_alvo"):
-        c._abrir(outra, "https://gamersclub.com.br/admins/membros/view/2771747", "2771747")

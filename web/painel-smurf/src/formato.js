@@ -48,3 +48,17 @@ export const rotuloCampo = (k) => {
   const t = String(k).replace(/_/g, " ").trim();
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
+
+// Datas do cruzamento vêm em horário de Brasília, sem fuso. Aqui viram "tempo de parede" (nenhuma conversão para o fuso do
+// navegador): serve para comparar e posicionar, nunca para mostrar como data do navegador.
+export function msParede(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(String(iso || ""));
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : null;
+}
+export const diaDe = (iso) => (msParede(iso) == null ? null : String(iso).slice(0, 10));
+export const hhmm = (iso) => (msParede(iso) == null ? "—" : String(iso).slice(11, 16));
+export const dataCurta = (dia) => { const [a, m, d] = String(dia).split("-"); return d ? `${d}/${m}/${a}` : String(dia); };
+export function somarDia(dia, n) {
+  const [a, m, d] = dia.split("-").map(Number);
+  return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
+}

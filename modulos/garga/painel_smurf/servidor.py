@@ -25,7 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import coletor, leitor_par, pares
+from . import coletor, leitor_cruzamento, leitor_par, pares
 
 log = logging.getLogger("garga.painel_smurf")
 
@@ -82,6 +82,8 @@ class PainelSmurf:
         self.criar_coletor = criar_coletor or coletor.ColetorPares
         self.criar_leitor = criar_leitor or leitor_par.LeitorPar
         self.estado_par = leitor_par.EstadoPar()
+        self.criar_cruzamento = leitor_cruzamento.LeitorCruzamento
+        self.estado_cruzamento = leitor_cruzamento.EstadoCruzamento()
         self.ocioso_seg = ocioso_seg
         self.invisivel = invisivel
         self.estado = coletor.EstadoBusca()
@@ -134,6 +136,7 @@ class PainelSmurf:
             self.chave = self.sessao = None
         self.estado.cancelar.set()
         self.estado_par.cancelar.set()
+        self.estado_cruzamento.cancelar.set()
         if servidor is not None:
             servidor.shutdown()
             servidor.server_close()
@@ -175,7 +178,23 @@ class PainelSmurf:
         return 202, {"ok": True}
 
     def ocupado(self):
-        return self.estado.ocupado() or self.estado_par.ocupado()
+        return self.estado.ocupado() or self.estado_par.ocupado() or self.estado_cruzamento.ocupado()
+
+    def cruzar(self, corpo):
+        """'As partidas se cruzam?' do par já aberto (só leitura; mesmo navegador: uma leitura por vez)."""
+        try:
+            a, b, meses = leitor_cruzamento.validar(corpo)
+            gc_a, gc_b = leitor_cruzamento.ids_da_gc(a, b)
+        except ValueError as e:
+            return 400, {"ok": False, "erro": str(e)}
+        with self._trava_acao:
+            if self.ocupado():
+                return 409, {"ok": False, "erro": "Espere a leitura em andamento terminar."}
+            estado = leitor_cruzamento.EstadoCruzamento()
+            estado.atualizar(estado="buscando", mensagem="Lendo as partidas...", steam_a=a, steam_b=b)
+            self.estado_cruzamento = estado
+            self.criar_cruzamento(a, b, gc_a, gc_b, meses, estado, invisivel=self.invisivel()).start()
+        return 202, {"ok": True}
 
     def ver_par(self, corpo):
         """Lê as duas contas do par (só leitura). Uma leitura de par por vez, e nunca junto com a busca de pares
@@ -196,6 +215,7 @@ class PainelSmurf:
     def cancelar(self, _corpo):
         self.estado.cancelar.set()
         self.estado_par.cancelar.set()
+        self.estado_cruzamento.cancelar.set()
         return 200, {"ok": True}
 
 
@@ -293,6 +313,8 @@ class Manipulador(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True, **self.dono.estado.foto()})
             if caminho == "/api/par":
                 return self._json(200, {"ok": True, **self.dono.estado_par.foto()})
+            if caminho == "/api/cruzar":
+                return self._json(200, {"ok": True, **self.dono.estado_cruzamento.foto()})
             return self._json(404, {"ok": False, "erro": "rota"})
         arquivo = self.dono.arquivos.get(caminho)
         if arquivo is None:
@@ -318,7 +340,8 @@ class Manipulador(BaseHTTPRequestHandler):
         if not self._sessao_ok():
             return self._json(401, {"ok": False, "erro": "sem_sessao"})
         self.dono.ultimo_uso = time.monotonic()
-        rotas = {"/api/buscar": self.dono.buscar, "/api/par": self.dono.ver_par, "/api/cancelar": self.dono.cancelar}
+        rotas = {"/api/buscar": self.dono.buscar, "/api/par": self.dono.ver_par, "/api/cruzar": self.dono.cruzar,
+                 "/api/cancelar": self.dono.cancelar}
         acao = rotas.get(caminho)
         if acao is None:
             return self._json(404, {"ok": False, "erro": "rota"})

@@ -13,6 +13,7 @@ import re
 
 from .. import core
 from ..scanner_matriz import partidas_por_mes
+from . import partidas
 
 log = logging.getLogger("garga.painel_smurf")
 
@@ -22,8 +23,7 @@ TENTATIVAS_LISTA = 16            # x 500 ms: tempo máximo esperando uma lista d
 ABAS_DE_LEITURA = ("#historicoOBS", "#historicoPunicoes", "#historicoPartidasLobby")
 
 
-class Falha(Exception):
-    """Bloco que não deu para ler. O texto é um motivo curto, sem conteúdo da página."""
+Falha = partidas.Falha      # bloco que não deu para ler; o texto é um motivo curto, sem conteúdo da página
 
 
 # ------------------------------------------------------------------ JS: devolvem o texto cru; o Python interpreta
@@ -201,8 +201,8 @@ def _ler_perfil_publico(pagina, steam, gc):
         raise Falha("steam_nao_confere")
     if not d.get("lobby"):
         raise Falha("card_lobby_ausente")
-    # em_partida: nem o card nem a API box/init trazem esse dado na página capturada; só afirmamos o que dá para provar
-    return {**lobby_do_card(d["lobby"]), "em_partida": None}
+    # em_partida vem do JSON ao vivo do admin (lobby-live-match); sem prova (erro, formato estranho) fica None
+    return {**lobby_do_card(d["lobby"]), "em_partida": partidas.em_partida(pagina, gc)}
 
 
 def _subbloco(erros, nome, funcao):
