@@ -123,14 +123,16 @@ export default function App() {
   const semSessao = useCallback(() => setSessao("negada"), []);
   const [aba, setAba] = useState(() => lerGuardado().aba ?? "pares");
   useEffect(() => { guardar({ filtros, aba }); }, [filtros, aba]);
-  // Só em memória (nada em localStorage/cookie): as duas últimas entradas do Comparar contas e a conta aberta lá
-  const [entradas, setEntradas] = useState({ a: "", b: "" });
+  // Só em memória (nada em localStorage/cookie): as entradas do Comparar contas (2 a 6) e a comparação aberta lá
+  const [entradas, setEntradas] = useState(["", ""]);
   const [comparado, setComparado] = useState(null);
   // Só a aba aberta lê: o app tem uma leitura por vez, e duas abas lendo juntas dariam 409
   const { leitura, repetir } = usePar(aba === "pares" ? escolhido : null, semSessao);
-  const abrirComparar = useCallback((entradaA, entradaB) => {
-    setEntradas({ a: entradaA, b: entradaB });
-    setComparado({ entrada_a: entradaA, entrada_b: entradaB });
+  // "Comparar" numa conta ligada: acrescenta ela às contas do quadro (no máximo 6) e já lê
+  const abrirComparar = useCallback((entradaLigada, doQuadro) => {
+    const lista = [...doQuadro, entradaLigada].slice(0, 6);
+    setEntradas(lista);
+    setComparado({ entradas: lista });
     setAba("comparar");
   }, []);
 

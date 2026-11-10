@@ -66,10 +66,10 @@ export const cancelar = () => post("/api/cancelar", {});
 
 // Leitura detalhada de um par (EMAC, perfil público do Lobby e admin da GC, só leitura).
 // reler: true ignora o cache do servidor (só é enviado quando pedido).
-// Par da lista: {id, steam_a, steam_b}. Comparar contas: {entrada_a, entrada_b} (texto livre; o app resolve a Steam).
+// Par da lista: {id, steam_a, steam_b}. Comparar contas: {entradas: [2 a 6 textos]} (o app resolve cada Steam).
 export async function iniciarPar(par, reler = false) {
-  const corpo = par.entrada_a != null
-    ? { entrada_a: par.entrada_a, entrada_b: par.entrada_b }
+  const corpo = Array.isArray(par.entradas)
+    ? { entradas: par.entradas }
     : { id: par.id ?? null, steam_a: par.steam_a, steam_b: par.steam_b };
   const r = await post("/api/par", { ...corpo, ...(reler ? { reler: true } : {}) });
   if (r.status === 401) throw new Error("sem_sessao");
@@ -83,8 +83,8 @@ export async function lerPar() {
 }
 
 // Cruzamento das partidas das duas contas (só leitura).
-export async function iniciarCruzar(par, meses = 3) {
-  const r = await post("/api/cruzar", { steam_a: par.steam_a, steam_b: par.steam_b, meses });
+export async function iniciarCruzar(steams, meses = 3) {
+  const r = await post("/api/cruzar", { steams, meses });
   if (r.status === 401) throw new Error("sem_sessao");
   return r;
 }

@@ -20,8 +20,8 @@ def _cache_limpo():
 class CruzamentoFalso:
     criados = []
 
-    def __init__(self, a, b, gc_a, gc_b, meses, estado, invisivel=True):
-        CruzamentoFalso.criados.append((a, b, gc_a, gc_b, meses))
+    def __init__(self, steams, gcs, meses, estado, invisivel=True):
+        CruzamentoFalso.criados.append((*steams, *gcs, meses))
 
     def start(self):
         pass
@@ -47,7 +47,7 @@ def test_cruzar_exige_o_par_aberto_valida_e_usa_os_ids_da_gc_lidos(painel):
     sessao = _logar(painel)
     corpo = {"steam_a": A, "steam_b": B, "meses": 3}
     r, dados = _req(painel, "POST", "/api/cruzar", corpo, cabecalhos=sessao)
-    assert r.status == 400 and "Abra o par" in json.loads(dados)["erro"]           # sem ficha no cache
+    assert r.status == 400 and "Abra as contas" in json.loads(dados)["erro"]           # sem ficha no cache
     _abrir_par(gc_b="22a")
     assert _req(painel, "POST", "/api/cruzar", corpo, cabecalhos=sessao)[0].status == 400      # GC não numérico
     _abrir_par()
@@ -70,10 +70,27 @@ def test_le_a_depois_b_e_guarda_o_resultado_do_cruzamento():
         lidas.append((gc, meses))
         return [{"id": gc}]
     estado = leitor_cruzamento.EstadoCruzamento()
-    leitor_cruzamento.cruzar_contas("p", ler_partidas, lambda pa, pb: {"total_a": len(pa), "b": pb}, "1", "2", 3, estado)
+    leitor_cruzamento.cruzar_contas("p", ler_partidas, lambda pa, pb: {"total_a": len(pa), "outra": pb}, ["1", "2"], 3,
+                                    estado)
     assert lidas == [("1", 3), ("2", 3)]
-    assert estado.foto()["estado"] == "pronto" and estado.foto()["resultado"] == {
-        "total_a": 1, "b": [{"id": "2"}], "partidas_a": [{"id": "1"}], "partidas_b": [{"id": "2"}]}
+    r = estado.foto()["resultado"]
+    assert estado.foto()["estado"] == "pronto" and r["total_a"] == 1 and r["outra"] == [{"id": "2"}]
+    assert r["partidas_a"] == [{"id": "1"}] and r["partidas_b"] == [{"id": "2"}] and r["contas"] == ["A", "B"]
+
+
+def test_tres_contas_cruza_todos_os_pares_lendo_cada_uma_uma_vez():
+    lidas = []
+
+    def ler_partidas(pagina, gc, meses):
+        lidas.append(gc)
+        return [gc]
+    estado = leitor_cruzamento.EstadoCruzamento()
+    leitor_cruzamento.cruzar_contas("p", ler_partidas, lambda pa, pb: {"x": pa + pb}, ["1", "2", "3"], 3, estado)
+    r = estado.foto()["resultado"]
+    assert lidas == ["1", "2", "3"] and r["contas"] == ["A", "B", "C"]
+    assert [(p["a"], p["b"], p["x"]) for p in r["pares"]] == [("A", "B", ["1", "2"]), ("A", "C", ["1", "3"]),
+                                                              ("B", "C", ["2", "3"])]
+    assert "partidas_a" not in r
 
 
 def test_cancelar_entre_as_contas():
@@ -83,7 +100,7 @@ def test_cancelar_entre_as_contas():
         estado.cancelar.set()
         return []
     with pytest.raises(coletor.BuscaCancelada):
-        leitor_cruzamento.cruzar_contas("p", ler_partidas, lambda a, b: {}, "1", "2", 3, estado)
+        leitor_cruzamento.cruzar_contas("p", ler_partidas, lambda a, b: {}, ["1", "2"], 3, estado)
 
 
 def test_leitor_do_cruzamento_nao_pune_nem_clica():

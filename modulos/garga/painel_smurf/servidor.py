@@ -197,33 +197,34 @@ class PainelSmurf:
     def cruzar(self, corpo):
         """'As partidas se cruzam?' do par já aberto (só leitura; mesmo navegador: uma leitura por vez)."""
         try:
-            a, b, meses = leitor_cruzamento.validar(corpo)
-            gc_a, gc_b = leitor_cruzamento.ids_da_gc(a, b)
+            steams, meses = leitor_cruzamento.validar(corpo)
+            gcs = leitor_cruzamento.ids_da_gc(steams)
         except ValueError as e:
             return 400, {"ok": False, "erro": str(e)}
         with self._trava_acao:
             if self.ocupado():
                 return 409, {"ok": False, "erro": "Espere a leitura em andamento terminar."}
             estado = leitor_cruzamento.EstadoCruzamento()
-            estado.atualizar(estado="buscando", mensagem="Lendo as partidas...", steam_a=a, steam_b=b)
+            estado.atualizar(estado="buscando", mensagem="Lendo as partidas...", steams=steams,
+                             steam_a=steams[0], steam_b=steams[1])
             self.estado_cruzamento = estado
-            self.criar_cruzamento(a, b, gc_a, gc_b, meses, estado, invisivel=self.invisivel()).start()
+            self.criar_cruzamento(steams, gcs, meses, estado, invisivel=self.invisivel()).start()
         return 202, {"ok": True}
 
     def ver_par(self, corpo):
         """Lê as duas contas do par (só leitura). Uma leitura de par por vez, e nunca junto com a busca de pares
         (as duas usam o mesmo navegador)."""
         try:
-            pid, a, b = leitor_par.validar_par(corpo)
+            pid, contas = leitor_par.validar_par(corpo)
         except ValueError as e:
             return 400, {"ok": False, "erro": str(e)}
         with self._trava_acao:
             if self.ocupado():
                 return 409, {"ok": False, "erro": "Espere a leitura em andamento terminar."}
-            estado = leitor_par.EstadoPar(pid, a, b)
+            estado = leitor_par.EstadoPar(pid, contas)
             estado.atualizar(estado="buscando", mensagem="Abrindo as contas...")
             self.estado_par = estado
-            self.criar_leitor(pid, a, b, estado, invisivel=self.invisivel(), reler=corpo.get("reler") is True).start()
+            self.criar_leitor(pid, contas, estado, invisivel=self.invisivel(), reler=corpo.get("reler") is True).start()
         return 202, {"ok": True}
 
     def cancelar(self, _corpo):

@@ -20,50 +20,67 @@ _GC = re.compile(r"\d{1,12}")
 class EstadoCruzamento(coletor.EstadoBusca):
     def __init__(self):
         super().__init__()
-        self._dados = {"estado": "parado", "mensagem": "", "resultado": None, "steam_a": "", "steam_b": ""}
+        self._dados = {"estado": "parado", "mensagem": "", "resultado": None, "steams": [], "steam_a": "",
+                       "steam_b": ""}
 
     def foto(self):
         with self._trava:
             return dict(self._dados)
 
 
-def ids_da_gc(a, b):
-    """IDs da GC das duas contas, do cache do par (válido por 5 min). ValueError se faltar algum."""
+def ids_da_gc(steams):
+    """IDs da GC das contas, do cache das fichas já lidas (válido por 5 min). ValueError se faltar algum."""
     with leitor_par._trava_cache:
-        fichas = [leitor_par._do_cache(s) for s in (a, b)]
+        fichas = [leitor_par._do_cache(s) for s in steams]
     gcs = [str(((f or {}).get("emac") or {}).get("gc_id") or "") for f in fichas]
     if not all(_GC.fullmatch(g) for g in gcs):
-        raise ValueError("Abra o par antes (preciso do ID da GC das duas contas).")
+        raise ValueError("Abra as contas antes (preciso do ID da GC de todas).")
     return gcs
 
 
 def validar(corpo):
-    if "entrada_a" in corpo or "entrada_b" in corpo:       # o cruzamento é do par já aberto, pelos Steam resolvidos
-        raise ValueError("Abra o par antes.")
-    pid, a, b = leitor_par.validar_par(corpo)
+    """{'steams': [2 a 6 Steam64 já resolvidos]} ou {'steam_a', 'steam_b'}, e 'meses' -> (steams, meses)."""
+    if "entradas" in corpo or "entrada_a" in corpo or "entrada_b" in corpo:   # só contas já abertas, pelo Steam
+        raise ValueError("Abra as contas antes.")
+    if "steams" in corpo:
+        steams = corpo.get("steams")
+        if (not isinstance(steams, list) or not 2 <= len(steams) <= leitor_par.MAX_CONTAS
+                or not all(isinstance(x, str) and leitor_par._STEAM.fullmatch(x) for x in steams)
+                or len(set(steams)) != len(steams)):
+            raise ValueError("Contas inválidas.")
+    else:
+        _, steams = leitor_par.validar_par(corpo)
     meses = corpo.get("meses", MESES_PADRAO)
     if not isinstance(meses, int) or isinstance(meses, bool) or not 1 <= meses <= MESES_MAX:
         raise ValueError(f"Meses deve ser de 1 a {MESES_MAX}.")
-    return a, b, meses
+    return list(steams), meses
 
 
-def cruzar_contas(pagina, ler_partidas, cruzar, gc_a, gc_b, meses, estado):
-    """Separado do navegador para os testes."""
-    estado.atualizar(mensagem="Lendo as partidas da conta A...")
-    partidas_a = ler_partidas(pagina, gc_a, meses)
-    if estado.cancelar.is_set():
-        raise coletor.BuscaCancelada()
-    estado.atualizar(mensagem="Lendo as partidas da conta B...")
-    partidas_b = ler_partidas(pagina, gc_b, meses)
-    # as listas inteiras vão junto para a linha do tempo (já sem times nem jogadores: só id, horários, mapa, placar)
-    resultado = {**cruzar(partidas_a, partidas_b), "partidas_a": partidas_a, "partidas_b": partidas_b}
+def cruzar_contas(pagina, ler_partidas, cruzar, gcs, meses, estado):
+    """Lê as partidas de cada conta (uma vez) e cruza todos os pares. Separado do navegador para os testes.
+    Resultado: contas (letras), partidas por letra, pares [{a, b, ...cruzar}]; com 2 contas, também os campos do par
+    no topo (partidas_a/partidas_b), como antes."""
+    letras = leitor_par.LETRAS[:len(gcs)]
+    partidas = {}
+    for letra, gc in zip(letras, gcs):
+        if estado.cancelar.is_set():
+            raise coletor.BuscaCancelada()
+        estado.atualizar(mensagem=f"Lendo as partidas da conta {letra}...")
+        partidas[letra] = ler_partidas(pagina, gc, meses)
+    # as listas vão junto para a linha do tempo (já sem times nem jogadores: só id, horários, mapa, placar)
+    pares = [{"a": x, "b": y, **cruzar(partidas[x], partidas[y])}
+             for i, x in enumerate(letras) for y in letras[i + 1:]]
+    resultado = {"contas": list(letras), "partidas": partidas, "pares": pares}
+    if len(letras) == 2:
+        resultado.update({k: v for k, v in pares[0].items() if k not in ("a", "b")},
+                         partidas_a=partidas["A"], partidas_b=partidas["B"])
     estado.atualizar(estado="pronto", mensagem="", resultado=resultado)
 
 
 class LeitorCruzamento(threading.Thread):
-    def __init__(self, a, b, gc_a, gc_b, meses, estado, invisivel=True):
+    def __init__(self, steams, gcs, meses, estado, invisivel=True):
         super().__init__(daemon=True, name="garga-painel-smurf-cruzamento")
-        self.a, self.b, self.gc_a, self.gc_b, self.meses = a, b, gc_a, gc_b, meses
+        self.steams, self.gcs, self.meses = list(steams), list(gcs), meses
         self.estado, self.invisivel = estado, invisivel
 
     def run(self):
@@ -84,8 +101,7 @@ class LeitorCruzamento(threading.Thread):
                                                            args=core._args_navegador(self.invisivel))
                 try:
                     pagina = ctx.pages[0] if ctx.pages else ctx.new_page()
-                    cruzar_contas(pagina, partidas.ler_partidas, partidas.cruzar, self.gc_a, self.gc_b, self.meses,
-                                  self.estado)
+                    cruzar_contas(pagina, partidas.ler_partidas, partidas.cruzar, self.gcs, self.meses, self.estado)
                 finally:
                     ctx.close()
         except coletor.BuscaCancelada:

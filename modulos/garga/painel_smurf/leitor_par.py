@@ -1,7 +1,8 @@
-"""Lê as duas contas de um par (EMAC, perfil público e admin da GC) para o Painel de Smurf. SÓ LEITURA.
+"""Lê as contas de um par ou de uma comparação (2 a 6 contas: EMAC, perfil público e admin da GC) para o Painel de
+Smurf. SÓ LEITURA.
 
 Uma leitura por vez, com o perfil do navegador do robô (reservado como nas outras automações do Garga). Quem lê
-cada conta é `contas.ler_conta`; aqui só ficam a reserva do navegador, a ordem (A, depois B), o estado que a página
+cada conta é `contas.ler_conta`; aqui só ficam a reserva do navegador, a ordem (A, B, C...), o estado que a página
 consulta e um cache em memória por Steam (clicar de novo no mesmo par não abre o navegador). O cache vale só 5 min,
 guarda no máximo 200 contas e é limpo a cada abertura do painel e depois de qualquer punição aplicada pelo Garga:
 um "não banido" velho poderia levar a punir de novo. "Reler" ignora o cache.
@@ -19,6 +20,8 @@ log = logging.getLogger("garga.painel_smurf")
 _STEAM = re.compile(r"7656\d{13}")
 VALIDADE_CACHE_SEG = 5 * 60
 MAX_CACHE = 200
+MAX_CONTAS = 6
+LETRAS = "ABCDEF"
 _cache = {}                     # steam -> (instante, conta)
 _trava_cache = threading.Lock()
 _relogio = time.monotonic
@@ -64,20 +67,24 @@ def conta_da_entrada(texto):
 
 
 def validar_par(corpo):
-    """Da página: {'id', 'steam_a', 'steam_b'} (par de voz) ou {'entrada_a', 'entrada_b'} (Comparar contas)
-    -> (id, a, b), onde a/b são Steam64 ou 'gc:<id>' (resolvido no navegador). ValueError se inválido."""
-    if "entrada_a" in corpo or "entrada_b" in corpo:
-        a, b = conta_da_entrada(corpo.get("entrada_a")), conta_da_entrada(corpo.get("entrada_b"))
-        if a == b:
-            raise ValueError("As duas contas são a mesma.")
-        return None, a, b
+    """Da página: {'id', 'steam_a', 'steam_b'} (par de voz) ou {'entradas': [2 a 6 textos]} (Comparar contas;
+    'entrada_a'/'entrada_b' também valem) -> (id, [contas]), cada conta Steam64 ou 'gc:<id>' (resolvido no
+    navegador). ValueError se inválido."""
+    if "entradas" in corpo or "entrada_a" in corpo or "entrada_b" in corpo:
+        entradas = corpo.get("entradas") if "entradas" in corpo else [corpo.get("entrada_a"), corpo.get("entrada_b")]
+        if not isinstance(entradas, list) or not 2 <= len(entradas) <= MAX_CONTAS:
+            raise ValueError(f"Compare de 2 a {MAX_CONTAS} contas.")
+        contas = [conta_da_entrada(e) for e in entradas]
+        if len(set(contas)) != len(contas):
+            raise ValueError("Tem conta repetida.")
+        return None, contas
     a, b = str(corpo.get("steam_a") or ""), str(corpo.get("steam_b") or "")
     if not (_STEAM.fullmatch(a) and _STEAM.fullmatch(b)) or a == b:
         raise ValueError("Par inválido.")
     pid = corpo.get("id")
     if pid is not None and not (isinstance(pid, int) and 0 <= pid < 10 ** 12):
         raise ValueError("Par inválido.")
-    return pid, a, b
+    return pid, [a, b]
 
 
 def para_pagina(ficha, steam):
@@ -88,25 +95,41 @@ def para_pagina(ficha, steam):
             "lido_em": datetime.now().strftime("%H:%M:%S")}     # do cache, continua a hora da leitura de verdade
 
 
+def _so_steam(x):
+    return x if _STEAM.fullmatch(x or "") else ""                # 'gc:<id>' ainda sem Steam
+
+
 class EstadoPar(coletor.EstadoBusca):
-    def __init__(self, pid=None, a="", b=""):
+    """`contas` vem por letra (A, B, C...) na ordem pedida; `steams` é a lista resolvida (steam_a/steam_b = as duas
+    primeiras, para a tela de pares)."""
+
+    def __init__(self, pid=None, contas=None):
         super().__init__()
-        steam = lambda x: x if _STEAM.fullmatch(x or "") else ""        # noqa: E731  (gc:<id> ainda sem Steam)
-        self._dados = {"estado": "parado", "mensagem": "", "id": pid, "contas": {}, "steam_a": steam(a),
-                       "steam_b": steam(b)}
+        self._dados = {"estado": "parado", "mensagem": "", "id": pid, "contas": {}, "steams": [], "steam_a": "",
+                       "steam_b": ""}
+        self._definir_steams([_so_steam(x) for x in (contas or [])])
+
+    def _definir_steams(self, steams):
+        self._dados.update(steams=list(steams), steam_a=steams[0] if steams else "",
+                           steam_b=steams[1] if len(steams) > 1 else "")
+
+    def definir_steams(self, steams):
+        with self._trava:
+            self._definir_steams(steams)
 
     def foto(self):
         with self._trava:
-            return {**self._dados, "contas": dict(self._dados["contas"])}
+            return {**self._dados, "contas": dict(self._dados["contas"]), "steams": list(self._dados["steams"])}
 
 
-def ler_par(abrir_pagina, ler_conta, pid, a, b, estado, reler=False):
-    """Lê A e depois B (do cache quando já lidas, salvo `reler`). `abrir_pagina()` só é chamada se faltar alguma
-    conta. Separado do navegador para os testes."""
+def ler_par(abrir_pagina, ler_conta, pid, steams, estado, reler=False):
+    """Lê as contas na ordem (do cache quando já lidas, salvo `reler`). `abrir_pagina()` só é chamada se faltar
+    alguma. Separado do navegador para os testes."""
+    lados = list(zip(LETRAS, steams))
     with _trava_cache:
-        prontas = {lado: (None if reler else _do_cache(s)) for lado, s in (("A", a), ("B", b))}
+        prontas = {lado: (None if reler else _do_cache(s)) for lado, s in lados}
     estado.atualizar(contas={k: v for k, v in prontas.items() if v})
-    faltam = [(lado, s) for lado, s in (("A", a), ("B", b)) if not prontas[lado]]
+    faltam = [(lado, s) for lado, s in lados if not prontas[lado]]
     if faltam:
         pagina = abrir_pagina()
         for lado, steam in faltam:
@@ -124,65 +147,66 @@ class ContaNaoAchada(Exception):
     """Mensagem curta para a página (sem texto da GC)."""
 
 
-def resolver_contas(abrir_pagina, resolver_steam, a, b, estado):
-    """'gc:<id>' -> Steam64 lendo a página do membro no admin (só leitura). Depois de resolver, as duas não podem ser
-    a mesma conta. Separado do navegador para os testes."""
+def resolver_contas(abrir_pagina, resolver_steam, contas, estado):
+    """'gc:<id>' -> Steam64 lendo a página do membro no admin (só leitura). Depois de resolver, nenhuma pode repetir.
+    Separado do navegador para os testes."""
     saida = []
-    for lado, x in (("1", a), ("2", b)):
+    for n, x in enumerate(contas, 1):
         if x.startswith(PREFIXO_GC):
             if estado.cancelar.is_set():
                 raise coletor.BuscaCancelada()
-            estado.atualizar(mensagem=f"Achando a conta da GC {x[len(PREFIXO_GC):]}...")
+            gc = x[len(PREFIXO_GC):]
+            estado.atualizar(mensagem=f"Achando a conta da GC {gc}...")
             try:
-                steam = str(resolver_steam(abrir_pagina(), x[len(PREFIXO_GC):]) or "")
+                steam = str(resolver_steam(abrir_pagina(), gc) or "")
             except Exception as e:
                 if type(e).__name__ == "NavegadorFechado":
                     raise
-                raise ContaNaoAchada(f"Não achei a conta {lado} (ID da GC {x[len(PREFIXO_GC):]}).") from e
+                raise ContaNaoAchada(f"Não achei a conta {n} (ID da GC {gc}).") from e
             if not _STEAM.fullmatch(steam):
-                raise ContaNaoAchada(f"Não achei o Steam da conta {lado}.")
+                raise ContaNaoAchada(f"Não achei o Steam da conta {n}.")
             x = steam
         saida.append(x)
-    if saida[0] == saida[1]:
-        raise ContaNaoAchada("As duas contas são a mesma.")
-    estado.atualizar(steam_a=saida[0], steam_b=saida[1])
+    if len(set(saida)) != len(saida):
+        raise ContaNaoAchada("Duas das contas são a mesma conta.")
+    estado.definir_steams(saida)
     return saida
 
 
-def conferir_gc(estado, a, b, steam_a, steam_b):
+def conferir_gc(estado, entradas, steams):
     """Prova no sentido contrário: a conta lida pelo Steam resolvido tem de ter o MESMO ID da GC digitado. Se o EMAC
     mostrar outro ID, a tela não pode mostrar essa ficha como se fosse a conta pedida."""
     contas = estado.foto()["contas"]
-    for lado, entrada, steam in (("A", a, steam_a), ("B", b, steam_b)):
+    for n, (lado, entrada, steam) in enumerate(zip(LETRAS, entradas, steams), 1):
         if not entrada.startswith(PREFIXO_GC):
             continue
         gc_lido = str(((contas.get(lado) or {}).get("emac") or {}).get("gc_id") or "")
-        if gc_lido and gc_lido != entrada[len(PREFIXO_GC):]:
+        if gc_lido != entrada[len(PREFIXO_GC):]:          # sem ID no EMAC também reprova (falha fechada)
             with _trava_cache:
                 _cache.pop(steam, None)
-            raise ContaNaoAchada(f"A conta {'1' if lado == 'A' else '2'} não confere: o EMAC mostra outro ID da GC.")
+            motivo = "o EMAC mostra outro ID da GC" if gc_lido else "o EMAC não confirmou o ID da GC"
+            raise ContaNaoAchada(f"A conta {n} não confere: {motivo}.")
 
 
 class LeitorPar(threading.Thread):
-    def __init__(self, pid, a, b, estado, invisivel=True, reler=False):
+    def __init__(self, pid, contas, estado, invisivel=True, reler=False):
         super().__init__(daemon=True, name="garga-painel-smurf-par")
-        self.pid, self.a, self.b, self.estado, self.invisivel, self.reler = pid, a, b, estado, invisivel, reler
+        self.pid, self.contas, self.estado, self.invisivel, self.reler = pid, list(contas), estado, invisivel, reler
 
     def run(self):
         from modulos.garga import core
-        from . import contas
+        from . import contas as fichas
 
         class _Fila:
             def put(_, ev):
                 self.estado.atualizar(estado="erro", mensagem=str(ev[-1]))
 
         self.estado.atualizar(estado="buscando", mensagem="Abrindo as contas...")
-        resolver = any(x.startswith(PREFIXO_GC) for x in (self.a, self.b))
+        resolver = any(x.startswith(PREFIXO_GC) for x in self.contas)
         with _trava_cache:
-            tudo_no_cache = (not resolver and not self.reler and _do_cache(self.a) is not None
-                             and _do_cache(self.b) is not None)
+            tudo_no_cache = not resolver and not self.reler and all(_do_cache(x) is not None for x in self.contas)
         if tudo_no_cache:
-            ler_par(lambda: None, contas.ler_conta, self.pid, self.a, self.b, self.estado)
+            ler_par(lambda: None, fichas.ler_conta, self.pid, self.contas, self.estado)
             return
         if not core._tentar_reservar_navegador(_Fila()):
             return
@@ -194,9 +218,9 @@ class LeitorPar(threading.Thread):
                                                            args=core._args_navegador(self.invisivel))
                 try:
                     abrir = lambda: ctx.pages[0] if ctx.pages else ctx.new_page()   # noqa: E731
-                    a, b = resolver_contas(abrir, contas.resolver_steam, self.a, self.b, self.estado)
-                    ler_par(abrir, contas.ler_conta, self.pid, a, b, self.estado, reler=self.reler)
-                    conferir_gc(self.estado, self.a, self.b, a, b)
+                    steams = resolver_contas(abrir, fichas.resolver_steam, self.contas, self.estado)
+                    ler_par(abrir, fichas.ler_conta, self.pid, steams, self.estado, reler=self.reler)
+                    conferir_gc(self.estado, self.contas, steams)
                 finally:
                     ctx.close()
         except coletor.BuscaCancelada:
@@ -204,7 +228,7 @@ class LeitorPar(threading.Thread):
         except ContaNaoAchada as e:
             self.estado.atualizar(estado="erro", mensagem=str(e))
         except Exception as e:
-            log.warning("Painel de Smurf: leitura do par falhou (%s)", type(e).__name__)
+            log.warning("Painel de Smurf: leitura das contas falhou (%s)", type(e).__name__)
             self.estado.atualizar(estado="erro", mensagem="Não consegui ler as contas. Veja o registro do Garga.")
         finally:
             core._liberar_navegador()

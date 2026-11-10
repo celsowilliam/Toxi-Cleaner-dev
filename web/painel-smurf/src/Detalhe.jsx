@@ -2,10 +2,19 @@ import React, { useMemo, useState } from "react";
 import Cruzamento from "./Cruzamento.jsx";
 import { dataHora, emac, mesCurto, quando, rotuloCampo, urlAdminGc, urlGc, valorTexto } from "./formato.js";
 
-const ruidIgual = (a, b) => {
-  const x = a?.emac?.system_uuid, y = b?.emac?.system_uuid;
-  return !!x && !!y && String(x).trim().toLowerCase() === String(y).trim().toLowerCase();
-};
+const LETRAS = ["A", "B", "C", "D", "E", "F"];
+
+// Grupos de contas com o MESMO RUID, entre quaisquer contas: [["A", "C"], ...]
+function gruposRuid(letras, contas) {
+  const por = new Map();
+  for (const L of letras) {
+    const r = contas?.[L]?.emac?.system_uuid;
+    if (!r) continue;
+    const k = String(r).trim().toLowerCase();
+    por.set(k, [...(por.get(k) || []), L]);
+  }
+  return [...por.values()].filter((g) => g.length > 1);
+}
 
 function Copiar({ texto }) {
   const [ok, setOk] = useState(false);
@@ -52,7 +61,7 @@ const entradaDe = (c) => {
   return /^\d+$/.test(String(g ?? "")) ? String(g) : null;
 };
 
-function ContasLigadas({ n, lista, comparar }) {
+function ContasLigadas({ n, lista, comparar, excluir }) {
   const [aberto, setAberto] = useState(false);
   const itens = Array.isArray(lista) ? lista : [];
   const texto = (c) => (typeof c === "object" && c ? [c.conta ?? c.nick, c.steam, c.gc_id].filter(Boolean).join(" · ") : String(c));
@@ -63,10 +72,10 @@ function ContasLigadas({ n, lista, comparar }) {
         <button className="mini texto" onClick={() => setAberto(!aberto)}>{aberto ? "ocultar" : "ver"}</button>
       )}
       {aberto && <ul className="simples">{itens.map((c, i) => {
-        const entrada = comparar ? entradaDe(c) : null;
+        const entrada = comparar && !excluir?.includes(entradaDe(c)) ? entradaDe(c) : null;
         return (
           <li key={i}>{texto(c)}
-            {entrada && <button className="mini texto" onClick={() => comparar(entrada)} title="Comparar esta conta com a do quadro">Comparar</button>}
+            {entrada && <button className="mini texto" onClick={() => comparar(entrada)} title="Acrescentar esta conta à comparação">Comparar</button>}
           </li>
         );
       })}</ul>}
@@ -74,7 +83,7 @@ function ContasLigadas({ n, lista, comparar }) {
   );
 }
 
-function Emac({ e, igual, comparar }) {
+function Emac({ e, igual, iguais, comparar, excluir }) {
   return (
     <dl>
       <Linha rotulo="GC ID">{e.gc_id ?? "—"}{e.gc_id != null && <Copiar texto={e.gc_id} />}</Linha>
@@ -82,11 +91,12 @@ function Emac({ e, igual, comparar }) {
       <Linha rotulo="Level">{e.level ?? "—"}</Linha>
       <Linha rotulo="Tipo de conta">{e.tipo_conta ?? "—"}</Linha>
       <Linha rotulo="Último login">{quando(e.ultimo_login)}</Linha>
-      <Linha rotulo="Contas"><ContasLigadas n={e.n_contas} lista={e.contas} comparar={comparar} /></Linha>
+      <Linha rotulo="Contas"><ContasLigadas n={e.n_contas} lista={e.contas} comparar={comparar} excluir={excluir} /></Linha>
       <Linha rotulo="HWIDs">{e.n_hwids ?? "—"}</Linha>
       <Linha rotulo="IPs">{e.n_ips ?? "—"}</Linha>
       <Linha rotulo="RUID" destaque={igual}>
         {e.system_uuid ? <><code>{e.system_uuid}</code><Copiar texto={e.system_uuid} /></> : "—"}
+        {iguais?.length > 0 && <span className="etiqueta bate" title="Mesmo RUID que estas contas">= {iguais.join(", ")}</span>}
         
       </Linha>
     </dl>
@@ -176,7 +186,7 @@ function Admin({ a, meses, maximo }) {
   );
 }
 
-function Conta({ lado, steam, conta, buscando, igualRuid, meses, maximo, loginEmTabela, reservaBanner, aoComparar }) {
+function Conta({ lado, steam, steamsQuadro, conta, buscando, igualRuid, iguais, meses, maximo, loginEmTabela, reservaBanner, aoComparar }) {
   const e = conta?.emac;
   const banido = conta?.admin?.banido === true;
   const falhas = Array.isArray(conta?.falhas) ? conta.falhas : [];
@@ -205,7 +215,8 @@ function Conta({ lado, steam, conta, buscando, igualRuid, meses, maximo, loginEm
         <Link href={urlAdminGc(e?.gc_id)} vazio="Sem GC ID: o EMAC não foi lido">Admin GC</Link>
       </nav>
 
-      <Bloco titulo="EMAC" valor={conta?.emac} buscando={buscando} falhou={falhas.includes("emac")}>{(v) => <Emac e={v} igual={igualRuid} comparar={steam && aoComparar ? (entrada) => aoComparar(entrada, steam) : null} />}</Bloco>
+      <Bloco titulo="EMAC" valor={conta?.emac} buscando={buscando} falhou={falhas.includes("emac")}>{(v) => <Emac e={v} igual={igualRuid} iguais={iguais} excluir={steamsQuadro}
+        comparar={aoComparar ? (entrada) => aoComparar(entrada, steamsQuadro) : null} />}</Bloco>
       <Bloco titulo="Lobby" valor={conta?.perfil_publico} buscando={buscando} falhou={falhas.includes("perfil_publico")}>{(v) => <Lobby p={v} lidoEm={conta?.lido_em} />}</Bloco>
       {conta?.admin == null || falhas.includes("admin")
         ? <Bloco titulo="Admin GC" valor={conta?.admin} buscando={buscando} falhou={falhas.includes("admin")}>{() => null}</Bloco>
@@ -215,24 +226,26 @@ function Conta({ lado, steam, conta, buscando, igualRuid, meses, maximo, loginEm
 }
 
 export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao, aoComparar }) {
-  const contas = leitura?.contas;
+  const contas = leitura?.contas || {};
   const buscando = leitura?.estado === "buscando";
-  const { A, B } = contas || {};
-  const igual = ruidIgual(A, B);
-  // hora real da leitura, vinda do servidor (a mais antiga das duas contas); sem ela, a hora em que a página recebeu
-  const horas = [A?.lido_em, B?.lido_em].filter((h) => typeof h === "string" && /^\d{2}:\d{2}:\d{2}$/.test(h)).sort();
+  // Par da lista: sempre A e B. Comparar contas: de 2 a 6, na ordem das entradas.
+  const letras = par?.comparar ? LETRAS.slice(0, par.entradas.length) : ["A", "B"];
+  const steams = par?.comparar ? letras.map((_, i) => par.steams?.[i] ?? null) : [par?.steam_a ?? null, par?.steam_b ?? null];
+  const grupos = useMemo(() => gruposRuid(letras, leitura?.contas), [letras.length, leitura?.contas]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // hora real da leitura, vinda do servidor (a mais antiga entre as contas); sem ela, a hora em que a página recebeu
+  const horas = letras.map((L) => contas[L]?.lido_em).filter((h) => typeof h === "string" && /^\d{2}:\d{2}:\d{2}$/.test(h)).sort();
   const lidoAs = horas[0] || leitura?.lidoEm?.toLocaleTimeString("pt-BR");
-  const algumBanido = A?.admin?.banido === true || B?.admin?.banido === true;
+  const algumBanido = letras.some((L) => contas[L]?.admin?.banido === true);
 
   const { meses, maximo } = useMemo(() => {
     const todos = new Set();
     let max = 0;
-    for (const c of [A, B]) {
-      const pm = c?.admin?.partidas_por_mes;
+    for (const L of letras) {
+      const pm = leitura?.contas?.[L]?.admin?.partidas_por_mes;
       if (pm) for (const [m, v] of Object.entries(pm)) { todos.add(m); max = Math.max(max, Number(v) || 0); }
     }
     return { meses: [...todos].sort().reverse().slice(0, 12), maximo: max };
-  }, [A, B]);
+  }, [letras.length, leitura?.contas]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!par) {
     return (
@@ -242,15 +255,19 @@ export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao, ao
     );
   }
 
-  const ruidA = A?.emac?.system_uuid, ruidB = B?.emac?.system_uuid;
-  const ruidTexto = igual ? "Mesmo RUID" : ruidA && ruidB ? "RUIDs diferentes" : buscando ? "RUID: lendo..." : "RUID não disponível";
+  const todosRuid = letras.every((L) => contas[L]?.emac?.system_uuid);
+  const selosRuid = grupos.length
+    ? grupos.map((g) => (letras.length === 2 ? "Mesmo RUID" : `RUID igual: ${g.join(" = ")}`))
+    : [todosRuid ? "RUIDs diferentes" : buscando ? "RUID: lendo..." : "RUID não disponível"];
+  const todasLidas = steams.every(Boolean);
+  const varias = letras.length > 2;
 
   return (
     <aside className="detalhe cartao">
       <div className="detalhe-topo">
         <h2>{par.comparar ? "Comparar contas" : `Par #${par.id ?? "—"}`}</h2>
         <div className="sinais">
-          <span className={igual ? "selo sim" : "selo nao"}>{ruidTexto}</span>
+          {selosRuid.map((t) => <span key={t} className={grupos.length ? "selo sim" : "selo nao"}>{t}</span>)}
           {!par.comparar && <span className={par.mesmo_hwid ? "selo sim" : "selo nao"}>HWID {par.mesmo_hwid ? "igual" : "diferente"}</span>}
           {!par.comparar && <span className={par.mesmo_ip ? "selo sim" : "selo nao"}>IP {par.mesmo_ip ? "igual" : "diferente"}</span>}
         </div>
@@ -272,16 +289,24 @@ export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao, ao
       )}
       {buscando && leitura.mensagem && <p className="status"><span className="girando" />{leitura.mensagem}</p>}
 
-      <div className="contas-quadro">
-        <Conta lado="A" steam={par.steam_a} conta={A} buscando={buscando} igualRuid={igual} meses={meses} maximo={maximo}
-               loginEmTabela={par.login_a} reservaBanner={algumBanido} aoComparar={aoComparar} />
-        <Conta lado="B" steam={par.steam_b} conta={B} buscando={buscando} igualRuid={igual} meses={meses} maximo={maximo}
-               loginEmTabela={par.login_b} reservaBanner={algumBanido} aoComparar={aoComparar} />
+      <div className={varias ? "contas-rolagem" : undefined}>
+        <div className={varias ? "contas-quadro varias" : "contas-quadro"}
+             style={varias ? { gridTemplateColumns: `repeat(${letras.length}, minmax(300px, 1fr))` } : undefined}>
+          {letras.map((L, i) => {
+            const g = grupos.find((x) => x.includes(L));
+            return (
+              <Conta key={L} lado={L} steam={steams[i]} steamsQuadro={steams} conta={contas[L]} buscando={buscando}
+                     igualRuid={!!g} iguais={g ? g.filter((x) => x !== L) : []} meses={meses} maximo={maximo}
+                     loginEmTabela={par.comparar ? null : [par.login_a, par.login_b][i]} reservaBanner={algumBanido}
+                     aoComparar={todasLidas && letras.length < LETRAS.length ? aoComparar : null} />
+            );
+          })}
+        </div>
       </div>
 
-      <Cruzamento key={par.id ?? `${par.steam_a}-${par.steam_b}`} par={par} aoSemSessao={aoSemSessao}
-                  podeCruzar={!!par.steam_a && !!par.steam_b && A?.emac?.gc_id != null && B?.emac?.gc_id != null && !buscando}
-                  motivo={buscando ? "Espere a leitura das contas terminar." : "Precisa do GC ID das duas contas (EMAC lido)."} />
+      <Cruzamento key={par.id ?? steams.join("-")} steams={steams} aoSemSessao={aoSemSessao}
+                  podeCruzar={todasLidas && letras.every((L) => contas[L]?.emac?.gc_id != null) && !buscando}
+                  motivo={buscando ? "Espere a leitura das contas terminar." : "Precisa do GC ID de todas as contas (EMAC lido)."} />
 
       {!par.comparar && <footer className="decisao">
         <button className="botao secundario" disabled title="Fase 3: a decisão será confirmada no app">Punir a principal</button>

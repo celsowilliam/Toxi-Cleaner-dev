@@ -33,35 +33,35 @@ def test_le_a_depois_b_e_usa_o_cache_no_segundo_clique():
         return {"steam64": steam, "emac": {"gc_id": "1"}, "perfil_publico": None, "admin": None,
                 "erros": {"perfil_publico": "timeout"}}
 
-    estado = leitor_par.EstadoPar(7, A, B)
-    leitor_par.ler_par(lambda: abertas.append(1) or "pagina", ler_conta, 7, A, B, estado)
+    estado = leitor_par.EstadoPar(7, [A, B])
+    leitor_par.ler_par(lambda: abertas.append(1) or "pagina", ler_conta, 7, [A, B], estado)
     foto = estado.foto()
     assert lidas == [A, B] and abertas == [1] and foto["estado"] == "pronto"
     lido_em = foto["contas"]["A"].pop("lido_em")
     assert len(lido_em) == 8 and lido_em.count(":") == 2
     assert foto["contas"]["A"] == {"steam": A, "emac": {"gc_id": "1"}, "perfil_publico": None, "admin": None,
                                    "falhas": ["perfil_publico"]}
-    estado2 = leitor_par.EstadoPar(7, A, B)
-    leitor_par.ler_par(lambda: abertas.append(1), ler_conta, 7, A, B, estado2)
+    estado2 = leitor_par.EstadoPar(7, [A, B])
+    leitor_par.ler_par(lambda: abertas.append(1), ler_conta, 7, [A, B], estado2)
     assert lidas == [A, B] and abertas == [1] and estado2.foto()["contas"]["B"]["steam"] == B   # sem abrir o navegador
 
 
 def test_cancelar_para_entre_as_contas():
-    estado = leitor_par.EstadoPar(1, A, B)
+    estado = leitor_par.EstadoPar(1, [A, B])
 
     def ler_conta(pagina, steam):
         estado.cancelar.set()
         return {"steam64": steam}
     with pytest.raises(coletor.BuscaCancelada):
-        leitor_par.ler_par(lambda: "p", ler_conta, 1, A, B, estado)
+        leitor_par.ler_par(lambda: "p", ler_conta, 1, [A, B], estado)
 
 
 class LeitorFalso:
     criados = []
 
-    def __init__(self, pid, a, b, estado, invisivel=True, reler=False):
+    def __init__(self, pid, contas, estado, invisivel=True, reler=False):
         self.estado = estado
-        LeitorFalso.criados.append((pid, a, b))
+        LeitorFalso.criados.append((pid, *contas))
 
     def start(self):
         pass                      # fica "buscando": serve para testar o 409
@@ -112,13 +112,13 @@ def test_cache_vence_em_5_min_e_reler_ignora_o_cache(monkeypatch):
     monkeypatch.setattr(leitor_par, "_relogio", lambda: agora[0])
     lidas = []
     ler = _ler_conta_contando(lidas)
-    leitor_par.ler_par(lambda: "p", ler, 1, A, B, leitor_par.EstadoPar())
-    leitor_par.ler_par(lambda: "p", ler, 1, A, B, leitor_par.EstadoPar())
+    leitor_par.ler_par(lambda: "p", ler, 1, [A, B], leitor_par.EstadoPar())
+    leitor_par.ler_par(lambda: "p", ler, 1, [A, B], leitor_par.EstadoPar())
     assert lidas == [A, B]                                         # dentro da validade: cache
-    leitor_par.ler_par(lambda: "p", ler, 1, A, B, leitor_par.EstadoPar(), reler=True)
+    leitor_par.ler_par(lambda: "p", ler, 1, [A, B], leitor_par.EstadoPar(), reler=True)
     assert lidas == [A, B, A, B]                                   # Reler: lê de novo
     agora[0] += leitor_par.VALIDADE_CACHE_SEG + 1
-    leitor_par.ler_par(lambda: "p", ler, 1, A, B, leitor_par.EstadoPar())
+    leitor_par.ler_par(lambda: "p", ler, 1, [A, B], leitor_par.EstadoPar())
     assert lidas == [A, B, A, B, A, B]                             # venceu: lê de novo
 
 
@@ -151,7 +151,7 @@ def test_reler_chega_ao_leitor(painel_par):
     criados = []
 
     class Leitor(LeitorFalso):
-        def __init__(self, pid, a, b, estado, invisivel=True, reler=False):
+        def __init__(self, pid, contas, estado, invisivel=True, reler=False):
             criados.append(reler)
             self.estado = estado
 
@@ -170,7 +170,7 @@ def test_duas_requisicoes_ao_mesmo_tempo_so_uma_comeca(painel_par):
     comecos = []
 
     class Lento(LeitorFalso):
-        def __init__(self, pid, a, b, estado, invisivel=True, reler=False):
+        def __init__(self, pid, contas, estado, invisivel=True, reler=False):
             _t.sleep(0.2)                 # alarga a janela entre "checar ocupado" e "trocar o estado"
             comecos.append(pid)
             self.estado = estado
@@ -205,26 +205,26 @@ def test_conta_da_entrada_recusa_texto_sem_id(texto):
 
 
 def test_validar_par_com_entradas_e_mesma_conta():
-    assert leitor_par.validar_par({"entrada_a": A, "entrada_b": "2771747"}) == (None, A, "gc:2771747")
-    with pytest.raises(ValueError, match="mesma"):
+    assert leitor_par.validar_par({"entrada_a": A, "entrada_b": "2771747"}) == (None, [A, "gc:2771747"])
+    with pytest.raises(ValueError, match="repetida"):
         leitor_par.validar_par({"entrada_a": A, "entrada_b": f"https://ac.gcsys.ws/panel/user/{A}"})
 
 
 def test_resolver_contas_troca_gc_por_steam_e_recusa_mesma_conta_ou_steam_invalido():
-    estado = leitor_par.EstadoPar(None, A, "gc:2771747")
+    estado = leitor_par.EstadoPar(None, [A, "gc:2771747"])
     assert estado.foto()["steam_a"] == A and estado.foto()["steam_b"] == ""
     pedidos = []
-    assert leitor_par.resolver_contas(lambda: "p", lambda pg, gc: pedidos.append(gc) or B, A, "gc:2771747", estado) == [A, B]
+    assert leitor_par.resolver_contas(lambda: "p", lambda pg, gc: pedidos.append(gc) or B, [A, "gc:2771747"], estado) == [A, B]
     assert pedidos == ["2771747"] and (estado.foto()["steam_a"], estado.foto()["steam_b"]) == (A, B)
-    with pytest.raises(leitor_par.ContaNaoAchada, match="mesma"):
-        leitor_par.resolver_contas(lambda: "p", lambda pg, gc: A, A, "gc:1234", leitor_par.EstadoPar())
+    with pytest.raises(leitor_par.ContaNaoAchada, match="mesma conta"):
+        leitor_par.resolver_contas(lambda: "p", lambda pg, gc: A, [A, "gc:1234"], leitor_par.EstadoPar())
     with pytest.raises(leitor_par.ContaNaoAchada, match="Steam da conta 2"):
-        leitor_par.resolver_contas(lambda: "p", lambda pg, gc: "123", A, "gc:1234", leitor_par.EstadoPar())
+        leitor_par.resolver_contas(lambda: "p", lambda pg, gc: "123", [A, "gc:1234"], leitor_par.EstadoPar())
 
     def quebra(pg, gc):
         raise RuntimeError("texto da página que não pode vazar")
     with pytest.raises(leitor_par.ContaNaoAchada) as e:
-        leitor_par.resolver_contas(lambda: "p", quebra, "gc:1234", B, leitor_par.EstadoPar())
+        leitor_par.resolver_contas(lambda: "p", quebra, ["gc:1234", B], leitor_par.EstadoPar())
     assert "texto da página" not in str(e.value) and "conta 1" in str(e.value)
 
 
@@ -240,11 +240,32 @@ def test_rota_do_par_aceita_entradas_coladas(painel_par):
 
 
 def test_conferir_gc_recusa_ficha_de_outro_id_da_gc():
-    estado = leitor_par.EstadoPar(None, A, "gc:2771747")
+    estado = leitor_par.EstadoPar(None, [A, "gc:2771747"])
     estado.atualizar(contas={"A": {"emac": {"gc_id": "999"}}, "B": {"emac": {"gc_id": "2771747"}}})
-    leitor_par.conferir_gc(estado, A, "gc:2771747", A, B)                   # A veio por Steam: não confere GC
+    leitor_par.conferir_gc(estado, [A, "gc:2771747"], [A, B])                   # A veio por Steam: não confere GC
     estado.atualizar(contas={"A": {}, "B": {"emac": {"gc_id": "1234567"}}})
     leitor_par._guardar(B, {"steam": B})
     with pytest.raises(leitor_par.ContaNaoAchada, match="conta 2 não confere"):
-        leitor_par.conferir_gc(estado, A, "gc:2771747", A, B)
+        leitor_par.conferir_gc(estado, [A, "gc:2771747"], [A, B])
     assert B not in leitor_par._cache
+
+
+def test_compara_ate_6_contas_em_ordem_e_recusa_7_ou_repetida():
+    C = "76561198000000003"
+    _, contas = leitor_par.validar_par({"entradas": [A, B, "2771747", C]})
+    assert contas == [A, B, "gc:2771747", C]
+    for ruim in ([A], [A, B, C, "1111", "2222", "3333", "4444"], [A, B, A], "texto"):
+        with pytest.raises(ValueError):
+            leitor_par.validar_par({"entradas": ruim})
+    lidas = []
+    estado = leitor_par.EstadoPar(None, [A, B, C])
+    leitor_par.ler_par(lambda: "p", _ler_conta_contando(lidas), None, [A, B, C], estado)
+    assert lidas == [A, B, C] and sorted(estado.foto()["contas"]) == ["A", "B", "C"]
+    assert estado.foto()["steams"] == [A, B, C]
+
+
+def test_conferir_gc_sem_id_no_emac_tambem_reprova():
+    estado = leitor_par.EstadoPar(None, [A, "gc:2771747"])
+    estado.atualizar(contas={"A": {}, "B": {"emac": None}})
+    with pytest.raises(leitor_par.ContaNaoAchada, match="não confirmou"):
+        leitor_par.conferir_gc(estado, [A, "gc:2771747"], [A, B])
