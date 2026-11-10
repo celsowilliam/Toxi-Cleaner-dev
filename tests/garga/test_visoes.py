@@ -60,15 +60,29 @@ def app_stub(monkeypatch):
 def test_criar_visoes_contrato_e_ordem(app_stub):
     page = app_stub
     vs = visoes.criar_visoes(page, ctx=None)
-    assert [v.id for v in vs] == ["garga.scanner", "garga.enforcement", "garga.compartilhamento", "garga.toxicidade", "garga.alerta",
-                                  "garga.registros", "garga.historico", "garga.config"]
-    assert [v.rotulo for v in vs[:7]] == ["Scanner", "Smurf", "Compartilhamento", "Toxicidade", "Alerta", "Registros",
-                                          "Histórico da equipe"]
+    assert [v.id for v in vs] == ["garga.scanner", "garga.painel_smurf", "garga.enforcement", "garga.compartilhamento",
+                                  "garga.toxicidade", "garga.alerta", "garga.registros", "garga.historico", "garga.config"]
+    assert [v.rotulo for v in vs[:8]] == ["Scanner", "Painel de Smurf", "Smurf", "Compartilhamento", "Toxicidade", "Alerta",
+                                          "Registros", "Histórico da equipe"]
     assert all(isinstance(v.controle, ft.Control) and v.icone for v in vs)
-    assert vs[7].secao_config is True and not any(v.secao_config for v in vs[:7])
-    assert vs[6].ao_mostrar is not None   # o histórico carrega da nuvem ao abrir
+    assert vs[8].secao_config is True and not any(v.secao_config for v in vs[:8])
+    assert vs[7].ao_mostrar is not None   # o histórico carrega da nuvem ao abrir
     # os módulos não mexem na janela nem fazem page.add
     assert page.adicionados == [] and page.title == "intocado" and page.bgcolor is None and page.theme is None
+
+
+def test_painel_de_smurf_e_item_de_acao_que_abre_o_navegador_e_fecha_com_o_app(app_stub, monkeypatch):
+    from modulos.garga.painel_smurf import servidor
+    chamadas = []
+    monkeypatch.setattr(servidor, "abrir_no_navegador", lambda invisivel: chamadas.append(("abrir", invisivel())))
+    monkeypatch.setattr(servidor, "encerrar", lambda: chamadas.append(("fechar",)))
+    vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
+    painel = vs["garga.painel_smurf"]
+    assert painel.acao is not None and not painel.grupo_menu and not painel.tela_de
+    CRIADOS[-1].chk_invisivel.value = False
+    painel.acao()
+    painel.ao_fechar()
+    assert chamadas == [("abrir", False), ("fechar",)]
 
 
 def test_punicao_e_uma_tela_so_com_todos_os_modos_no_dropdown(app_stub):

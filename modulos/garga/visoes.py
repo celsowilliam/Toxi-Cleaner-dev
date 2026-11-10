@@ -59,9 +59,25 @@ def criar_visoes(page: ft.Page, ctx=None):
         return Visao(vid, categoria, icone, ft.Container(), ao_mostrar=lambda: app.cb_modo.ir_para(categoria),
                      tela_de=TELA_PUNICAO, grupo_menu=GRUPO_PUNICAO, icone_grupo=ft.Icons.GAVEL, dica=dica)
 
+    def abrir_painel_smurf():
+        from .painel_smurf import servidor
+        try:
+            servidor.abrir_no_navegador(invisivel=lambda: bool(app.chk_invisivel.value))
+        except Exception:
+            import logging
+            logging.getLogger("garga.painel_smurf").exception("Não abriu o Painel de Smurf")
+
+    def fechar_painel_smurf():
+        from .painel_smurf import servidor
+        servidor.encerrar()
+
     visoes = [
         Visao("garga.scanner", "Scanner", ft.Icons.RADAR, app.controle_scanner(),
               ao_fechar=fechar, ocupado=app.ocupado_scanner, dica="Varredura OSINT e análise de hardware"),
+        # Item de ação: abre o navegador em 127.0.0.1 (só leitura; punir continua na tela de Punição)
+        Visao("garga.painel_smurf", "Painel de Smurf", ft.Icons.OPEN_IN_BROWSER_ROUNDED, ft.Container(),
+              acao=abrir_painel_smurf, ao_fechar=fechar_painel_smurf,
+              dica="Pares de voz do EMAC por intervalo, no navegador"),
         Visao(TELA_PUNICAO, "Smurf", ft.Icons.PERSON_OFF_ROUNDED, app.controle_enforcement(),
               ao_mostrar=lambda: app.cb_modo.ir_para("Smurf"), ao_fechar=fechar, ocupado=app.ocupado_enforcement,
               grupo_menu=GRUPO_PUNICAO, icone_grupo=ft.Icons.GAVEL, dica="Banir smurfs e inverter punição"),

@@ -41,6 +41,8 @@ datas = [
     ("gc_logo.png", "."),
     ("versao.json", "."),
     ("app/assets", "app/assets"),
+    # Painel de Smurf: página React já compilada (web/painel-smurf -> npm run build); servida só em 127.0.0.1
+    ("modulos/garga/painel_smurf/estatico", "modulos/garga/painel_smurf/estatico"),
 ]
 binaries = []
 hiddenimports = []
