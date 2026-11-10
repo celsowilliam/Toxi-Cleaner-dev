@@ -1,11 +1,14 @@
 """Servidor local do Painel de Smurf: entrega a página (React, já compilada) e os dados dela, só neste PC.
 
 Requisitos do Cyber (cada um tem teste em tests/garga/test_painel_smurf_servidor.py):
-- escuta só em 127.0.0.1, porta aleatória, e fecha depois de 30 min sem uso ou junto com o app;
+- escuta só em 127.0.0.1, na porta fixa 8770 (se outro programa a ocupa, porta aleatória), e só fecha junto com o
+  app: fechar uma aba ou ficar parado não desliga nada (o staff abre várias abas e dá F5);
 - bind exclusivo (sem SO_REUSEADDR; SO_EXCLUSIVEADDRUSE no Windows) e tempo limite por conexão;
-- chave nova a cada clique no menu, no fragmento da URL (#k=...), de USO ÚNICO: trocada por uma sessão que a página
-  guarda só em memória e manda no cabeçalho X-Painel (cookie não isola porta: outro servidor em 127.0.0.1 o
-  receberia); toda rota de dados exige a sessão; comparação com hmac.compare_digest; nada disso vai para log;
+- chave nova a cada clique no menu, no fragmento da URL (#k=...), de USO ÚNICO, trocada pela sessão do servidor;
+  a sessão é UMA por abertura do app (todas as abas usam a mesma) e a página a guarda no localStorage da própria
+  origem (127.0.0.1:porta: isola porta, ao contrário do cookie, que outro servidor em 127.0.0.1 receberia) e manda no
+  cabeçalho X-Painel; reabrir o app gera outra sessão (a guardada no navegador perde o valor); toda rota de dados
+  exige a sessão; comparação com hmac.compare_digest; nada disso vai para log;
 - Host exato 127.0.0.1:<porta> (senão 421, contra DNS rebinding) e nenhum cabeçalho CORS;
 - nada muda estado por GET; POST só com JSON, Origin igual à própria origem, sem Sec-Fetch-Site cross-site e
   corpo de até 64 KB;
@@ -32,7 +35,10 @@ log = logging.getLogger("garga.painel_smurf")
 CABECALHO_SESSAO = "X-Painel"
 TEMPO_CONEXAO = 10          # s: ler o corpo sem limite prenderia a thread
 LIMITE_CORPO = 64 * 1024
-OCIOSO_SEG = 30 * 60
+PORTA_PADRAO = 8770
+VALIDADE_SESSAO_SEG = 12 * 3600     # depois disso, reabrir pelo menu do app renova
+CHAVES_PENDENTES = 5                # cliques seguidos no menu: cada link vale uma vez, por 2 min
+VALIDADE_CHAVE_SEG = 120
 CSP = ("default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -76,24 +82,24 @@ class ServidorExclusivo(ThreadingHTTPServer):
 class PainelSmurf:
     """Uma instância por app. `iniciar()` devolve a URL para abrir no navegador (com a chave no fragmento)."""
 
-    def __init__(self, pasta=None, criar_coletor=None, ocioso_seg=OCIOSO_SEG, invisivel=lambda: True,
-                 criar_leitor=None):
+    def __init__(self, pasta=None, criar_coletor=None, invisivel=lambda: True, criar_leitor=None, porta=PORTA_PADRAO):
         self.pasta = pasta or pasta_estatica()
         self.criar_coletor = criar_coletor or coletor.ColetorPares
         self.criar_leitor = criar_leitor or leitor_par.LeitorPar
         self.estado_par = leitor_par.EstadoPar()
         self.criar_cruzamento = leitor_cruzamento.LeitorCruzamento
         self.estado_cruzamento = leitor_cruzamento.EstadoCruzamento()
-        self.ocioso_seg = ocioso_seg
+        self.porta_desejada = porta
         self.invisivel = invisivel
         self.estado = coletor.EstadoBusca()
         self._servidor = None
         self._thread = None
         self._trava = threading.Lock()
         self._trava_acao = threading.Lock()     # checar "ocupado" e começar a leitura num passo só
-        self._vigia = False
         self.chave = None
+        self._chaves = []                       # [(chave, instante)] ainda não trocadas
         self.sessao = None
+        self.sessao_criada = 0.0
         self.ultimo_uso = time.monotonic()
 
     # ---------------------------------------------------------------- ciclo de vida
@@ -115,25 +121,29 @@ class PainelSmurf:
                 class _Handler(Manipulador):
                     dono = painel
 
-                self._servidor = ServidorExclusivo(("127.0.0.1", 0), _Handler)
+                self._servidor = self._ligar(_Handler)
                 self._thread = threading.Thread(target=self._servidor.serve_forever, daemon=True,
                                                 name="garga-painel-smurf-http")
                 self._thread.start()
-                if not self._vigia:
-                    self._vigia = True
-                    threading.Thread(target=self._vigiar_ocioso, daemon=True, name="garga-painel-smurf-ocioso").start()
+                self.sessao = None
                 log.info("Painel de Smurf aberto em 127.0.0.1:%d", self.porta)
-            # a cada clique no menu: chave e sessão novas (a aba aberta antes perde o acesso) e dados das contas relidos
+            if not self.sessao or time.monotonic() - self.sessao_criada > VALIDADE_SESSAO_SEG:
+                self.sessao = secrets.token_urlsafe(32)     # uma por abertura do app: todas as abas usam esta
+                self.sessao_criada = time.monotonic()
+            # a cada clique no menu: chave nova de uso único (as abas abertas continuam) e dados das contas relidos
             leitor_par.limpar_cache()
             self.chave = secrets.token_urlsafe(32)
-            self.sessao = secrets.token_urlsafe(32)
-            self.ultimo_uso = time.monotonic()
+            agora = time.monotonic()
+            self._chaves = [(c, t) for c, t in self._chaves if agora - t <= VALIDADE_CHAVE_SEG]
+            self._chaves = (self._chaves + [(self.chave, agora)])[-CHAVES_PENDENTES:]
+            self.ultimo_uso = agora
             return f"{self.origem}/#k={self.chave}"
 
     def encerrar(self):
         with self._trava:
             servidor, self._servidor = self._servidor, None
             self.chave = self.sessao = None
+            self._chaves = []
         self.estado.cancelar.set()
         self.estado_par.cancelar.set()
         self.estado_cruzamento.cancelar.set()
@@ -142,24 +152,28 @@ class PainelSmurf:
             servidor.server_close()
             log.info("Painel de Smurf fechado")
 
-    def _vigiar_ocioso(self):
-        try:
-            while self._servidor is not None:
-                time.sleep(min(30, self.ocioso_seg))
-                parado = time.monotonic() - self.ultimo_uso > self.ocioso_seg
-                if self._servidor is not None and parado and not self.ocupado():
-                    self.encerrar()
-        finally:
-            self._vigia = False
+    def _ligar(self, handler):
+        """Porta fixa (endereço igual em todas as abas e depois de F5); ocupada por outro programa, porta aleatória."""
+        if self.porta_desejada:
+            try:
+                return ServidorExclusivo(("127.0.0.1", self.porta_desejada), handler)
+            except OSError:
+                log.warning("Porta %d ocupada por outro programa: Painel de Smurf em porta aleatória",
+                            self.porta_desejada)
+        return ServidorExclusivo(("127.0.0.1", 0), handler)
 
     def trocar_chave(self, enviada):
         """Chave do link (uso único) -> sessão. Depois da primeira troca a chave deixa de valer."""
+        enviada = str(enviada or "").encode()
         with self._trava:
-            chave = self.chave
-            if not chave or not hmac.compare_digest(str(enviada or "").encode(), chave.encode()):
-                return None
-            self.chave = None
-            return self.sessao
+            agora = time.monotonic()
+            for i, (chave, t) in enumerate(self._chaves):
+                if agora - t <= VALIDADE_CHAVE_SEG and hmac.compare_digest(enviada, chave.encode()):
+                    del self._chaves[i]
+                    if self.chave == chave:
+                        self.chave = None
+                    return self.sessao
+            return None
 
     # ---------------------------------------------------------------- ações
     def buscar(self, corpo):
@@ -258,8 +272,10 @@ class Manipulador(BaseHTTPRequestHandler):
 
     def _sessao_ok(self):
         sessao = self.dono.sessao
+        if not sessao or time.monotonic() - self.dono.sessao_criada > VALIDADE_SESSAO_SEG:
+            return False
         enviada = self.headers.get(CABECALHO_SESSAO) or ""
-        return bool(sessao) and hmac.compare_digest(enviada.encode(), sessao.encode())
+        return hmac.compare_digest(enviada.encode(), sessao.encode())
 
     def _post_ok(self):
         if self.headers.get("Origin") != self.dono.origem:

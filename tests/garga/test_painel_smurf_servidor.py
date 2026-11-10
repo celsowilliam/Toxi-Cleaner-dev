@@ -27,7 +27,7 @@ def painel(tmp_path):
     (tmp_path / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
     (tmp_path / "segredo.txt").write_text("nao servir", encoding="utf-8")
     ColetorFalso.criados = []
-    p = servidor.PainelSmurf(pasta=str(tmp_path), criar_coletor=ColetorFalso)
+    p = servidor.PainelSmurf(porta=0, pasta=str(tmp_path), criar_coletor=ColetorFalso)
     url = p.iniciar()
     yield p, url
     p.encerrar()
@@ -56,7 +56,7 @@ def test_escuta_so_no_127_com_porta_aleatoria_e_chave_no_fragmento(painel):
     p, url = painel
     assert p._servidor.server_address[0] == "127.0.0.1" and p.porta not in (0, 80, 8080)
     assert url.startswith(f"http://127.0.0.1:{p.porta}/#k=") and len(p.chave) >= 40
-    outro = servidor.PainelSmurf(pasta=p.pasta, criar_coletor=ColetorFalso)
+    outro = servidor.PainelSmurf(porta=0, pasta=p.pasta, criar_coletor=ColetorFalso)
     outro.iniciar()
     try:
         assert outro.chave != p.chave
@@ -76,15 +76,49 @@ def test_dados_exigem_sessao_e_chave_errada_nao_abre(painel):
     assert _req(p, "GET", "/api/estado", cabecalhos=cookie)[0].status == 401
 
 
-def test_chave_do_link_vale_uma_vez_e_novo_clique_derruba_a_aba_antiga(painel):
+def test_chave_do_link_vale_uma_vez_e_novo_clique_mantem_as_abas_abertas(painel):
     p, _ = painel
     chave = p.chave
     primeira = _logar(p)
     assert _req(p, "POST", "/api/sessao", {"chave": chave})[0].status == 403          # reutilizada
     p.iniciar()                                                                       # novo clique no menu
-    assert _req(p, "GET", "/api/estado", cabecalhos=primeira)[0].status == 401
-    assert _req(p, "GET", "/api/estado", cabecalhos=_logar(p))[0].status == 200
+    assert _req(p, "GET", "/api/estado", cabecalhos=primeira)[0].status == 200       # aba antiga continua (F5, 2 abas)
+    assert _logar(p) == primeira                                                      # mesma sessão para todas as abas
+    assert _req(p, "POST", "/api/sessao", {"chave": chave})[0].status == 403          # chave antiga segue sem valer
 
+
+def test_reabrir_o_app_gera_outra_sessao(tmp_path):
+    (tmp_path / "index.html").write_text("x", encoding="utf-8")
+    p = servidor.PainelSmurf(porta=0, pasta=str(tmp_path), criar_coletor=ColetorFalso)
+    p.iniciar()
+    velha = _logar(p)
+    p.encerrar()
+    p.iniciar()
+    try:
+        assert _req(p, "GET", "/api/estado", cabecalhos=velha)[0].status == 401
+    finally:
+        p.encerrar()
+
+
+def test_porta_fixa_e_se_ocupada_usa_outra(tmp_path):
+    import socket
+    (tmp_path / "index.html").write_text("x", encoding="utf-8")
+    livre = socket.socket()
+    livre.bind(("127.0.0.1", 0))
+    porta = livre.getsockname()[1]
+    livre.close()
+    p = servidor.PainelSmurf(porta=porta, pasta=str(tmp_path), criar_coletor=ColetorFalso)
+    try:
+        assert p.iniciar().startswith(f"http://127.0.0.1:{porta}/#k=") and p.porta == porta
+        outro = servidor.PainelSmurf(porta=porta, pasta=str(tmp_path), criar_coletor=ColetorFalso)
+        try:
+            outro.iniciar()
+            assert outro.porta not in (None, porta)                  # ocupada: não briga, vai para outra porta
+        finally:
+            outro.encerrar()
+    finally:
+        p.encerrar()
+    assert servidor.PORTA_PADRAO == 8770
 
 def test_bind_exclusivo_e_tempo_limite_por_conexao(painel):
     import socket
@@ -180,16 +214,10 @@ def test_erro_interno_nao_vaza_stack_trace(painel, monkeypatch):
     assert r.status == 500 and b"Traceback" not in dados and b"ZeroDivision" not in dados
 
 
-def test_fecha_sozinho_quando_ocioso(tmp_path):
-    (tmp_path / "index.html").write_text("x", encoding="utf-8")
-    p = servidor.PainelSmurf(pasta=str(tmp_path), criar_coletor=ColetorFalso, ocioso_seg=0.2)
-    p.iniciar()
-    import time
-    fim = time.monotonic() + 3
-    while p.porta is not None and time.monotonic() < fim:
-        time.sleep(0.05)
-    assert p.porta is None and p.chave is None
-
+def test_ficar_parado_nao_desliga_o_painel():
+    import inspect
+    fonte = inspect.getsource(servidor.PainelSmurf)
+    assert "ocioso" not in fonte and "encerrar()" not in fonte.split("def encerrar")[0]
 
 def test_estatico_compilado_existe_e_esta_no_empacotamento():
     pasta = servidor.pasta_estatica()
@@ -201,3 +229,23 @@ def test_estatico_compilado_existe_e_esta_no_empacotamento():
     with open(mapa["/"], encoding="utf-8") as f:
         html = f.read()
     assert "http://" not in html and "https://" not in html          # sem CDN: tudo local
+
+
+def test_dois_cliques_seguidos_os_dois_links_valem_uma_vez(painel):
+    p, _ = painel
+    k1 = p.chave
+    p.iniciar()
+    k2 = p.chave
+    for k in (k1, k2):
+        assert _req(p, "POST", "/api/sessao", {"chave": k})[0].status == 200
+        assert _req(p, "POST", "/api/sessao", {"chave": k})[0].status == 403
+
+
+def test_sessao_vence_em_12_h_e_o_menu_renova(painel, monkeypatch):
+    p, _ = painel
+    sessao = _logar(p)
+    p.sessao_criada -= servidor.VALIDADE_SESSAO_SEG + 1
+    assert _req(p, "GET", "/api/estado", cabecalhos=sessao)[0].status == 401
+    p.iniciar()
+    nova = _logar(p)
+    assert nova != sessao and _req(p, "GET", "/api/estado", cabecalhos=nova)[0].status == 200

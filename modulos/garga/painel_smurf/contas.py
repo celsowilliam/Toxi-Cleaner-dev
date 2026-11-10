@@ -61,6 +61,11 @@ _LINHAS = "(sel) => {" + _LIMPA + r"""
 SEL_OBS = "#listaHistoricoOBS table.footable"
 SEL_PUNICOES = "#listaHistoricoPunicoes table.footable"
 
+# Steam64 que o perfil admin do membro mostra no campo de dados (não o das listas de baixo): só os distintos
+JS_STEAMS_DO_MEMBRO = r"""() => Array.from(new Set(Array.from(
+    document.querySelectorAll('p.form-control-static a[href*="steamcommunity.com/profiles/"]'))
+    .map(a => a.href.split('/').filter(Boolean).pop())))"""
+
 JS_PERIODOS = r"""() => {
     const s = document.getElementById('period');
     return s ? Array.from(s.options).map(o => (o.textContent || '').replace(/\s+/g, ' ').trim()) : null;
@@ -245,6 +250,60 @@ def _ler_admin(pagina, steam, gc, erros):
     admin["punicoes"] = _subbloco(erros, "admin.punicoes", pun)
     admin["partidas_por_mes"] = _subbloco(erros, "admin.partidas_por_mes", meses)
     return admin
+
+
+def _tentando(funcao):
+    """Roda a leitura: falha curta (Falha) em qualquer erro, e navegador fechado sobe."""
+    try:
+        return funcao()
+    except core.NavegadorFechado:
+        raise
+    except Falha:
+        raise
+    except Exception as e:
+        if core._parece_fechamento(e):
+            raise core.NavegadorFechado() from e
+        raise Falha(type(e).__name__) from e
+
+
+def _steam_do_admin(pagina, gc):
+    _abrir(pagina, f"{core.GC_BASE}/admins/membros/view/{gc}", gc)
+    steams = [x for x in pagina.evaluate(JS_STEAMS_DO_MEMBRO) or [] if core.eh_id_steam(x)]
+    if len(steams) > 1:
+        raise Falha("steam_ambiguo")          # mais de um Steam no campo: não escolhe
+    if not steams:
+        raise Falha("steam_nao_encontrado")
+    return steams[0]
+
+
+def _steam_do_perfil(pagina, gc):
+    _abrir(pagina, f"{core.GC_LINK_PUBLICO}/player/{gc}", gc)
+    steam = (pagina.evaluate(JS_PERFIL_PUBLICO) or {}).get("steam")
+    if not core.eh_id_steam(steam):
+        raise Falha("steam_nao_encontrado")
+    return steam
+
+
+def resolver_steam(pagina, gc):
+    """Steam64 da conta `gc` (ID da GC), lido do que a própria página do membro mostra: primeiro o perfil admin, e se
+    ele não der um Steam único, o perfil público. SÓ LEITURA. Sem prova, Falha curta (login, pagina_de_outro_alvo,
+    steam_ambiguo, steam_nao_encontrado...): nunca chuta. Quem usa o resultado deve conferir depois que o EMAC desse
+    Steam aponta para o mesmo `gc` (ler_conta devolve emac.gc_id)."""
+    gc = str(gc or "").strip()
+    if not gc.isdigit():
+        raise ValueError("ID da GC inválido")
+    try:
+        return _tentando(lambda: _steam_do_admin(pagina, gc))
+    except Falha as e:
+        motivo = str(e)
+        if motivo == "login":
+            raise
+    try:
+        return _tentando(lambda: _steam_do_perfil(pagina, gc))
+    except Falha as e:
+        if str(e) == "login":
+            raise
+    raise Falha(motivo)
 
 
 def ler_conta(pagina, steam64):

@@ -31,7 +31,7 @@ class CruzamentoFalso:
 def painel(tmp_path):
     (tmp_path / "index.html").write_text("x", encoding="utf-8")
     CruzamentoFalso.criados = []
-    p = servidor.PainelSmurf(pasta=str(tmp_path), criar_coletor=ColetorFalso)
+    p = servidor.PainelSmurf(porta=0, pasta=str(tmp_path), criar_coletor=ColetorFalso)
     p.criar_cruzamento = CruzamentoFalso
     p.iniciar()
     yield p

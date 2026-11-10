@@ -53,13 +53,19 @@
       "n_contas": 3,
       "contas": [
        {
-        "nick": "Reserva1",
-        "steam": "76561198000000009"
+        "steam": "76561198000000009",
+        "conta": "Reserva1",
+        "ultimo": "2026-10-30T18:00:00"
        },
-       "76561198000000010",
        {
-        "nick": "Reserva3",
-        "gc_id": 998877
+        "steam": "76561198000000010",
+        "conta": "Reserva2",
+        "ultimo": "2026-09-02T10:00:00"
+       },
+       {
+        "steam": "",
+        "conta": "SemSteam",
+        "ultimo": ""
        }
       ],
       "n_hwids": 2,

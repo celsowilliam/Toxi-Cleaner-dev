@@ -71,7 +71,7 @@ class LeitorFalso:
 def painel_par(tmp_path):
     (tmp_path / "index.html").write_text("x", encoding="utf-8")
     LeitorFalso.criados = []
-    p = servidor.PainelSmurf(pasta=str(tmp_path), criar_coletor=ColetorFalso, criar_leitor=LeitorFalso)
+    p = servidor.PainelSmurf(porta=0, pasta=str(tmp_path), criar_coletor=ColetorFalso, criar_leitor=LeitorFalso)
     p.iniciar()
     yield p
     p.encerrar()
@@ -186,3 +186,65 @@ def test_duas_requisicoes_ao_mesmo_tempo_so_uma_comeca(painel_par):
         t.join()
     assert sorted(status) == [202, 409] and len(comecos) == 1
     assert painel_par.estado_par.foto()["id"] == comecos[0]
+
+
+# ------------------------------------------------------------------ Comparar contas (texto colado)
+@pytest.mark.parametrize("texto, esperado", [
+    (A, A), (f"https://ac.gcsys.ws/panel/user/{A}", A), ("2771747", "gc:2771747"),
+    ("https://gamersclub.com.br/player/2771747", "gc:2771747"),
+    ("https://gamersclub.com.br/admins/membros/view/2771747", "gc:2771747"),
+])
+def test_conta_da_entrada_aceita_steam_id_da_gc_e_urls(texto, esperado):
+    assert leitor_par.conta_da_entrada(texto) == esperado
+
+
+@pytest.mark.parametrize("texto", ["", "   ", "abc", None, 123, "x" * 301, "https://evil.com/"])
+def test_conta_da_entrada_recusa_texto_sem_id(texto):
+    with pytest.raises(ValueError):
+        leitor_par.conta_da_entrada(texto)
+
+
+def test_validar_par_com_entradas_e_mesma_conta():
+    assert leitor_par.validar_par({"entrada_a": A, "entrada_b": "2771747"}) == (None, A, "gc:2771747")
+    with pytest.raises(ValueError, match="mesma"):
+        leitor_par.validar_par({"entrada_a": A, "entrada_b": f"https://ac.gcsys.ws/panel/user/{A}"})
+
+
+def test_resolver_contas_troca_gc_por_steam_e_recusa_mesma_conta_ou_steam_invalido():
+    estado = leitor_par.EstadoPar(None, A, "gc:2771747")
+    assert estado.foto()["steam_a"] == A and estado.foto()["steam_b"] == ""
+    pedidos = []
+    assert leitor_par.resolver_contas(lambda: "p", lambda pg, gc: pedidos.append(gc) or B, A, "gc:2771747", estado) == [A, B]
+    assert pedidos == ["2771747"] and (estado.foto()["steam_a"], estado.foto()["steam_b"]) == (A, B)
+    with pytest.raises(leitor_par.ContaNaoAchada, match="mesma"):
+        leitor_par.resolver_contas(lambda: "p", lambda pg, gc: A, A, "gc:1234", leitor_par.EstadoPar())
+    with pytest.raises(leitor_par.ContaNaoAchada, match="Steam da conta 2"):
+        leitor_par.resolver_contas(lambda: "p", lambda pg, gc: "123", A, "gc:1234", leitor_par.EstadoPar())
+
+    def quebra(pg, gc):
+        raise RuntimeError("texto da página que não pode vazar")
+    with pytest.raises(leitor_par.ContaNaoAchada) as e:
+        leitor_par.resolver_contas(lambda: "p", quebra, "gc:1234", B, leitor_par.EstadoPar())
+    assert "texto da página" not in str(e.value) and "conta 1" in str(e.value)
+
+
+def test_rota_do_par_aceita_entradas_coladas(painel_par):
+    sessao = _logar(painel_par)
+    r = _req(painel_par, "POST", "/api/par", {"entrada_a": A, "entrada_b": "gamersclub.com.br/player/2771747"},
+             cabecalhos=sessao)
+    assert r[0].status == 202 and LeitorFalso.criados[-1] == (None, A, "gc:2771747")
+    painel_par.estado_par.atualizar(estado="pronto")
+    r, dados = _req(painel_par, "POST", "/api/par", {"entrada_a": "nada", "entrada_b": A}, cabecalhos=sessao)
+    assert r.status == 400 and "Steam" in json.loads(dados)["erro"]
+    assert _req(painel_par, "POST", "/api/cruzar", {"entrada_a": A, "entrada_b": B}, cabecalhos=sessao)[0].status == 400
+
+
+def test_conferir_gc_recusa_ficha_de_outro_id_da_gc():
+    estado = leitor_par.EstadoPar(None, A, "gc:2771747")
+    estado.atualizar(contas={"A": {"emac": {"gc_id": "999"}}, "B": {"emac": {"gc_id": "2771747"}}})
+    leitor_par.conferir_gc(estado, A, "gc:2771747", A, B)                   # A veio por Steam: não confere GC
+    estado.atualizar(contas={"A": {}, "B": {"emac": {"gc_id": "1234567"}}})
+    leitor_par._guardar(B, {"steam": B})
+    with pytest.raises(leitor_par.ContaNaoAchada, match="conta 2 não confere"):
+        leitor_par.conferir_gc(estado, A, "gc:2771747", A, B)
+    assert B not in leitor_par._cache

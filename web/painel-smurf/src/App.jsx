@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { abrirSessao, buscar, cancelar, estado as lerEstado } from "./api.js";
 import { agora, dataHora, emac, inicioDoDia } from "./formato.js";
 import Detalhe from "./Detalhe.jsx";
+import Comparar from "./Comparar.jsx";
+import CampoData from "./CampoData.jsx";
+import { ATALHOS, validarIntervalo } from "./datas.js";
+import { guardar, lerGuardado } from "./guardado.js";
 import { usePar } from "./usePar.js";
 
 const chaveDe = (p) => String(p.id ?? `${p.steam_a}-${p.steam_b}`);
@@ -16,6 +20,20 @@ const COLUNAS = [
   { chave: "login_a", rotulo: "Login A" },
   { chave: "login_b", rotulo: "Login B" },
 ];
+
+// Com o quadro aberto a tabela encolhe: menos colunas, HWID/IP viram duas marcas pequenas e a data fica curta.
+const COLUNAS_COMPACTAS = [
+  { chave: "steam_a", rotulo: "Steam A" },
+  { chave: "steam_b", rotulo: "Steam B" },
+  { chave: "similaridade", rotulo: "Similaridade" },
+  { chave: "mesmo_hwid", rotulo: "H · IP", titulo: "Mesmo HWID · mesmo IP" },
+  { chave: "criado_em", rotulo: "Criado em" },
+];
+
+const curta = (iso) => {
+  const t = dataHora(iso);
+  return t === "—" ? t : `${t.slice(0, 5)} ${t.slice(11)}`;
+};
 
 function Copiar({ texto }) {
   const [ok, setOk] = useState(false);
@@ -50,26 +68,51 @@ function Selo({ sim }) {
   return <span className={sim ? "selo sim" : "selo nao"}>{sim ? "Sim" : "Não"}</span>;
 }
 
-function Filtros({ filtros, setFiltros, buscando, aoBuscar, aoCancelar }) {
-  const mudar = (campo) => (e) =>
-    setFiltros({ ...filtros, [campo]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+function Sinais({ p }) {
   return (
-    <form className="filtros cartao" onSubmit={(e) => { e.preventDefault(); aoBuscar(); }}>
-      <label>De<input type="datetime-local" value={filtros.desde} onChange={mudar("desde")} required /></label>
-      <label>Até<input type="datetime-local" value={filtros.ate} onChange={mudar("ate")} required /></label>
-      <label className="check"><input type="checkbox" checked={filtros.hwid} onChange={mudar("hwid")} />Mesmo HWID</label>
-      <label className="check"><input type="checkbox" checked={filtros.ip} onChange={mudar("ip")} />Mesmo IP</label>
-      <div className="espaco" />
-      {buscando
-        ? <button type="button" className="botao secundario" onClick={aoCancelar}>Cancelar</button>
-        : <button type="submit" className="botao">Buscar pares</button>}
+    <span className="sinais-mini">
+      <span className={p.mesmo_hwid ? "marca sim" : "marca"} title={p.mesmo_hwid ? "Mesmo HWID" : "HWID diferente"}>H</span>
+      <span className={p.mesmo_ip ? "marca sim" : "marca"} title={p.mesmo_ip ? "Mesmo IP" : "IP diferente"}>IP</span>
+    </span>
+  );
+}
+
+function Filtros({ filtros, setFiltros, buscando, aoBuscar, aoCancelar }) {
+  const aviso = validarIntervalo(filtros.desde, filtros.ate);
+  const invalido = !filtros.desde || !filtros.ate || !!aviso;
+  const intervalo = (desde, ate) => setFiltros({ ...filtros, desde, ate });
+  const marcar = (campo) => (e) => setFiltros({ ...filtros, [campo]: e.target.checked });
+  return (
+    <form className="filtros cartao" onSubmit={(e) => { e.preventDefault(); if (!invalido && !buscando) aoBuscar(); }}>
+      <div className="filtros-linha">
+        <CampoData rotulo="De" valor={filtros.desde} aoMudar={(v) => setFiltros({ ...filtros, desde: v })} aoColarIntervalo={intervalo} />
+        <CampoData rotulo="Até" valor={filtros.ate} aoMudar={(v) => setFiltros({ ...filtros, ate: v })} aoColarIntervalo={intervalo} />
+        <label className="check"><input type="checkbox" checked={filtros.hwid} onChange={marcar("hwid")} />Mesmo HWID</label>
+        <label className="check"><input type="checkbox" checked={filtros.ip} onChange={marcar("ip")} />Mesmo IP</label>
+        <div className="espaco" />
+        {buscando
+          ? <button type="button" className="botao secundario" onClick={aoCancelar}>Cancelar</button>
+          : <button type="submit" className="botao" disabled={invalido}>Buscar pares</button>}
+      </div>
+      <div className="filtros-atalhos">
+        {ATALHOS.map((a) => (
+          <button type="button" key={a.rotulo} className="atalho" onClick={() => { const [d, t] = a.faixa(new Date()); intervalo(d, t); }}>
+            {a.rotulo}
+          </button>
+        ))}
+        {aviso && <span className="erro-campo">{aviso}</span>}
+      </div>
     </form>
   );
 }
 
 export default function App() {
   const [sessao, setSessao] = useState("abrindo");
-  const [filtros, setFiltros] = useState({ desde: inicioDoDia(-1), ate: agora(), hwid: true, ip: true });
+  // Só datas/filtros e a aba sobrevivem ao F5 (nunca dados de contas): ver guardado.js
+  const [filtros, setFiltros] = useState(() => {
+    const g = lerGuardado();
+    return { desde: g.desde ?? inicioDoDia(-1), ate: g.ate ?? agora(), hwid: g.hwid ?? true, ip: g.ip ?? true };
+  });
   const [dados, setDados] = useState({ estado: "parado", mensagem: "", pares: [] });
   const [erro, setErro] = useState("");
   const [busca, setBusca] = useState("");
@@ -78,7 +121,18 @@ export default function App() {
   const [foco, setFoco] = useState(null);
   const timer = useRef(null);
   const semSessao = useCallback(() => setSessao("negada"), []);
-  const { leitura, repetir } = usePar(escolhido, semSessao);
+  const [aba, setAba] = useState(() => lerGuardado().aba ?? "pares");
+  useEffect(() => { guardar({ filtros, aba }); }, [filtros, aba]);
+  // Só em memória (nada em localStorage/cookie): as duas últimas entradas do Comparar contas e a conta aberta lá
+  const [entradas, setEntradas] = useState({ a: "", b: "" });
+  const [comparado, setComparado] = useState(null);
+  // Só a aba aberta lê: o app tem uma leitura por vez, e duas abas lendo juntas dariam 409
+  const { leitura, repetir } = usePar(aba === "pares" ? escolhido : null, semSessao);
+  const abrirComparar = useCallback((entradaA, entradaB) => {
+    setEntradas({ a: entradaA, b: entradaB });
+    setComparado({ entrada_a: entradaA, entrada_b: entradaB });
+    setAba("comparar");
+  }, []);
 
   const atualizar = useCallback(async () => {
     try {
@@ -94,7 +148,7 @@ export default function App() {
     abrirSessao().then((ok) => {
       setSessao(ok ? "ok" : "negada");
       if (ok) atualizar();
-    });
+    }).catch(() => setSessao("negada"));
     return () => clearTimeout(timer.current);
   }, [atualizar]);
 
@@ -123,10 +177,11 @@ export default function App() {
   }, [dados.pares, busca, ordem]);
 
   const nav = useRef({});
-  nav.current = { linhas, foco, escolhido };
+  nav.current = { linhas, foco, escolhido, aba };
   useEffect(() => {
     const aoTecla = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (nav.current.aba !== "pares") return;
       const alvo = e.target;
       const tag = alvo?.tagName;
       const ehBusca = alvo?.classList?.contains("filtro-texto");
@@ -152,27 +207,47 @@ export default function App() {
     return () => window.removeEventListener("keydown", aoTecla);
   }, []);
 
+  if (sessao === "abrindo") {
+    return (
+      <main className="centro">
+        <div className="cartao"><p className="status"><span className="girando" />Abrindo o painel...</p></div>
+      </main>
+    );
+  }
   if (sessao === "negada") {
     return (
       <main className="centro">
         <div className="cartao">
           <h1>Painel fechado</h1>
-          <p className="muted">Abra de novo pelo app: Garga → Painel de Smurf. Este endereço só vale para a janela aberta pelo app.</p>
+          <p className="muted">Abra pelo app: Garga → Painel de Smurf. Depois, F5 e outras abas funcionam.</p>
+          <button className="botao secundario pequeno" onClick={() => window.location.reload()}>Recarregar</button>
         </div>
       </main>
     );
   }
 
   const buscando = dados.estado === "buscando";
+  const compacto = !!escolhido;
+  const colunas = compacto ? COLUNAS_COMPACTAS : COLUNAS;
   return (
     <main>
       <header className="topo">
-        <div>
-          <h1>Painel de Smurf</h1>
-          <p className="muted">Pares de voz do EMAC por intervalo (criado em, horário de Brasília). Só leitura.</p>
-        </div>
+        <h1>Painel de Smurf</h1>
+        <nav className="abas" role="tablist">
+          <button role="tab" aria-selected={aba === "pares"} className={aba === "pares" ? "aba ativa" : "aba"}
+                  onClick={() => setAba("pares")}>Pares de voz</button>
+          <button role="tab" aria-selected={aba === "comparar"} className={aba === "comparar" ? "aba ativa" : "aba"}
+                  onClick={() => setAba("comparar")}>Comparar contas</button>
+        </nav>
+        <span className="muted pequeno nota-topo">Horário de Brasília · só leitura</span>
       </header>
 
+      {aba === "comparar" && (
+        <Comparar entradas={entradas} setEntradas={setEntradas} comparado={comparado} setComparado={setComparado}
+                  aoSemSessao={semSessao} aoComparar={abrirComparar} />
+      )}
+
+      <div hidden={aba !== "pares"}>
       <Filtros filtros={filtros} setFiltros={setFiltros} buscando={buscando} aoBuscar={aoBuscar}
                aoCancelar={() => cancelar().then(atualizar)} />
 
@@ -183,7 +258,7 @@ export default function App() {
         </p>
       )}
 
-      <div className={escolhido ? "grade com-detalhe" : "grade"}>
+      <div className={compacto ? "grade com-detalhe" : "grade"}>
         <section className="cartao tabela-cartao">
           <div className="tabela-topo">
             <strong>{linhas.length} pares</strong>
@@ -194,8 +269,8 @@ export default function App() {
             <table>
               <thead>
                 <tr>
-                  {COLUNAS.map((c) => (
-                    <th key={c.chave}
+                  {colunas.map((c) => (
+                    <th key={c.chave} title={c.titulo}
                         onClick={() => setOrdem({ chave: c.chave, desc: ordem.chave === c.chave ? !ordem.desc : true })}>
                       {c.rotulo}{ordem.chave === c.chave ? (ordem.desc ? " ▾" : " ▴") : ""}
                     </th>
@@ -210,15 +285,24 @@ export default function App() {
                     <td><Steam steam={p.steam_a} /></td>
                     <td><Steam steam={p.steam_b} /></td>
                     <td className="num">{p.similaridade?.toFixed(6) ?? "—"}</td>
-                    <td><Selo sim={p.mesmo_hwid} /></td>
-                    <td><Selo sim={p.mesmo_ip} /></td>
-                    <td>{dataHora(p.criado_em)}</td>
-                    <td>{dataHora(p.login_a)}</td>
-                    <td>{dataHora(p.login_b)}</td>
+                    {compacto ? (
+                      <>
+                        <td><Sinais p={p} /></td>
+                        <td>{curta(p.criado_em)}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td><Selo sim={p.mesmo_hwid} /></td>
+                        <td><Selo sim={p.mesmo_ip} /></td>
+                        <td>{dataHora(p.criado_em)}</td>
+                        <td>{dataHora(p.login_a)}</td>
+                        <td>{dataHora(p.login_b)}</td>
+                      </>
+                    )}
                   </tr>
                 ))}
                 {!linhas.length && (
-                  <tr><td colSpan={COLUNAS.length} className="vazio">
+                  <tr><td colSpan={colunas.length} className="vazio">
                     {buscando ? "Buscando..." : "Escolha o intervalo e clique em Buscar pares."}
                   </td></tr>
                 )}
@@ -226,7 +310,9 @@ export default function App() {
             </table>
           </div>
         </section>
-        <Detalhe par={escolhido} leitura={leitura} repetir={repetir} aoSemSessao={semSessao} fechar={() => setEscolhido(null)} />
+        <Detalhe par={escolhido} leitura={leitura} repetir={repetir} aoSemSessao={semSessao} aoComparar={abrirComparar}
+                 fechar={() => setEscolhido(null)} />
+      </div>
       </div>
     </main>
   );

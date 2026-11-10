@@ -180,6 +180,7 @@ class Pagina:
         if js is contas.JS_PERFIL_PUBLICO: return d["perfil"]
         if js is contas.JS_ADMIN_CONTA: return d["admin"]
         if js is contas.JS_PERIODOS: return d["periodos"]
+        if js is contas.JS_STEAMS_DO_MEMBRO: return d["steams"]
         if js is contas._LINHAS:
             r = d["obs" if arg == contas.SEL_OBS else "pun"]
             if isinstance(r, Exception): raise r
@@ -196,7 +197,7 @@ def _roteiro(**troca):
         "/user/": {"emac": emac},
         "/player/": {"perfil": {"steam": STEAM, "lobby": {"partidas": "24 Partidas", "detalhe": "10 Vitórias 14 Derrotas"}}},
         "/admins/membros/view/": {
-            "admin": {"steam": STEAM, "alertas": [], "linha_ban": ""},
+            "admin": {"steam": STEAM, "alertas": [], "linha_ban": ""}, "steams": [STEAM],
             "obs": [_lin("2026-10-14 16:12:35", "staff", "alerta", "Remover")],
             "pun": [_lin("1", "2", "Antijogo", "9", "0", "1", "a", "b", "c", "botões")],
             "periodos": ["10/2026 - 7 partidas jogadas"]},
@@ -358,3 +359,95 @@ def test_em_partida_nao_e_consultado_se_o_perfil_nao_prova_o_steam():
 
 def test_em_partida_sem_a_sessao_da_pagina_fica_none():
     assert contas.ler_conta(Pagina(_roteiro()), STEAM)["perfil_publico"]["em_partida"] is None
+
+
+# ------------------------------------------------------------------ resolver_steam (ID da GC -> Steam64)
+def test_js_dos_steams_do_membro_le_so_o_campo_de_dados(navegador):
+    assert _pagina(navegador, _html("admin_conta.html")).evaluate(contas.JS_STEAMS_DO_MEMBRO) == [STEAM]
+    extra = ('<p class="form-control-static"><a href="https://steamcommunity.com/profiles/76561198000000002">x</a></p>'
+             '<p class="form-control-static"><a href="https://steamcommunity.com/profiles/76561198000000002">repetido</a></p>')
+    dois = _html("admin_conta.html", **{"<!--ALERTA-->": extra})
+    assert sorted(_pagina(navegador, dois).evaluate(contas.JS_STEAMS_DO_MEMBRO)) == [STEAM, "76561198000000002"]
+    fora = '<html><body><a href="https://steamcommunity.com/profiles/76561198000000009">solto</a></body></html>'
+    assert _pagina(navegador, fora).evaluate(contas.JS_STEAMS_DO_MEMBRO) == []      # link fora do campo de dados não vale
+
+
+def test_resolver_steam_le_o_steam_do_admin():
+    pg = Pagina(_roteiro())
+    assert contas.resolver_steam(pg, GC) == STEAM
+    assert pg.visitadas == [f"{core.GC_BASE}/admins/membros/view/{GC}"]      # um só acesso, sem abas nem cliques
+    assert pg.abas == []
+
+
+def test_resolver_steam_gc_invalido_nao_abre_nada():
+    pg = Pagina(_roteiro())
+    for ruim in ("", "12a", "1/../2", None, "76561198000000001?x=1"):
+        with pytest.raises(ValueError):
+            contas.resolver_steam(pg, ruim)
+    assert pg.visitadas == []
+
+
+def test_resolver_steam_usa_o_perfil_publico_se_o_admin_nao_der_steam():
+    for steams in ([], ["texto-solto"], ["123"]):
+        pg = Pagina(_roteiro(**{"/admins/membros/view/": {"steams": steams}}))
+        assert contas.resolver_steam(pg, GC) == STEAM
+        assert pg.visitadas == [f"{core.GC_BASE}/admins/membros/view/{GC}", f"{core.GC_LINK_PUBLICO}/player/{GC}"]
+
+
+def test_resolver_steam_nao_escolhe_entre_dois_steams_do_admin():
+    pg = Pagina(_roteiro(**{"/admins/membros/view/": {"steams": [STEAM, "76561198000000002"]},
+                            "/player/": {"perfil": {"steam": "", "lobby": None}}}))
+    with pytest.raises(contas.Falha) as e:
+        contas.resolver_steam(pg, GC)
+    assert str(e.value) == "steam_ambiguo"
+
+
+def test_resolver_steam_sem_prova_em_nenhuma_pagina_falha_curto():
+    pg = Pagina(_roteiro(**{"/admins/membros/view/": {"steams": []}, "/player/": {"perfil": {"steam": "", "lobby": None}}}))
+    with pytest.raises(contas.Falha) as e:
+        contas.resolver_steam(pg, GC)
+    assert str(e.value) == "steam_nao_encontrado"
+
+
+def test_resolver_steam_pagina_de_outro_alvo_nao_vale():
+    admin, perfil = f"{core.GC_BASE}/admins/membros/view/{GC}", f"{core.GC_LINK_PUBLICO}/player/{GC}"
+    pg = Pagina(_roteiro(), redireciona={admin: admin + "9", perfil: perfil + "9"})
+    with pytest.raises(contas.Falha) as e:
+        contas.resolver_steam(pg, GC)
+    assert str(e.value) == "pagina_de_outro_alvo"
+
+
+def test_resolver_steam_admin_de_outro_alvo_ainda_tenta_o_perfil_certo():
+    admin = f"{core.GC_BASE}/admins/membros/view/{GC}"
+    assert contas.resolver_steam(Pagina(_roteiro(), redireciona={admin: admin + "9"}), GC) == STEAM
+
+
+def test_resolver_steam_login_sobe_sem_tentar_o_fallback(monkeypatch):
+    monkeypatch.setattr(core, "_estado_sync", lambda pagina, timeout=1500: ("sign in", "entrar", ""))
+    pg = Pagina(_roteiro())
+    with pytest.raises(contas.Falha) as e:
+        contas.resolver_steam(pg, GC)
+    assert str(e.value) == "login" and len(pg.visitadas) == 1
+
+
+def test_resolver_steam_erro_inesperado_vira_falha_sem_texto_da_pagina():
+    class Quebra(Pagina):
+        def evaluate(self, js, arg=None):
+            raise RuntimeError("conteúdo secreto da página")
+
+    with pytest.raises(contas.Falha) as e:
+        contas.resolver_steam(Quebra(_roteiro()), GC)
+    assert str(e.value) == "RuntimeError"
+
+
+def test_resolver_steam_navegador_fechado_sobe():
+    class Fechada(Pagina):
+        def goto(self, url, **k):
+            raise RuntimeError("Target page, context or browser has been closed")
+
+    with pytest.raises(core.NavegadorFechado):
+        contas.resolver_steam(Fechada(_roteiro()), GC)
+
+
+def test_js_do_resolver_nao_clica_em_nada():
+    assert "click" not in contas.JS_STEAMS_DO_MEMBRO and "submit" not in contas.JS_STEAMS_DO_MEMBRO

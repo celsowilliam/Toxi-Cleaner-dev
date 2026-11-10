@@ -38,6 +38,8 @@ def ids_da_gc(a, b):
 
 
 def validar(corpo):
+    if "entrada_a" in corpo or "entrada_b" in corpo:       # o cruzamento é do par já aberto, pelos Steam resolvidos
+        raise ValueError("Abra o par antes.")
     pid, a, b = leitor_par.validar_par(corpo)
     meses = corpo.get("meses", MESES_PADRAO)
     if not isinstance(meses, int) or isinstance(meses, bool) or not 1 <= meses <= MESES_MAX:

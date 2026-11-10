@@ -44,22 +44,37 @@ function Linha({ rotulo, children, destaque }) {
   );
 }
 
-function ContasLigadas({ n, lista }) {
+// Steam64 ou ID da GC do item da lista de contas ligadas; sem nenhum dos dois, não dá para comparar.
+const entradaDe = (c) => {
+  const s = typeof c === "object" && c ? c.steam : c;
+  if (/^\d{17}$/.test(String(s ?? ""))) return String(s);
+  const g = typeof c === "object" && c ? c.gc_id : null;
+  return /^\d+$/.test(String(g ?? "")) ? String(g) : null;
+};
+
+function ContasLigadas({ n, lista, comparar }) {
   const [aberto, setAberto] = useState(false);
   const itens = Array.isArray(lista) ? lista : [];
-  const texto = (c) => (typeof c === "object" && c ? [c.nick, c.steam, c.gc_id].filter(Boolean).join(" · ") : String(c));
+  const texto = (c) => (typeof c === "object" && c ? [c.conta ?? c.nick, c.steam, c.gc_id].filter(Boolean).join(" · ") : String(c));
   return (
     <>
       {n ?? itens.length}
       {itens.length > 0 && (
         <button className="mini texto" onClick={() => setAberto(!aberto)}>{aberto ? "ocultar" : "ver"}</button>
       )}
-      {aberto && <ul className="simples">{itens.map((c, i) => <li key={i}>{texto(c)}</li>)}</ul>}
+      {aberto && <ul className="simples">{itens.map((c, i) => {
+        const entrada = comparar ? entradaDe(c) : null;
+        return (
+          <li key={i}>{texto(c)}
+            {entrada && <button className="mini texto" onClick={() => comparar(entrada)} title="Comparar esta conta com a do quadro">Comparar</button>}
+          </li>
+        );
+      })}</ul>}
     </>
   );
 }
 
-function Emac({ e, igual }) {
+function Emac({ e, igual, comparar }) {
   return (
     <dl>
       <Linha rotulo="GC ID">{e.gc_id ?? "—"}{e.gc_id != null && <Copiar texto={e.gc_id} />}</Linha>
@@ -67,7 +82,7 @@ function Emac({ e, igual }) {
       <Linha rotulo="Level">{e.level ?? "—"}</Linha>
       <Linha rotulo="Tipo de conta">{e.tipo_conta ?? "—"}</Linha>
       <Linha rotulo="Último login">{quando(e.ultimo_login)}</Linha>
-      <Linha rotulo="Contas"><ContasLigadas n={e.n_contas} lista={e.contas} /></Linha>
+      <Linha rotulo="Contas"><ContasLigadas n={e.n_contas} lista={e.contas} comparar={comparar} /></Linha>
       <Linha rotulo="HWIDs">{e.n_hwids ?? "—"}</Linha>
       <Linha rotulo="IPs">{e.n_ips ?? "—"}</Linha>
       <Linha rotulo="RUID" destaque={igual}>
@@ -161,7 +176,7 @@ function Admin({ a, meses, maximo }) {
   );
 }
 
-function Conta({ lado, steam, conta, buscando, igualRuid, meses, maximo, loginEmTabela, reservaBanner }) {
+function Conta({ lado, steam, conta, buscando, igualRuid, meses, maximo, loginEmTabela, reservaBanner, aoComparar }) {
   const e = conta?.emac;
   const banido = conta?.admin?.banido === true;
   const falhas = Array.isArray(conta?.falhas) ? conta.falhas : [];
@@ -181,16 +196,16 @@ function Conta({ lado, steam, conta, buscando, igualRuid, meses, maximo, loginEm
             <b>{e?.nick ?? "Conta " + lado}</b>
             {e?.level != null && <span className="etiqueta">lvl {e.level}</span>}
           </div>
-          <div className="muted pequeno">{steam}<Copiar texto={steam} />{loginEmTabela ? ` · login ${dataHora(loginEmTabela)}` : ""}</div>
+          <div className="muted pequeno">{steam ?? "achando a conta..."}{steam && <Copiar texto={steam} />}{loginEmTabela ? ` · login ${dataHora(loginEmTabela)}` : ""}</div>
         </div>
       </header>
       <nav className="links">
-        <Link href={emac(steam)}>EMAC</Link>
+        <Link href={steam ? emac(steam) : null} vazio="Conta ainda não encontrada">EMAC</Link>
         <Link href={urlGc(e?.gc_id)} vazio="Sem GC ID: o EMAC não foi lido">Perfil GC</Link>
         <Link href={urlAdminGc(e?.gc_id)} vazio="Sem GC ID: o EMAC não foi lido">Admin GC</Link>
       </nav>
 
-      <Bloco titulo="EMAC" valor={conta?.emac} buscando={buscando} falhou={falhas.includes("emac")}>{(v) => <Emac e={v} igual={igualRuid} />}</Bloco>
+      <Bloco titulo="EMAC" valor={conta?.emac} buscando={buscando} falhou={falhas.includes("emac")}>{(v) => <Emac e={v} igual={igualRuid} comparar={steam && aoComparar ? (entrada) => aoComparar(entrada, steam) : null} />}</Bloco>
       <Bloco titulo="Lobby" valor={conta?.perfil_publico} buscando={buscando} falhou={falhas.includes("perfil_publico")}>{(v) => <Lobby p={v} lidoEm={conta?.lido_em} />}</Bloco>
       {conta?.admin == null || falhas.includes("admin")
         ? <Bloco titulo="Admin GC" valor={conta?.admin} buscando={buscando} falhou={falhas.includes("admin")}>{() => null}</Bloco>
@@ -199,7 +214,7 @@ function Conta({ lado, steam, conta, buscando, igualRuid, meses, maximo, loginEm
   );
 }
 
-export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao }) {
+export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao, aoComparar }) {
   const contas = leitura?.contas;
   const buscando = leitura?.estado === "buscando";
   const { A, B } = contas || {};
@@ -233,15 +248,15 @@ export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao }) 
   return (
     <aside className="detalhe cartao">
       <div className="detalhe-topo">
-        <h2>Par #{par.id ?? "—"}</h2>
+        <h2>{par.comparar ? "Comparar contas" : `Par #${par.id ?? "—"}`}</h2>
         <div className="sinais">
           <span className={igual ? "selo sim" : "selo nao"}>{ruidTexto}</span>
-          <span className={par.mesmo_hwid ? "selo sim" : "selo nao"}>HWID {par.mesmo_hwid ? "igual" : "diferente"}</span>
-          <span className={par.mesmo_ip ? "selo sim" : "selo nao"}>IP {par.mesmo_ip ? "igual" : "diferente"}</span>
+          {!par.comparar && <span className={par.mesmo_hwid ? "selo sim" : "selo nao"}>HWID {par.mesmo_hwid ? "igual" : "diferente"}</span>}
+          {!par.comparar && <span className={par.mesmo_ip ? "selo sim" : "selo nao"}>IP {par.mesmo_ip ? "igual" : "diferente"}</span>}
         </div>
         <button className="mini" onClick={fechar} title="Fechar (Esc)">✕</button>
       </div>
-      <p className="muted pequeno">Similaridade {par.similaridade?.toFixed(6) ?? "—"} · criado em {dataHora(par.criado_em)}</p>
+      {!par.comparar && <p className="muted pequeno">Similaridade {par.similaridade?.toFixed(6) ?? "—"} · criado em {dataHora(par.criado_em)}</p>}
 
       <p className="leitura muted pequeno">
         {buscando ? "Lendo..." : leitura?.lidoEm ? `Lido às ${lidoAs}` : "Não lido"}
@@ -259,21 +274,21 @@ export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao }) 
 
       <div className="contas-quadro">
         <Conta lado="A" steam={par.steam_a} conta={A} buscando={buscando} igualRuid={igual} meses={meses} maximo={maximo}
-               loginEmTabela={par.login_a} reservaBanner={algumBanido} />
+               loginEmTabela={par.login_a} reservaBanner={algumBanido} aoComparar={aoComparar} />
         <Conta lado="B" steam={par.steam_b} conta={B} buscando={buscando} igualRuid={igual} meses={meses} maximo={maximo}
-               loginEmTabela={par.login_b} reservaBanner={algumBanido} />
+               loginEmTabela={par.login_b} reservaBanner={algumBanido} aoComparar={aoComparar} />
       </div>
 
       <Cruzamento key={par.id ?? `${par.steam_a}-${par.steam_b}`} par={par} aoSemSessao={aoSemSessao}
-                  podeCruzar={A?.emac?.gc_id != null && B?.emac?.gc_id != null && !buscando}
+                  podeCruzar={!!par.steam_a && !!par.steam_b && A?.emac?.gc_id != null && B?.emac?.gc_id != null && !buscando}
                   motivo={buscando ? "Espere a leitura das contas terminar." : "Precisa do GC ID das duas contas (EMAC lido)."} />
 
-      <footer className="decisao">
+      {!par.comparar && <footer className="decisao">
         <button className="botao secundario" disabled title="Fase 3: a decisão será confirmada no app">Punir a principal</button>
         <button className="botao secundario" disabled title="Fase 3: a decisão será confirmada no app">Sem punir a principal</button>
         <button className="botao secundario" disabled title="Fase 3: a decisão será confirmada no app">Não punir</button>
         <span className="muted pequeno">A decisão será confirmada no app; esta página não pune.</span>
-      </footer>
+      </footer>}
     </aside>
   );
 }
