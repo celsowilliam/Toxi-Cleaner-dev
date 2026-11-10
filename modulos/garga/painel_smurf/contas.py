@@ -1,0 +1,266 @@
+"""Ficha de uma conta para o Painel de Smurf: EMAC, perfil público da GC e painel admin da GC. SÓ LEITURA.
+
+`ler_conta(pagina, steam64)` usa a página (API síncrona do Playwright) do perfil que o chamador já abriu. Não clica em
+nada que grave: as únicas interações são abrir as abas de leitura do admin (Observações, Punições e Partidas), por uma
+lista fechada de âncoras (`_abrir_aba`). Nunca toca em "Remover", "Adicionar", "Banir", "Desbanir" nem em "Detalhes".
+
+Cada bloco (emac, perfil_publico, admin) que falhar vira None e não derruba os outros; o motivo curto (sem texto da
+página) fica em `erros`. Antes de ler, cada página PROVA que é a do jogador pedido (URL com o ID inteiro e o Steam64 que
+a própria página mostra); sem essa prova o bloco vira None. O e-mail e o IP nunca entram no retorno.
+"""
+import logging
+import re
+
+from .. import core
+from ..scanner_matriz import partidas_por_mes
+
+log = logging.getLogger("garga.painel_smurf")
+
+ESPERA_ABA_MS = 700
+ESPERA_URL_ALVO_PASSOS = 20      # x 500 ms: redirecionamentos do admin antes de chegar à página do membro
+TENTATIVAS_LISTA = 16            # x 500 ms: tempo máximo esperando uma lista do admin carregar
+ABAS_DE_LEITURA = ("#historicoOBS", "#historicoPunicoes", "#historicoPartidasLobby")
+
+
+class Falha(Exception):
+    """Bloco que não deu para ler. O texto é um motivo curto, sem conteúdo da página."""
+
+
+# ------------------------------------------------------------------ JS: devolvem o texto cru; o Python interpreta
+_LIMPA = "const l = s => (s || '').replace(/\\s+/g, ' ').trim();"
+
+JS_PERFIL_PUBLICO = "() => {" + _LIMPA + r"""
+    const a = document.querySelector('a.steam-link[href*="steamcommunity.com/profiles/"]')
+           || document.querySelector('a[href*="steamcommunity.com/profiles/"]');
+    const item = document.querySelector('#cs2-history-list .gc-card-history-item-lobby');
+    let lobby = null;
+    if (item) {
+        const t = item.querySelector('.gc-card-history-text');
+        const d = item.querySelector('.gc-card-history-detail');
+        lobby = { partidas: t ? l(t.textContent) : '', detalhe: d ? l(d.textContent) : '' };
+    }
+    return { steam: a ? a.href.split('/').filter(Boolean).pop() : '', lobby: lobby };
+}"""
+
+JS_ADMIN_CONTA = "() => {" + _LIMPA + r"""
+    const a = document.querySelector('a[href*="steamcommunity.com/profiles/"]');
+    const linha = (document.body.innerText || '').split('\n').map(l).find(t => /BANIDO/i.test(t) && /(est[aá]|j[aá] foi)/i.test(t)) || '';
+    return { steam: a ? a.href.split('/').filter(Boolean).pop() : '',
+             alertas: Array.from(document.querySelectorAll('.alert')).map(e => l(e.textContent)),
+             linha_ban: linha };
+}"""
+
+# `:scope > tbody > tr`: só as linhas da tabela de fora (a linha "Detalhes" da punição tem uma tabela dentro)
+_LINHAS = "(sel) => {" + _LIMPA + r"""
+    const t = document.querySelector(sel);
+    if (!t) return null;
+    return Array.from(t.querySelectorAll(':scope > tbody > tr')).map(tr => ({
+        id: tr.id || '',
+        celulas: Array.from(tr.children).map(td => ({ texto: l(td.textContent), colspan: td.colSpan || 1 })) }));
+}"""
+SEL_OBS = "#listaHistoricoOBS table.footable"
+SEL_PUNICOES = "#listaHistoricoPunicoes table.footable"
+
+JS_PERIODOS = r"""() => {
+    const s = document.getElementById('period');
+    return s ? Array.from(s.options).map(o => (o.textContent || '').replace(/\s+/g, ' ').trim()) : null;
+}"""
+
+
+# ------------------------------------------------------------------ navegação
+def _abrir(pagina, url, alvo):
+    """Abre a URL e só devolve se é mesmo a página do alvo, existe e não pede login."""
+    try:
+        pagina.goto(url, wait_until="domcontentloaded", timeout=30000)
+    except Exception as e:
+        if core._parece_fechamento(e):
+            raise core.NavegadorFechado() from e
+    pagina.wait_for_timeout(core.ESPERA_ESTABILIZAR_INICIAL)
+    # o admin passa por redirecionamentos (beta -> login da GC -> página do membro): espera a URL do alvo aparecer,
+    # sem nunca aceitar outra página
+    for _ in range(ESPERA_URL_ALVO_PASSOS):
+        if core._url_e_do_alvo(pagina.url, alvo):
+            break
+        pagina.wait_for_timeout(500)
+    if not core._url_e_do_alvo(pagina.url, alvo):
+        raise Falha("pagina_de_outro_alvo")
+    texto, titulo, _ = core._estado_sync(pagina)
+    if core._pagina_inexistente(texto, titulo):
+        raise Falha("inexistente")
+    if core._precisa_login(titulo, pagina.url.lower(), texto):
+        raise Falha("login")
+
+
+def _abrir_aba(pagina, href):
+    """Clica só na âncora de uma aba de leitura do admin."""
+    if href not in ABAS_DE_LEITURA:
+        raise ValueError(f"aba não permitida: {href}")
+    pagina.evaluate("(h) => { const a = document.querySelector('a[href=\"' + h + '\"]'); if (a) a.click(); }", href)
+    pagina.wait_for_timeout(ESPERA_ABA_MS)
+
+
+def _esperar_linhas(pagina, seletor):
+    """Linhas da tabela depois de carregada. A lista chega por AJAX: espera a tabela existir e ficar igual em duas
+    leituras seguidas (uma lista vazia só vale depois disso). Sem tabela no prazo, Falha."""
+    anterior = None
+    for _ in range(TENTATIVAS_LISTA):
+        atual = pagina.evaluate(_LINHAS, seletor)
+        if atual is not None and atual == anterior:
+            return atual
+        anterior = atual
+        pagina.wait_for_timeout(500)
+    raise Falha("lista_nao_carregou")
+
+
+# ------------------------------------------------------------------ interpretação (Python puro, testável)
+def _numero(texto):
+    digitos = "".join(c for c in str(texto or "") if c.isdigit())
+    return int(digitos) if digitos else None
+
+
+def lobby_do_card(card):
+    """{lobby_partidas, vitorias, derrotas} do card Histórico > Lobby (CS2). Sem o detalhe, o jogador não tem partidas."""
+    partidas = _numero((card or {}).get("partidas"))
+    if partidas is None:
+        raise Falha("card_lobby_ilegivel")
+    detalhe = (card or {}).get("detalhe") or ""
+    v, d = re.search(r"(\d+)\s*vit", detalhe, re.I), re.search(r"(\d+)\s*derrot", detalhe, re.I)
+    if v or d:
+        return {"lobby_partidas": partidas, "vitorias": int(v.group(1)) if v else 0, "derrotas": int(d.group(1)) if d else 0}
+    if partidas == 0:
+        return {"lobby_partidas": 0, "vitorias": 0, "derrotas": 0}
+    return {"lobby_partidas": partidas, "vitorias": None, "derrotas": None}
+
+
+def observacoes_das_linhas(linhas):
+    """[{data, texto}] da tabela de observações (Data | Por | OBS | botão). "Nenhum registro" vira lista vazia."""
+    saida = []
+    for linha in linhas:
+        c = linha["celulas"]
+        if len(c) < 3 or c[0]["colspan"] > 1:
+            continue
+        saida.append({"data": c[0]["texto"], "texto": c[2]["texto"]})
+    return saida
+
+
+def punicoes_das_linhas(linhas):
+    """[{id, por, motivo, partida, rep, nivel, punido_ate, visivel_ate, aplicado_em}] da tabela de punições."""
+    saida = []
+    for linha in linhas:
+        c = linha["celulas"]
+        if linha["id"].startswith("punishment_detail") or len(c) < 9 or c[0]["colspan"] > 1:
+            continue
+        t = [x["texto"] for x in c]
+        saida.append({"id": t[0], "por": t[1], "motivo": t[2], "partida": t[3], "rep": t[4], "nivel": t[5],
+                      "punido_ate": t[6], "visivel_ate": t[7], "aplicado_em": t[8]})
+    return saida
+
+
+def ban_do_admin(dados):
+    """{banido, ja_foi_banido, motivo_ban, motivo_tipo} do aviso do perfil admin.
+    "Player está BANIDO: <motivo> por <staff> em <data> até <data>" ou "Player já foi banido: ... e foi desbanido por ..."."""
+    textos = [t for t in (dados.get("alertas") or []) if re.search(r"banido", t, re.I)]
+    aviso = next((t for t in textos if re.search(r"est[aá]\s+banido", t, re.I)), "")
+    antigo = next((t for t in textos if re.search(r"j[aá]\s+foi\s+banido", t, re.I)), "")
+    if not aviso and not antigo and re.search(r"est[aá]\s+banido", dados.get("linha_ban") or "", re.I):
+        aviso = dados["linha_ban"]
+    if aviso:
+        info = core.interpretar_ban(aviso[aviso.upper().find("BANIDO"):])
+        return {"banido": True, "ja_foi_banido": True, "motivo_ban": info["ban_detalhe"], "motivo_tipo": info["motivo_ban"]}
+    return {"banido": False, "ja_foi_banido": bool(antigo), "motivo_ban": "", "motivo_tipo": ""}
+
+
+# ------------------------------------------------------------------ blocos
+def _ler_emac(pagina, steam):
+    _abrir(pagina, f"{core.EMAC_BASE}/user/{steam}", steam)
+    try:
+        pagina.wait_for_function("document.querySelectorAll('.card-body .mb-2 span.text-muted').length > 0", timeout=8000)
+    except Exception as e:
+        if core._parece_fechamento(e):
+            raise core.NavegadorFechado() from e
+    d = pagina.evaluate(core.JS_EMAC_COMPLETO) or {}
+    vista = core._RE_STEAM.search(str(d.get("steam") or ""))
+    if not vista or vista.group(1) != steam:      # falha fechada: sem o Steam da página igual ao pedido, não vale
+        raise Falha("steam_nao_confere")
+    contas = [{"steam": c.get("steam", ""), "conta": c.get("conta", ""), "ultimo": c.get("ultimo", "")}
+              for c in d.get("contas") or []]
+    uuids = list(dict.fromkeys(h["valor"] for h in d.get("hwids") or []
+                               if str(h.get("tipo") or "").upper() == "SYSTEM UUID" and h.get("valor")))
+    gc = str(d.get("gc_id") or "")
+    return {"gc_id": gc if gc.isdigit() else "", "nick": d.get("nick", ""), "level": d.get("level", ""),
+            "tipo_conta": d.get("tipo_conta", ""), "ultimo_login": d.get("ultimo_login", ""),
+            "n_contas": len(contas), "contas": contas,
+            "n_hwids": len(d.get("hwids") or []), "n_ips": len(d.get("ips") or []),
+            "system_uuid": uuids[0] if uuids else "", "system_uuids": uuids}
+
+
+def _ler_perfil_publico(pagina, steam, gc):
+    _abrir(pagina, f"{core.GC_LINK_PUBLICO}/player/{gc}", gc)
+    d = pagina.evaluate(JS_PERFIL_PUBLICO) or {}
+    if d.get("steam") != steam:
+        raise Falha("steam_nao_confere")
+    if not d.get("lobby"):
+        raise Falha("card_lobby_ausente")
+    # em_partida: nem o card nem a API box/init trazem esse dado na página capturada; só afirmamos o que dá para provar
+    return {**lobby_do_card(d["lobby"]), "em_partida": None}
+
+
+def _subbloco(erros, nome, funcao):
+    try:
+        return funcao()
+    except core.NavegadorFechado:
+        raise
+    except Exception as e:
+        if core._parece_fechamento(e):
+            raise core.NavegadorFechado() from e
+        erros[nome] = str(e) if isinstance(e, Falha) else type(e).__name__
+        return None
+
+
+def _ler_admin(pagina, steam, gc, erros):
+    _abrir(pagina, f"{core.GC_BASE}/admins/membros/view/{gc}", gc)
+    d = pagina.evaluate(JS_ADMIN_CONTA) or {}
+    if d.get("steam") != steam:
+        raise Falha("steam_nao_confere")
+    admin = ban_do_admin(d)
+
+    def obs():
+        _abrir_aba(pagina, "#historicoOBS")
+        return observacoes_das_linhas(_esperar_linhas(pagina, SEL_OBS))
+
+    def pun():
+        _abrir_aba(pagina, "#historicoPunicoes")
+        return punicoes_das_linhas(_esperar_linhas(pagina, SEL_PUNICOES))
+
+    def meses():
+        _abrir_aba(pagina, "#historicoPartidasLobby")
+        for _ in range(TENTATIVAS_LISTA):
+            periodos = pagina.evaluate(JS_PERIODOS)
+            if periodos is not None:
+                return [{"mes": m, "partidas": n} for m, n in partidas_por_mes({"partidas_lista": periodos})]
+            pagina.wait_for_timeout(500)
+        raise Falha("partidas_nao_carregaram")
+
+    admin["observacoes"] = _subbloco(erros, "admin.observacoes", obs)
+    admin["punicoes"] = _subbloco(erros, "admin.punicoes", pun)
+    admin["partidas_por_mes"] = _subbloco(erros, "admin.partidas_por_mes", meses)
+    return admin
+
+
+def ler_conta(pagina, steam64):
+    """Ficha da conta `steam64`: {steam64, emac, perfil_publico, admin, erros}. Bloco que falhar vira None (motivo em
+    `erros`). NavegadorFechado sobe: sem navegador não há o que continuar."""
+    steam = str(steam64 or "").strip()
+    if not core.eh_id_steam(steam):
+        raise ValueError("Steam64 inválido")
+    erros = {}
+    emac = _subbloco(erros, "emac", lambda: _ler_emac(pagina, steam))
+    gc = (emac or {}).get("gc_id") or ""
+    if gc:
+        perfil = _subbloco(erros, "perfil_publico", lambda: _ler_perfil_publico(pagina, steam, gc))
+        admin = _subbloco(erros, "admin", lambda: _ler_admin(pagina, steam, gc, erros))
+    else:
+        perfil = admin = None
+        erros.setdefault("perfil_publico", "sem_gc")
+        erros.setdefault("admin", "sem_gc")
+    return {"steam64": steam, "emac": emac, "perfil_publico": perfil, "admin": admin, "erros": erros}

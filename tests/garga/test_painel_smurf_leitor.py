@@ -1,0 +1,188 @@
+"""Painel de Smurf, fase 2: leitura das duas contas do par (sem navegador) e as rotas /api/par."""
+import inspect
+import json
+
+import pytest
+
+from modulos.garga.painel_smurf import coletor, leitor_par, servidor
+from tests.garga.test_painel_smurf_servidor import ColetorFalso, _logar, _req, painel  # noqa: F401
+
+A, B = "76561198635481448", "76561199375285263"
+
+
+@pytest.fixture(autouse=True)
+def _cache_limpo():
+    leitor_par.limpar_cache()
+    yield
+    leitor_par.limpar_cache()
+
+
+@pytest.mark.parametrize("corpo", [{"steam_a": A, "steam_b": A}, {"steam_a": A, "steam_b": "123"},
+                                   {"steam_a": "https://evil.com", "steam_b": B}, {"id": "1; drop", "steam_a": A, "steam_b": B},
+                                   {"id": -1, "steam_a": A, "steam_b": B}, {}])
+def test_par_invalido(corpo):
+    with pytest.raises(ValueError):
+        leitor_par.validar_par(corpo)
+
+
+def test_le_a_depois_b_e_usa_o_cache_no_segundo_clique():
+    abertas, lidas = [], []
+
+    def ler_conta(pagina, steam):
+        lidas.append(steam)
+        return {"steam64": steam, "emac": {"gc_id": "1"}, "perfil_publico": None, "admin": None,
+                "erros": {"perfil_publico": "timeout"}}
+
+    estado = leitor_par.EstadoPar(7, A, B)
+    leitor_par.ler_par(lambda: abertas.append(1) or "pagina", ler_conta, 7, A, B, estado)
+    foto = estado.foto()
+    assert lidas == [A, B] and abertas == [1] and foto["estado"] == "pronto"
+    lido_em = foto["contas"]["A"].pop("lido_em")
+    assert len(lido_em) == 8 and lido_em.count(":") == 2
+    assert foto["contas"]["A"] == {"steam": A, "emac": {"gc_id": "1"}, "perfil_publico": None, "admin": None,
+                                   "falhas": ["perfil_publico"]}
+    estado2 = leitor_par.EstadoPar(7, A, B)
+    leitor_par.ler_par(lambda: abertas.append(1), ler_conta, 7, A, B, estado2)
+    assert lidas == [A, B] and abertas == [1] and estado2.foto()["contas"]["B"]["steam"] == B   # sem abrir o navegador
+
+
+def test_cancelar_para_entre_as_contas():
+    estado = leitor_par.EstadoPar(1, A, B)
+
+    def ler_conta(pagina, steam):
+        estado.cancelar.set()
+        return {"steam64": steam}
+    with pytest.raises(coletor.BuscaCancelada):
+        leitor_par.ler_par(lambda: "p", ler_conta, 1, A, B, estado)
+
+
+class LeitorFalso:
+    criados = []
+
+    def __init__(self, pid, a, b, estado, invisivel=True, reler=False):
+        self.estado = estado
+        LeitorFalso.criados.append((pid, a, b))
+
+    def start(self):
+        pass                      # fica "buscando": serve para testar o 409
+
+
+@pytest.fixture
+def painel_par(tmp_path):
+    (tmp_path / "index.html").write_text("x", encoding="utf-8")
+    LeitorFalso.criados = []
+    p = servidor.PainelSmurf(pasta=str(tmp_path), criar_coletor=ColetorFalso, criar_leitor=LeitorFalso)
+    p.iniciar()
+    yield p
+    p.encerrar()
+
+
+def test_rotas_do_par_exigem_sessao_validam_e_nao_rodam_duas(painel_par):
+    p = painel_par
+    corpo = {"id": 3, "steam_a": A, "steam_b": B}
+    assert _req(p, "GET", "/api/par")[0].status == 401
+    assert _req(p, "POST", "/api/par", corpo)[0].status == 401
+    sessao = _logar(p)
+    assert _req(p, "POST", "/api/par", {"steam_a": A, "steam_b": "x"}, cabecalhos=sessao)[0].status == 400
+    assert _req(p, "POST", "/api/par", corpo, cabecalhos={**sessao, "Origin": "https://evil.com"})[0].status == 403
+    assert _req(p, "POST", "/api/par", corpo, cabecalhos=sessao)[0].status == 202
+    assert LeitorFalso.criados == [(3, A, B)]
+    r, dados = _req(p, "GET", "/api/par", cabecalhos=sessao)
+    assert r.status == 200 and json.loads(dados)["estado"] == "buscando"
+    assert _req(p, "POST", "/api/par", corpo, cabecalhos=sessao)[0].status == 409             # um por vez
+    assert _req(p, "POST", "/api/buscar", {"desde": "2026-09-18T00:00", "ate": "2026-09-19T00:00"},
+                cabecalhos=sessao)[0].status == 409                                             # mesmo navegador
+
+
+def test_leitor_nao_pune_nem_categoriza():
+    fonte = inspect.getsource(leitor_par).lower()
+    for proibido in ("enforcer", "aplicar_punic", "is_smurf", "/categor", ".click(", ".fill(", ".post("):
+        assert proibido not in fonte, proibido
+
+
+def _ler_conta_contando(lidas):
+    def ler_conta(pagina, steam):
+        lidas.append(steam)
+        return {"steam64": steam, "emac": {}, "erros": {}}
+    return ler_conta
+
+
+def test_cache_vence_em_5_min_e_reler_ignora_o_cache(monkeypatch):
+    agora = [1000.0]
+    monkeypatch.setattr(leitor_par, "_relogio", lambda: agora[0])
+    lidas = []
+    ler = _ler_conta_contando(lidas)
+    leitor_par.ler_par(lambda: "p", ler, 1, A, B, leitor_par.EstadoPar())
+    leitor_par.ler_par(lambda: "p", ler, 1, A, B, leitor_par.EstadoPar())
+    assert lidas == [A, B]                                         # dentro da validade: cache
+    leitor_par.ler_par(lambda: "p", ler, 1, A, B, leitor_par.EstadoPar(), reler=True)
+    assert lidas == [A, B, A, B]                                   # Reler: lê de novo
+    agora[0] += leitor_par.VALIDADE_CACHE_SEG + 1
+    leitor_par.ler_par(lambda: "p", ler, 1, A, B, leitor_par.EstadoPar())
+    assert lidas == [A, B, A, B, A, B]                             # venceu: lê de novo
+
+
+def test_cache_guarda_no_maximo_200_contas(monkeypatch):
+    agora = [0.0]
+
+    def relogio():
+        agora[0] += 1
+        return agora[0]
+    monkeypatch.setattr(leitor_par, "_relogio", relogio)
+    for i in range(leitor_par.MAX_CACHE + 5):
+        leitor_par._guardar(str(i), {"steam": str(i)})
+    assert len(leitor_par._cache) == leitor_par.MAX_CACHE and "0" not in leitor_par._cache
+
+
+def test_cache_limpo_ao_abrir_o_painel_e_depois_de_punicao_ou_erro(painel_par):
+    leitor_par._guardar(A, {"steam": A})
+    painel_par.iniciar()
+    assert not leitor_par._cache
+    from modulos.garga import main as gmain
+    for evento in ("_ev_fim_ban", "_ev_erro"):
+        leitor_par._guardar(A, {"steam": A})
+        fonte = inspect.getsource(getattr(gmain.GargaApp, evento))
+        assert "_esquecer_contas_do_painel()" in fonte, evento
+    gmain._esquecer_contas_do_painel()
+    assert not leitor_par._cache
+
+
+def test_reler_chega_ao_leitor(painel_par):
+    criados = []
+
+    class Leitor(LeitorFalso):
+        def __init__(self, pid, a, b, estado, invisivel=True, reler=False):
+            criados.append(reler)
+            self.estado = estado
+
+        def start(self):
+            self.estado.atualizar(estado="pronto")
+    painel_par.criar_leitor = Leitor
+    sessao = _logar(painel_par)
+    _req(painel_par, "POST", "/api/par", {"steam_a": A, "steam_b": B, "reler": True}, cabecalhos=sessao)
+    _req(painel_par, "POST", "/api/par", {"steam_a": A, "steam_b": B, "reler": "sim"}, cabecalhos=sessao)
+    assert criados == [True, False]
+
+
+def test_duas_requisicoes_ao_mesmo_tempo_so_uma_comeca(painel_par):
+    import threading
+    import time as _t
+    comecos = []
+
+    class Lento(LeitorFalso):
+        def __init__(self, pid, a, b, estado, invisivel=True, reler=False):
+            _t.sleep(0.2)                 # alarga a janela entre "checar ocupado" e "trocar o estado"
+            comecos.append(pid)
+            self.estado = estado
+    painel_par.criar_leitor = Lento
+    sessao = _logar(painel_par)
+    status = []
+    ts = [threading.Thread(target=lambda i=i: status.append(
+        _req(painel_par, "POST", "/api/par", {"id": i, "steam_a": A, "steam_b": B}, cabecalhos=sessao)[0].status))
+        for i in range(2)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert sorted(status) == [202, 409] and len(comecos) == 1
+    assert painel_par.estado_par.foto()["id"] == comecos[0]

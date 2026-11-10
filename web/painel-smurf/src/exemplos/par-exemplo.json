@@ -1,0 +1,32 @@
+{
+  "pares": [
+    {"id": 101, "steam_a": "76561198000000001", "steam_b": "76561198000000002", "similaridade": 0.987654, "mesmo_hwid": true, "mesmo_ip": false, "criado_em": "2026-11-09T21:14:00", "login_a": "2026-11-09T20:50:00", "login_b": "2026-11-09T21:10:00"},
+    {"id": 102, "steam_a": "76561198000000003", "steam_b": "76561198000000004", "similaridade": 0.951200, "mesmo_hwid": false, "mesmo_ip": true, "criado_em": "2026-11-09T18:02:00", "login_a": "2026-11-09T17:40:00", "login_b": null},
+    {"id": 103, "steam_a": "76561198000000005", "steam_b": "76561198000000006", "similaridade": 0.940010, "mesmo_hwid": true, "mesmo_ip": true, "criado_em": "2026-11-08T10:30:00", "login_a": null, "login_b": null}
+  ],
+  "leituras": {
+    "101": {
+      "ok": true, "estado": "pronto", "mensagem": "", "id": 101,
+      "contas": {
+        "A": {
+          "steam": "76561198000000001", "falhas": [],
+          "emac": {"gc_id": 1234567, "nick": "PrincipalBR", "level": 18, "tipo_conta": "Premium", "ultimo_login": "2026-11-09T20:50:00", "n_contas": 3, "contas": [{"nick": "Reserva1", "steam": "76561198000000009"}, "76561198000000010", {"nick": "Reserva3", "gc_id": 998877}], "n_hwids": 2, "n_ips": 5, "system_uuid": "4C4C4544-0050-3010-8051-B8C04F4D4E32"},
+          "perfil_publico": {"lobby_partidas": 412, "vitorias": 230, "derrotas": 182, "em_partida": null},
+          "admin": {"banido": false, "motivo_ban": null,
+            "observacoes": [{"texto": "Denunciado por smurf em 2 partidas, sem prova clara.", "data": "2026-08-02T15:00:00"}],
+            "punicoes": [{"data": "2026-05-10T12:00:00", "tipo": "Suspensão", "motivo": "Ofensa", "duracao_dias": 7, "staff": "Fulano"}],
+            "partidas_por_mes": {"2026-09": 41, "2026-10": 63, "2026-11": 12}}
+        },
+        "B": {
+          "steam": "76561198000000002", "falhas": ["perfil_publico"],
+          "emac": {"gc_id": 7654321, "nick": "SmurfXD", "level": 6, "tipo_conta": "Free", "ultimo_login": "2026-11-09T21:10:00", "n_contas": 1, "contas": [], "n_hwids": 1, "n_ips": 1, "system_uuid": "4c4c4544-0050-3010-8051-b8c04f4d4e32"},
+          "perfil_publico": null,
+          "admin": {"banido": true, "motivo_ban": "Smurf (conta alternativa de banido)",
+            "observacoes": [],
+            "punicoes": [{"data": "2026-11-09T22:00:00", "tipo": "Ban", "motivo": "Smurf", "duracao_dias": null, "staff": "Ciclano"}, {"data": "2026-10-01T09:00:00", "tipo": "Suspensão", "motivo": "Troll", "duracao_dias": 3, "staff": "Fulano"}, {"data": "2026-09-01T09:00:00", "tipo": "Aviso", "motivo": "Ofensa", "duracao_dias": 0, "staff": "Fulano"}, {"data": "2026-08-01T09:00:00", "tipo": "Aviso", "motivo": "Spam", "duracao_dias": 0, "staff": "Fulano"}],
+            "partidas_por_mes": {"2026-10": 22, "2026-11": 31}}
+        }
+      }
+    }
+  }
+}

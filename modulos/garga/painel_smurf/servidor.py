@@ -25,7 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import coletor, pares
+from . import coletor, leitor_par, pares
 
 log = logging.getLogger("garga.painel_smurf")
 
@@ -76,15 +76,19 @@ class ServidorExclusivo(ThreadingHTTPServer):
 class PainelSmurf:
     """Uma instância por app. `iniciar()` devolve a URL para abrir no navegador (com a chave no fragmento)."""
 
-    def __init__(self, pasta=None, criar_coletor=None, ocioso_seg=OCIOSO_SEG, invisivel=lambda: True):
+    def __init__(self, pasta=None, criar_coletor=None, ocioso_seg=OCIOSO_SEG, invisivel=lambda: True,
+                 criar_leitor=None):
         self.pasta = pasta or pasta_estatica()
         self.criar_coletor = criar_coletor or coletor.ColetorPares
+        self.criar_leitor = criar_leitor or leitor_par.LeitorPar
+        self.estado_par = leitor_par.EstadoPar()
         self.ocioso_seg = ocioso_seg
         self.invisivel = invisivel
         self.estado = coletor.EstadoBusca()
         self._servidor = None
         self._thread = None
         self._trava = threading.Lock()
+        self._trava_acao = threading.Lock()     # checar "ocupado" e começar a leitura num passo só
         self._vigia = False
         self.chave = None
         self.sessao = None
@@ -117,7 +121,8 @@ class PainelSmurf:
                     self._vigia = True
                     threading.Thread(target=self._vigiar_ocioso, daemon=True, name="garga-painel-smurf-ocioso").start()
                 log.info("Painel de Smurf aberto em 127.0.0.1:%d", self.porta)
-            # a cada clique no menu: chave e sessão novas (a aba aberta antes perde o acesso)
+            # a cada clique no menu: chave e sessão novas (a aba aberta antes perde o acesso) e dados das contas relidos
+            leitor_par.limpar_cache()
             self.chave = secrets.token_urlsafe(32)
             self.sessao = secrets.token_urlsafe(32)
             self.ultimo_uso = time.monotonic()
@@ -128,6 +133,7 @@ class PainelSmurf:
             servidor, self._servidor = self._servidor, None
             self.chave = self.sessao = None
         self.estado.cancelar.set()
+        self.estado_par.cancelar.set()
         if servidor is not None:
             servidor.shutdown()
             servidor.server_close()
@@ -138,7 +144,7 @@ class PainelSmurf:
             while self._servidor is not None:
                 time.sleep(min(30, self.ocioso_seg))
                 parado = time.monotonic() - self.ultimo_uso > self.ocioso_seg
-                if self._servidor is not None and parado and not self.estado.ocupado():
+                if self._servidor is not None and parado and not self.ocupado():
                     self.encerrar()
         finally:
             self._vigia = False
@@ -158,16 +164,38 @@ class PainelSmurf:
             desde, ate = pares.ler_intervalo(corpo.get("desde"), corpo.get("ate"))
         except ValueError as e:
             return 400, {"ok": False, "erro": str(e)}
-        if self.estado.ocupado():
-            return 409, {"ok": False, "erro": "Já tem uma busca em andamento."}
-        self.estado = coletor.EstadoBusca()
-        self.estado.atualizar(intervalo={"desde": corpo.get("desde"), "ate": corpo.get("ate")})
-        self.criar_coletor(desde, ate, self.estado, hwid=bool(corpo.get("hwid", True)), ip=bool(corpo.get("ip", True)),
-                           invisivel=self.invisivel()).start()
+        with self._trava_acao:
+            if self.ocupado():
+                return 409, {"ok": False, "erro": "Já tem uma busca em andamento."}
+            estado = coletor.EstadoBusca()
+            estado.atualizar(estado="buscando", intervalo={"desde": corpo.get("desde"), "ate": corpo.get("ate")})
+            self.estado = estado
+            self.criar_coletor(desde, ate, estado, hwid=bool(corpo.get("hwid", True)), ip=bool(corpo.get("ip", True)),
+                               invisivel=self.invisivel()).start()
+        return 202, {"ok": True}
+
+    def ocupado(self):
+        return self.estado.ocupado() or self.estado_par.ocupado()
+
+    def ver_par(self, corpo):
+        """Lê as duas contas do par (só leitura). Uma leitura de par por vez, e nunca junto com a busca de pares
+        (as duas usam o mesmo navegador)."""
+        try:
+            pid, a, b = leitor_par.validar_par(corpo)
+        except ValueError as e:
+            return 400, {"ok": False, "erro": str(e)}
+        with self._trava_acao:
+            if self.ocupado():
+                return 409, {"ok": False, "erro": "Espere a leitura em andamento terminar."}
+            estado = leitor_par.EstadoPar(pid, a, b)
+            estado.atualizar(estado="buscando", mensagem="Abrindo as contas...")
+            self.estado_par = estado
+            self.criar_leitor(pid, a, b, estado, invisivel=self.invisivel(), reler=corpo.get("reler") is True).start()
         return 202, {"ok": True}
 
     def cancelar(self, _corpo):
         self.estado.cancelar.set()
+        self.estado_par.cancelar.set()
         return 200, {"ok": True}
 
 
@@ -263,6 +291,8 @@ class Manipulador(BaseHTTPRequestHandler):
             self.dono.ultimo_uso = time.monotonic()
             if caminho == "/api/estado":
                 return self._json(200, {"ok": True, **self.dono.estado.foto()})
+            if caminho == "/api/par":
+                return self._json(200, {"ok": True, **self.dono.estado_par.foto()})
             return self._json(404, {"ok": False, "erro": "rota"})
         arquivo = self.dono.arquivos.get(caminho)
         if arquivo is None:
@@ -288,7 +318,7 @@ class Manipulador(BaseHTTPRequestHandler):
         if not self._sessao_ok():
             return self._json(401, {"ok": False, "erro": "sem_sessao"})
         self.dono.ultimo_uso = time.monotonic()
-        rotas = {"/api/buscar": self.dono.buscar, "/api/cancelar": self.dono.cancelar}
+        rotas = {"/api/buscar": self.dono.buscar, "/api/par": self.dono.ver_par, "/api/cancelar": self.dono.cancelar}
         acao = rotas.get(caminho)
         if acao is None:
             return self._json(404, {"ok": False, "erro": "rota"})

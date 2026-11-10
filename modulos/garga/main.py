@@ -281,6 +281,14 @@ def resumo_toxicidade(historico, agora):
     return {"punidos": punidos, "banidos": banidos, "alertas": alertas, "por_nivel": por_nivel}
 
 
+def _esquecer_contas_do_painel():
+    try:
+        from .painel_smurf import leitor_par
+        leitor_par.limpar_cache()
+    except Exception:
+        log.debug("Não limpei o cache do Painel de Smurf", exc_info=True)
+
+
 class GargaApp:
     def __init__(self, page, ctx=None):
         self.page = page
@@ -829,6 +837,7 @@ class GargaApp:
         self._renderizar_execucao()
 
     def _ev_fim_ban(self, smurfs, principais, main_id, executadas):
+        _esquecer_contas_do_painel()   # o Painel de Smurf não pode mostrar "não banido" de antes desta punição
         # Alvos que não chegaram a ser executados ficam marcados como não executados
         for id_, (estado, _) in list(self.status_alvos.items()):
             if estado == "pendente":
@@ -944,6 +953,7 @@ class GargaApp:
         self.page.open(dlg)
 
     def _ev_erro(self, msg):
+        _esquecer_contas_do_painel()   # punição interrompida pode ter aplicado parte
         for id_, (estado, _) in list(self.status_alvos.items()):
             if estado == "executando":
                 self.status_alvos[id_] = ("interrompido", "Operação interrompida")

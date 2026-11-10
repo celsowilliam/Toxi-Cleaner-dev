@@ -35,3 +35,17 @@ export async function estado() {
 
 export const buscar = (filtros) => post("/api/buscar", filtros);
 export const cancelar = () => post("/api/cancelar", {});
+
+// Leitura detalhada de um par (EMAC, perfil público do Lobby e admin da GC, só leitura).
+// reler: true ignora o cache do servidor (só é enviado quando pedido).
+export async function iniciarPar(par, reler = false) {
+  const r = await post("/api/par", { id: par.id ?? null, steam_a: par.steam_a, steam_b: par.steam_b, ...(reler ? { reler: true } : {}) });
+  if (r.status === 401) throw new Error("sem_sessao");
+  return r;
+}
+
+export async function lerPar() {
+  const r = await pedir("/api/par");
+  if (r.status === 401) throw new Error("sem_sessao");
+  return r;
+}

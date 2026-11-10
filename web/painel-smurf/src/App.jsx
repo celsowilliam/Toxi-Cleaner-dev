@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { abrirSessao, buscar, cancelar, estado as lerEstado } from "./api.js";
 import { agora, dataHora, emac, inicioDoDia } from "./formato.js";
+import Detalhe from "./Detalhe.jsx";
+import { usePar } from "./usePar.js";
+
+const chaveDe = (p) => String(p.id ?? `${p.steam_a}-${p.steam_b}`);
 
 const COLUNAS = [
   { chave: "steam_a", rotulo: "Steam A" },
@@ -63,39 +67,6 @@ function Filtros({ filtros, setFiltros, buscando, aoBuscar, aoCancelar }) {
   );
 }
 
-function Detalhe({ par, fechar }) {
-  if (!par) {
-    return (
-      <aside className="detalhe cartao vazio">
-        <p>Clique num par para ver as duas contas aqui.</p>
-      </aside>
-    );
-  }
-  return (
-    <aside className="detalhe cartao">
-      <div className="detalhe-topo">
-        <h2>Par #{par.id ?? "—"}</h2>
-        <button className="mini" onClick={fechar} title="Fechar">✕</button>
-      </div>
-      <p className="muted">Similaridade {par.similaridade?.toFixed(6) ?? "—"} · criado em {dataHora(par.criado_em)}</p>
-      <div className="contas">
-        {[["A", par.steam_a, par.login_a], ["B", par.steam_b, par.login_b]].map(([lado, steam, login]) => (
-          <div className="conta" key={lado}>
-            <h3>Conta {lado}</h3>
-            <Steam steam={steam} />
-            <p className="muted">Último login: {dataHora(login)}</p>
-            <a className="botao secundario pequeno" href={emac(steam)} target="_blank" rel="noopener noreferrer">
-              Abrir no EMAC
-            </a>
-          </div>
-        ))}
-      </div>
-      <p className="aviso">Em breve: GC, admin (já banido, observações, punições), card do Lobby, RUID e a decisão,
-        tudo aqui. Punir continua sendo no app, com a confirmação de sempre.</p>
-    </aside>
-  );
-}
-
 export default function App() {
   const [sessao, setSessao] = useState("abrindo");
   const [filtros, setFiltros] = useState({ desde: inicioDoDia(-1), ate: agora(), hwid: true, ip: true });
@@ -104,7 +75,10 @@ export default function App() {
   const [busca, setBusca] = useState("");
   const [ordem, setOrdem] = useState({ chave: "criado_em", desc: true });
   const [escolhido, setEscolhido] = useState(null);
+  const [foco, setFoco] = useState(null);
   const timer = useRef(null);
+  const semSessao = useCallback(() => setSessao("negada"), []);
+  const { leitura, repetir } = usePar(escolhido, semSessao);
 
   const atualizar = useCallback(async () => {
     try {
@@ -129,7 +103,7 @@ export default function App() {
     setEscolhido(null);
     const r = await buscar(filtros);
     if (!r.ok) {
-      setErro(r.erro === "sem_sessao" ? "Sessão expirada: abra o painel de novo pelo app." : r.erro || "Falhou.");
+      setErro(r.erro === "sem_sessao" ? "Sessão expirada: abra o painel de novo pelo app." : r.mensagem || r.erro || "Falhou.");
       return;
     }
     clearTimeout(timer.current);
@@ -147,6 +121,36 @@ export default function App() {
       return desc ? -r : r;
     });
   }, [dados.pares, busca, ordem]);
+
+  const nav = useRef({});
+  nav.current = { linhas, foco, escolhido };
+  useEffect(() => {
+    const aoTecla = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const alvo = e.target;
+      const tag = alvo?.tagName;
+      const ehBusca = alvo?.classList?.contains("filtro-texto");
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) && !ehBusca) return;
+      const { linhas: ls, foco: f, escolhido: esc } = nav.current;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!ls.length) return;
+        e.preventDefault();
+        const atual = ls.findIndex((p) => chaveDe(p) === f);
+        const prox = atual < 0 ? 0 : Math.min(ls.length - 1, Math.max(0, atual + (e.key === "ArrowDown" ? 1 : -1)));
+        const k = chaveDe(ls[prox]);
+        setFoco(k);
+        requestAnimationFrame(() => document.querySelector(`tr[data-k="${CSS.escape(k)}"]`)?.scrollIntoView({ block: "nearest" }));
+      } else if (e.key === "Enter") {
+        if (["BUTTON", "A"].includes(tag)) return;
+        const p = ls.find((x) => chaveDe(x) === f);
+        if (p) { e.preventDefault(); setEscolhido(p); }
+      } else if (e.key === "Escape" && esc) {
+        setEscolhido(null);
+      }
+    };
+    window.addEventListener("keydown", aoTecla);
+    return () => window.removeEventListener("keydown", aoTecla);
+  }, []);
 
   if (sessao === "negada") {
     return (
@@ -179,7 +183,7 @@ export default function App() {
         </p>
       )}
 
-      <div className="grade">
+      <div className={escolhido ? "grade com-detalhe" : "grade"}>
         <section className="cartao tabela-cartao">
           <div className="tabela-topo">
             <strong>{linhas.length} pares</strong>
@@ -200,9 +204,9 @@ export default function App() {
               </thead>
               <tbody>
                 {linhas.map((p) => (
-                  <tr key={p.id ?? `${p.steam_a}-${p.steam_b}`}
-                      className={escolhido && escolhido.id === p.id ? "ativa" : ""}
-                      onClick={() => setEscolhido(p)}>
+                  <tr key={chaveDe(p)} data-k={chaveDe(p)}
+                      className={[escolhido && chaveDe(escolhido) === chaveDe(p) ? "ativa" : "", foco === chaveDe(p) ? "foco" : ""].join(" ").trim()}
+                      onClick={() => { setFoco(chaveDe(p)); setEscolhido(p); }}>
                     <td><Steam steam={p.steam_a} /></td>
                     <td><Steam steam={p.steam_b} /></td>
                     <td className="num">{p.similaridade?.toFixed(6) ?? "—"}</td>
@@ -222,7 +226,7 @@ export default function App() {
             </table>
           </div>
         </section>
-        <Detalhe par={escolhido} fechar={() => setEscolhido(null)} />
+        <Detalhe par={escolhido} leitura={leitura} repetir={repetir} fechar={() => setEscolhido(null)} />
       </div>
     </main>
   );
