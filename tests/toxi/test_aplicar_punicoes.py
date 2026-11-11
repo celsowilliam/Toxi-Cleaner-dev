@@ -862,3 +862,44 @@ def test_outro_motivo_nao_oferece_e_fecha_sozinho(monkeypatch):
     t = _toxi_com_ctx(monkeypatch, motivo="5")
     dlg = _aplicar_tudo(t, monkeypatch)
     assert "Devolver pontos da partida" not in [getattr(b, "text", "") for b in dlg.actions]
+
+
+def test_excecao_no_motor_vira_erro_na_tela_e_nao_prende_o_report():
+    """Antes: o motor que estoura ao ser criado matava a thread calada; o diálogo ficava sem botões e o report preso
+    em 'aplicando'."""
+    class Quebra:
+        def __init__(self, **cfg):
+            raise RuntimeError("motor quebrou")
+
+    vistos, pronto = [], threading.Event()
+    ap.executar(_payload(), lambda ev: (vistos.append(ev), pronto.set()), enforcer_cls=Quebra)
+    assert pronto.wait(5)
+    assert vistos[0][0] == "erro" and "RuntimeError" in vistos[0][1] and "motor quebrou" not in vistos[0][1]
+
+
+def test_todos_ja_receberam_e_sem_resultado_a_gravar_conclui_sem_chamar_o_motor(toxi, monkeypatch):
+    """Antes: o Concluir dava erro ('nada a aplicar') e o report nunca saía da lista."""
+    from modulos.toxi import punicoes_aplicadas as pa
+    pa.registrar(10, "24467", "C2", quem="Celso")
+    pa.registrar(10, "235312", "Ban", quem="Celso")
+    monkeypatch.setattr(ap, "resultado_do_report", lambda p: None)
+    monkeypatch.setattr(ap, "executar", lambda *a, **k: pytest.fail("não deveria abrir o motor"))
+    abertos = len(toxi.pagina.abertos)
+    toxi.paineis[10].simular(None)
+    assert 10 in toxi.analisados and len(toxi.pagina.abertos) == abertos
+    toxi.paineis[10].simular(None)                  # e não fica preso em "aplicando"
+
+
+def test_todos_ja_receberam_mas_o_resultado_deu_erro_nao_marca_analisado(toxi, monkeypatch):
+    from modulos.toxi import punicoes_aplicadas as pa
+    pa.registrar(10, "24467", "C2", quem="Celso")
+    pa.registrar(10, "235312", "Ban", quem="Celso")
+
+    def erro(p):
+        raise ap.ErroAplicacao("comentário sem motivo")
+    monkeypatch.setattr(ap, "resultado_do_report", erro)
+    monkeypatch.setattr(ap, "executar", lambda *a, **k: (_ for _ in ()).throw(ap.ErroAplicacao("comentário sem motivo")))
+    toxi.paineis[10].simular(None)
+    assert 10 not in toxi.analisados
+    textos = " ".join(getattr(c, "value", "") or "" for c in _achar(toxi.pagina.abertos[-1].content, ft.Text))
+    assert "comentário sem motivo" in textos

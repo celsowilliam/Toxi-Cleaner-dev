@@ -685,3 +685,40 @@ def test_botao_ver_mensagem_mostra_titulo_e_texto_do_tipo_escolhido(app_stub):
     app._abrir_mensagem_alerta()
     campos = [c for c in abertos[0].content.controls if isinstance(c, ft.TextField)]
     assert [c.value for c in campos] == [gmain.ALERTAS[0]["assunto"], gmain.ALERTAS[0]["texto"]]
+
+
+def test_tipo_nao_troca_com_a_punicao_rodando(app_stub, monkeypatch):
+    vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
+    app = CRIADOS[-1]
+    app.cb_modo.ir_para("Smurf")
+    assert app.cb_modo.value in (MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO)
+    antes = app.cb_modo.value
+    monkeypatch.setattr(app, "ocupado_enforcement", lambda: True)
+    app.cb_modo.travado = app.ocupado_enforcement
+    avisos = []
+    app.cb_modo.ao_bloquear = lambda: avisos.append(1)
+    vs["garga.toxicidade"].ao_mostrar()                 # menu lateral no meio da punição
+    app.cb_modo._mudou_opcao(None)
+    assert app.cb_modo.value == antes and app.frame_smurf.visible and avisos
+    monkeypatch.setattr(app, "ocupado_enforcement", lambda: False)
+    app.cb_modo.travado = app.ocupado_enforcement
+    vs["garga.toxicidade"].ao_mostrar()
+    assert app.cb_modo.value == MODO_TOXICIDADE
+
+
+def test_seletor_ligado_ao_robo_da_punicao(app_stub):
+    visoes.criar_visoes(app_stub, None)
+    app = CRIADOS[-1]
+    assert app.cb_modo.travado == app.ocupado_enforcement and callable(app.cb_modo.ao_bloquear)
+
+
+def test_menu_bloqueado_volta_para_o_item_do_tipo_em_execucao(app_stub, monkeypatch):
+    navegados = []
+    ctx = SimpleNamespace(navegar=navegados.append)
+    vs = {v.id: v for v in visoes.criar_visoes(app_stub, ctx)}
+    app = CRIADOS[-1]
+    vs["garga.enforcement"].ao_mostrar()
+    monkeypatch.setattr(app, "ocupado_enforcement", lambda: True)
+    app.cb_modo.travado = app.ocupado_enforcement
+    vs["garga.alerta"].ao_mostrar()
+    assert navegados == ["garga.enforcement"] and app.frame_smurf.visible

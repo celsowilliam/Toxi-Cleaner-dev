@@ -363,6 +363,18 @@ def executar(payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True,
                 return ev[0] == "fim_ban"
 
     def _rodar():
+        """Qualquer exceção vira um evento de erro: sem isso o diálogo ficava sem botões e o report preso em
+        'aplicando'."""
+        try:
+            _rodar_etapas()
+        except Exception as e:
+            log.exception("aplicação do report %s falhou", report_id)
+            try:
+                ao_evento(("erro", f"A aplicação parou ({type(e).__name__}). Confira no site antes de repetir."))
+            except Exception:
+                pass
+
+    def _rodar_etapas():
         for n, cfg in enumerate(etapas):
             if falhas and (cfg["modo"] == MODO_RESULTADO or cfg.get("resultado_final")):
                 # não grava "Banido/Cartão N" num report em que a punição falhou: o staff confere e conclui à mão

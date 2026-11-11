@@ -1064,12 +1064,21 @@ def construir(page: ft.Page, ctx=None):
         dlg = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
                              title=ft.Text("Aplicando punições…", weight=ft.FontWeight.BOLD))
         cabeca = ft.Text("", size=13, color=TEXT_MAIN, weight=ft.FontWeight.BOLD)
+        erro_resultado = False
         try:
             grava = aplicar_punicoes.resultado_do_report(p)
         except aplicar_punicoes.ErroAplicacao:
             grava = None        # `executar` recusa o mesmo erro logo abaixo e a mensagem aparece na tela
+            erro_resultado = True
         ja_aplicados = aplicar_punicoes.repetidos(p)
         p_aplicar = aplicar_punicoes.marcar_ja_aplicados(p)
+        if not grava and not erro_resultado and not aplicar_punicoes.alvos_da_aplicacao(p_aplicar):
+            # todos já receberam neste report e não há resultado a gravar: antes o Concluir dava erro e o report nunca
+            # saía da lista
+            _liberar()
+            add_log(f"✅ Report #{p['report_id']} concluído: todos já receberam a punição neste report.")
+            _marcar_analisado()
+            return
         ids_alerta = set(aplicar_punicoes.jogadores_alerta(p_aplicar))
         status = {jid: ft.Text(f"Jogador {jid}: aguardando", size=13, color=TEXT_MUTED)
                   for jid, _ in aplicar_punicoes.alvos_da_aplicacao(p_aplicar)}

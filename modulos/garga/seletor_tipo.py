@@ -59,6 +59,8 @@ class SeletorTipo:
 
     def __init__(self, valor):
         self.on_change = None
+        self.travado = lambda: False      # o app liga: com o robô punindo, o tipo não troca
+        self.ao_bloquear = None
         self._ultimo_smurf = MODO_SMURF
         self.titulo = ft.Text(size=18, weight=ft.FontWeight.BOLD)
         self.explicacao = ft.Text(_explicacao(valor), size=13, color=C.WHITE54)
@@ -96,6 +98,11 @@ class SeletorTipo:
         self.explicacao.value = _explicacao(modo)
 
     def _escolher(self, modo):
+        if modo != self._valor and self.travado():
+            self.value = self._valor          # desfaz a marcação na tela: o que está rodando continua o que aparece
+            if self.ao_bloquear:
+                self.ao_bloquear()
+            return
         if modo != self._valor:
             self.value = modo
             self.on_change()

@@ -55,8 +55,21 @@ def criar_visoes(page: ft.Page, ctx=None):
     fechar = app.encerrar  # idempotente: pode ser chamado por qualquer visão
     historico = historico_equipe.construir(page)
 
+    visao_da_categoria = {"Smurf": TELA_PUNICAO, "Compartilhamento": "garga.compartilhamento",
+                          "Toxicidade": "garga.toxicidade", "Alerta": "garga.alerta"}
+
+    def ir_para_tipo(categoria):
+        """Abre o tipo no formulário. Com a punição rodando, o tipo não troca (SeletorTipo.travado) e o menu volta
+        para o item do tipo em execução: o realce não pode apontar um tipo e a tela rodar outro."""
+        atual = app.cb_modo.titulo.value
+        app.cb_modo.ir_para(categoria)
+        if app.cb_modo.titulo.value == atual and categoria != atual and app.ocupado_enforcement():
+            navegar = getattr(ctx, "navegar", None)
+            if navegar and visao_da_categoria.get(atual):
+                navegar(visao_da_categoria[atual])
+
     def tipo_de_punicao(vid, categoria, icone, dica):
-        return Visao(vid, categoria, icone, ft.Container(), ao_mostrar=lambda: app.cb_modo.ir_para(categoria),
+        return Visao(vid, categoria, icone, ft.Container(), ao_mostrar=lambda: ir_para_tipo(categoria),
                      tela_de=TELA_PUNICAO, grupo_menu=GRUPO_PUNICAO, icone_grupo=ft.Icons.GAVEL, dica=dica)
 
     def abrir_painel_smurf():
@@ -79,7 +92,7 @@ def criar_visoes(page: ft.Page, ctx=None):
               acao=abrir_painel_smurf, ao_fechar=fechar_painel_smurf,
               dica="Pares de voz do EMAC por intervalo, no navegador"),
         Visao(TELA_PUNICAO, "Smurf", ft.Icons.PERSON_OFF_ROUNDED, app.controle_enforcement(),
-              ao_mostrar=lambda: app.cb_modo.ir_para("Smurf"), ao_fechar=fechar, ocupado=app.ocupado_enforcement,
+              ao_mostrar=lambda: ir_para_tipo("Smurf"), ao_fechar=fechar, ocupado=app.ocupado_enforcement,
               grupo_menu=GRUPO_PUNICAO, icone_grupo=ft.Icons.GAVEL, dica="Banir smurfs e inverter punição"),
         tipo_de_punicao("garga.compartilhamento", "Compartilhamento", ft.Icons.PEOPLE_ROUNDED, "Punir contas compartilhadas"),
         tipo_de_punicao("garga.toxicidade", "Toxicidade", ft.Icons.WARNING_AMBER_ROUNDED, "Cartão ou ban por toxicidade"),

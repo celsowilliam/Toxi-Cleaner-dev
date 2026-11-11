@@ -353,6 +353,10 @@ class GargaApp:
         # --- Enforcement: escolha do modo e campos comuns ---
         self.cb_modo = SeletorTipo(MODO_SMURF)
         self.cb_modo.on_change = self._on_mudar_modo
+        # Com a punição rodando, trocar o tipo mudaria a tela no meio da execução (ressalva do Cyber): fica travado
+        self.cb_modo.travado = self.ocupado_enforcement
+        self.cb_modo.ao_bloquear = lambda: self.fila.put(
+            ("toast", "Espere a punição em andamento terminar para trocar o tipo.", "warning"))
         self.btn_banir = ft.ElevatedButton(TXT_BTN_BANIR[MODO_SMURF], style=BTN_DANGER, on_click=self._on_banir)
         self.lbl_status_ban = ft.Text("Aguardando comandos...", color=C.WHITE54, size=12)
         self.barra_ban = ft.ProgressBar(value=0, color=C.RED_700, bgcolor=BG_INPUT)
