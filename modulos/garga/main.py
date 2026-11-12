@@ -453,7 +453,7 @@ class GargaApp:
 
         # --- Toxicidade: reportante, partida, motivo e jogadores com nível ---
         self.txt_reportante = ft.TextField(hint_text="ID ou URL de quem denunciou", **INPUT_STYLE)
-        self.txt_partida = ft.TextField(hint_text="ID ou URL da partida", **INPUT_STYLE)
+        self.txt_partida = ft.TextField(hint_text="ID ou URL da partida (opcional)", **INPUT_STYLE)
         self.dd_motivo = ft.Dropdown(
             options=[ft.dropdown.Option(key=k, text=t) for k, t in MOTIVOS_PUNICAO],
             hint_text="Selecione o motivo", expand=True, **DROPDOWN_STYLE,
@@ -1238,9 +1238,11 @@ class GargaApp:
         if not reportante:
             self._toast("Reportante inválido!", "error")
             return None
-        partida = extrair_numero_final(self.txt_partida.value)
-        if not partida:
-            self._toast("Partida inválida!", "error")
+        # Partida é opcional (pedido do Celso): vazia, o robô não preenche o campo; preenchida, tem de ter o número
+        texto_partida = (self.txt_partida.value or "").strip()
+        partida = extrair_numero_final(texto_partida) if texto_partida else ""
+        if texto_partida and not partida:
+            self._toast("Partida inválida! Deixe em branco se não houver.", "error")
             return None
         motivo = self.dd_motivo.value
         if not motivo:
@@ -1263,14 +1265,14 @@ class GargaApp:
                 "motivo_id": motivo,
                 "descricao": descricao,
                 "partida_id": partida,
-                "partida_txt": self.txt_partida.value.strip(),
+                "partida_txt": texto_partida,
                 "reportante_id": reportante,
                 "reportante_txt": self.txt_reportante.value.strip(),
             },
         )
         resumo = [
             f"Reportante: {reportante}",
-            f"Partida: {partida}",
+            f"Partida: {partida or '(sem partida)'}",
             f"Motivo: {dict(MOTIVOS_PUNICAO).get(motivo, motivo)}",
             "Jogadores:",
             *[f"  • {a}: {'Ban permanente' if niveis[a] == NIVEL_BAN else 'cartão ' + self._rotulo_nivel(niveis[a])}"

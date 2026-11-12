@@ -722,3 +722,25 @@ def test_menu_bloqueado_volta_para_o_item_do_tipo_em_execucao(app_stub, monkeypa
     app.cb_modo.travado = app.ocupado_enforcement
     vs["garga.alerta"].ao_mostrar()
     assert navegados == ["garga.enforcement"] and app.frame_smurf.visible
+
+
+def test_toxicidade_sem_partida_e_aceita_e_partida_errada_nao(app_stub):
+    app = gmain.GargaApp(app_stub)
+    app.txt_admin_id.value = "42"
+    app.cb_modo.value = MODO_TOXICIDADE
+    app._on_mudar_modo()
+    app.txt_prova.value = "https://prova"
+    app.txt_reportante.value = "2705272"
+    app.dd_motivo.value = app.dd_motivo.options[0].key
+    app.txt_descricao.value = "xingou"
+    app.linhas_tox[0]["txt"].value = "https://beta.gamersclub.com.br/player/2766875"
+    app.linhas_tox[0]["dd"].value = app.linhas_tox[0]["dd"].options[0].key
+    app.txt_partida.value = ""
+    cfg, resumo = app._ler_config_banimento()
+    assert cfg["toxicidade"]["partida_id"] == "" and cfg["toxicidade"]["partida_txt"] == ""
+    assert any("sem partida" in str(r) for r in resumo)
+    app.txt_partida.value = "https://gamersclub.com.br/lobby/partida/12345678"
+    cfg, _ = app._ler_config_banimento()
+    assert cfg["toxicidade"]["partida_id"] == "12345678"
+    app.txt_partida.value = "sem número"
+    assert app._ler_config_banimento() is None
