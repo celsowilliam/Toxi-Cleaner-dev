@@ -102,7 +102,7 @@ describe("Smurf > Pares (só leitura)", () => {
     await screen.findByText("Mesmo HWID não genérico.");
     const punir = screen.getByRole("button", { name: /Punir/ }) as HTMLButtonElement;
     expect(punir.disabled).toBe(true);
-    expect(screen.getByText("Punir: use a janela Clássica por enquanto.")).toBeTruthy();
+    expect(screen.getByText("Use a janela Clássica por enquanto.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^(Sim|Não)$/ })).toBeNull();
     expect(cliente.agir).not.toHaveBeenCalled();
     expect(chamadas.some(([n]) => /punir|marcar/.test(n))).toBe(false);

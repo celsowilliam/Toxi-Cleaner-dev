@@ -1,24 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Gavel, LoaderCircle, Search, X } from "lucide-react";
+import { LoaderCircle, Search, X } from "lucide-react";
 import { SemSessao } from "../api";
 import { useCliente } from "../contexto";
-import Ficha from "./Ficha";
-import Faixas from "./Faixas";
-import {
-  ehDoPar, periodoPadrao, periodoValido, smurf, type Faixa, type FotoPar, type FotoPares, type NomeFaixa, type Par,
-} from "./dados";
+import VistaCaso from "./VistaCaso";
+import { ehDoPar, periodoPadrao, periodoValido, smurf, type FotoPar, type FotoPares, type Par, type Voz } from "./dados";
+import { carregarDepoisDaFicha, dormir, LIMITE_MS, type Faixas3 } from "./leitura";
 
 // Smurf > Pares do EMAC (passo 1): SÓ LEITURA. Lista de pares à esquerda, par aberto à direita com as faixas
 // Conta / Jogo / Voz e as fichas. Nada aqui pune ou marca: o Punir aparece desligado e o Sim/Não não existe.
 // Estado em memória (nada no localStorage): pares, Steam e fichas somem ao fechar.
 
 const INTERVALO_MS = 1000;
-const LIMITE_MS = 5 * 60 * 1000;
 
-type Props = { intervaloMs?: number };
-type Faixas3 = Partial<Record<NomeFaixa, Faixa | "lendo">>;
-
-export default function TelaPares({ intervaloMs = INTERVALO_MS }: Props) {
+export default function TelaPares({ intervaloMs = INTERVALO_MS }: { intervaloMs?: number }) {
   const cliente = useCliente();
   const api = useMemo(() => (cliente ? smurf(cliente) : null), [cliente]);
   const [periodo, setPeriodo] = useState(periodoPadrao);
@@ -30,6 +24,7 @@ export default function TelaPares({ intervaloMs = INTERVALO_MS }: Props) {
   const [aberto, setAberto] = useState<Par | null>(null);
   const [ficha, setFicha] = useState<FotoPar | null>(null);
   const [faixas, setFaixas] = useState<Faixas3>({});
+  const [voz, setVoz] = useState<Voz | null>(null);
   const vivo = useRef(true);
   const geracao = useRef(0);               // cada par aberto ganha um número: resposta de par antigo é descartada
 
@@ -40,7 +35,6 @@ export default function TelaPares({ intervaloMs = INTERVALO_MS }: Props) {
     setErro(e instanceof SemSessao ? "A sessão terminou. Abra o app de novo pelo atalho." : "Não consegui falar com o app.");
   }, []);
 
-  // ---- lista de pares: consulta o estado (e repete enquanto a busca roda)
   const acompanharLista = useCallback(async () => {
     if (!api) return;
     const inicio = Date.now();
@@ -65,12 +59,11 @@ export default function TelaPares({ intervaloMs = INTERVALO_MS }: Props) {
     } catch (e) { falhou(e); }
   };
 
-  // ---- par aberto: lê as contas, depois as faixas
   const abrir = useCallback(async (par: Par) => {
     if (!api) return;
     const minha = ++geracao.current;
     const atual = () => vivo.current && geracao.current === minha;
-    setAberto(par); setFicha(null); setFaixas({}); setErro("");
+    setAberto(par); setFicha(null); setFaixas({}); setVoz(null); setErro("");
     try {
       await api.abrirPar(par);
       const inicio = Date.now();
@@ -84,25 +77,9 @@ export default function TelaPares({ intervaloMs = INTERVALO_MS }: Props) {
         await dormir(intervaloMs);
       }
       setFicha(foto);
-      if (foto.estado !== "pronto") return;
-      setFaixas({ conta: "lendo", jogo: "lendo", voz: "lendo" });
-      const pronta = (nome: NomeFaixa) => (f: Faixa) => { if (atual()) setFaixas((v) => ({ ...v, [nome]: f })); };
-      const semLer = (nome: NomeFaixa) => () => {
-        if (atual()) setFaixas((v) => ({ ...v, [nome]: { estado: "nao_consegui_ler", porque: "Não consegui ler esta faixa agora.", pares: [] } }));
-      };
-      api.faixa("conta").then(pronta("conta"), semLer("conta"));
-      api.faixa("voz").then(pronta("voz"), semLer("voz"));
-      (async () => {
-        await api.lerJogo(foto.steams ?? [par.steam_a, par.steam_b]);
-        const ini = Date.now();
-        for (;;) {
-          const j = await api.estadoJogo();
-          if (!atual()) return;
-          if (j.estado !== "buscando" || Date.now() - ini > LIMITE_MS) break;
-          await dormir(intervaloMs);
-        }
-        pronta("jogo")(await api.faixa("jogo"));
-      })().catch(semLer("jogo"));
+      if (foto.estado === "pronto") {
+        carregarDepoisDaFicha(api, foto, atual, intervaloMs, (n, f) => setFaixas((v) => ({ ...v, [n]: f })), setVoz);
+      }
     } catch (e) { if (atual()) falhou(e); }
   }, [api, falhou, intervaloMs]);
 
@@ -163,30 +140,15 @@ export default function TelaPares({ intervaloMs = INTERVALO_MS }: Props) {
         <article className="detalhe par-aberto" aria-label="Par aberto">
           {!aberto ? (
             <p className="texto-3">Use ↑ ↓ e Enter, ou clique num par, para ver as contas aqui.</p>
+          ) : !ficha || ficha.estado === "buscando" ? (
+            <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />{ficha?.mensagem || "Lendo as contas..."}</p>
+          ) : ficha.estado !== "pronto" ? (
+            <p className="faixa-erro">{ficha.mensagem || "Não consegui ler este par."}</p>
           ) : (
-            <>
-              <div className="detalhe-topo">
-                <h2 className="mono">{aberto.steam_a} <span className="par-x">×</span> {aberto.steam_b}</h2>
-                <span title="Use a janela Clássica por enquanto">
-                  <button className="botao perigo" disabled aria-describedby="punir-aviso"><Gavel size={15} aria-hidden="true" />Punir</button>
-                </span>
-              </div>
-              <p id="punir-aviso" className="texto-3 pequeno">Punir: use a janela Clássica por enquanto.</p>
-              {!ficha || ficha.estado === "buscando" ? (
-                <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />{ficha?.mensagem || "Lendo as contas..."}</p>
-              ) : ficha.estado === "erro" ? (
-                <p className="faixa-erro">{ficha.mensagem || "Não consegui ler este par."}</p>
-              ) : null}
-              {ficha && ficha.estado === "pronto" && <Faixas faixas={faixas} />}
-              {ficha && <Ficha foto={ficha} />}
-            </>
+            <VistaCaso foto={ficha} faixas={faixas} voz={voz} compacto />
           )}
         </article>
       </div>
     </div>
   );
-}
-
-function dormir(ms: number) {
-  return new Promise((r) => setTimeout(r, ms));
 }

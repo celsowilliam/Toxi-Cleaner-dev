@@ -1,21 +1,28 @@
 import { LoaderCircle } from "lucide-react";
-import { NOMES_FAIXA, ROTULO_FORCA, forcaDaFaixa, forcaDoSinal, type Faixa, type NomeFaixa } from "./dados";
+import { NOMES_FAIXA, ROTULO_FORCA, ehCompartilhamento, forcaDaFaixa, forcaDoSinal, type Faixa, type NomeFaixa } from "./dados";
+import type { Faixas3 } from "./leitura";
 
 // As três faixas do Smurf único (formato do Garga): Conta, Jogo e Voz, cada uma com a força (forte, médio, fraco,
-// nenhum) e o porquê. A tela não decide: só mostra o que bateu. Sinal sem leitura diz "Não consegui ler", nunca branco.
-type Props = { faixas: Partial<Record<NomeFaixa, Faixa | "lendo">> };
+// nenhum) e o porquê, para o par de contas escolhido (A×B, A×C...). A tela não decide: só mostra o que bateu.
+// Sinal sem leitura diz "Não consegui ler", nunca branco.
+type Props = { faixas: Faixas3; a?: string; b?: string };
 
-export default function Faixas({ faixas }: Props) {
+export default function Faixas({ faixas, a = "A", b = "B" }: Props) {
   return (
     <section className="faixas" aria-label="Sinais">
       {(Object.keys(NOMES_FAIXA) as NomeFaixa[]).map((nome) => (
-        <CartaoFaixa key={nome} nome={nome} faixa={faixas[nome]} />
+        <CartaoFaixa key={nome} nome={nome} faixa={faixas[nome]} a={a} b={b} />
       ))}
     </section>
   );
 }
 
-function CartaoFaixa({ nome, faixa }: { nome: NomeFaixa; faixa?: Faixa | "lendo" }) {
+export function parDaFaixa(faixa: Faixa | "lendo" | undefined, a: string, b: string) {
+  if (!faixa || faixa === "lendo") return undefined;
+  return faixa.pares.find((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a));
+}
+
+function CartaoFaixa({ nome, faixa, a, b }: { nome: NomeFaixa; faixa?: Faixa | "lendo"; a: string; b: string }) {
   const titulo = NOMES_FAIXA[nome];
   if (!faixa || faixa === "lendo") {
     return (
@@ -25,9 +32,9 @@ function CartaoFaixa({ nome, faixa }: { nome: NomeFaixa; faixa?: Faixa | "lendo"
       </div>
     );
   }
-  const par = faixa.pares[0];                       // par da lista: A x B (o Comparar contas com mais pares vem depois)
-  const forca = faixa.estado === "pronto" ? forcaDaFaixa(par) : "sem_leitura";
-  const porque = (faixa.estado === "pronto" ? par?.porque : faixa.porque) || (forca === "sem_leitura" ? faixa.porque || "Não consegui ler." : "");
+  const par = parDaFaixa(faixa, a, b);
+  const forca = faixa.estado === "pronto" && par ? forcaDaFaixa(par) : "sem_leitura";
+  const porque = (faixa.estado === "pronto" && par ? par.porque : faixa.porque) || (forca === "sem_leitura" ? "Não consegui ler." : "");
   return (
     <div className={`faixa forca-${forca}`} aria-label={`Faixa ${titulo}`}>
       <div className="faixa-topo">
@@ -39,10 +46,11 @@ function CartaoFaixa({ nome, faixa }: { nome: NomeFaixa; faixa?: Faixa | "lendo"
         <ul className="sinais">
           {par.sinais.map((s) => {
             const f = forcaDoSinal(s);
+            const compart = ehCompartilhamento(s);
             return (
-              <li key={s.id} className={`sinal estado-${s.estado}`}>
+              <li key={s.id} className={`sinal estado-${s.estado}${compart ? " compartilhamento" : ""}`}>
                 <span className={`ponto forca-${f}`} aria-hidden="true" />
-                <span className="sinal-rotulo">{s.rotulo}</span>
+                <span className="sinal-rotulo">{s.rotulo}{compart && <span className="etiqueta-aviso">Compartilhamento</span>}</span>
                 <span className="sinal-valor">
                   {s.estado === "nao_consegui_ler" ? "Não consegui ler" : s.estado === "sim" ? ROTULO_FORCA[f] : "Não bateu"}
                 </span>

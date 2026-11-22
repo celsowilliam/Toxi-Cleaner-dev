@@ -1,10 +1,12 @@
 import type { ComponentType } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Secao, Subsecao } from "./secoes";
+import TelaCaso from "./smurf/TelaCaso";
+import TelaComparar from "./smurf/TelaComparar";
 import TelaPares from "./smurf/TelaPares";
 
 // Telas que já existem (o resto mostra o que vem e em que passo). Tela pronta: as outras telas da seção viram abas.
-export const TELAS: Record<string, ComponentType> = { "smurf/pares": TelaPares };
+export const TELAS: Record<string, ComponentType> = { "smurf/pares": TelaPares, "smurf/caso": TelaCaso, "smurf/comparar": TelaComparar };
 
 // Página de uma seção no padrão lista + detalhe: à esquerda as telas da seção, à direita o que vai na escolhida.
 // No passo 0 é só o mapa (o que vem e em que passo); cada tela nova entra no lugar do "detalhe".

@@ -231,3 +231,50 @@ kbd {
   .faixas { grid-template-columns: 1fr; }
   .lista-detalhe.largo { grid-template-columns: 1fr; }
 }
+
+/* ------------------------------------------------------------------ Smurf > Caso de smurf e Comparar contas */
+.vista-caso { display: flex; flex-direction: column; gap: var(--e4); }
+.caso-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--e4); flex-wrap: wrap; }
+.caso-contas { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.caso-conta { display: inline-flex; align-items: center; gap: var(--e2); padding: 6px var(--e3) 6px 6px; background: var(--sup-2);
+  border: 1px solid var(--borda); border-radius: var(--raio); min-width: 0; }
+.caso-conta-nome { display: flex; flex-direction: column; line-height: 1.25; }
+.caso-conta-nome small { color: var(--txt-3); }
+.caso-punir { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.pares-escolha { margin-left: 0; align-self: flex-start; }
+.destaque { display: flex; gap: var(--e3); align-items: flex-start; padding: var(--e3) var(--e4); border-radius: var(--raio);
+  font-size: var(--t-tabela); line-height: 1.5; }
+.destaque svg { flex-shrink: 0; margin-top: 2px; }
+.destaque-acento { background: var(--acento-fraco); border: 1px solid var(--acento-medio); color: var(--txt); }
+.destaque-acento svg { color: var(--acento); }
+.destaque-aviso { background: rgba(210, 153, 34, 0.1); border: 1px solid rgba(210, 153, 34, 0.45); color: var(--txt); }
+.destaque-aviso svg { color: var(--aviso); }
+.sinal.compartilhamento .sinal-rotulo { color: var(--aviso); }
+.etiqueta-aviso { margin-left: var(--e2); font-size: 11px; font-weight: 600; color: var(--aviso); border: 1px solid rgba(210, 153, 34, 0.5);
+  border-radius: 999px; padding: 0 6px; vertical-align: 1px; }
+.caso-voz h3 { margin: 0 0 var(--e2); font-size: var(--t-corpo); font-weight: 600; }
+.voz-vazia { color: var(--txt-3); font-size: var(--t-tabela); padding: var(--e3) var(--e4); border: 1px dashed var(--borda); border-radius: var(--raio); }
+.voz-perfis { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--e3); margin-top: var(--e2); }
+.voz-perfil { background: var(--sup-2); border: 1px solid var(--borda); border-radius: var(--raio); padding: var(--e3); display: flex; flex-direction: column; gap: var(--e2); }
+.voz-topo { display: flex; align-items: center; gap: var(--e2); }
+.voz-perfil audio { width: 100%; height: 32px; }
+.voz-partidas { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-pequeno); }
+.voz-partidas li { display: flex; justify-content: space-between; gap: var(--e2); color: var(--txt-2); }
+.voz-partidas .aviso { color: var(--aviso); }
+.caso-cheio { min-height: 0; }
+.caso-vazio { max-width: 640px; }
+.caso-vazio h3 { margin: 0; font-size: var(--t-sub); }
+.caso-vazio a { color: var(--acento); text-decoration: none; }
+.caso-vazio a:hover { text-decoration: underline; }
+.tela-comparar { display: flex; flex-direction: column; gap: var(--e4); }
+.comparar-form { background: var(--sup); border: 1px solid var(--borda); border-radius: var(--raio); padding: var(--e4); display: flex; flex-direction: column; gap: var(--e3); }
+.comparar-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--e2) var(--e3); }
+.comparar-campo { display: flex; align-items: center; gap: var(--e2); }
+.comparar-campo input { flex: 1; min-width: 0; background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo);
+  padding: 7px var(--e3); font: inherit; font-size: var(--t-tabela); }
+.comparar-campo input:focus { border-color: var(--acento-medio); outline: none; }
+.comparar-acoes { display: flex; align-items: center; gap: var(--e3); }
+.botao-icone { display: grid; place-items: center; width: 28px; height: 28px; background: none; border: 1px solid transparent; border-radius: var(--raio-campo);
+  color: var(--txt-3); cursor: pointer; }
+.botao-icone:hover { color: var(--txt); border-color: var(--borda); }
+.voz-perfil .botao { align-self: flex-start; }
