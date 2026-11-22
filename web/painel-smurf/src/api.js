@@ -65,13 +65,15 @@ export const buscar = (filtros) => post("/api/buscar", filtros);
 export const cancelar = () => post("/api/cancelar", {});
 
 // Leitura detalhada de um par (EMAC, perfil público do Lobby e admin da GC, só leitura).
-// reler: true ignora o cache do servidor (só é enviado quando pedido).
+// reler: true ignora o cache do servidor (só é enviado quando pedido). Uma lista de letras (["B"]) reler só essas
+// contas; as outras vêm do cache.
 // Par da lista: {id, steam_a, steam_b}. Comparar contas: {entradas: [2 a 6 textos]} (o app resolve cada Steam).
 export async function iniciarPar(par, reler = false) {
   const corpo = Array.isArray(par.entradas)
     ? { entradas: par.entradas }
     : { id: par.id ?? null, steam_a: par.steam_a, steam_b: par.steam_b };
-  const r = await post("/api/par", { ...corpo, ...(reler ? { reler: true } : {}) });
+  const pedido = reler === true ? { reler: true } : (Array.isArray(reler) && reler.length ? { reler_contas: reler } : {});
+  const r = await post("/api/par", { ...corpo, ...pedido });
   if (r.status === 401) throw new Error("sem_sessao");
   return r;
 }
@@ -91,6 +93,48 @@ export async function iniciarCruzar(steams, meses = 3) {
 
 export async function lerCruzar() {
   const r = await pedir("/api/cruzar");
+  if (r.status === 401) throw new Error("sem_sessao");
+  return r;
+}
+
+// Punir pelo Painel (ação real: a página só PEDE; o app executa depois do pop-up de confirmação). Nunca manda ID de
+// conta: só as letras (A, B...) das contas que o servidor leu. `lerPunicao` devolve as opções e o andamento.
+export async function lerPunicao() {
+  const r = await pedir("/api/punir");
+  if (r.status === 401) throw new Error("sem_sessao");
+  return r;
+}
+
+export async function prepararPunicao(corpo) {
+  const r = await post("/api/punir/preparar", corpo);
+  if (r.status === 401) throw new Error("sem_sessao");
+  return r;
+}
+
+export async function confirmarPunicao(token, steams) {
+  const r = await post("/api/punir/confirmar", { token, steams });
+  if (r.status === 401) throw new Error("sem_sessao");
+  return r;
+}
+
+// Cartão do mouse em cima da Steam (como o do EMAC): 200 com o resumo, ou 202 enquanto o app lê (pergunte de novo).
+export async function lerResumo(steam) {
+  const r = await post("/api/resumo", { steam });
+  if (r.status === 401) throw new Error("sem_sessao");
+  return r;
+}
+
+// Pré-leitura das contas dos próximos pares (até 2), em segundo plano no app.
+export const preler = (pares) => post("/api/preler", {
+  pares: pares.map((p) => ({ id: p.id ?? null, steam_a: p.steam_a, steam_b: p.steam_b })),
+}).catch(() => null);
+
+// Steam aberta no EMAC pela lista: passa a aparecer como vista (só na memória do app).
+export const marcarVisto = (steam) => post("/api/visto", { steam }).catch(() => null);
+
+// Link de uso único (2 min) para abrir o Painel em outro navegador com a mesma sessão.
+export async function pedirLink() {
+  const r = await post("/api/link", {});
   if (r.status === 401) throw new Error("sem_sessao");
   return r;
 }

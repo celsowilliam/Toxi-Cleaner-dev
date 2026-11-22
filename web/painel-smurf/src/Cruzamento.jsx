@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { dataCurta, diaDe, hhmm, msParede, somarDia } from "./formato.js";
-import { MESES_CRUZAR, useCruzar } from "./useCruzar.js";
+import { MESES_CRUZAR } from "./useCruzar.js";
+import { normalizar } from "./cruzamento.js";
 
 const DIA_MS = 86400000;
 const PASSO = 22;   // altura de cada faixa de conta na linha do tempo (px): 14 da barra + 8 de espaço
@@ -9,19 +10,7 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 // O servidor manda {contas, partidas:{A:[..]}, pares:[{a,b,...}]}; com 2 contas também manda os campos antigos no topo.
 // Aqui tudo vira o formato novo.
-export function normalizar(res) {
-  if (Array.isArray(res?.pares)) {
-    return { contas: lista(res.contas).length ? res.contas : ["A", "B"], partidas: res.partidas || {}, pares: res.pares };
-  }
-  return {
-    contas: ["A", "B"],
-    partidas: { A: lista(res?.partidas_a), B: lista(res?.partidas_b) },
-    pares: [{
-      a: "A", b: "B", sobrepostas: res?.sobrepostas, sequencias: res?.sequencias, mesma_partida: res?.mesma_partida,
-      sem_fim: res?.sem_fim, total_a: res?.total_a, total_b: res?.total_b, periodo: res?.periodo,
-    }],
-  };
-}
+export { normalizar };   // mora em cruzamento.js (puro), para os sinais usarem a mesma regra
 
 function totaisPorConta(r) {
   const t = {};
@@ -215,8 +204,8 @@ function Resultado({ bruto }) {
   );
 }
 
-export default function Cruzamento({ steams, podeCruzar, motivo, aoSemSessao }) {
-  const { estado, iniciar } = useCruzar(steams, aoSemSessao);
+// O estado vem de fora (useCruzar no quadro): o mesmo resultado alimenta esta seção e o sinal "Jogam juntos?".
+export default function Cruzamento({ estado, iniciar, podeCruzar, motivo }) {
   const buscando = estado.fase === "buscando";
   return (
     <section className="cruzamento">

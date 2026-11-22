@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { iniciarPar, lerPar } from "./api.js";
 
 const ESPERA_ABRIR_MS = 250;   // setas rápidas não disparam uma leitura por par
-const INTERVALO_MS = 1000;
+const INTERVALO_MS = 350;      // leitura do cache (pré-lida) aparece quase na hora
 const LIMITE_MS = 3 * 60 * 1000;
 
 // A resposta é do par aberto? Resposta de outro par (leitura antiga ainda no servidor) nunca é mostrada.
@@ -77,7 +77,9 @@ export function usePar(par, aoSemSessao) {
     return () => { vivo = false; clearTimeout(timer); };
   }, [par, tentativa, aoSemSessao]);
 
-  // repetir(true) = reler ignorando o cache do servidor
-  const repetir = useCallback((reler = false) => setTentativa((t) => ({ n: t.n + 1, reler: reler === true })), []);
+  // repetir(true) = reler ignorando o cache do servidor; repetir(["B"]) = reler só a conta B
+  const repetir = useCallback((reler = false) => setTentativa((t) => ({
+    n: t.n + 1, reler: reler === true || (Array.isArray(reler) && reler.length > 0 ? reler : false),
+  })), []);
   return { leitura, repetir };
 }

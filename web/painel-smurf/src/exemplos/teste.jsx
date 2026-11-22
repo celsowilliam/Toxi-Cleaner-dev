@@ -3,9 +3,13 @@ import dados from "./par-exemplo.json";
 
 // o api.js limpa a URL ao abrir a sessão: guarda a consulta antes
 const CONSULTA = new URLSearchParams(window.location.search);
+let punirAlvos = [], punirLeituras = 0;
 let atual = null, chamadas = 0, cruz = 0, comparando = false, steamsAtuais = [], steamsCruzar = [];
 const LETRAS = ["A", "B", "C", "D", "E", "F"];
 window.__posts = [];
+window.__preler = [];
+const decididos = new Set(), vistos = new Set();
+let marcacoes = [];
 const resp = (corpo, status = 200) => Promise.resolve(new Response(JSON.stringify(corpo), { status }));
 window.fetch = (url, op = {}) => {
   const corpo = op.body ? JSON.parse(op.body) : {};
@@ -13,8 +17,19 @@ window.fetch = (url, op = {}) => {
   if (url === "/api/estado") {
     if (CONSULTA.get("negar")) return resp({ ok: false, erro: "sem_sessao" }, 401);
     // ?quebrar=1: devolve um dado torto de propósito, para conferir que um erro de tela mostra mensagem e não tela preta
-    return resp({ ok: true, estado: "pronto", mensagem: "", pares: CONSULTA.get("quebrar") ? 5 : dados.pares });
+    marcacoes = marcacoes.map((m) => (m.estado === "marcando" && Date.now() - m.t > 1200 ? { ...m, estado: "ok", mensagem: `Marcado "${m.r}" no EMAC.` } : m));
+    return resp({ ok: true, estado: "pronto", mensagem: "", vistos: [...vistos], marcacoes,
+      pares: CONSULTA.get("quebrar") ? 5 : dados.pares.filter((p) => !decididos.has(p.id)) });
   }
+  if (url === "/api/resumo") {
+    const e = Object.values(dados.leituras).flatMap((l) => Object.values(l.contas || {})).find((c) => c?.steam === corpo.steam)?.emac;
+    window.__resumos = (window.__resumos || 0) + 1;
+    if (window.__resumos % 2 === 1) return resp({ ok: true, pendente: true }, 202);
+    return resp({ ok: true, resumo: e ? { nick: e.nick, nome_steam: e.nome_steam, level: e.level, tipo_conta: e.tipo_conta, gc_id: e.gc_id, ultimo_login: e.ultimo_login, n_contas: e.n_contas, tempo_steam: e.tempo_steam }
+      : { nick: "Na Testinha", nome_steam: "Eduardo", level: 11, tipo_conta: "Free", gc_id: "2756452", ultimo_login: "28/10/2026 10:46", n_contas: 2 } });
+  }
+  if (url === "/api/preler") { window.__preler.push(corpo.pares); return resp({ ok: true }, 202); }
+  if (url === "/api/visto") { vistos.add(corpo.steam); return resp({ ok: true }); }
   if (url === "/api/par" && op.method === "POST") {
     window.__posts.push(corpo);
     comparando = Array.isArray(corpo.entradas) || (corpo.id == null);
@@ -62,6 +77,29 @@ window.fetch = (url, op = {}) => {
       : [{ id: 9030 + i, inicio: "2026-11-08T15:00:00", fim: "2026-11-08T15:40:00", mapa: "Vertigo", placar: "13x10" }]]));
     return resp({ ok: true, estado: "pronto", mensagem: "", steams: steamsCruzar, resultado: { contas: L, partidas, pares } });
   }
+  // ---- punir (simulado: NADA é punido; só para ver o pop-up). ?punir=falha mostra uma conta que falha.
+  if (url === "/api/punir" && (op.method || "GET") === "GET") {
+    punirLeituras += 1;
+    const alvos = punirAlvos.map((id, i) => ({ id, estado: punirLeituras < 2 ? "executando" : (CONSULTA.get("punir") === "falha" && i === 1 ? "falhou" : "concluido"), detalhe: punirLeituras < 2 ? "" : (i === 0 ? "Banida" : "Cartão aplicado") }));
+    return resp({ ok: true, ligado: !CONSULTA.get("desligado"), niveis: [{ valor: "1", rotulo: "1 (3 dias)" }, { valor: "2", rotulo: "2 (10 dias)" }, { valor: "3", rotulo: "3 (30 dias)" }], nivel_padrao: "2",
+      execucao: punirAlvos.length ? { estado: "executando", mensagem: "", em_curso: punirLeituras < 3, alvos } : null });
+  }
+  if (url === "/api/punir/preparar") {
+    window.__steamsPunir = corpo.steams;      // a página tem de mandar os Steams que mostra
+    if (corpo.decisao === "nao_punir" && corpo.confirmado) {
+      decididos.add(atual); marcacoes = [...marcacoes, { id: atual, estado: "marcando", mensagem: "Marcando no EMAC...", r: "Não", t: Date.now() }];
+      return resp({ ok: true, sem_acao: true, marcando: true, resumo: { decisao: "nao_punir", titulo: "Não punir", linhas: [], avisos: [], mensagem: 'Nenhuma conta será alterada. O par sai da lista e é marcado "Não" (não é smurf) no EMAC.' } });
+    }
+    if (corpo.decisao === "nao_punir") return resp({ ok: true, sem_acao: true, resumo: { decisao: "nao_punir", titulo: "Não punir", linhas: [], avisos: [], mensagem: "Nenhuma conta será alterada." } });
+    const letras = ["A", "B", "C", "D", "E", "F"].slice(0, steamsAtuais.length || 2);
+    const steams = steamsAtuais.length ? steamsAtuais : ["76561198000000001", "76561198000000002"];
+    const linhas = letras.map((L, i) => ({ letra: L, nick: L === "A" ? "PrincipalBR" : "SmurfXD", steam: steams[i],
+      papel: L === corpo.principal ? "principal" : corpo.smurfs.includes(L) ? "smurf" : "fora",
+      acao: L === corpo.principal ? (corpo.decisao === "punir_principal" ? "Punir: cartão 2 (10 dias)" : "Sem punição: só uma observação com o link das secundárias") : corpo.smurfs.includes(L) ? "Banir (permaban automático)" : "Não será alterada" }));
+    punirAlvos = [...linhas.filter((l) => l.papel === "smurf"), ...linhas.filter((l) => l.papel === "principal")].map((l) => l.steam);
+    return resp({ ok: true, token: "t-simulado", validade_seg: 120, resumo: { decisao: corpo.decisao, titulo: "Punir", linhas, avisos: CONSULTA.get("aviso") ? ["A conta principal A já está banida."] : [], mensagem: "" } });
+  }
+  if (url === "/api/punir/confirmar") { window.__steamsConfirmar = corpo.steams; window.__confirmou = (window.__confirmou || 0) + 1; punirLeituras = 0; return resp({ ok: true }, 202); }
   return resp({ ok: false, erro: "rota" }, 404);
 };
 const q0 = new URLSearchParams(window.location.search);

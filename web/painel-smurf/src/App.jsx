@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { abrirSessao, buscar, cancelar, estado as lerEstado } from "./api.js";
+import { abrirSessao, buscar, cancelar, estado as lerEstado, marcarVisto, pedirLink, preler } from "./api.js";
+import ComCartao from "./CartaoSteam.jsx";
 import { agora, dataHora, emac, inicioDoDia } from "./formato.js";
 import Detalhe from "./Detalhe.jsx";
 import Comparar from "./Comparar.jsx";
-import CampoData from "./CampoData.jsx";
-import { ATALHOS, validarIntervalo } from "./datas.js";
+import SeletorPeriodo from "./SeletorPeriodo.jsx";
+import { useNick } from "./nicks.js";
+import { validarIntervalo } from "./datas.js";
 import { guardar, lerGuardado } from "./guardado.js";
 import { usePar } from "./usePar.js";
 
@@ -54,11 +56,17 @@ function Copiar({ texto }) {
   );
 }
 
-function Steam({ steam }) {
+function Steam({ steam, visto, aoVer }) {
+  const nick = useNick(steam);       // nick da GC, assim que a conta foi lida nesta sessão
   return (
-    <span className="steam">
-      <a href={emac(steam)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-         title="Abrir no EMAC">{steam}</a>
+    <span className={visto ? "steam visto" : "steam"}>
+      <span className="steam-ident">
+        {nick && <b className="nick-gc" title="Nick na GC">{nick}</b>}
+        <ComCartao steam={steam}>
+          <a href={emac(steam)} target="_blank" rel="noopener noreferrer"
+             onClick={(e) => { e.stopPropagation(); aoVer?.(steam); }}>{steam}</a>
+        </ComCartao>
+      </span>
       <Copiar texto={steam} />
     </span>
   );
@@ -85,8 +93,7 @@ function Filtros({ filtros, setFiltros, buscando, aoBuscar, aoCancelar }) {
   return (
     <form className="filtros cartao" onSubmit={(e) => { e.preventDefault(); if (!invalido && !buscando) aoBuscar(); }}>
       <div className="filtros-linha">
-        <CampoData rotulo="De" valor={filtros.desde} aoMudar={(v) => setFiltros({ ...filtros, desde: v })} aoColarIntervalo={intervalo} />
-        <CampoData rotulo="Até" valor={filtros.ate} aoMudar={(v) => setFiltros({ ...filtros, ate: v })} aoColarIntervalo={intervalo} />
+        <SeletorPeriodo desde={filtros.desde} ate={filtros.ate} aoMudar={intervalo} />
         <label className="check"><input type="checkbox" checked={filtros.hwid} onChange={marcar("hwid")} />Mesmo HWID</label>
         <label className="check"><input type="checkbox" checked={filtros.ip} onChange={marcar("ip")} />Mesmo IP</label>
         <div className="espaco" />
@@ -94,15 +101,51 @@ function Filtros({ filtros, setFiltros, buscando, aoBuscar, aoCancelar }) {
           ? <button type="button" className="botao secundario" onClick={aoCancelar}>Cancelar</button>
           : <button type="submit" className="botao" disabled={invalido}>Buscar pares</button>}
       </div>
-      <div className="filtros-atalhos">
-        {ATALHOS.map((a) => (
-          <button type="button" key={a.rotulo} className="atalho" onClick={() => { const [d, t] = a.faixa(new Date()); intervalo(d, t); }}>
-            {a.rotulo}
-          </button>
-        ))}
-        {aviso && <span className="erro-campo">{aviso}</span>}
-      </div>
+      {aviso && <div className="filtros-atalhos"><span className="erro-campo">{aviso}</span></div>}
     </form>
+  );
+}
+
+// "Outro navegador": copia um link de uso único (vale 2 min) para colar em outro navegador
+function OutroNavegador({ aoSemSessao }) {
+  const [msg, setMsg] = useState("");
+  const copiar = async () => {
+    try {
+      const r = await pedirLink();
+      if (!r.ok || !r.link) { setMsg("Não deu para gerar o link."); return; }
+      try { await navigator.clipboard.writeText(r.link); setMsg("Link copiado: cole em outro navegador em até 2 min (vale 1 vez)."); }
+      catch { window.prompt("Copie o link (vale 1 vez, por 2 min):", r.link); setMsg(""); }
+    } catch (e) { if (e.message === "sem_sessao") aoSemSessao(); else setMsg("Não deu para gerar o link."); }
+    setTimeout(() => setMsg(""), 8000);
+  };
+  return (
+    <span className="outro-nav">
+      <button className="botao secundario pequeno" onClick={copiar} title="Copia um link para abrir o Painel em outro navegador">Abrir em outro navegador</button>
+      {msg && <span className="muted pequeno">{msg}</span>}
+    </span>
+  );
+}
+
+// Aviso da marcação "É smurf? Sim/Não" no EMAC depois do veredito (a mais recente; some sozinho quando deu certo)
+function Marcacoes({ lista }) {
+  const ultima = (lista || [])[(lista || []).length - 1];
+  const [escondida, setEscondida] = useState(null);
+  const chave = ultima ? `${ultima.id}-${ultima.estado}` : "";
+  useEffect(() => {
+    if (ultima?.estado !== "ok") return undefined;
+    const t = setTimeout(() => setEscondida(chave), 6000);
+    return () => clearTimeout(t);
+  }, [chave]);   // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ultima || escondida === chave) return null;
+  const classe = ultima.estado === "falhou" ? "status erro" : "status";
+  return (
+    <p className={`${classe} marcacao`}>
+      {ultima.estado === "marcando" && <span className="girando" />}
+      {ultima.estado === "ok" && <span className="ok-marca">✓</span>}
+      Par nº {ultima.id}: {ultima.mensagem}
+      {ultima.estado === "falhou" && <a href="https://ac.gcsys.ws/panel/smurfs" target="_blank" rel="noopener noreferrer">Abrir o EMAC</a>}
+      <button className="mini" onClick={() => setEscondida(chave)} title="Fechar">✕</button>
+    </p>
   );
 }
 
@@ -119,6 +162,11 @@ export default function App() {
   const [ordem, setOrdem] = useState({ chave: "criado_em", desc: true });
   const [escolhido, setEscolhido] = useState(null);
   const [foco, setFoco] = useState(null);
+  // Com um par aberto o quadro ocupa a tela; a lista vira uma gaveta que abre por cima (☰ Pares)
+  const [listaAberta, setListaAberta] = useState(false);
+  // Só em memória: Steam já vistas (pinta de outra cor) e pares com veredito (somem na hora; o app confirma depois)
+  const [vistosLocal, setVistosLocal] = useState(() => new Set());
+  const [decididosLocal, setDecididosLocal] = useState(() => new Set());
   const timer = useRef(null);
   const semSessao = useCallback(() => setSessao("negada"), []);
   const [aba, setAba] = useState(() => lerGuardado().aba ?? "pares");
@@ -140,7 +188,9 @@ export default function App() {
     try {
       const d = await lerEstado();
       setDados(d);
-      if (d.estado === "buscando") timer.current = setTimeout(atualizar, 1000);
+      clearTimeout(timer.current);
+      const marcando = (d.marcacoes || []).some((m) => m.estado === "marcando");
+      if (d.estado === "buscando" || marcando) timer.current = setTimeout(atualizar, marcando ? 1500 : 1000);
     } catch (e) {
       if (e.message === "sem_sessao") setSessao("negada");
     }
@@ -168,7 +218,7 @@ export default function App() {
 
   const linhas = useMemo(() => {
     const termo = busca.trim();
-    let lista = dados.pares || [];
+    let lista = (dados.pares || []).filter((p) => !decididosLocal.has(chaveDe(p)));
     if (termo) lista = lista.filter((p) => p.steam_a.includes(termo) || p.steam_b.includes(termo));
     const { chave, desc } = ordem;
     return [...lista].sort((x, y) => {
@@ -176,19 +226,62 @@ export default function App() {
       const r = a === b ? 0 : a > b ? 1 : -1;
       return desc ? -r : r;
     });
-  }, [dados.pares, busca, ordem]);
+  }, [dados.pares, busca, ordem, decididosLocal]);
+
+  const vistos = useMemo(() => new Set([...(dados.vistos || []), ...vistosLocal]), [dados.vistos, vistosLocal]);
+  const verSteam = useCallback((steam) => {
+    setVistosLocal((v) => new Set(v).add(steam));
+    marcarVisto(steam);
+  }, []);
+  const abrirPar = useCallback((p) => {
+    setFoco(chaveDe(p)); setEscolhido(p);
+    setVistosLocal((v) => new Set(v).add(p.steam_a).add(p.steam_b));
+  }, []);
+
+  // pré-leitura: com o par aberto já lido, o app lê os 2 próximos em segundo plano (a seta abre na hora)
+  const preLido = useRef("");
+  useEffect(() => {
+    if (aba !== "pares" || !escolhido || leitura?.estado !== "pronto") return;
+    const i = linhas.findIndex((p) => chaveDe(p) === chaveDe(escolhido));
+    const proximos = i >= 0 ? linhas.slice(i + 1, i + 3) : [];
+    const chave = proximos.map(chaveDe).join(",");
+    if (!proximos.length || preLido.current === chave) return;
+    preLido.current = chave;
+    preler(proximos);
+  }, [aba, escolhido, leitura?.estado, linhas]);
+
+  // veredito dado (punido ou não punido): o par some e o próximo abre
+  const aoDecidido = useCallback((par) => {
+    const k = chaveDe(par);
+    const ls = nav.current.linhas;
+    const i = ls.findIndex((p) => chaveDe(p) === k);
+    const prox = ls[i + 1] || ls[i - 1] || null;
+    setDecididosLocal((d) => new Set(d).add(k));
+    if (prox && chaveDe(prox) !== k) { setFoco(chaveDe(prox)); setEscolhido(prox); setVistosLocal((v) => new Set(v).add(prox.steam_a).add(prox.steam_b)); }
+    else setEscolhido(null);
+    setTimeout(atualizar, 400);
+  }, [atualizar]);
 
   const nav = useRef({});
-  nav.current = { linhas, foco, escolhido, aba };
+  nav.current = { linhas, foco, escolhido, aba, listaAberta, abrirPar };
   useEffect(() => {
     const aoTecla = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"]')) return;   // pop-up aberto (punição): o teclado é dele, a lista de trás não mexe
       if (nav.current.aba !== "pares") return;
       const alvo = e.target;
       const tag = alvo?.tagName;
       const ehBusca = alvo?.classList?.contains("filtro-texto");
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) && !ehBusca) return;
-      const { linhas: ls, foco: f, escolhido: esc } = nav.current;
+      const { linhas: ls, foco: f, escolhido: esc, listaAberta: gaveta } = nav.current;
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && esc && !ehBusca) {
+        // ← → trocam de par com o quadro aberto (sem precisar da lista)
+        const i = ls.findIndex((p) => chaveDe(p) === chaveDe(esc));
+        const prox = ls[i + (e.key === "ArrowRight" ? 1 : -1)];
+        if (i >= 0 && prox) { e.preventDefault(); nav.current.abrirPar(prox); }
+        return;
+      }
+      if (e.key === "Escape" && gaveta) { setListaAberta(false); return; }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         if (!ls.length) return;
         e.preventDefault();
@@ -200,7 +293,7 @@ export default function App() {
       } else if (e.key === "Enter") {
         if (["BUTTON", "A"].includes(tag)) return;
         const p = ls.find((x) => chaveDe(x) === f);
-        if (p) { e.preventDefault(); setEscolhido(p); }
+        if (p) { e.preventDefault(); nav.current.abrirPar(p); setListaAberta(false); }
       } else if (e.key === "Escape" && esc) {
         setEscolhido(null);
       }
@@ -222,6 +315,8 @@ export default function App() {
         <div className="cartao">
           <h1>Painel fechado</h1>
           <p className="muted">Abra pelo app: Garga → Painel de Smurf. Depois, F5 e outras abas funcionam.</p>
+          <p className="muted pequeno">Outro navegador: copiar a URL não basta. No Painel já aberto, clique em
+            <b> Abrir em outro navegador</b> e cole aqui o link copiado.</p>
           <button className="botao secundario pequeno" onClick={() => window.location.reload()}>Recarregar</button>
         </div>
       </main>
@@ -230,6 +325,15 @@ export default function App() {
 
   const buscando = dados.estado === "buscando";
   const compacto = !!escolhido;
+  // navegação do quadro em tela cheia: ‹ anterior · n de N · próximo › e o botão que abre a lista
+  const iEscolhido = escolhido ? linhas.findIndex((p) => chaveDe(p) === chaveDe(escolhido)) : -1;
+  const irPara = abrirPar;
+  const navPar = escolhido ? {
+    indice: Math.max(0, iEscolhido), total: linhas.length,
+    anterior: iEscolhido > 0 ? () => irPara(linhas[iEscolhido - 1]) : null,
+    proximo: iEscolhido >= 0 && iEscolhido < linhas.length - 1 ? () => irPara(linhas[iEscolhido + 1]) : null,
+    abrirLista: () => setListaAberta(true),
+  } : null;
   const colunas = compacto ? COLUNAS_COMPACTAS : COLUNAS;
   return (
     <main>
@@ -241,7 +345,7 @@ export default function App() {
           <button role="tab" aria-selected={aba === "comparar"} className={aba === "comparar" ? "aba ativa" : "aba"}
                   onClick={() => setAba("comparar")}>Comparar contas</button>
         </nav>
-        <span className="muted pequeno nota-topo">Horário de Brasília · só leitura</span>
+        <span className="nota-topo"><OutroNavegador aoSemSessao={semSessao} /> <span className="muted pequeno">Horário de Brasília</span></span>
       </header>
 
       {aba === "comparar" && (
@@ -260,7 +364,10 @@ export default function App() {
         </p>
       )}
 
-      <div className={compacto ? "grade com-detalhe" : "grade"}>
+      <Marcacoes lista={dados.marcacoes} />
+
+      {compacto && listaAberta && <div className="gaveta-fundo" onClick={() => setListaAberta(false)} />}
+      <div className={compacto ? `grade foco${listaAberta ? " gaveta-aberta" : ""}` : "grade"}>
         <section className="cartao tabela-cartao">
           <div className="tabela-topo">
             <strong>{linhas.length} pares</strong>
@@ -283,10 +390,14 @@ export default function App() {
                 {linhas.map((p) => (
                   <tr key={chaveDe(p)} data-k={chaveDe(p)}
                       className={[escolhido && chaveDe(escolhido) === chaveDe(p) ? "ativa" : "", foco === chaveDe(p) ? "foco" : ""].join(" ").trim()}
-                      onClick={() => { setFoco(chaveDe(p)); setEscolhido(p); }}>
-                    <td><Steam steam={p.steam_a} /></td>
-                    <td><Steam steam={p.steam_b} /></td>
-                    <td className="num">{p.similaridade?.toFixed(6) ?? "—"}</td>
+                      onClick={() => { abrirPar(p); setListaAberta(false); }}>
+                    <td><Steam steam={p.steam_a} visto={vistos.has(p.steam_a)} aoVer={verSteam} /></td>
+                    <td><Steam steam={p.steam_b} visto={vistos.has(p.steam_b)} aoVer={verSteam} /></td>
+                    <td className="num" title={p.similaridade?.toFixed(6)}>
+                      {p.similaridade == null ? "—" : (
+                        <span className="sim"><span className="barra"><i style={{ width: `${Math.min(100, Math.max(2, p.similaridade * 100))}%` }} /></span>{p.similaridade.toFixed(3)}</span>
+                      )}
+                    </td>
                     {compacto ? (
                       <>
                         <td><Sinais p={p} /></td>
@@ -313,7 +424,7 @@ export default function App() {
           </div>
         </section>
         <Detalhe par={escolhido} leitura={leitura} repetir={repetir} aoSemSessao={semSessao} aoComparar={abrirComparar}
-                 fechar={() => setEscolhido(null)} />
+                 fechar={() => { setEscolhido(null); setListaAberta(false); }} nav={navPar} aoDecidido={aoDecidido} />
       </div>
       </div>
     </main>

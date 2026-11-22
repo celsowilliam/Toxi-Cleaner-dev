@@ -70,7 +70,108 @@
       ],
       "n_hwids": 2,
       "n_ips": 5,
-      "system_uuid": "4C4C4544-0050-3010-8051-B8C04F4D4E32"
+      "system_uuid": "4C4C4544-0050-3010-8051-B8C04F4D4E32",
+      "hardware": {
+       "WINDOWS": [
+        {
+         "valor": "pas4666df00adae0042be0bd3ff9f271e2d70g1c4a0c518531179",
+         "generico": false
+        },
+        {
+         "valor": "pas4666df00adae0042be0bd3ff9f271e2d70g1c4a0c518531101",
+         "generico": false
+        },
+        {
+         "valor": "1mlpk49a5e57b48bf89e3bc6f1d10df2aec25g1c4a0c513578102",
+         "generico": false
+        }
+       ],
+       "GPU": [
+        {
+         "valor": "NVIDIA GeForce RTX 3060",
+         "generico": false
+        }
+       ],
+       "MOTHERBOARD": [
+        {
+         "valor": "Gigabyte Technology Co., Ltd. B760M H DDR4 x.x(Serial: Default string, Tag: Default string)",
+         "generico": true
+        },
+        {
+         "valor": "Micro-Star International Co., Ltd. PRO B660M-A DDR4 (MS-7D43) 1.0(Serial: 07D4310_LC1C064826, Tag: Default string)",
+         "generico": true
+        }
+       ],
+       "HDD": [
+        {
+         "valor": "0000_0000_0000_0000_0026_B768_6C7E_CAD5. ELFK7V.1 KINGSTON SNV2S1000G",
+         "generico": false
+        },
+        {
+         "valor": "0000_0000_0000_0000_0026_B768_6C7E_0FD5. ELFK7V.1 KINGSTON SNV2S1000G",
+         "generico": false
+        },
+        {
+         "valor": "0000_0000_0000_0000_0026_B768_6C7E_9EF5. ELFK7V.1 KINGSTON SNV2S1000G",
+         "generico": false
+        },
+        {
+         "valor": "0000_0000_0000_0000_0026_B768_6C7E_C375. ELFK7V.1 KINGSTON SNV2S1000G",
+         "generico": false
+        },
+        {
+         "valor": "0000_0000_0000_0000_0026_B778_5055_5BF5. SBM02103 KINGSTON SNV2S1000G",
+         "generico": false
+        }
+       ],
+       "RAM": [
+        {
+         "valor": "A-DATA Technology 16GB @ 2667MHz(Serial: 11FB0300, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        },
+        {
+         "valor": "A-DATA Technology 16GB @ 2667MHz(Serial: 14330600, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        },
+        {
+         "valor": "A-DATA Technology 16GB @ 2667MHz(Serial: 778D0400, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        },
+        {
+         "valor": "A-DATA Technology 16GB @ 2667MHz(Serial: 98670100, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        },
+        {
+         "valor": "A-DATA Technology 16GB @ 3000MHz(Serial: 5D990600, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        },
+        {
+         "valor": "A-DATA Technology 16GB @ 3000MHz(Serial: ECAB0600, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        }
+       ]
+      },
+      "nome_steam": "Droga Bololo",
+      "tempo_steam": "3 anos",
+      "pcs": [
+       {
+        "cpu": "Intel Core i5-12400F",
+        "gpu": "NVIDIA GeForce RTX 3060",
+        "ram": "16 GB",
+        "windows": "Windows 10 Pro",
+        "nome": "DESKTOP-K7Q2M",
+        "data": "12/11/2026"
+       },
+       {
+        "cpu": "Intel Core i5-12400F",
+        "gpu": "NVIDIA GeForce GTX 1050",
+        "ram": "16 GB",
+        "windows": "Windows 10 Pro",
+        "nome": "PC",
+        "data": "01/10/2026"
+       }
+      ],
+      "system_uuid_generico": false
      },
      "perfil_publico": {
       "lobby_partidas": 412,
@@ -100,7 +201,11 @@
        "2026-09": 41,
        "2026-10": 63,
        "2026-11": 12
-      }
+      },
+      "membro_desde": "2023-05-14 10:20:00",
+      "horas_steam": "1.842",
+      "verificado": true,
+      "assinatura": "Premium"
      }
     },
     "B": {
@@ -118,7 +223,100 @@
       "contas": [],
       "n_hwids": 1,
       "n_ips": 1,
-      "system_uuid": "4c4c4544-0050-3010-8051-b8c04f4d4e32"
+      "system_uuid": "4c4c4544-0050-3010-8051-b8c04f4d4e32",
+      "hardware": {
+       "WINDOWS": [
+        {
+         "valor": "pas4666df00adae0042be0bd3ff9f271e2d70g1c4a0c518531179",
+         "generico": false
+        },
+        {
+         "valor": "szvd65e2085f3ce7fb8da275c206dd50d8eg1c4a0c58573108",
+         "generico": false
+        },
+        {
+         "valor": "pas4666df00adae0042be0bd3ff9f271e2d70g1c4a0c518531101",
+         "generico": false
+        },
+        {
+         "valor": "ww1qz0266e6a8e94ccbb7de99c26d1f67c1a7g1c4a0c5567044",
+         "generico": false
+        }
+       ],
+       "GPU": [
+        {
+         "valor": "NVIDIA GeForce RTX 3060",
+         "generico": false
+        }
+       ],
+       "MOTHERBOARD": [
+        {
+         "valor": "Gigabyte Technology Co., Ltd. B760M H DDR4 x.x(Serial: Default string, Tag: Default string)",
+         "generico": true
+        },
+        {
+         "valor": "Gigabyte Technology Co., Ltd. B760M D2H DDR4 x.x(Serial: Default string, Tag: Default string)",
+         "generico": true
+        }
+       ],
+       "HDD": [
+        {
+         "valor": "0000_0000_0000_0000_0026_B768_6C7E_CAD5. ELFK7V.1 KINGSTON SNV2S1000G",
+         "generico": false
+        },
+        {
+         "valor": "0000_0000_0000_0000_0026_B768_6C7E_0FD5. ELFK7V.1 KINGSTON SNV2S1000G",
+         "generico": false
+        },
+        {
+         "valor": "0000_0000_0000_0000_0026_B768_6C7E_9EF5. ELFK7V.1 KINGSTON SNV2S1000G",
+         "generico": false
+        },
+        {
+         "valor": "0000_0000_0000_0000_0026_B768_6E84_1EF5. ERFK1N.3 KINGSTON SNV3S1000G",
+         "generico": false
+        },
+        {
+         "valor": "0000_0000_0000_0000_0026_B768_7252_9215. SDQ00103 KINGSTON SNV3S1000G",
+         "generico": false
+        }
+       ],
+       "RAM": [
+        {
+         "valor": "A-DATA Technology 16GB @ 2667MHz(Serial: 11FB0300, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        },
+        {
+         "valor": "A-DATA Technology 16GB @ 2667MHz(Serial: 14330600, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        },
+        {
+         "valor": "A-DATA Technology 16GB @ 2667MHz(Serial: 0FD40300, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        },
+        {
+         "valor": "A-DATA Technology 16GB @ 2667MHz(Serial: 778D0400, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        },
+        {
+         "valor": "A-DATA Technology 16GB @ 2667MHz(Serial: 98670100, Part: 9876543210, Tag: AX4U320016G16A-SBKD3)",
+         "generico": false
+        }
+       ]
+      },
+      "nome_steam": "Smurf bololo",
+      "tempo_steam": "2 meses",
+      "pcs": [
+       {
+        "cpu": "Intel Core i5-12400F",
+        "gpu": "NVIDIA GeForce RTX 3060",
+        "ram": "16 GB",
+        "windows": "Windows 11 Home",
+        "nome": "DESKTOP-K7Q2M",
+        "data": "15/09/2026"
+       }
+      ],
+      "system_uuid_generico": false
      },
      "perfil_publico": null,
      "admin": {
@@ -155,10 +353,20 @@
         "staff": "Fulano"
        }
       ],
-      "partidas_por_mes": {
-       "2026-10": 22,
-       "2026-11": 31
-      }
+      "partidas_por_mes": [
+       {
+        "mes": "11/2026",
+        "partidas": 31
+       },
+       {
+        "mes": "10/2026",
+        "partidas": 22
+       }
+      ],
+      "membro_desde": "2026-09-02 16:35:15",
+      "horas_steam": "",
+      "verificado": false,
+      "assinatura": "Não"
      }
     }
    }

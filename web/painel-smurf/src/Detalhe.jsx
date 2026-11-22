@@ -1,48 +1,15 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Cruzamento from "./Cruzamento.jsx";
-import { dataHora, emac, mesCurto, quando, rotuloCampo, urlAdminGc, urlGc, valorTexto } from "./formato.js";
+import Punicao from "./Punicao.jsx";
+import Comparativo from "./Comparativo.jsx";
+import Sinais from "./Sinais.jsx";
+import { gruposRuidReais } from "./comparativo.js";
+import { montarSinais } from "./sinais.js";
+import { useCruzar } from "./useCruzar.js";
+import { lembrarNick } from "./nicks.js";
+import { dataHora, quando, rotuloCampo, valorTexto } from "./formato.js";
 
 const LETRAS = ["A", "B", "C", "D", "E", "F"];
-
-// Grupos de contas com o MESMO RUID, entre quaisquer contas: [["A", "C"], ...]
-function gruposRuid(letras, contas) {
-  const por = new Map();
-  for (const L of letras) {
-    const r = contas?.[L]?.emac?.system_uuid;
-    if (!r) continue;
-    const k = String(r).trim().toLowerCase();
-    por.set(k, [...(por.get(k) || []), L]);
-  }
-  return [...por.values()].filter((g) => g.length > 1);
-}
-
-function Copiar({ texto }) {
-  const [ok, setOk] = useState(false);
-  return (
-    <button className="mini" title="Copiar" onClick={() => {
-      navigator.clipboard?.writeText(String(texto)).then(() => { setOk(true); setTimeout(() => setOk(false), 1200); });
-    }}>{ok ? "✓" : "⧉"}</button>
-  );
-}
-
-function Link({ href, children, vazio }) {
-  if (!href) return <span className="link-off" title={vazio}>{children}</span>;
-  return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
-}
-
-// Bloco da conta: carregando (valor ainda não chegou), não deu para ler (null) ou o conteúdo.
-function Bloco({ titulo, valor, buscando, falhou, children }) {
-  let corpo;
-  if (valor === undefined && buscando && !falhou) corpo = <div className="esq"><span /><span /><span /></div>;
-  else if (valor == null || falhou) corpo = <p className="sem-leitura">Não deu para ler este bloco.</p>;
-  else corpo = children(valor);
-  return (
-    <section className="bloco">
-      <h4>{titulo}</h4>
-      {corpo}
-    </section>
-  );
-}
 
 function Linha({ rotulo, children, destaque }) {
   return (
@@ -61,88 +28,42 @@ const entradaDe = (c) => {
   return /^\d+$/.test(String(g ?? "")) ? String(g) : null;
 };
 
-function ContasLigadas({ n, lista, comparar, excluir }) {
-  const [aberto, setAberto] = useState(false);
+function ContasLigadas({ n, lista, comparar, excluir, soLista, aberta = false }) {
+  const [aberto, setAberto] = useState(aberta);
   const itens = Array.isArray(lista) ? lista : [];
   const texto = (c) => (typeof c === "object" && c ? [c.conta ?? c.nick, c.steam, c.gc_id].filter(Boolean).join(" · ") : String(c));
+  const corpo = aberto && (
+    <ul className="simples">{itens.map((c, i) => {
+      const entrada = comparar && !excluir?.includes(entradaDe(c)) ? entradaDe(c) : null;
+      return (
+        <li key={i}>{texto(c)}
+          {entrada && <button className="mini texto" onClick={() => comparar(entrada)} title="Acrescentar esta conta à comparação">Comparar</button>}
+        </li>
+      );
+    })}</ul>
+  );
+  if (soLista) {
+    if (itens.length < 2) return null;     // só a própria conta: nada a mostrar
+    return (
+      <div className="ligadas">
+        <button className="mini texto" onClick={() => setAberto(!aberto)}>{aberto ? "ocultar contas ligadas" : `ver as ${itens.length} contas ligadas`}</button>
+        {corpo}
+      </div>
+    );
+  }
   return (
     <>
       {n ?? itens.length}
-      {itens.length > 0 && (
-        <button className="mini texto" onClick={() => setAberto(!aberto)}>{aberto ? "ocultar" : "ver"}</button>
-      )}
-      {aberto && <ul className="simples">{itens.map((c, i) => {
-        const entrada = comparar && !excluir?.includes(entradaDe(c)) ? entradaDe(c) : null;
-        return (
-          <li key={i}>{texto(c)}
-            {entrada && <button className="mini texto" onClick={() => comparar(entrada)} title="Acrescentar esta conta à comparação">Comparar</button>}
-          </li>
-        );
-      })}</ul>}
+      {itens.length > 0 && <button className="mini texto" onClick={() => setAberto(!aberto)}>{aberto ? "ocultar" : "ver"}</button>}
+      {corpo}
     </>
   );
 }
 
-function Emac({ e, igual, iguais, comparar, excluir }) {
-  return (
-    <dl>
-      <Linha rotulo="GC ID">{e.gc_id ?? "—"}{e.gc_id != null && <Copiar texto={e.gc_id} />}</Linha>
-      <Linha rotulo="Nick">{e.nick ?? "—"}</Linha>
-      <Linha rotulo="Level">{e.level ?? "—"}</Linha>
-      <Linha rotulo="Tipo de conta">{e.tipo_conta ?? "—"}</Linha>
-      <Linha rotulo="Último login">{quando(e.ultimo_login)}</Linha>
-      <Linha rotulo="Contas"><ContasLigadas n={e.n_contas} lista={e.contas} comparar={comparar} excluir={excluir} /></Linha>
-      <Linha rotulo="HWIDs">{e.n_hwids ?? "—"}</Linha>
-      <Linha rotulo="IPs">{e.n_ips ?? "—"}</Linha>
-      <Linha rotulo="RUID" destaque={igual}>
-        {e.system_uuid ? <><code>{e.system_uuid}</code><Copiar texto={e.system_uuid} /></> : "—"}
-        {iguais?.length > 0 && <span className="etiqueta bate" title="Mesmo RUID que estas contas">= {iguais.join(", ")}</span>}
-        
-      </Linha>
-    </dl>
-  );
-}
-
-function Lobby({ p, lidoEm }) {
-  const hora = typeof lidoEm === "string" && /^\d{2}:\d{2}:\d{2}$/.test(lidoEm) ? ` (lido às ${lidoEm})` : "";
-  const n = (v) => (v == null ? "—" : v);
-  return (
-    <>
-      <div className="numeros">
-        <div><b>{n(p.lobby_partidas)}</b><span>Partidas</span></div>
-        <div><b>{n(p.vitorias)}</b><span>Vitórias</span></div>
-        <div><b>{n(p.derrotas)}</b><span>Derrotas</span></div>
-      </div>
-      {p.em_partida === true && <p className="em-partida">Em partida agora{hora}</p>}
-      {p.em_partida === false && <p className="em-partida fora">Sem partida ao vivo segundo a GC{hora}</p>}
-      {p.em_partida !== true && p.em_partida !== false && <p className="em-partida nv">Em partida: não verificado</p>}
-    </>
-  );
-}
-
-function Meses({ porMes, meses, maximo }) {
-  if (!meses.length) return <p className="sem-leitura">Sem partidas registradas.</p>;
-  return (
-    <div className="meses">
-      {meses.map((m) => {
-        const v = porMes?.[m] ?? 0;
-        return (
-          <div className="mes" key={m} title={`${m}: ${v}`}>
-            <span className="mes-nome">{mesCurto(m)}</span>
-            <span className="barra"><i style={{ width: `${maximo ? Math.max(v ? 3 : 0, (v / maximo) * 100) : 0}%` }} /></span>
-            <span className="mes-n">{v}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-// Lista compacta: mostra poucas linhas de resumo; cada uma abre os detalhes; "ver todas" abre o resto.
 function ListaCompacta({ itens, resumo, detalhes, vazio, limite = 3 }) {
   const [todas, setTodas] = useState(false);
   const [abertos, setAbertos] = useState({});
-  if (!itens.length) return <p className="sem-leitura">{vazio}</p>;
+  if (!itens.length) return <p className="vazio-suave">{vazio}</p>;
   const mostrados = todas ? itens : itens.slice(0, limite);
   return (
     <div className="compacta">
@@ -166,91 +87,104 @@ const resumoPunicao = (p) =>
   Object.values(p || {}).filter((v) => v !== null && v !== undefined && v !== "" && typeof v !== "object")
     .slice(0, 4).map(valorTexto).join(" · ") || "—";
 
-function Admin({ a, meses, maximo }) {
-  const obs = Array.isArray(a.observacoes) ? a.observacoes : [];
-  const pun = Array.isArray(a.punicoes) ? a.punicoes : [];
+// Detalhes que não cabem na tabela: contas ligadas, punições, observações e erro de leitura do Admin. Só aparecem as
+// contas que têm algo a mostrar; sem nada, uma linha só (nada de cartão vazio).
+function Detalhes({ letras, steams, contas, buscando, aoComparar, aoReler }) {
+  const blocos = letras.map((L) => {
+    const c = contas[L];
+    const e = c?.emac;
+    const a = c?.admin;
+    const pun = Array.isArray(a?.punicoes) ? a.punicoes : [];
+    const obs = Array.isArray(a?.observacoes) ? a.observacoes : [];
+    const ligadas = !!e && Array.isArray(e.contas) && e.contas.length > 1;
+    const adminFalhou = !buscando && !!c && (a == null || (Array.isArray(c.falhas) && c.falhas.includes("admin")));
+    return { L, e, pun, obs, ligadas, adminFalhou, tem: ligadas || pun.length > 0 || obs.length > 0 || adminFalhou };
+  }).filter((b) => b.tem);
+  if (!blocos.length) return <p className="vazio-suave detalhes-vazio">Nenhuma punição, observação ou conta ligada para detalhar.</p>;
+  return (
+    <div className="detalhes-grade">
+      {blocos.map((b) => (
+        <section className="detalhe-conta" key={b.L}>
+          <h4><span className="lado mini-lado">{b.L}</span>{b.e?.nick || `Conta ${b.L}`}</h4>
+          {b.adminFalhou && (
+            <p className="sem-leitura">Não deu para ler o Admin GC desta conta. Tente o botão Reler.
+              {aoReler && <> <button type="button" className="mini texto" disabled={buscando} onClick={() => aoReler(b.L)}>Reler só esta conta</button></>}
+            </p>
+          )}
+          {b.ligadas && (
+            <>
+              <h5>Contas ligadas <span className="cont">{b.e.contas.length}</span></h5>
+              <ContasLigadas n={b.e.n_contas} lista={b.e.contas} soLista aberta excluir={steams}
+                             comparar={aoComparar ? (entrada) => aoComparar(entrada, steams) : null} />
+            </>
+          )}
+          {b.pun.length > 0 && (
+            <>
+              <h5>Punições <span className="cont">{b.pun.length}</span></h5>
+              <ListaCompacta itens={b.pun} vazio="" resumo={resumoPunicao}
+                detalhes={(p) => <dl>{Object.entries(p).map(([k, v]) => <Linha key={k} rotulo={rotuloCampo(k)}>{valorTexto(v)}</Linha>)}</dl>} />
+            </>
+          )}
+          {b.obs.length > 0 && (
+            <>
+              <h5>Observações <span className="cont">{b.obs.length}</span></h5>
+              <ListaCompacta itens={b.obs} vazio=""
+                resumo={(o) => <>{o.data ? <em>{quando(o.data)}</em> : null} {o.texto}</>}
+                detalhes={(o) => <p className="texto-cheio">{o.texto}{o.data ? <small>{quando(o.data)}</small> : null}</p>} />
+            </>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const SECOES = [["sec-comparacao", "Contas"], ["sec-sinais", "Sinais"], ["sec-partidas", "Partidas"], ["sec-detalhes", "Detalhes"], ["sec-decisao", "Decisão"]];
+const irPara = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+// Tudo que depende do par aberto e do cruzamento das partidas. Recriado a cada par (key): nada de um par aparece em outro.
+function Analise({ par, letras, steams, contas, buscando, todasLidas, aoSemSessao, aoComparar, aoReler }) {
+  const cruz = useCruzar(steams, aoSemSessao);
+  const podeCruzar = todasLidas && letras.every((L) => contas[L]?.emac?.gc_id != null) && !buscando;
+  const motivo = buscando ? "Espere a leitura das contas terminar." : "Precisa do GC ID de todas as contas (EMAC lido).";
+  const sinais = montarSinais({ par, letras, steams, contas, cruz: cruz.estado, podeCruzar, motivo });
   return (
     <>
-      <h5>Partidas por mês</h5>
-      <Meses porMes={a.partidas_por_mes} meses={meses} maximo={maximo} />
-      <h5>Punições ({pun.length})</h5>
-      <ListaCompacta itens={pun} vazio="Nenhuma punição." resumo={resumoPunicao}
-        detalhes={(p) => (
-          <dl>{Object.entries(p).map(([k, v]) => <Linha key={k} rotulo={rotuloCampo(k)}>{valorTexto(v)}</Linha>)}</dl>
-        )} />
-      <h5>Observações ({obs.length})</h5>
-      <ListaCompacta itens={obs} vazio="Nenhuma observação."
-        resumo={(o) => <>{o.data ? <em>{quando(o.data)}</em> : null} {o.texto}</>}
-        detalhes={(o) => <p className="texto-cheio">{o.texto}{o.data ? <small>{quando(o.data)}</small> : null}</p>} />
+      <section id="sec-comparacao" className="secao primeira">
+        <Comparativo letras={letras} steams={steams} contas={contas} buscando={buscando} aoReler={aoReler} />
+      </section>
+      <section id="sec-sinais" className="secao"><Sinais sinais={sinais} aoCruzar={cruz.iniciar} /></section>
+      <section id="sec-partidas" className="secao">
+        <h3 className="secao-titulo">Partidas: jogam juntos?</h3>
+        <Cruzamento estado={cruz.estado} iniciar={cruz.iniciar} podeCruzar={podeCruzar} motivo={motivo} />
+      </section>
+      <section id="sec-detalhes" className="secao">
+        <h3 className="secao-titulo">Contas ligadas, punições e observações</h3>
+        <Detalhes letras={letras} steams={steams} contas={contas} buscando={buscando} aoComparar={aoComparar} aoReler={aoReler} />
+      </section>
     </>
   );
 }
 
-function Conta({ lado, steam, steamsQuadro, conta, buscando, igualRuid, iguais, meses, maximo, loginEmTabela, reservaBanner, aoComparar }) {
-  const e = conta?.emac;
-  const banido = conta?.admin?.banido === true;
-  const falhas = Array.isArray(conta?.falhas) ? conta.falhas : [];
-  return (
-    <article className={banido ? "conta-quadro banida" : "conta-quadro"}>
-      {!banido && reservaBanner && <div className="banido-vazio" />}
-      {banido && (
-        <div className="banido">
-          <strong>JÁ BANIDO</strong>
-          {conta.admin.motivo_ban && <span>{conta.admin.motivo_ban}</span>}
-        </div>
-      )}
-      <header>
-        <span className="lado">{lado}</span>
-        <div className="id">
-          <div className="steam-linha">
-            <b>{e?.nick ?? "Conta " + lado}</b>
-            {e?.level != null && <span className="etiqueta">lvl {e.level}</span>}
-          </div>
-          <div className="muted pequeno">{steam ?? "achando a conta..."}{steam && <Copiar texto={steam} />}{loginEmTabela ? ` · login ${dataHora(loginEmTabela)}` : ""}</div>
-        </div>
-      </header>
-      <nav className="links">
-        <Link href={steam ? emac(steam) : null} vazio="Conta ainda não encontrada">EMAC</Link>
-        <Link href={urlGc(e?.gc_id)} vazio="Sem GC ID: o EMAC não foi lido">Perfil GC</Link>
-        <Link href={urlAdminGc(e?.gc_id)} vazio="Sem GC ID: o EMAC não foi lido">Admin GC</Link>
-      </nav>
-
-      <Bloco titulo="EMAC" valor={conta?.emac} buscando={buscando} falhou={falhas.includes("emac")}>{(v) => <Emac e={v} igual={igualRuid} iguais={iguais} excluir={steamsQuadro}
-        comparar={aoComparar ? (entrada) => aoComparar(entrada, steamsQuadro) : null} />}</Bloco>
-      <Bloco titulo="Lobby" valor={conta?.perfil_publico} buscando={buscando} falhou={falhas.includes("perfil_publico")}>{(v) => <Lobby p={v} lidoEm={conta?.lido_em} />}</Bloco>
-      {conta?.admin == null || falhas.includes("admin")
-        ? <Bloco titulo="Admin GC" valor={conta?.admin} buscando={buscando} falhou={falhas.includes("admin")}>{() => null}</Bloco>
-        : <section className="bloco"><h4>Admin GC</h4><Admin a={conta.admin} meses={meses} maximo={maximo} /></section>}
-    </article>
-  );
-}
-
-export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao, aoComparar }) {
+export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao, aoComparar, nav, aoDecidido }) {
   const contas = leitura?.contas || {};
   const buscando = leitura?.estado === "buscando";
+  const [modal, setModal] = useState(null);     // decisão aberta no pop-up de punição (ou null)
   // Par da lista: sempre A e B. Comparar contas: de 2 a 6, na ordem das entradas.
   const letras = par?.comparar ? LETRAS.slice(0, par.entradas.length) : ["A", "B"];
   const steams = par?.comparar ? letras.map((_, i) => par.steams?.[i] ?? null) : [par?.steam_a ?? null, par?.steam_b ?? null];
-  const grupos = useMemo(() => gruposRuid(letras, leitura?.contas), [letras.length, leitura?.contas]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {      // a lista de pares passa a mostrar o nick das contas já lidas (só em memória)
+    letras.forEach((L, i) => lembrarNick(steams[i], leitura?.contas?.[L]?.emac?.nick));
+  }, [leitura?.contas]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const grupos = useMemo(() => gruposRuidReais(letras, leitura?.contas), [letras.length, leitura?.contas]);   // eslint-disable-line react-hooks/exhaustive-deps
   // hora real da leitura, vinda do servidor (a mais antiga entre as contas); sem ela, a hora em que a página recebeu
   const horas = letras.map((L) => contas[L]?.lido_em).filter((h) => typeof h === "string" && /^\d{2}:\d{2}:\d{2}$/.test(h)).sort();
   const lidoAs = horas[0] || leitura?.lidoEm?.toLocaleTimeString("pt-BR");
-  const algumBanido = letras.some((L) => contas[L]?.admin?.banido === true);
-
-  const { meses, maximo } = useMemo(() => {
-    const todos = new Set();
-    let max = 0;
-    for (const L of letras) {
-      const pm = leitura?.contas?.[L]?.admin?.partidas_por_mes;
-      if (pm) for (const [m, v] of Object.entries(pm)) { todos.add(m); max = Math.max(max, Number(v) || 0); }
-    }
-    return { meses: [...todos].sort().reverse().slice(0, 12), maximo: max };
-  }, [letras.length, leitura?.contas]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!par) {
     return (
       <aside className="detalhe cartao vazio">
-        <p>Use ↑ ↓ e Enter, ou clique num par, para ver as duas contas aqui.</p>
+        <p>Use ↑ ↓ e Enter, ou clique num par, para ver as contas aqui.</p>
       </aside>
     );
   }
@@ -260,26 +194,50 @@ export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao, ao
     ? grupos.map((g) => (letras.length === 2 ? "Mesmo RUID" : `RUID igual: ${g.join(" = ")}`))
     : [todosRuid ? "RUIDs diferentes" : buscando ? "RUID: lendo..." : "RUID não disponível"];
   const todasLidas = steams.every(Boolean);
-  const varias = letras.length > 2;
+  // os Steams que ESTA aba leu (o Comparar contas com ID da GC só os conhece depois da leitura)
+  const steamsDaAba = Array.isArray(leitura?.steams) && leitura.steams.length === letras.length && leitura.steams.every(Boolean)
+    ? leitura.steams : steams;
+  // decidir só com TODAS as contas lidas (EMAC): na dúvida não há o que decidir
+  const podeDecidir = todasLidas && leitura?.estado === "pronto" && letras.every((L) => contas[L]?.emac);
+  const motivoDecisao = buscando ? "Espere a leitura das contas terminar." : "Precisa de todas as contas lidas (EMAC) para decidir.";
+  const titulo = letras.map((L) => contas[L]?.emac?.nick || `Conta ${L}`);
 
   return (
     <aside className="detalhe cartao">
-      <div className="detalhe-topo">
-        <h2>{par.comparar ? "Comparar contas" : `Par #${par.id ?? "—"}`}</h2>
-        <div className="sinais">
-          {selosRuid.map((t) => <span key={t} className={grupos.length ? "selo sim" : "selo nao"}>{t}</span>)}
-          {!par.comparar && <span className={par.mesmo_hwid ? "selo sim" : "selo nao"}>HWID {par.mesmo_hwid ? "igual" : "diferente"}</span>}
-          {!par.comparar && <span className={par.mesmo_ip ? "selo sim" : "selo nao"}>IP {par.mesmo_ip ? "igual" : "diferente"}</span>}
+      <header className="quadro-topo">
+        <div className="quadro-linha">
+          {nav && (
+            <div className="nav-par">
+              <button className="nav-lista" onClick={nav.abrirLista} title="Mostrar a lista de pares">☰ <span>Pares</span></button>
+              <button className="nav-seta" disabled={!nav.anterior} onClick={nav.anterior} title="Par anterior (←)">‹</button>
+              <span className="nav-pos">{nav.indice + 1} <small>de {nav.total}</small></span>
+              <button className="nav-seta" disabled={!nav.proximo} onClick={nav.proximo} title="Próximo par (→)">›</button>
+            </div>
+          )}
+          <h2 title={par.comparar ? undefined : `Par nº ${par.id ?? "—"} no EMAC`}>
+            {titulo.map((t, i) => <React.Fragment key={i}>{i > 0 && <span className="vs">×</span>}<span className="nick-titulo">{t}</span></React.Fragment>)}
+          </h2>
+          <div className="quadro-acoes">
+            <button className="botao secundario pequeno" disabled={buscando} onClick={() => repetir(true)}
+                    title="Lê de novo, ignorando os dados guardados pelo app">{buscando ? "Lendo..." : "Reler"}</button>
+            <button className="mini fechar" onClick={fechar} title="Fechar (Esc)">✕</button>
+          </div>
         </div>
-        <button className="mini" onClick={fechar} title="Fechar (Esc)">✕</button>
-      </div>
-      {!par.comparar && <p className="muted pequeno">Similaridade {par.similaridade?.toFixed(6) ?? "—"} · criado em {dataHora(par.criado_em)}</p>}
-
-      <p className="leitura muted pequeno">
-        {buscando ? "Lendo..." : leitura?.lidoEm ? `Lido às ${lidoAs}` : "Não lido"}
-        <button className="botao secundario pequeno" disabled={buscando} onClick={() => repetir(true)}
-                title="Lê de novo, ignorando os dados guardados pelo app">Reler</button>
-      </p>
+        <div className="quadro-sub">
+          <span className="sinais">
+            {selosRuid.map((t) => <span key={t} className={grupos.length ? "selo sim" : "selo nao"}>{t}</span>)}
+            {!par.comparar && <span className={par.mesmo_hwid ? "selo sim" : "selo nao"}>HWID {par.mesmo_hwid ? "igual" : "diferente"}</span>}
+            {!par.comparar && <span className={par.mesmo_ip ? "selo sim" : "selo nao"}>IP {par.mesmo_ip ? "igual" : "diferente"}</span>}
+          </span>
+          <span className="muted">
+            {!par.comparar && <>Par nº {par.id ?? "—"} no EMAC · voz {par.similaridade?.toFixed(3) ?? "—"} · apareceu em {dataHora(par.criado_em)} · </>}
+            {buscando ? "lendo as contas..." : leitura?.lidoEm ? `lido às ${lidoAs}` : "não lido"}
+          </span>
+        </div>
+        <nav className="secoes" aria-label="Seções do quadro">
+          {SECOES.map(([id, rotulo]) => <button key={id} type="button" onClick={() => irPara(id)}>{rotulo}</button>)}
+        </nav>
+      </header>
 
       {leitura?.estado === "erro" && (
         <p className="status erro">
@@ -289,31 +247,31 @@ export default function Detalhe({ par, leitura, repetir, fechar, aoSemSessao, ao
       )}
       {buscando && leitura.mensagem && <p className="status"><span className="girando" />{leitura.mensagem}</p>}
 
-      <div className={varias ? "contas-rolagem" : undefined}>
-        <div className={varias ? "contas-quadro varias" : "contas-quadro"}
-             style={varias ? { gridTemplateColumns: `repeat(${letras.length}, minmax(300px, 1fr))` } : undefined}>
-          {letras.map((L, i) => {
-            const g = grupos.find((x) => x.includes(L));
-            return (
-              <Conta key={L} lado={L} steam={steams[i]} steamsQuadro={steams} conta={contas[L]} buscando={buscando}
-                     igualRuid={!!g} iguais={g ? g.filter((x) => x !== L) : []} meses={meses} maximo={maximo}
-                     loginEmTabela={par.comparar ? null : [par.login_a, par.login_b][i]} reservaBanner={algumBanido}
-                     aoComparar={todasLidas && letras.length < LETRAS.length ? aoComparar : null} />
-            );
-          })}
+      <Analise key={par.id ?? steams.join("-")} par={par} letras={letras} steams={steams} contas={contas} buscando={buscando}
+               todasLidas={todasLidas} aoSemSessao={aoSemSessao}
+               aoComparar={todasLidas && letras.length < LETRAS.length ? aoComparar : null}
+               aoReler={(L) => repetir([L])} />
+
+      <footer id="sec-decisao" className="decisao secao">
+        <h3 className="secao-titulo">Decisão</h3>
+        <div className="decisao-botoes">
+          <button className="botao perigo" disabled={!podeDecidir} onClick={() => setModal("punir_principal")}
+                  title={podeDecidir ? "Banir o smurf e punir a principal" : motivoDecisao}>Punir a principal</button>
+          <button className="botao secundario" disabled={!podeDecidir} onClick={() => setModal("sem_punir_principal")}
+                  title={podeDecidir ? "Banir o smurf; a principal só recebe uma observação" : motivoDecisao}>Sem punir a principal</button>
+          <button className="botao secundario" disabled={!podeDecidir} onClick={() => setModal("nao_punir")}
+                  title={podeDecidir ? "Não punir nenhuma conta" : motivoDecisao}>Não punir</button>
+          <span className="muted pequeno">{podeDecidir ? "Antes de punir, um pop-up mostra o resumo e pede a sua confirmação." : motivoDecisao}</span>
         </div>
-      </div>
-
-      <Cruzamento key={par.id ?? steams.join("-")} steams={steams} aoSemSessao={aoSemSessao}
-                  podeCruzar={todasLidas && letras.every((L) => contas[L]?.emac?.gc_id != null) && !buscando}
-                  motivo={buscando ? "Espere a leitura das contas terminar." : "Precisa do GC ID de todas as contas (EMAC lido)."} />
-
-      {!par.comparar && <footer className="decisao">
-        <button className="botao secundario" disabled title="Fase 3: a decisão será confirmada no app">Punir a principal</button>
-        <button className="botao secundario" disabled title="Fase 3: a decisão será confirmada no app">Sem punir a principal</button>
-        <button className="botao secundario" disabled title="Fase 3: a decisão será confirmada no app">Não punir</button>
-        <span className="muted pequeno">A decisão será confirmada no app; esta página não pune.</span>
-      </footer>}
+      </footer>
+      {modal && (
+        <Punicao decisao={modal} letras={letras} steams={steamsDaAba} contas={contas} aoSemSessao={aoSemSessao}
+                 aoFechar={(executou, decidido) => {
+                   setModal(null);
+                   if (decidido && !par.comparar && aoDecidido) aoDecidido(par);      // veredito dado: o par sai da lista
+                   else if (executou) repetir(true);
+                 }} />
+      )}
     </aside>
   );
 }
