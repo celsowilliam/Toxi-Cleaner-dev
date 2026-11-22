@@ -438,3 +438,51 @@ def test_sensor_da_pagina_pega_a_acao_se_a_prova_de_alvo_for_tirada(monkeypatch,
     """Prova de que o teste acima não é cego: sem `_url_e_do_alvo` (a proteção), o mesmo cenário faz o robô mexer na página."""
     pg, _ = _executa(monkeypatch, acao, protecao=False)
     assert pg.tentativas, nome
+
+
+# ------------------------------------------------------------------ placar_corrigir: toda correção fica em auditoria_equipe
+def _sql_placar_corrigir():
+    base = os.path.normpath(os.path.join(AQUI, "..", "..", "docs", "core", "migrations", "0005_placar_corrigir.sql"))
+    with open(base, encoding="utf-8") as f:
+        sql = f.read()
+    i = sql.index("create or replace function public.placar_corrigir")
+    return sql[i:sql.index("end $$;", i)]
+
+
+def _auditoria_ok(corpo):
+    """A função lê o valor ANTIGO (com trava de linha), grava o novo e só então registra em auditoria_equipe, antes do retorno."""
+    try:
+        i_le = corpo.index("for update")
+        i_grava = corpo.index("insert into public.placar_dia")
+        i_aud = corpo.index("insert into public.auditoria_equipe")
+        i_ok = corpo.rindex("'ok', true")
+    except ValueError:
+        return False
+    registro = corpo[i_aud:i_ok]
+    return (i_le < i_grava < i_aud < i_ok and "'placar_corrigir'" in registro
+            and all(f"'{k}'" in registro for k in ("gcid", "nome", "dia", "de", "para", "diminuiu"))
+            and "p_codigo" not in registro)
+
+
+def test_placar_corrigir_grava_auditoria_com_quem_gcid_de_para_e_quando():
+    corpo = _sql_placar_corrigir()
+    assert _auditoria_ok(corpo)
+    assert "alter table" not in corpo.lower() and "drop " not in corpo.lower()
+
+
+def test_checagem_da_auditoria_reprova_a_funcao_sem_o_registro():
+    corpo = _sql_placar_corrigir()
+    sem = corpo[:corpo.index("insert into public.auditoria_equipe")] + corpo[corpo.rindex("return jsonb_build_object('ok', true"):]
+    assert not _auditoria_ok(sem)
+    assert not _auditoria_ok(corpo.replace("for update", ""))
+    assert not _auditoria_ok(corpo.replace("'diminuiu'", "'x'"))
+
+
+def test_cliente_nao_manda_o_valor_antigo_nem_o_codigo_na_correcao():
+    """O 'de' vem do servidor (o que estava na linha), não de quem corrige: o cliente manda só o dia e o novo valor."""
+    from toxigarga_core.history.equipe import ClienteEquipe
+    chamadas = []
+    cli = ClienteEquipe.__new__(ClienteEquipe)
+    cli._rpc = lambda nome, admin=True, **k: chamadas.append((nome, k)) or {"smurfs": 1, "principais": 2}
+    assert cli.placar_corrigir("2026-11-22", 1, 2) == {"smurfs": 1, "principais": 2}
+    assert chamadas == [("placar_corrigir", {"p_dia": "2026-11-22", "p_smurfs": 1, "p_principais": 2})]

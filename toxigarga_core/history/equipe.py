@@ -135,6 +135,11 @@ class ClienteEquipe:
         r = self._rpc("placar_registrar", p_dia=_iso(dia), p_smurfs=int(smurfs), p_principais=int(principais))
         return {"smurfs": int(r["smurfs"]), "principais": int(r["principais"])}
 
+    def placar_corrigir(self, dia, smurfs: int, principais: int) -> Dict[str, int]:
+        """Correção MANUAL do dia deste admin: define o valor (pode diminuir). Precisa da migration 0005."""
+        r = self._rpc("placar_corrigir", p_dia=_iso(dia), p_smurfs=int(smurfs), p_principais=int(principais))
+        return {"smurfs": int(r["smurfs"]), "principais": int(r["principais"])}
+
     def placar_importar(self, linhas: Iterable[Mapping[str, Any]]) -> int:
         """Importação única do placar local antigo: [{dia, smurfs, principais}] de dias anteriores a hoje."""
         return int(self._rpc("placar_importar", p_linhas=list(linhas)).get("importadas", 0))
