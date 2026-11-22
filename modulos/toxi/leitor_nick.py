@@ -30,7 +30,9 @@ class _Sessao:
 def _abrir_real():
     from modulos.garga import core   # perfil logado e o lock "uma automação por vez"
 
-    if not core._lock_navegador.acquire(blocking=False):
+    from toxigarga_core.seguranca.perfil_lock import ReservaPerfil   # vai sempre no exe
+    reserva = ReservaPerfil(core.SESSAO_PATH, lock_local=core._lock_navegador)
+    if not reserva.adquirir(0):     # sem espera: perfil ocupado por OUTRO processo (Clássico, app novo) = falha fechada
         raise LeituraIndisponivel("navegador do Garga em uso")
     pw = ctx = None
     try:
@@ -49,7 +51,7 @@ def _abrir_real():
                 fechar and fechar()
             except Exception:
                 pass
-        core._lock_navegador.release()
+        reserva.liberar()
         raise
 
     def fechar():
@@ -61,7 +63,7 @@ def _abrir_real():
             pw.stop()
         except Exception:
             pass
-        core._lock_navegador.release()
+        reserva.liberar()
 
     return _Sessao(pagina, fechar)
 

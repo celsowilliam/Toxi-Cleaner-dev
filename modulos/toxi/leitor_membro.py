@@ -58,7 +58,9 @@ def buscar(jid):
     """Leitura real, em contexto próprio e fora do robô. Chamado em segundo plano, uma por vez."""
     from modulos.garga import core   # perfil logado do Garga e o lock "uma automação por vez"
 
-    if not core._lock_navegador.acquire(blocking=False):
+    from toxigarga_core.seguranca.perfil_lock import ReservaPerfil   # vai sempre no exe
+    reserva = ReservaPerfil(core.SESSAO_PATH, lock_local=core._lock_navegador)
+    if not reserva.adquirir(0):     # sem espera: perfil ocupado por OUTRO processo = falha fechada, nada é aberto
         raise LeituraIndisponivel("navegador do Garga em uso")
     try:
         from playwright.sync_api import sync_playwright
@@ -72,4 +74,4 @@ def buscar(jid):
             finally:
                 ctx.close()
     finally:
-        core._lock_navegador.release()
+        reserva.liberar()
