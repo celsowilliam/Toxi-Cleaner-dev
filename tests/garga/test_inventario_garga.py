@@ -360,3 +360,81 @@ def test_checagem_de_privacidade_pega_dado_real(monkeypatch):
     texto = str(_achados_de_privacidade())
     for tipo in ("numero 7+ digitos", "link de partida real", "link Steam real", "e-mail real", "marca de periférico"):
         assert tipo in texto
+
+
+# ------------------------------------------------------------------ caso 186184 no Playwright (motor do Garga): cada ação real
+# Pedido do Cyber: a proteção "só age na página do alvo; na dúvida, para sem gravar" precisa de teste em CADA caminho de ação real.
+# Já cobertos em tests/garga/test_alvo_certo.py:
+#   - gravar o resultado no CX: `GargaEnforcer._salvar_resultado` (test_resultado_nao_grava_na_pagina_de_outro_report,
+#     test_resultado_nao_grava_se_a_pagina_nao_mostra_o_numero, test_resultado_nao_clica_em_salvar_se_a_pagina_mudou_depois_de_preencher,
+#     test_confirmacao_nao_vale_na_pagina_de_outro_report): o cabeçalho "ANALISANDO REPORT ID n" tem de ser o pedido;
+#   - o ID inteiro na URL: `core._url_e_do_alvo` / `GargaEnforcer._ir_para`;
+#   - o Steam que o EMAC mostra: `_resolver_ids_steam`;
+#   - marcar Sim/Não no EMAC: test_painel_smurf_agilidade.py (`categorizar.marcar_na_pagina`: linha única com os dois Steam e botão exato).
+# Aqui entram os caminhos que só tinham a prova indireta: banir, desbanir, alertar (mensagem), observação e punir (cartão).
+class _PaginaQueCaiEmOutroJogador:
+    """Página que, apesar do pedido, termina no perfil de OUTRO jogador (ID que começa igual). Anota tudo que o robô tentar
+    fazer nela (localizar, clicar, preencher, executar script): o esperado é não anotar nada."""
+
+    def __init__(self, url):
+        self.url, self.tentativas = url, []
+
+    def goto(self, *a, **k):
+        pass
+
+    def wait_for_timeout(self, ms):
+        pass
+
+    def __getattr__(self, nome):
+        def anota(*a, **k):
+            self.tentativas.append(nome)
+            return self
+        return anota
+
+
+_ACOES_REAIS = [
+    ("desbanir", {"tipo": "desbanir"}),
+    ("ban", {"tipo": "ban", "motivo": "x", "nota": "x"}),
+    ("mensagem", {"tipo": "mensagem", "assunto": "x", "texto": "x"}),
+    ("observacao", {"tipo": "observacao", "texto": "x"}),
+    ("punicao", {"tipo": "cartao", "motivo": "x", "nota": "x", "nivel": "2"}),
+]
+
+
+def _motor_inventario():
+    import queue
+    import threading
+    return core.GargaEnforcer(modo=core.MODO_SMURF, main_id="9000000", smurfs_ids=[], obs_principal="", obs_smurfs="",
+                              admin_id="1", nivel_punicao="2 (x)", main_inativa=False, fila_eventos=queue.Queue(),
+                              evento_login=threading.Event(), invisivel=False)
+
+
+def _executa(monkeypatch, acao, protecao=True):
+    m = _motor_inventario()
+    pg = _PaginaQueCaiEmOutroJogador("https://gamersclub.com.br/player/90000009")      # alvo é 9000000: ID parecido, outra pessoa
+    monkeypatch.setattr(m, "_pagina", lambda: pg)
+    monkeypatch.setattr(core, "_estado_sync", lambda p: ("jogador", "perfil", ""))
+    if not protecao:
+        monkeypatch.setattr(core, "_url_e_do_alvo", lambda *a, **k: True)
+    info = {"registro": "Smurf", "status": "Banida", "historico": False, "conta": "smurf", "acao": acao["tipo"]}
+    try:
+        resultado = m._executar_alvo("9000000", [acao], info, 1, 1)
+    except Exception as e:
+        resultado = ("excecao", type(e).__name__)
+    return pg, resultado
+
+
+@pytest.mark.parametrize("nome,acao", _ACOES_REAIS)
+def test_acao_real_nao_toca_na_pagina_de_outro_jogador(monkeypatch, nome, acao):
+    """Caso 186184 no motor Playwright: o robô é mandado ao jogador 9000000 e a página termina no 90000009. Em NENHUM caminho de
+    ação real (banir, desbanir, alertar, observação, punir) ele pode localizar, clicar ou preencher algo, nem dar a ação por feita."""
+    pg, resultado = _executa(monkeypatch, acao)
+    assert pg.tentativas == [], (nome, pg.tentativas)
+    assert resultado is not None and resultado[0] == "falhou"      # parou: não registrou, não contou como feito
+
+
+@pytest.mark.parametrize("nome,acao", _ACOES_REAIS)
+def test_sensor_da_pagina_pega_a_acao_se_a_prova_de_alvo_for_tirada(monkeypatch, nome, acao):
+    """Prova de que o teste acima não é cego: sem `_url_e_do_alvo` (a proteção), o mesmo cenário faz o robô mexer na página."""
+    pg, _ = _executa(monkeypatch, acao, protecao=False)
+    assert pg.tentativas, nome
