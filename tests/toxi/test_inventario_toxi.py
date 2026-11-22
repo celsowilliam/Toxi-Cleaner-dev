@@ -1,5 +1,6 @@
 """Testes do INVENTARIO_ANTES_DE_COMECAR.md que faltavam na área da Toxi (modulos/toxi). Sem rede, sem navegador."""
 import pytest
+from types import SimpleNamespace
 
 from modulos.toxi.analise_painel import papel_no_devolver
 from modulos.toxi.bot import rp
@@ -84,3 +85,31 @@ def test_html_real_jogador_tem_motivo_torneio_e_partida_do_cheater():
     assert {"tournament", "cheater"} <= valores
     assert {v for v, _ in rp.MOTIVOS_JOGADOR} <= valores | {""}
     assert "tournament_id" in _fixture("jogador_anon_rp.html") and "match_id" in _fixture("jogador_anon_rp.html")
+
+
+class _CorpoSemClique:
+    """Navegador falso: a página mostra o texto `corpo`; guarda todo script executado (um clique seria registrado)."""
+
+    def __init__(self, corpo):
+        self.corpo = corpo
+        self.scripts = []
+
+    def find_element(self, by, valor):
+        return SimpleNamespace(text=self.corpo)
+
+    def execute_script(self, script, *args):
+        self.scripts.append(script)
+        return None
+
+
+@pytest.mark.parametrize("corpo", ["Resultado do report sem cabeçalho", "ANALISANDO REPORT ID 186184\nOutro texto"])
+def test_inventario_item_7_marcar_nao_grava_se_a_pagina_nao_prova_o_report(corpo):
+    """Inventário item 7 - 186184 (origem: GC volta ao histórico depois de Salvar). Com o número do report pedido,
+    `marcar_como_invalido` confere o cabeçalho ANTES de qualquer clique: sem cabeçalho ou com outro número, levanta
+    ReportTrocado e não clica em nada. Sem a proteção, o robô preencheria e salvaria no report da página aberta."""
+    from modulos.toxi.bot import actions, scraper
+    d = _CorpoSemClique(corpo)
+    config = {"resultado_invalido_texto_opcao": "Inválido", "comentario_staff_template": "Staff {inicial}"}
+    with pytest.raises(scraper.ReportTrocado):
+        actions.marcar_como_invalido(d, config, "C", True, eh_hack=True, motivo="Link inválido", report_id="186196")
+    assert d.scripts == []
