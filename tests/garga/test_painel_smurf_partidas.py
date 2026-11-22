@@ -372,3 +372,18 @@ def test_do_json_cru_ao_cruzamento():
     b = partidas.ler_partidas(Pagina({base_b: _resp([_item(2, "05/11/2026 20:46", "2026-11-05 21:20:00")])}), "222222", hoje=HOJE)
     r = partidas.cruzar(a, b)
     assert r["sobrepostas"] == [] and [(s["de"], s["intervalo_min"]) for s in r["sequencias"]] == [("A", 5.5)]
+
+
+def test_regras_do_texto_do_painel_batem_com_as_do_servidor():
+    """O painel explica "até 10 min" e "1 min" no sinal 'Jogam juntos?': esses números vêm de cruzamento.js e têm de ser
+    os mesmos da regra que o servidor aplica (partidas.cruzar)."""
+    import inspect
+    import re
+    from pathlib import Path
+    from modulos.garga.painel_smurf import partidas
+    padrao = inspect.signature(partidas.cruzar).parameters
+    fonte = Path("web/painel-smurf/src/cruzamento.js").read_text(encoding="utf-8")
+    achado = re.search(r"REGRA_CRUZAMENTO\s*=\s*\{\s*janelaTrocaMin:\s*(\d+),\s*margemMin:\s*(\d+)\s*\}", fonte)
+    assert achado, "REGRA_CRUZAMENTO sumiu de cruzamento.js"
+    assert int(achado[1]) == padrao["janela_seq_min"].default
+    assert int(achado[2]) == padrao["margem_min"].default

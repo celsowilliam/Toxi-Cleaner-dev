@@ -164,6 +164,52 @@ def test_reler_chega_ao_leitor(painel_par):
     assert criados == [True, False]
 
 
+def test_reler_so_uma_conta_le_so_essa_e_deixa_as_outras_no_cache():
+    C = "76561198000000001"
+    lidas = []
+    ler = _ler_conta_contando(lidas)
+    leitor_par.ler_par(lambda: "p", ler, None, [A, B, C], leitor_par.EstadoPar())
+    assert lidas == [A, B, C]
+    estado = leitor_par.EstadoPar()
+    leitor_par.ler_par(lambda: "p", ler, None, [A, B, C], estado, reler=frozenset({"B"}))
+    assert lidas == [A, B, C, B]                                   # só a B foi lida de novo
+    assert sorted(estado.foto()["contas"]) == ["A", "B", "C"]      # as três aparecem na tela
+    leitor_par.ler_par(lambda: "p", ler, None, [A, B, C], leitor_par.EstadoPar(), reler=True)
+    assert lidas == [A, B, C, B, A, B, C]                          # reler: true continua lendo todas
+    leitor_par.ler_par(lambda: "p", ler, None, [A, B, C], leitor_par.EstadoPar(), reler=frozenset())
+    assert lidas == [A, B, C, B, A, B, C]                          # conjunto vazio não lê nada de novo
+
+
+def test_pedido_reler_so_aceita_true_ou_letras_das_contas_lidas():
+    assert leitor_par.pedido_reler({}, 3) is False
+    assert leitor_par.pedido_reler({"reler": True}, 3) is True
+    assert leitor_par.pedido_reler({"reler": "sim"}, 3) is False
+    assert leitor_par.pedido_reler({"reler_contas": ["B", "C"]}, 3) == frozenset({"B", "C"})
+    assert leitor_par.pedido_reler({"reler": True, "reler_contas": ["Z"]}, 3) is True   # true vale para todas
+    for ruim in (["D"], [], "B", ["BB"], [1], ["a"], ["A"] * 7):
+        with pytest.raises(ValueError):
+            leitor_par.pedido_reler({"reler_contas": ruim}, 3)
+
+
+def test_reler_contas_chega_ao_leitor_e_letra_invalida_da_400(painel_par):
+    criados = []
+
+    class Leitor(LeitorFalso):
+        def __init__(self, pid, contas, estado, invisivel=True, reler=False):
+            criados.append(reler)
+            self.estado = estado
+
+        def start(self):
+            self.estado.atualizar(estado="pronto")
+    painel_par.criar_leitor = Leitor
+    sessao = _logar(painel_par)
+    base = {"steam_a": A, "steam_b": B}
+    assert _req(painel_par, "POST", "/api/par", {**base, "reler_contas": ["B"]}, cabecalhos=sessao)[0].status == 202
+    assert _req(painel_par, "POST", "/api/par", {**base, "reler_contas": ["C"]}, cabecalhos=sessao)[0].status == 400   # só 2 contas
+    assert _req(painel_par, "POST", "/api/par", {**base, "reler_contas": []}, cabecalhos=sessao)[0].status == 400
+    assert criados == [frozenset({"B"})]                           # a inválida nem chegou a abrir leitura
+
+
 def test_duas_requisicoes_ao_mesmo_tempo_so_uma_comeca(painel_par):
     import threading
     import time as _t

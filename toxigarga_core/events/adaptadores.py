@@ -37,6 +37,8 @@ _GARGA = {
     "notificacao_planilha": ("garga.notificacao_planilha", MODULO_GARGA, ("mensagem",), {}),
     "fim_planilha": ("garga.fim_planilha", MODULO_GARGA, ("mensagem",), {}),
     "reset_planilha": ("garga.reset_planilha", MODULO_GARGA, (), {}),
+    # pedido de punição vindo do Painel de Smurf (página no navegador); o app executa pelo mesmo caminho da tela Smurf
+    "punicao_painel": ("garga.punicao_painel", MODULO_GARGA, ("cfg",), {}),
 }
 _GARGA_POR_TIPO = {tipo: (nome, campos) for nome, (tipo, _m, campos, _p) in _GARGA.items()}
 

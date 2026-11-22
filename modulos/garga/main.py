@@ -314,6 +314,7 @@ class GargaApp:
             "fim": self._ev_fim_varredura,
             "progresso_ban": self._ev_progresso_ban,
             "fim_ban": self._ev_fim_ban,
+            "punicao_painel": self._ev_punicao_painel,
             "alvo": self._ev_alvo,
             "placar": self._mostrar_placar,
             "toast": self._toast,
@@ -769,6 +770,28 @@ class GargaApp:
 
     def ocupado_enforcement(self):
         return bool(self._enforcer and self._enforcer.is_alive())
+
+    # ---- ponte do Painel de Smurf: a página pede, o app executa pelo mesmo caminho da tela Smurf ----
+    def ponte_punicao_painel(self):
+        if getattr(self, "_ponte_painel", None) is None:
+            from .painel_smurf.ponte_app import PonteApp
+            self._ponte_painel = PonteApp(self)
+        return self._ponte_painel
+
+    def _ev_punicao_painel(self, cfg):
+        ponte = self.ponte_punicao_painel()
+        if self.ocupado_enforcement():       # o Painel já checou, mas o app é quem manda: duas punições nunca em paralelo
+            ponte.registrar_recusa("Já tem uma punição rodando no app.")
+            self._toast("Pedido do Painel de Smurf recusado: já tem uma punição rodando.", "warning")
+            return
+        ponte.registrar_inicio(cfg)
+        smurfs = list(cfg.get("smurfs_ids") or [])
+        # rastro: a punição começou fora da tela Smurf, então o app avisa e o registro guarda a origem e os IDs
+        log.info("Punição iniciada pelo Painel de Smurf (origem=painel, modo=%s, admin=%s, principal=%s, smurfs=%s)",
+                 cfg.get("modo"), cfg.get("admin_id"), cfg.get("main_id"), ",".join(smurfs))
+        self._toast(f"Punição iniciada pelo Painel de Smurf: {len(smurfs) + 1} contas, admin {cfg.get('admin_id')}.",
+                    "warning")
+        self._iniciar_enforcement(cfg)
 
     def ocupado_scanner(self):
         return bool(self._varredura and self._varredura.is_alive())

@@ -468,6 +468,7 @@ JS_EMAC_COMPLETO = r"""() => {
     r.tipo_conta = campos['tipo de conta'] || '';
     r.ip_atual = campos['endereço ip'] || '';
     r.ultimo_login = campos['último login'] || '';
+    r.campos = campos;   // rótulo -> valor (o Painel de Smurf usa só uma lista branca; nunca e-mail/IP)
     for (const t of document.querySelectorAll('table')) {
         const cab = Array.from(t.querySelectorAll('thead th, thead td')).map(c => limpa(c.textContent).toLowerCase());
         const linhas = Array.from(t.querySelectorAll('tbody tr'))

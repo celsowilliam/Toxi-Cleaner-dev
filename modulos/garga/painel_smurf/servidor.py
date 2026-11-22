@@ -12,7 +12,9 @@ Requisitos do Cyber (cada um tem teste em tests/garga/test_painel_smurf_servidor
 - Host exato 127.0.0.1:<porta> (senão 421, contra DNS rebinding) e nenhum cabeçalho CORS;
 - nada muda estado por GET; POST só com JSON, Origin igual à própria origem, sem Sec-Fetch-Site cross-site e
   corpo de até 64 KB;
-- a página NÃO pune: não existe rota de punição, ban, resultado ou "É smurf? Sim/Não";
+- a página só PEDE a punição (punicao.py: letras, resumo, token de uso único); não existe rota de ban, resultado ou
+  "É smurf? Sim/Não" que receba ID: a marcação no EMAC (categorizar.py) é disparada pelo próprio servidor depois do
+  veredito (Não punir confirmado, ou punição concluída com as smurfs banidas), só para um par da lista desta busca;
 - arquivos só de uma lista fixa montada na abertura (sem caminho vindo do navegador), sem listagem de pasta,
   sem stack trace na resposta; Cache-Control no-store, CSP, nosniff, no-referrer, sem iframe.
 """
@@ -28,7 +30,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import coletor, leitor_cruzamento, leitor_par, pares
+from . import categorizar, coletor, leitor_cruzamento, leitor_par, pares, punicao
 
 log = logging.getLogger("garga.painel_smurf")
 
@@ -39,6 +41,8 @@ PORTA_PADRAO = 8770
 VALIDADE_SESSAO_SEG = 12 * 3600     # depois disso, reabrir pelo menu do app renova
 CHAVES_PENDENTES = 5                # cliques seguidos no menu: cada link vale uma vez, por 2 min
 VALIDADE_CHAVE_SEG = 120
+MAX_VISTOS = 5000
+VIGIA_PUNICAO_SEG = 30 * 60
 CSP = ("default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -92,6 +96,15 @@ class PainelSmurf:
         self.porta_desejada = porta
         self.invisivel = invisivel
         self.estado = coletor.EstadoBusca()
+        self.punicao = punicao.Punicao()          # sem a ponte do app, nada é executado (501)
+        # só na memória deste processo (nada em disco nem no navegador): pares vistos, decididos e a marcação no EMAC
+        self._trava_lista = threading.Lock()
+        self.vistos = set()                     # Steam dos pares já abertos (a lista pinta de outra cor)
+        self.decididos = set()                  # id dos pares com veredito: somem da lista
+        self.marcacoes = {}                     # id -> {"estado": marcando|ok|falhou, "mensagem"}
+        self.marcar = categorizar.marcar
+        self.preler_contas = leitor_par.preler
+        self.pedir_resumo = leitor_par.pedir_resumo
         self._servidor = None
         self._thread = None
         self._trava = threading.Lock()
@@ -132,12 +145,24 @@ class PainelSmurf:
                 self.sessao_criada = time.monotonic()
             # a cada clique no menu: chave nova de uso único (as abas abertas continuam) e dados das contas relidos
             leitor_par.limpar_cache()
-            self.chave = secrets.token_urlsafe(32)
-            agora = time.monotonic()
-            self._chaves = [(c, t) for c, t in self._chaves if agora - t <= VALIDADE_CHAVE_SEG]
-            self._chaves = (self._chaves + [(self.chave, agora)])[-CHAVES_PENDENTES:]
-            self.ultimo_uso = agora
-            return f"{self.origem}/#k={self.chave}"
+            return self._link_com_chave_nova()
+
+    def _link_com_chave_nova(self):
+        """Chamar com a trava. Link com chave nova de uso único (2 min), trocada pela MESMA sessão."""
+        self.chave = secrets.token_urlsafe(32)
+        agora = time.monotonic()
+        self._chaves = [(c, t) for c, t in self._chaves if agora - t <= VALIDADE_CHAVE_SEG]
+        self._chaves = (self._chaves + [(self.chave, agora)])[-CHAVES_PENDENTES:]
+        self.ultimo_uso = agora
+        return f"{self.origem}/#k={self.chave}"
+
+    def link_outro_navegador(self, _corpo):
+        """"Abrir em outro navegador": quem já tem a sessão pede um link de uso único (2 min) para colar em outro
+        navegador. A URL sem a chave não abre nada, de propósito."""
+        with self._trava:
+            if not self.sessao:
+                return 401, {"ok": False, "erro": "sem_sessao"}
+            return 200, {"ok": True, "link": self._link_com_chave_nova(), "validade_seg": VALIDADE_CHAVE_SEG}
 
     def encerrar(self):
         with self._trava:
@@ -216,6 +241,7 @@ class PainelSmurf:
         (as duas usam o mesmo navegador)."""
         try:
             pid, contas = leitor_par.validar_par(corpo)
+            reler = leitor_par.pedido_reler(corpo, len(contas))   # True (todas), letras (só essas) ou False
         except ValueError as e:
             return 400, {"ok": False, "erro": str(e)}
         with self._trava_acao:
@@ -224,8 +250,137 @@ class PainelSmurf:
             estado = leitor_par.EstadoPar(pid, contas)
             estado.atualizar(estado="buscando", mensagem="Abrindo as contas...")
             self.estado_par = estado
-            self.criar_leitor(pid, contas, estado, invisivel=self.invisivel(), reler=corpo.get("reler") is True).start()
+            self.criar_leitor(pid, contas, estado, invisivel=self.invisivel(), reler=reler).start()
+        if pid is not None:
+            with self._trava_lista:
+                if len(self.vistos) < MAX_VISTOS:
+                    self.vistos.update(contas)
         return 202, {"ok": True}
+
+    # ---------------------------------------------------------------- lista: vistos, decididos, resumo, pré-leitura
+    def foto_estado(self):
+        d = self.estado.foto()
+        with self._trava_lista:
+            d["pares"] = [p for p in d["pares"] if p.get("id") is None or p.get("id") not in self.decididos]
+            d["vistos"] = sorted(self.vistos)
+            d["marcacoes"] = [{"id": k, **v} for k, v in list(self.marcacoes.items())[-10:]]
+        return d
+
+    def marcar_visto(self, corpo):
+        steam = str(corpo.get("steam") or "")
+        if not leitor_par._STEAM.fullmatch(steam):
+            return 400, {"ok": False, "erro": "Steam inválido."}
+        with self._trava_lista:
+            if len(self.vistos) < MAX_VISTOS:
+                self.vistos.add(steam)
+        return 200, {"ok": True}
+
+    def resumo(self, corpo):
+        """Cartão do mouse em cima da Steam (como o do EMAC). Já conhecido: 200; senão começa a ler e devolve 202."""
+        try:
+            r = self.pedir_resumo(str(corpo.get("steam") or ""), invisivel=self.invisivel())
+        except ValueError as e:
+            return 400, {"ok": False, "erro": str(e)}
+        return (200, {"ok": True, "resumo": r}) if r is not None else (202, {"ok": True, "pendente": True})
+
+    def preler(self, corpo):
+        """Lê em segundo plano as contas dos próximos pares (até 2), para a seta abrir na hora."""
+        lista = corpo.get("pares")
+        if not isinstance(lista, list) or len(lista) > 2:
+            return 400, {"ok": False, "erro": "Pares inválidos."}
+        steams = []
+        for item in lista:
+            try:
+                _, contas = leitor_par.validar_par(item if isinstance(item, dict) else {})
+            except ValueError as e:
+                return 400, {"ok": False, "erro": str(e)}
+            steams.extend(contas)
+        invisivel = self.invisivel()
+        threading.Thread(target=self._preler_seguro, args=(steams, invisivel), daemon=True,
+                         name="garga-painel-smurf-preler").start()
+        return 202, {"ok": True}
+
+    def _preler_seguro(self, steams, invisivel):
+        try:
+            self.preler_contas(steams, invisivel=invisivel)
+        except Exception as e:
+            log.info("Painel de Smurf: pré-leitura parou (%s)", type(e).__name__)
+
+    # ---------------------------------------------------------------- punir (o app executa; a página só pede)
+    def definir_ponte(self, ponte):
+        self.punicao.ponte = ponte
+
+    def punir_estado(self):
+        return 200, {"ok": True, **self.punicao.opcoes()}
+
+    def punir_preparar(self, corpo):
+        """"Não punir" vem duas vezes: a primeira só mostra o resumo; com `confirmado: true` o par sai da lista e é
+        marcado "Não" no EMAC."""
+        foto = self.estado_par.foto()
+        status, dados = self.punicao.preparar(corpo, foto)
+        if status == 200 and dados.get("sem_acao") and corpo.get("confirmado") is True:
+            dados = {**dados, "marcando": self._decidir(foto, "nao", corpo.get("steams"))}
+        return status, dados
+
+    def punir_confirmar(self, corpo):
+        foto = self.estado_par.foto()
+        status, dados = self.punicao.confirmar(corpo, foto)
+        if status == 202 and foto.get("id") is not None and self.punicao.ultimo_pedido:
+            threading.Thread(target=self._vigiar_punicao, args=(foto, self.punicao.ultimo_pedido), daemon=True,
+                             name="garga-painel-smurf-vigia").start()
+        return status, dados
+
+    def _vigiar_punicao(self, foto, pedido, passo=2.0, limite=None, dormir=time.sleep, agora=time.monotonic):
+        """Espera o app terminar a punição. Só com TODAS as smurfs do pedido "concluido" o par vira "Sim" no EMAC e
+        sai da lista. Recusada, falha, interrompida ou demorada demais: o par fica na lista e nada é marcado."""
+        fim = agora() + (VIGIA_PUNICAO_SEG if limite is None else limite)
+        while agora() < fim:
+            dormir(passo)
+            ex = self.punicao.execucao()
+            if not ex:
+                continue
+            if ex.get("estado") == "recusada":
+                return False
+            if ex.get("estado") == "aceita" or ex.get("em_curso"):
+                continue
+            estados = {a.get("id"): a.get("estado") for a in ex.get("alvos") or []}
+            smurfs = list(pedido.get("smurfs_ids") or [])
+            if smurfs and all(estados.get(x) == "concluido" for x in smurfs):
+                return self._decidir(foto, "sim", pedido.get("steams"))
+            return False
+        return False
+
+    def _decidir(self, foto, resposta, steams_pagina):
+        """Veredito dado: o par some da lista e o EMAC é marcado em segundo plano. Só para um par DESTA busca, com as
+        mesmas Steam que o servidor leu E que a página mostra (`steams_pagina`: com duas abas, o estado lido é o da
+        última que abriu um par). O Comparar contas não tem par no EMAC: não marca nada. Devolve se vai marcar."""
+        if not punicao.par_da_pagina_confere({"steams": steams_pagina}, list(foto.get("steams") or [])):
+            return False
+        pid = foto.get("id")
+        steams = list(foto.get("steams") or [])[:2]
+        if pid is None or len(steams) != 2:
+            return False
+        par = next((p for p in self.estado.foto().get("pares") or [] if p.get("id") == pid), None)
+        if par is None or {par.get("steam_a"), par.get("steam_b")} != set(steams):
+            return False
+        with self._trava_lista:
+            if pid in self.decididos:
+                return False                    # duplo clique / vigia repetida: marca uma vez só
+            self.decididos.add(pid)
+            self.marcacoes[pid] = {"estado": "marcando", "mensagem": "Marcando no EMAC..."}
+        invisivel = self.invisivel()
+
+        def rodar():
+            try:
+                ok, mensagem = self.marcar(par["steam_a"], par["steam_b"], resposta, invisivel=invisivel)
+            except Exception:
+                log.exception("Painel de Smurf: marcação no EMAC falhou")
+                ok, mensagem = False, "Não marquei no EMAC. Marque lá."
+            with self._trava_lista:
+                self.marcacoes[pid] = {"estado": "ok" if ok else "falhou", "mensagem": mensagem}
+
+        threading.Thread(target=rodar, daemon=True, name="garga-painel-smurf-marcar").start()
+        return True
 
     def cancelar(self, _corpo):
         self.estado.cancelar.set()
@@ -327,11 +482,14 @@ class Manipulador(BaseHTTPRequestHandler):
                 return self._json(401, {"ok": False, "erro": "sem_sessao"})
             self.dono.ultimo_uso = time.monotonic()
             if caminho == "/api/estado":
-                return self._json(200, {"ok": True, **self.dono.estado.foto()})
+                return self._json(200, {"ok": True, **self.dono.foto_estado()})
             if caminho == "/api/par":
                 return self._json(200, {"ok": True, **self.dono.estado_par.foto()})
             if caminho == "/api/cruzar":
                 return self._json(200, {"ok": True, **self.dono.estado_cruzamento.foto()})
+            if caminho == "/api/punir":
+                status, dados = self.dono.punir_estado()
+                return self._json(status, dados)
             return self._json(404, {"ok": False, "erro": "rota"})
         arquivo = self.dono.arquivos.get(caminho)
         if arquivo is None:
@@ -358,7 +516,10 @@ class Manipulador(BaseHTTPRequestHandler):
             return self._json(401, {"ok": False, "erro": "sem_sessao"})
         self.dono.ultimo_uso = time.monotonic()
         rotas = {"/api/buscar": self.dono.buscar, "/api/par": self.dono.ver_par, "/api/cruzar": self.dono.cruzar,
-                 "/api/cancelar": self.dono.cancelar}
+                 "/api/cancelar": self.dono.cancelar, "/api/punir/preparar": self.dono.punir_preparar,
+                 "/api/punir/confirmar": self.dono.punir_confirmar, "/api/resumo": self.dono.resumo,
+                 "/api/preler": self.dono.preler, "/api/visto": self.dono.marcar_visto,
+                 "/api/link": self.dono.link_outro_navegador}
         acao = rotas.get(caminho)
         if acao is None:
             return self._json(404, {"ok": False, "erro": "rota"})
@@ -375,9 +536,13 @@ def painel(invisivel=lambda: True):
     return _painel["p"]
 
 
-def abrir_no_navegador(invisivel=lambda: True):
+def abrir_no_navegador(invisivel=lambda: True, punir=None):
+    """`punir` é a ponte do app (ver `punicao.Punicao`). Sem ela o Painel continua só leitura."""
     import webbrowser
-    url = painel(invisivel).iniciar()
+    p = painel(invisivel)
+    if punir is not None:
+        p.definir_ponte(punir)
+    url = p.iniciar()
     webbrowser.open(url)
     return url
 
