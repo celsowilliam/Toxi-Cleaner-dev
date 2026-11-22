@@ -55,12 +55,34 @@ Regras do contrato:
 - Tokens: `ler` (12 h), `arquivo` (10 min, de um caso), `acao` (uso único, 120 s). Um escopo não vale no outro. A chave de abertura vai só em `#k=`, é de uso único e vira sessão; uma abertura nova derruba as sessões antigas.
 - O front manda **letras**, nunca IDs; quem monta o pedido e confere o alvo é o Python (passo 8).
 
+## Como uma seção pede um áudio (ou qualquer arquivo)
+
+O áudio nunca vai por JSON nem por caminho. O fluxo é sempre o mesmo e o núcleo faz o resto:
+
+1. A seção expõe `definir_indice(indice)` no `api.py`. O servidor chama isso sozinho ao subir (`Registro.ligar_indice`), com o `IndiceArquivos` dele, cuja raiz é `%LOCALAPPDATA%\ToxiGargarquivos`. Guarde o índice num global do módulo (veja `secoes/smurf_voz/api.py`).
+2. O arquivo tem de estar **dentro dessa pasta** (a seção grava o trabalho em `arquivos\<secao>\...`). Fora dela, ou por link simbólico, junção ou `..`, `registrar` recusa (`ArquivoRecusado`).
+3. A rota de **leitura** registra o arquivo e devolve só o ID e o caso, nunca o caminho:
+   ```python
+   id_ = indice.registrar(caminho, caso, "audio/mpeg")     # mime da lista fechada: audio/*, video/mp4|webm, octet-stream
+   return {"ok": True, "arquivo": id_, "caso": caso}
+   ```
+4. O **servidor acrescenta** `url` e `expira_em` à resposta: `{"arquivo": id, "caso": caso, "url": "/arquivo/<id>?t=<token>", "expira_em": ...}`. O token é do escopo `arquivo`, preso àquele caso e vale 10 min. Só ganha `url` o ID que existe no índice e é do mesmo caso: ID inventado ou de outro caso não ganha token, e a seção não emite token nenhum.
+5. O front usa a `url` direto (`<audio src={url}>`). Aceita `Range`. Venceu o token: pede a rota de novo (o ID vale enquanto o app estiver aberto).
+
+Exemplo pronto: `POST /api/smurf_voz/audio` com `{comparacao, letra, nome}`. Não existe rota que liste arquivos nem que receba caminho; a tela manda letras e nomes de trecho, o Python resolve.
+
 ## Perfil do navegador, login e logs (regras F3, F4, E)
 
-- **Um perfil, um dono (F4)**: `app_unico/perfil_lock.py`. `with usar_perfil(pasta_do_perfil, lock_local=core._lock_navegador):` pega o mutex nomeado do Windows daquele perfil (vale entre processos) e depois o lock local do core. Ocupado além da espera: `PerfilOcupado` e nada é aberto. O mutex é da thread que o pegou (adquirir e liberar na mesma thread); dono que morreu não trava o perfil.
-- **Login é do staff (F3)**: `app_unico/login.py`. `esperar_login(esta_logado)` só observa; nunca digita nem clica nem navega; limite de 10 min, depois `LoginNaoFeito` e a ação nem começa. Chame antes de qualquer ação real.
+- Estas duas travas moram em `toxigarga_core` de propósito: o `core.py` antigo e as automações importam delas e `toxigarga_core` sempre vai no executável (`app_unico` poderia não ir). Teste: `toxigarga_core` nunca importa `app_unico`.
+- **Um perfil, um dono (F4)**: `toxigarga_core/seguranca/perfil_lock.py` (importe daqui; `app_unico/perfil_lock.py` é só um re-export do caminho antigo). `with usar_perfil(pasta_do_perfil, lock_local=core._lock_navegador):` pega o mutex nomeado do Windows daquele perfil (vale entre processos) e depois o lock local do core. Ocupado além da espera: `PerfilOcupado` e nada é aberto. O mutex é da thread que o pegou (adquirir e liberar na mesma thread); dono que morreu não trava o perfil.
+- **Login é do staff (F3)**: `toxigarga_core/seguranca/login.py` (idem: `app_unico/login.py` é re-export). `esperar_login(esta_logado)` só observa; nunca digita nem clica nem navega; limite de 10 min, depois `LoginNaoFeito` e a ação nem começa. Chame antes de qualquer ação real.
 - **Logs**: `logs.configurar(pasta)` põe o arquivo e o filtro (Steam, e-mail, IP, UUID, token, `logmask`) nos loggers `app_unico`, `modulos` e `toxigarga_core` e em todos os handlers do root. Chame depois de criar os outros handlers. `logs.desinstalar()` desfaz (testes).
 - **Tempos**: socket parado por mais de `config.TEMPO_SOCKET_S` (10 s, o mesmo do Painel antigo) é derrubado. Uma rota que espera o navegador não é cortada por isso (a espera não usa o socket); o limite dela é o do navegador, `config.PRAZO_ROTA_NAVEGADOR_S` = `navegador.PRAZO_TAREFA_SEG` = 15 min, e o front precisa esperar esse tempo.
+
+## Testes gerais de segurança
+
+- **H2** (`tests/app_unico/test_h2_fixtures.py`): varre as pastas de amostras (`tests/fixtures`, `tests/garga/dados`, `tests/toxi/fixtures_rp` e qualquer pasta `fixtures`/`dados`/`amostras` nova de `tests/`) e reprova e-mail fora de `exemplo.test`, IP fora das faixas de documentação (203.0.113.x, 192.0.2.x, 198.51.100.x), Steam64 fora do falso, UUID fora de `0000…`, número de report real, Bearer, JWT, cookie e token/campo oculto. Pasta de HTML nova que a varredura não enxerga também reprova. A checagem é testada com dado plantado.
+- **I1** (`tests/app_unico/test_i1_nunca_le_obsidian_nem_cx.py`): estático. Nenhum literal, import ou nome em `app_unico/**/*.py` e em `web/app-unico/src` pode citar o vault do Obsidian, `Senhas.md` nem o CX (`cx.gamersclub`, `cx-replaygc`...). Docstring e comentário podem dizer que "não lê". Uma exceção (ex.: o passo 8 do Toxi gravar no CX) só entra com decisão do Cyber, no dicionário `PERMITIDOS` do teste.
 
 ## O que ainda não existe (fica para depois)
 

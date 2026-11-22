@@ -33,6 +33,22 @@ class Registro:
     def __init__(self):
         self._rotas: Dict[Tuple[str, str], Tuple[str, Callable]] = {}
         self.falhas: List[str] = []          # seções que não carregaram (só o nome da seção e o tipo do erro)
+        self.modulos: Dict[str, object] = {}  # seção -> módulo `api` (para os ganchos opcionais, como `definir_indice`)
+
+    def ligar_indice(self, indice) -> List[str]:
+        """Gancho opcional: toda seção cujo `api.py` tem `definir_indice(indice)` recebe o índice de arquivos do servidor (regra B).
+        Quem chama é o servidor, ao subir. Devolve as seções ligadas; erro de uma seção não derruba as outras."""
+        ligadas = []
+        for secao, modulo in self.modulos.items():
+            gancho = getattr(modulo, "definir_indice", None)
+            if not callable(gancho):
+                continue
+            try:
+                gancho(indice)
+                ligadas.append(secao)
+            except Exception as e:
+                log.warning("seção %s recusou o índice de arquivos (%s)", secao, type(e).__name__)
+        return ligadas
 
     def adicionar(self, secao: str, ler: Optional[dict] = None, agir: Optional[dict] = None) -> None:
         if not NOME_VALIDO.match(secao):
@@ -73,6 +89,7 @@ def carregar_secoes(pacote: str = "app_unico.secoes") -> Registro:
             continue
         try:
             reg.adicionar(info.name, getattr(api, "ROTAS_LER", None), getattr(api, "ROTAS_AGIR", None))
+            reg.modulos[info.name] = api
         except ValueError as e:
             reg.falhas.append(info.name)
             log.warning("seção %s com rotas inválidas (%s)", info.name, e)

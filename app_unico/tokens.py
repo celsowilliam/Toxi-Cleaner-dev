@@ -32,6 +32,7 @@ class Tokens:
         with self._trava:
             self._geracao += 1
             self._chaves.clear()
+            self._limpar_vencidos()
             for t in [t for t, d in self._tokens.items() if d["escopo"] in ("ler", "arquivo")]:
                 del self._tokens[t]
             chave = secrets.token_urlsafe(24)
@@ -47,7 +48,18 @@ class Tokens:
             return self._emitir("ler")
 
     # -- emissão e validação -----------------------------------------------------------------------
+    def _limpar_vencidos(self) -> None:
+        """Token vencido nunca mais vale: sai da memória na próxima emissão, sem esperar alguém usá-lo (chamar com a trava)."""
+        agora = self._agora()
+        for t in [t for t, d in self._tokens.items() if d["vence"] < agora]:
+            del self._tokens[t]
+        for k in [k for k, v in self._chaves.items() if v < agora]:
+            del self._chaves[k]
+        for k in [k for k, v in self._usados.items() if v < agora]:
+            del self._usados[k]
+
     def _emitir(self, escopo: str, **extra) -> Tuple[str, float]:
+        self._limpar_vencidos()
         token = secrets.token_urlsafe(32)
         vence = self._agora() + config.VALIDADE_S[escopo]
         self._tokens[token] = {"escopo": escopo, "vence": vence, "geracao": self._geracao, **extra}

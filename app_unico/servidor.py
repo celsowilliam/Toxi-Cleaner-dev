@@ -47,6 +47,8 @@ class Servidor:
         self.porta = int(porta)
         self.tempo_socket_s = float(tempo_socket_s)
         self.registro, self.tokens, self.indice = registro, tokens, indice
+        if indice is not None:                                  # regra B: as seções que servem arquivo recebem o MESMO índice do servidor
+            registro.ligar_indice(indice)
         self.host_exato = f"{config.HOST}:{self.porta}"
         self.origem_exata = f"http://{self.host_exato}"
         raiz = pasta_estatico if os.path.isfile(os.path.join(pasta_estatico, "index.html")) else pasta_placeholder
@@ -262,7 +264,20 @@ class _Manipulador(BaseHTTPRequestHandler):
         if not isinstance(resposta, dict):
             log.warning("rota %s devolveu %s", rota, type(resposta).__name__)
             return self._erro(500, "erro_interno", rota)
-        self._json(200, resposta, rota)
+        self._json(200, self._com_url_de_arquivo(resposta), rota)
+
+    def _com_url_de_arquivo(self, resposta: dict) -> dict:
+        """Uma rota que registrou um arquivo no índice devolve `{"arquivo": <id>, "caso": <caso>}`; o servidor acrescenta `url`
+        (`/arquivo/<id>?t=<token>`) com um token `arquivo` preso a ESSE caso (10 min). Só se o ID existe no índice e é do mesmo
+        caso: um ID inventado ou de outro caso não ganha token."""
+        id_, caso = resposta.get("arquivo"), resposta.get("caso")
+        if self.app.indice is None or not isinstance(id_, str) or not isinstance(caso, str) or not _ID_ARQUIVO.match(id_):
+            return resposta
+        item = self.app.indice.abrir(id_)
+        if item is None or item[1] != caso:
+            return resposta
+        token, vence = self.app.tokens.emitir_arquivo(caso)
+        return {**resposta, "url": f"/arquivo/{id_}?t={token}", "expira_em": vence}
 
     # -- /arquivo/<id> (regra B) -----------------------------------------------------------------------
     def _arquivo(self, caminho: str, query: dict) -> None:

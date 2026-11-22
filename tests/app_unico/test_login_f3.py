@@ -1,8 +1,8 @@
 """F3: o robô nunca digita senha nem código; pediu login, PARA e espera o staff (limite de 10 min), sem navegar na dúvida."""
 import pytest
 
-from app_unico import login
-from app_unico.login import LoginNaoFeito, esperar_login
+from toxigarga_core.seguranca import login
+from toxigarga_core.seguranca.login import LoginNaoFeito, esperar_login
 
 
 class PaginaQueNaoPodeSerTocada:

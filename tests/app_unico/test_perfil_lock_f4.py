@@ -8,7 +8,7 @@ import time
 import pytest
 
 from app_unico import config
-from app_unico.perfil_lock import PerfilOcupado, ReservaPerfil, nome_do_mutex, usar_perfil
+from toxigarga_core.seguranca.perfil_lock import PerfilOcupado, ReservaPerfil, nome_do_mutex, usar_perfil
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def _outro_processo(perfil, segundos=6, abandonar=False):
     """Sobe um processo que PEGA o perfil e segura; devolve o Popen depois de ele confirmar que pegou."""
     codigo = (
         "import sys, time, os; sys.path.insert(0, %r)\n"
-        "from app_unico.perfil_lock import ReservaPerfil\n"
+        "from toxigarga_core.seguranca.perfil_lock import ReservaPerfil\n"
         "r = ReservaPerfil(%r)\n"
         "print(r.adquirir(2), flush=True)\n"
         "%s\n" % (config.RAIZ_REPOSITORIO, perfil, "os._exit(0)" if abandonar else "time.sleep(%d)" % segundos))
@@ -106,7 +106,7 @@ def test_f4_soma_com_o_lock_local_e_devolve_o_mutex_se_o_local_falhar(perfil):
     r = ReservaPerfil(perfil, lock_local=local)
     assert r.adquirir(0.3) is False
     # o mutex entre processos NÃO pode ter ficado preso: outro processo consegue pegar o perfil
-    codigo = ("import sys; sys.path.insert(0, %r)\nfrom app_unico.perfil_lock import ReservaPerfil\n"
+    codigo = ("import sys; sys.path.insert(0, %r)\nfrom toxigarga_core.seguranca.perfil_lock import ReservaPerfil\n"
               "print(ReservaPerfil(%r).adquirir(1))\n" % (config.RAIZ_REPOSITORIO, perfil))
     saida = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, timeout=30).stdout.strip()
     assert saida == "True"
@@ -138,7 +138,7 @@ def test_f4_usar_perfil_libera_mesmo_se_o_corpo_levantar(perfil):
     with pytest.raises(RuntimeError):
         with usar_perfil(perfil, espera_s=1):
             raise RuntimeError("falhou no meio")
-    codigo = ("import sys; sys.path.insert(0, %r)\nfrom app_unico.perfil_lock import ReservaPerfil\n"
+    codigo = ("import sys; sys.path.insert(0, %r)\nfrom toxigarga_core.seguranca.perfil_lock import ReservaPerfil\n"
               "print(ReservaPerfil(%r).adquirir(1))\n" % (config.RAIZ_REPOSITORIO, perfil))
     assert subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, timeout=30).stdout.strip() == "True"
 
