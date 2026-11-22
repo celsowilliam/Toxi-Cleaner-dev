@@ -32,7 +32,11 @@ class SessaoEncerrada(Exception):
 
 class TempoEsgotado(SessaoEncerrada):
     """Quem pediu esperou além do prazo. Se a tarefa ainda estava na fila, ela sai e NUNCA roda; se já estava rodando,
-    o resultado é descartado (não dá para interromper o Playwright no meio)."""
+    o resultado é descartado (não dá para interromper o Playwright no meio). `rodando` diz qual dos dois."""
+
+    def __init__(self, mensagem, rodando=False):
+        super().__init__(mensagem)
+        self.rodando = rodando
 
 
 class _Tarefa:
@@ -132,7 +136,7 @@ class SessaoNavegador:
                         self._fila.remove(tarefa)          # falha fechada: o que não rodou não roda mais tarde
                         raise TempoEsgotado("O navegador do robô demorou demais e nada foi feito. Tente de novo.")
                     raise TempoEsgotado("O navegador do robô demorou demais. Confira no EMAC o que aconteceu "
-                                        "antes de repetir.")
+                                        "antes de repetir.", rodando=True)
         if tarefa.erro is not None:
             raise tarefa.erro
         return tarefa.resultado

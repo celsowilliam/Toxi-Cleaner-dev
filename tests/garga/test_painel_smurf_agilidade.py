@@ -423,3 +423,15 @@ def test_veredito_de_uma_aba_nao_marca_o_par_que_outra_aba_abriu(painel):
     assert painel._vigiar_punicao(foto_par(pid=1, steams=(A, B)), {"smurfs_ids": [B], "steams": [C, D]}, passo=0,
                                   limite=2, dormir=lambda s: None) is False
     assert painel.marcados == []
+
+
+@pytest.mark.parametrize("rodando, trecho", [(True, "Confira no EMAC antes de repetir"), (False, "Marque lá")])
+def test_marcar_que_passou_do_prazo_nao_diz_nao_marquei_se_ja_estava_rodando(rodando, trecho):
+    """Ressalva do Cyber: estourado o prazo com a tarefa JÁ rodando, o clique pode ter acontecido. "Não marquei... Marque
+    lá" levaria o staff a marcar de novo; a mensagem manda conferir. Ainda na fila: nada rodou, "Marque lá" vale."""
+    class Sessao:
+        def executar(self, funcao, invisivel=True, prioridade=0):
+            raise navegador.TempoEsgotado("demorou", rodando=rodando)
+    ok, msg = categorizar.marcar(A, B, "sim", sessao=Sessao())
+    assert ok is False and trecho in msg
+    assert ("Não marquei" in msg) is (not rodando)

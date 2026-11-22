@@ -159,7 +159,9 @@ class Punicao:
         self.ponte = ponte
         self._relogio = relogio
         self._agora = agora
-        self._punidas = {}              # steam -> (instante, "HH:MM") das punições aceitas
+        # steam -> (instante, "HH:MM") das punições aceitas. SÓ NA MEMÓRIA: reabrir o app apaga a barreira de 30 min
+        # (ressalva do Cyber). O registro compartilhado de ações aplicadas do app novo (Atlas) cobre isso.
+        self._punidas = {}
         self._trava = threading.Lock()
         self._pedidos = {}              # token -> {"pedido", "criado"}
         self._travado_ate = 0.0

@@ -117,6 +117,11 @@ def marcar(steam_a, steam_b, resposta, invisivel=True, sessao=None):
 
     try:
         sessao.executar(no_navegador, invisivel=invisivel, prioridade=navegador.URGENTE)
+    except navegador.TempoEsgotado as e:
+        log.warning("Painel de Smurf: marcar no EMAC passou do prazo (rodando=%s)", e.rodando)
+        if e.rodando:          # o clique pode ter acontecido: dizer "não marquei" levaria a marcar de novo
+            return False, f"Não sei se marquei \"{texto}\" no EMAC: o navegador demorou demais. Confira no EMAC antes de repetir."
+        return False, f"Não marquei \"{texto}\" no EMAC: o navegador demorou demais. Marque lá."
     except NaoMarcou as e:
         log.warning("Painel de Smurf: não marquei o par no EMAC (%s)", e)
         return False, f"Não marquei \"{texto}\" no EMAC: {e} Marque lá."
