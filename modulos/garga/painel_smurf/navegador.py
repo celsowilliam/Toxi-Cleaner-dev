@@ -18,6 +18,7 @@ import threading
 log = logging.getLogger("garga.painel_smurf")
 
 OCIOSO_SEG = 120
+PRAZO_TAREFA_SEG = 15 * 60     # espera máxima de quem pediu (inclui a fila e os 10 min do login do EMAC)
 URGENTE, FUNDO = 0, 1          # prioridade: o que o staff abriu / pré-leitura e resumo do mouse
 
 
@@ -27,6 +28,11 @@ class NavegadorOcupado(Exception):
 
 class SessaoEncerrada(Exception):
     """O navegador foi devolvido (outra parte do app pediu) antes de a tarefa rodar."""
+
+
+class TempoEsgotado(SessaoEncerrada):
+    """Quem pediu esperou além do prazo. Se a tarefa ainda estava na fila, ela sai e NUNCA roda; se já estava rodando,
+    o resultado é descartado (não dá para interromper o Playwright no meio)."""
 
 
 class _Tarefa:
@@ -97,9 +103,10 @@ def _parece_quebrado(e):
 
 
 class SessaoNavegador:
-    def __init__(self, abrir=None, ocioso=OCIOSO_SEG):
+    def __init__(self, abrir=None, ocioso=OCIOSO_SEG, prazo=PRAZO_TAREFA_SEG):
         self._abrir = abrir or _abrir_real
         self._ocioso = ocioso
+        self._prazo = prazo
         self._cond = threading.Condition()
         self._fila = []
         self._seq = itertools.count()
@@ -118,7 +125,14 @@ class SessaoNavegador:
                 self._thread = threading.Thread(target=self._rodar, daemon=True, name="garga-painel-smurf-navegador")
                 self._thread.start()
             self._cond.notify_all()
-        tarefa.pronta.wait()
+        if not tarefa.pronta.wait(self._prazo):
+            with self._cond:
+                if not tarefa.pronta.is_set():
+                    if tarefa in self._fila:
+                        self._fila.remove(tarefa)          # falha fechada: o que não rodou não roda mais tarde
+                        raise TempoEsgotado("O navegador do robô demorou demais e nada foi feito. Tente de novo.")
+                    raise TempoEsgotado("O navegador do robô demorou demais. Confira no EMAC o que aconteceu "
+                                        "antes de repetir.")
         if tarefa.erro is not None:
             raise tarefa.erro
         return tarefa.resultado
