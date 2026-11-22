@@ -445,3 +445,152 @@ def test_real_estado_vencida_vem_do_arquivo_do_replay(real):
     p = api.rota_estado({"comparacao": cmp})["comparacao"]["perfis"][0]["partidas"][0]
     assert p["codigo"] == "vencida_7_dias" and "Passou dos 7 dias" in p["msg"]
     assert api.rota_regras({})["dias_demo"] == 7 and api.rota_regras({})["validade_s"] == 7200
+
+
+# ---------------------------------------------------------------- ligar a comparação à ficha aberta (da_ficha)
+def test_da_ficha_so_traz_comparacoes_das_contas_da_ficha_com_as_letras_de_agora(falso):
+    adaptador.definir_ficha(lambda: ficha_falsa("ABC"))
+    ab = api.rota_preparar({"letras": ["A", "B"]})["comparacao"]["id"]
+    bc = api.rota_preparar({"letras": ["B", "C"]})["comparacao"]["id"]
+    # a ficha aberta agora tem as MESMAS contas em outra ordem: C, B, A (as letras mudam)
+    invertida = {"steams": [STEAM_C, STEAM_B, STEAM_A],
+                 "contas": {"A": {"emac": {"gc_id": GC["C"]}}, "B": {"emac": {"gc_id": GC["B"]}}, "C": {"emac": {"gc_id": GC["A"]}}}}
+    adaptador.definir_ficha(lambda: invertida)
+    r = api.rota_estado({"da_ficha": True})["comparacoes"]
+    assert {c["id"] for c in r} == {ab, bc}
+    por_id = {c["id"]: [p["letra"] for p in c["perfis"]] for c in r}
+    assert por_id[ab] == ["C", "B"] and por_id[bc] == ["B", "A"]                # A(steam A)->C, B->B ; B->B, C->A
+    # sem `da_ficha`, continuam as letras de quando foram criadas
+    assert [p["letra"] for p in api.rota_estado({"comparacao": ab})["comparacao"]["perfis"]] == ["A", "B"]
+
+
+def test_da_ficha_de_outra_ficha_nao_aparece_e_pedido_direto_da_409(falso):
+    cmp = api.rota_preparar({"letras": ["A", "B"]})["comparacao"]["id"]
+    outra = {"steams": ["76561190000000099", STEAM_B], "contas": {"A": {"emac": {"gc_id": "999999"}}, "B": {"emac": {"gc_id": GC["B"]}}}}
+    adaptador.definir_ficha(lambda: outra)
+    assert api.rota_estado({"da_ficha": True})["comparacoes"] == []
+    with pytest.raises(ErroDeRota) as e:
+        api.rota_estado({"comparacao": cmp, "da_ficha": True})
+    assert (e.value.status, e.value.codigo) == (409, "comparacao_de_outra_ficha")
+
+
+def test_audio_com_letra_da_ficha_atual(falso):
+    cmp = api.rota_preparar({"letras": ["A", "B"]})["comparacao"]["id"]
+    mp3 = os.path.join(falso.PASTA, cmp, GC["A"], "perfil.mp3")
+    os.makedirs(os.path.dirname(mp3))
+    open(mp3, "wb").write(b"ID3")
+    api.definir_indice(IndiceArquivos(falso.PASTA))
+    invertida = {"steams": [STEAM_B, STEAM_A], "contas": {"A": {"emac": {"gc_id": GC["B"]}}, "B": {"emac": {"gc_id": GC["A"]}}}}
+    adaptador.definir_ficha(lambda: invertida)
+    # na ficha de agora a conta A (antes "A") é a letra B
+    assert api.rota_audio({"comparacao": cmp, "letra": "B", "nome": "perfil", "da_ficha": True})["caso"] == cmp
+    with pytest.raises(ErroDeRota) as e:
+        api.rota_audio({"comparacao": cmp, "letra": "A", "nome": "perfil", "da_ficha": True})     # essa é a conta B: sem áudio
+    assert e.value.codigo == "audio_nao_pronto"
+
+
+def test_chaves_nao_guardam_steam_solta(falso):
+    cmp = api.rota_preparar({"letras": ["A", "B"]})["comparacao"]["id"]
+    for nome in os.listdir(os.path.join(falso.PASTA, cmp)):
+        caminho = os.path.join(falso.PASTA, cmp, nome)
+        if os.path.isfile(caminho):
+            assert STEAM_A not in open(caminho, encoding="utf-8").read(), nome
+
+
+# ---------------------------------------------------------------- pseudonimização com sal local (não é anonimização)
+def _chaves(falso, cmp):
+    with open(os.path.join(falso.PASTA, cmp, "chaves.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def test_chaves_usam_hmac_com_sal_local_e_nao_sha256_puro(falso):
+    import hashlib
+    cmp = api.rota_preparar({"letras": ["A", "B"]})["comparacao"]["id"]
+    sal = open(os.path.join(falso.PASTA, "sal_local"), encoding="ascii").read()
+    assert len(sal) == 32 and int(sal, 16) >= 0
+    guardado = _chaves(falso, cmp)
+    assert guardado["versao"] == 2 and set(guardado["contas"]) == {GC["A"], GC["B"]}
+    puro = hashlib.sha256(("smurf_voz|" + STEAM_A).encode()).hexdigest()[:16]
+    assert puro not in guardado["contas"].values()                                  # o hash sem sal não casa mais
+    assert guardado["contas"][GC["A"]] == api._chave(sal, STEAM_A) != api._chave(sal, STEAM_B)
+    for nome in (os.path.join(cmp, "chaves.json"), "sal_local"):
+        assert STEAM_A not in open(os.path.join(falso.PASTA, nome), encoding="utf-8").read()
+
+
+def test_o_sal_e_um_so_por_instalacao_e_muda_de_uma_instalacao_para_outra(falso, tmp_path):
+    api.rota_preparar({"letras": ["A", "B"]})
+    sal1 = open(os.path.join(falso.PASTA, "sal_local"), encoding="ascii").read()
+    api.rota_preparar({"letras": ["B", "C"]})
+    assert open(os.path.join(falso.PASTA, "sal_local"), encoding="ascii").read() == sal1
+    outra = Falso(tmp_path / "outra_instalacao")
+    adaptador.definir_replay(outra)
+    api.rota_preparar({"letras": ["A", "B"]})
+    sal2 = open(os.path.join(outra.PASTA, "sal_local"), encoding="ascii").read()
+    assert sal2 != sal1 and api._chave(sal1, STEAM_A) != api._chave(sal2, STEAM_A)
+
+
+def test_sal_criado_por_varias_threads_ao_mesmo_tempo_e_unico(falso):
+    import threading
+    achados = []
+    def criar():
+        achados.append(api._sal(falso, criar=True))
+    ts = [threading.Thread(target=criar) for _ in range(12)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert len(set(achados)) == 1 and achados[0]
+
+
+def test_sal_corrompido_falha_fechada_e_nao_e_refeito(falso):
+    os.makedirs(falso.PASTA, exist_ok=True)
+    caminho = os.path.join(falso.PASTA, "sal_local")
+    open(caminho, "w").write("lixo")
+    with pytest.raises(ErroDeRota) as e:
+        api.rota_preparar({"letras": ["A", "B"]})
+    assert (e.value.status, e.value.codigo) == (503, "sal_indisponivel")
+    assert falso.chamadas == [] and open(caminho).read() == "lixo"                 # nada foi criado nem sobrescrito
+
+
+def test_sem_sal_a_ficha_nao_liga_nenhuma_comparacao(falso):
+    cmp = api.rota_preparar({"letras": ["A", "B"]})["comparacao"]["id"]
+    os.remove(os.path.join(falso.PASTA, "sal_local"))
+    assert api.rota_estado({"da_ficha": True})["comparacoes"] == []                # leitura não cria sal novo
+    assert not os.path.exists(os.path.join(falso.PASTA, "sal_local"))
+    with pytest.raises(ErroDeRota) as e:
+        api.rota_estado({"comparacao": cmp, "da_ficha": True})
+    assert e.value.codigo == "comparacao_de_outra_ficha"
+
+
+def test_chaves_antigas_sem_sal_nao_valem(falso):
+    import hashlib
+    cmp = api.rota_preparar({"letras": ["A", "B"]})["comparacao"]["id"]
+    antigo = {GC["A"]: hashlib.sha256(("smurf_voz|" + STEAM_A).encode()).hexdigest()[:16],
+              GC["B"]: hashlib.sha256(("smurf_voz|" + STEAM_B).encode()).hexdigest()[:16]}
+    json.dump(antigo, open(os.path.join(falso.PASTA, cmp, "chaves.json"), "w"))     # formato v1 (SHA-256 sem sal)
+    assert api.rota_estado({"da_ficha": True})["comparacoes"] == []
+
+
+def test_codigo_e_docs_dizem_pseudonimizacao_e_nao_anonimizacao():
+    """A palavra "anonimização" só pode aparecer negada ("não é anonimização", "não anonimização")."""
+    pasta = os.path.dirname(api.__file__)
+    for nome in os.listdir(pasta):
+        if nome.endswith((".py", ".md")):
+            texto = open(os.path.join(pasta, nome), encoding="utf-8").read().lower()
+            for m in re.finditer(r"anonimiza", texto):
+                assert re.search(r"n[ãa]o( [eé])? $", texto[max(0, m.start() - 6):m.start()]), (nome, texto[m.start() - 30:m.start() + 20])
+    assert "pseudonimiza" in open(api.__file__, encoding="utf-8").read().lower()
+
+
+@pytest.mark.skipif(not REPLAY_EXISTE, reason="Replay GC não está ao lado do worktree")
+def test_real_o_arquivo_do_sal_nao_vira_comparacao(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    adaptador.definir_replay(None)
+    adaptador.definir_ficha(lambda: ficha_falsa())
+    modulo = adaptador.replay()
+    modulo.fila.clear()
+    cmp = api.rota_preparar({"letras": ["A", "B"]})["comparacao"]["id"]
+    modulo.fila.clear()
+    assert os.path.isfile(os.path.join(modulo.PASTA, "sal_local"))
+    assert [d["id"] for d in modulo.lista()] == [cmp]
+    assert api.rota_limpar({})["apagadas"] == 0 and os.path.isfile(os.path.join(modulo.PASTA, "sal_local"))
+    api.rota_apagar({"comparacao": cmp})
+    assert os.path.isfile(os.path.join(modulo.PASTA, "sal_local"))                  # apagar a comparação não apaga o sal

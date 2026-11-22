@@ -6,15 +6,20 @@
 - Os Steams/IDs da GC saem da FICHA do Smurf (`estado_par`), por letra (A, B, C...). A tela nunca manda ID.
 - Nos testes entra um falso por `definir_replay()` e `definir_ficha()`: nada de rede, navegador ou demo real.
 
-Atenção (Lei de impacto): importar o `smurf.py` do Replay importa o `pastas.py` dele, que troca `subprocess.Popen` no processo
-inteiro (para o ffmpeg/git não abrirem janela preta). Por isso a importação é preguiçosa e só acontece na primeira rota que
-usa o Replay de verdade.
+Isolamento do `subprocess` (Lei de impacto): o `pastas.py` do Replay troca `subprocess.Popen.__init__` no processo INTEIRO, para o
+ffmpeg/git do Replay não abrirem janela preta. Isso alcançaria o Playwright/Edge, o Selenium e qualquer subprocesso do app novo.
+Aqui o `pastas.py` NUNCA troca nada: a marca `_sem_janela` que ele respeita é posta antes do import e retirada depois, e o
+`CREATE_NO_WINDOW` vale só para os módulos do Replay, por um `subprocess` próprio de cada um (`_SubprocessSemJanela`). O Replay
+original não muda. A importação é preguiçosa: só acontece na primeira rota que usa o Replay de verdade.
 """
+import contextlib
 import importlib.util
 import os
 import re
+import subprocess
 import sys
 import threading
+import types
 
 from app_unico import config
 
@@ -40,6 +45,73 @@ def pasta_trabalho() -> str:
     return os.path.join(config.pasta_dados(), "arquivos", NOME_PASTA)
 
 
+_SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+
+
+class _SubprocessSemJanela(types.ModuleType):
+    """`subprocess` só dos módulos do Replay: o que ele roda (ffmpeg, taskkill, o extrator) não abre janela de console, e o
+    `subprocess` do resto do app continua o de sempre. Tudo o que não está aqui vem do `subprocess` de verdade."""
+
+    def __init__(self):
+        super().__init__("subprocess_sem_janela")
+
+        class Popen(subprocess.Popen):
+            def __init__(self, *args, **kw):
+                kw["creationflags"] = kw.get("creationflags", 0) | _SEM_JANELA
+                super().__init__(*args, **kw)
+
+        def com_flag(nome):
+            def chamar(*args, **kw):
+                kw["creationflags"] = kw.get("creationflags", 0) | _SEM_JANELA
+                return getattr(subprocess, nome)(*args, **kw)          # procura na hora: acompanha o `subprocess` de verdade
+            return chamar
+
+        self.Popen = Popen
+        for nome in ("run", "call", "check_call", "check_output"):
+            setattr(self, nome, com_flag(nome))
+
+    def __getattr__(self, nome):
+        return getattr(subprocess, nome)
+
+
+_sub_do_replay = _SubprocessSemJanela()
+
+
+def _do_replay(modulo):
+    arquivo = getattr(modulo, "__file__", None)
+    if not arquivo:
+        return False
+    return os.path.normcase(os.path.abspath(arquivo)).startswith(os.path.normcase(pasta_replay()) + os.sep)
+
+
+def isolar_subprocess_do_replay():
+    """Põe o `subprocess` sem janela em todo módulo do Replay já importado. Chamada a cada `replay()`: pega também os que o
+    Replay importa depois (admin_gc, analise_voz_chat). Sem efeito fora deles. Em outro sistema que não o Windows, não faz nada."""
+    if not _SEM_JANELA:
+        return
+    for modulo in list(sys.modules.values()):
+        if getattr(modulo, "subprocess", None) is subprocess and _do_replay(modulo):
+            modulo.subprocess = _sub_do_replay
+
+
+@contextlib.contextmanager
+def _sem_trocar_o_popen():
+    """O `pastas.py` só troca o Popen quando NÃO acha `Popen._sem_janela`. Põe a marca durante o import e a tira depois; confere
+    por garantia que o `__init__` do Popen é o mesmo de antes (se algum outro módulo do Replay trocou, desfaz)."""
+    original = subprocess.Popen.__init__
+    tinha_marca = "_sem_janela" in vars(subprocess.Popen)
+    if not tinha_marca:
+        subprocess.Popen._sem_janela = True
+    try:
+        yield
+    finally:
+        if not tinha_marca:
+            with contextlib.suppress(AttributeError):
+                del subprocess.Popen._sem_janela
+        if subprocess.Popen.__init__ is not original:
+            subprocess.Popen.__init__ = original
+
+
 def _importar_replay():
     pasta = pasta_replay()
     arquivo = os.path.join(pasta, "smurf.py")
@@ -49,7 +121,13 @@ def _importar_replay():
         sys.path.append(pasta)            # no fim: nunca esconde um módulo do ToxiBot com o mesmo nome
     spec = importlib.util.spec_from_file_location("replay_smurf", arquivo)
     modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
+    sys.modules["replay_smurf"] = modulo          # registrado: o isolamento do subprocess o encontra
+    with _sem_trocar_o_popen():
+        try:
+            spec.loader.exec_module(modulo)
+        except BaseException:
+            sys.modules.pop("replay_smurf", None)
+            raise
     return redirecionar(modulo)
 
 
@@ -66,6 +144,7 @@ def replay():
     with _trava:
         if _backend is None:
             _backend = _importar_replay()
+        isolar_subprocess_do_replay()
         return _backend
 
 

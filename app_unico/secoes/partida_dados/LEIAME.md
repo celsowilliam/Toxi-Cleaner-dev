@@ -46,7 +46,7 @@ no quadro. Proposta, alinhada à regra C6 (90 dias):
   `id_reporter`, `nick_reporter`, `url_demo`, `texto`, `prova`, `nome`;
 - `reports` e `rascunhos` sem decisão final (sem linha em `finais`): mesmo prazo;
 - o banco nunca sobe para a nuvem, não é copiado para o OneDrive e não entra em backup do Drive.
-Falta decidir o prazo e escrever a rotina (função `anonimizar_antigos(dias)` + teste). `limpa_url` já vale agora.
+Falta decidir o prazo e escrever a rotina (função `esvaziar_antigos(dias)` (apaga os campos que identificam; não é anonimização, o número da partida continua) + teste). `limpa_url` já vale agora.
 
 ## url_demo nunca guarda token
 Antes de gravar, `url_demo` perde a query (`?token=`, `X-Amz-Signature`...), o fragmento e `usuario:senha@`. Nas amostras reais as 612 URLs já

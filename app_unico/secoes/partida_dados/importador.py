@@ -70,7 +70,7 @@ def pasta_origem_padrao():
 
 
 def banco_padrao():
-    """Mesma pasta de dados do app (config.pasta_dados: %LOCALAPPDATA%\ToxiGarga), fora do OneDrive e do repositório."""
+    """Mesma pasta de dados do app (config.pasta_dados: pasta ToxiGarga em LOCALAPPDATA), fora do OneDrive e do repositório."""
     return os.path.join(config.pasta_dados(), "partida_dados.db")
 
 

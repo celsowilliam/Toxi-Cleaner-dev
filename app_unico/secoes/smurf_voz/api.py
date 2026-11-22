@@ -13,12 +13,18 @@ Escopos (contrato em app_unico/LEIAME.md):
               chama a função (as funções existem e estão testadas direto). Nada aqui é ação real na GC ou no EMAC: é o trabalho
               de LER o admin e baixar demo, que abre o Chrome do Replay e precisa do Celso logado.
 
+Ligação com a ficha aberta (`da_ficha`): cada conta fica guardada só por PSEUDÔNIMO (HMAC-SHA256 com sal local por instalação),
+nunca a Steam solta. É pseudonimização, não anonimização: quem tiver o arquivo e o sal refaz a conta pela Steam.
+
 Dado de jogador: o ID da GC nunca sai nas respostas (só a letra). Log só com tipo de erro e códigos (regras E1 e E2).
 """
+import hashlib
+import hmac
 import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import threading
 import time
@@ -34,6 +40,8 @@ log = logging.getLogger("app_unico.smurf_voz")
 PEDIDO_PERMITIDO = {"letras", "partidas"}
 CAMPOS_DE_ID = {"gc", "gcs", "steam", "steams", "steam_a", "steam_b", "entradas", "id_gc", "perfis", "jogadores", "contas"}
 DIAS_DEMO = 7
+ARQ_SAL = "sal_local"
+VERSAO_CHAVES = 2
 FORMATOS_DATA = ("%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y", "%d/%m/%y %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d")
 _indice = None
 _iniciado = threading.Event()
@@ -92,10 +100,75 @@ def _letras_da(backend, cmp, dados=None):
     return {p["gc"]: adaptador.LETRAS[i] for i, p in enumerate((dados or {}).get("perfis", []))}
 
 
-def _gc_da_letra(backend, cmp, letra, dados):
+def _arq_chaves(backend, cmp):
+    return os.path.join(backend.PASTA, cmp, "chaves.json")
+
+
+def _sal(backend, criar=False):
+    """Sal local da pseudonimização (como o registro de ações do Atlas): 128 bits aleatórios, criados uma vez por instalação em
+    `<pasta de trabalho>/sal_local`. Arquivo ilegível ou fora do formato NÃO é refeito (refazer soltaria, calado, a ligação das
+    comparações já criadas): devolve None e quem precisa cria falha fechada. Sem `criar`, arquivo ausente também dá None."""
+    caminho = os.path.join(backend.PASTA, ARQ_SAL)
+    try:
+        with open(caminho, encoding="ascii") as f:
+            sal = f.read().strip()
+        return sal if re.fullmatch(r"[0-9a-f]{32}", sal) else None
+    except FileNotFoundError:
+        if not criar:
+            return None
+    except (OSError, ValueError):
+        return None
+    os.makedirs(backend.PASTA, exist_ok=True)
+    try:
+        fd = os.open(caminho, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)           # exclusivo: duas aberturas não criam dois sais
+    except FileExistsError:
+        return _sal(backend, False)
+    except OSError:
+        return None
+    novo = secrets.token_hex(16)
+    with os.fdopen(fd, "w", encoding="ascii") as f:
+        f.write(novo)
+    return novo
+
+
+def _chave(sal, steam):
+    """Pseudônimo da conta (HMAC-SHA256 com o sal local, 64 bits): liga a comparação à ficha aberta sem guardar a Steam solta.
+    É PSEUDONIMIZAÇÃO, não anonimato: o Steam64 é enumerável, então quem tiver o arquivo e o sal consegue refazer a conta. Serve só
+    para casar comparação com ficha neste PC."""
+    return hmac.new(sal.encode("ascii"), ("smurf_voz|" + str(steam)).encode("ascii", "ignore"), hashlib.sha256).hexdigest()[:16]
+
+
+def _letras_da_ficha(backend, cmp):
+    """{id da GC: letra ATUAL} se TODAS as contas da comparação estão na ficha aberta; senão None (a ficha é outra)."""
+    sal = _sal(backend)
+    if sal is None:
+        return None
+    try:
+        with open(_arq_chaves(backend, cmp), encoding="utf-8") as f:
+            guardado = json.load(f)
+    except (OSError, ValueError):
+        return None
+    chaves = guardado.get("contas") if isinstance(guardado, dict) and guardado.get("versao") == VERSAO_CHAVES else None
+    atuais = {_chave(sal, s): adaptador.LETRAS[i] for i, s in enumerate((adaptador.ficha() or {}).get("steams") or [])}
+    if not isinstance(chaves, dict) or not chaves or not all(h in atuais for h in chaves.values()):
+        return None
+    return {gc: atuais[h] for gc, h in chaves.items()}
+
+
+def _tabela(backend, cmp, dados, params):
+    """Letras que valem neste pedido: as da ficha aberta (`da_ficha: true`) ou as de quando a comparação foi criada."""
+    if isinstance(params, dict) and params.get("da_ficha") is True:
+        atuais = _letras_da_ficha(backend, cmp)
+        if atuais is None:
+            raise ErroDeRota(409, "comparacao_de_outra_ficha")
+        return atuais
+    return _letras_da(backend, cmp, dados)
+
+
+def _gc_da_letra(backend, cmp, letra, dados, params=None):
     if not (isinstance(letra, str) and len(letra) == 1):
         raise ErroDeRota(400, "letra_invalida")
-    achado = next((gc for gc, l in _letras_da(backend, cmp, dados).items() if l == letra), None)
+    achado = next((gc for gc, l in _tabela(backend, cmp, dados, params).items() if l == letra), None)
     if not achado:
         raise ErroDeRota(404, "letra_inexistente")
     return achado
@@ -144,9 +217,9 @@ def _visao_partida(backend, x, agora):
     return saida
 
 
-def _visao(backend, dados, agora=None):
+def _visao(backend, dados, agora=None, letras=None):
     agora = agora if agora is not None else time.time()
-    letras = _letras_da(backend, dados["id"], dados)
+    letras = letras or _letras_da(backend, dados["id"], dados)
     ultimo = dados.get("usada", dados.get("criada", 0))
     perfis = []
     for p in dados.get("perfis", []):
@@ -170,7 +243,15 @@ def rota_estado(params):
     b = _backend()
     params = _dict(params)
     if params.get("comparacao"):
-        return {"ok": True, "comparacao": _visao(b, _ler(b, _cmp(params, b)))}
+        dados = _ler(b, _cmp(params, b))
+        return {"ok": True, "comparacao": _visao(b, dados, letras=_tabela(b, dados["id"], dados, params))}
+    if params.get("da_ficha") is True:       # só as comparações das contas da ficha aberta, com as letras de agora
+        achadas = []
+        for d in b.lista():
+            atuais = _letras_da_ficha(b, d["id"])
+            if atuais is not None:
+                achadas.append(_visao(b, d, letras=atuais))
+        return {"ok": True, "comparacoes": achadas}
     return {"ok": True, "comparacoes": [_visao(b, d) for d in b.lista()]}
 
 
@@ -188,7 +269,7 @@ def rota_audio(params):
     b = _backend()
     cmp = _cmp(params, b)
     dados = _ler(b, cmp)
-    gc = _gc_da_letra(b, cmp, params.get("letra"), dados)
+    gc = _gc_da_letra(b, cmp, params.get("letra"), dados, params)
     nome = str(params.get("nome", ""))
     caminho = b.caminho_audio(cmp, gc, nome)
     if not caminho:
@@ -223,6 +304,9 @@ def rota_preparar(params):
     if not isinstance(partidas, dict) or not set(partidas) <= {l for l, _ in pares} \
             or not all(isinstance(v, str) and len(v) <= 300 for v in partidas.values()):
         raise ErroDeRota(400, "partidas_invalidas")
+    sal = _sal(b, criar=True)
+    if sal is None:                          # falha fechada: sem sal não há como ligar a comparação à ficha com segurança
+        raise ErroDeRota(503, "sal_indisponivel")
     entradas = [{"gc": gc, "partidas": partidas.get(letra, "")} for letra, gc in pares]
     try:
         dados = b.nova(entradas)
@@ -230,6 +314,9 @@ def rota_preparar(params):
         raise ErroDeRota(400, "comparacao_invalida") from None
     with open(_arq_letras(b, dados["id"]), "w", encoding="utf-8") as f:
         json.dump({gc: letra for letra, gc in pares}, f)
+    steams = (adaptador.ficha() or {}).get("steams") or []
+    with open(_arq_chaves(b, dados["id"]), "w", encoding="utf-8") as f:         # só o pseudônimo, nunca a Steam solta
+        json.dump({"versao": VERSAO_CHAVES, "contas": {gc: _chave(sal, steams[adaptador.LETRAS.index(letra)]) for letra, gc in pares}}, f)
     return {"ok": True, "comparacao": _visao(b, dados)}
 
 
@@ -247,16 +334,16 @@ def _mudar(params, funcao):
 def rota_mais_uma(params):
     def fazer(b, cmp, dados):
         letra = params.get("letra")
-        return b.mais_uma(cmp, _gc_da_letra(b, cmp, letra, dados) if letra else "")
+        return b.mais_uma(cmp, _gc_da_letra(b, cmp, letra, dados, params) if letra else "")
     return _mudar(params, fazer)
 
 
 def rota_tentar_de_novo(params):
-    return _mudar(params, lambda b, cmp, d: b.tentar_de_novo(cmp, _gc_da_letra(b, cmp, params.get("letra"), d), _lobby(params.get("lobby"))))
+    return _mudar(params, lambda b, cmp, d: b.tentar_de_novo(cmp, _gc_da_letra(b, cmp, params.get("letra"), d, params), _lobby(params.get("lobby"))))
 
 
 def rota_ler_de_novo(params):
-    return _mudar(params, lambda b, cmp, d: b.ler_de_novo(cmp, _gc_da_letra(b, cmp, params.get("letra"), d)))
+    return _mudar(params, lambda b, cmp, d: b.ler_de_novo(cmp, _gc_da_letra(b, cmp, params.get("letra"), d, params)))
 
 
 def rota_parar(params):
