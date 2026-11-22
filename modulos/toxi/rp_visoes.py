@@ -275,6 +275,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
         """Preenche o ID da partida e já busca (vindo da Análise). `conhecidos`: {id: {"nick", "papel"}} para rotular quem
         é reportante/reportado. Com o robô ocupado a busca não começa (aparece o aviso) e a tela fica com o ID preenchido."""
         st["nomes"] = {int(k): v for k, v in (conhecidos or {}).items() if str(k).isdigit()}
+        st["auto"] = bool(conhecidos)        # vindo da Análise: já preenche a devolução de quem não foi punido
         txt_partida.value = str(pid)
         page.update()
         buscar_partida()
@@ -285,13 +286,18 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
                              focused_border_color="#a3a3a3", border_radius=8,
                              content_padding=ft.padding.symmetric(horizontal=10, vertical=8),
                              tooltip="Positivo devolve; com '-' retira. Vazio = não mexe neste jogador.")
-        sug = rp.devolucao_sugerida(j.pontos)
+        papel_analise = (st["nomes"].get(j.id) or {}).get("papel")
+        punido = papel_analise == "Punido"
+        # punido ou sem decisão ainda: sem devolução sugerida nem preenchida automaticamente (pode virar punido).
+        # O campo NÃO é bloqueado: a pessoa pode digitar à mão, porque a decisão é do Celso.
+        sem_sugestao = papel_analise in ("Punido", "Sem decisão")
+        sug = None if sem_sugestao else rp.devolucao_sugerida(j.pontos)
 
         def _sugerir(_=None):
             campo.value = str(sug)
             page.update()
 
-        campos_p[j.id] = {"campo": campo, "pontos": j.pontos}
+        campos_p[j.id] = {"campo": campo, "pontos": j.pontos, "punido": punido, "sem_sugestao": sem_sugestao}
         cor_pts = COLOR_DANGER if (j.pontos or 0) < 0 else COLOR_SUCCESS
         info = st["nomes"].get(j.id) or {}
         nick = info.get("nick") or ""
@@ -301,7 +307,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
         st["tx_nick"][j.id] = tx_nick
         papel = info.get("papel") or ""
         chip = (ft.Container(ft.Text(papel, size=11, weight=ft.FontWeight.BOLD, color=BG_BASE),
-                             bgcolor=COLOR_WARN if papel == "Reportado" else COLOR_BRAND, border_radius=999,
+                             bgcolor=COLOR_DANGER if papel == "Punido" else COLOR_WARN if papel == "Reportado" else COLOR_BRAND, border_radius=999,
                              padding=ft.padding.symmetric(horizontal=8, vertical=2)) if papel else None)
         return ft.Row([
             ft.Column([tx_nick, ft.Text(f"ID {j.id}", size=12, color=TEXT_MUTED, selectable=True)], spacing=0, width=190),
@@ -343,11 +349,23 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
         card_envio_p.visible = True          # o envio só existe depois que a partida foi encontrada
         lbl_estado_p.value = f"Partida #{p.id}: {len(p.jogadores)} jogadores. Negativo = perdeu pontos na partida."
         lbl_estado_p.color = COLOR_SUCCESS
+        if st.pop("auto", False):
+            preencher_perdedores()
+            devolvendo = [(jid, d) for jid, d in campos_p.items() if (d["campo"].value or "").strip()]
+            punidos = [jid for jid, d in campos_p.items() if d.get("punido")]
+            sem_decisao = [jid for jid, d in campos_p.items() if d.get("sem_sugestao") and not d.get("punido")]
+            total = sum(int(d["campo"].value) for _, d in devolvendo)
+            lbl_estado_p.value = (f"Partida #{p.id}: devolvendo {total:+d} RP a {len(devolvendo)} jogador(es)"
+                                  + (f"; sem devolução para {len(punidos)} punido(s)" if punidos else "")
+                                  + (f"; Sem decisão (sem devolução sugerida): {len(sem_decisao)}" if sem_decisao else "")
+                                  + ". Confira e clique em Devolver RP.")
         log(f"Partida {p.id} carregada ({len(p.jogadores)} jogadores).")
         page.update()
 
     def preencher_perdedores(_=None) -> None:
         for dados in campos_p.values():
+            if dados.get("sem_sugestao"):
+                continue
             sug = rp.devolucao_sugerida(dados["pontos"])
             if sug:
                 dados["campo"].value = str(sug)

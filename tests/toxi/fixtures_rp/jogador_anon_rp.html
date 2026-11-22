@@ -1,0 +1,84 @@
+<!-- Trecho da página admins/skill-level/jogador/9000002 colada pelo Celso (menu e scripts de Desafio/Freeze RP resumidos) -->
+<div class="row wrapper border-bottom white-bg page-heading">
+    <div class="col-lg-12">
+        <h2>Configurações</h2>
+        <ol class="breadcrumb">
+            <li><a href="/admins">Dashboard</a></li>
+            <li>Skill Level</li>
+            <li class="active"><strong>Jogador</strong></li>
+        </ol>
+    </div>
+</div>
+<div class="row wrapper wrapper-content">
+    <div class="col-lg-12">
+        <div class="ibox float-e-margins">
+            <div class="ibox-title">
+                <h5>Jogador #9000002. </h5>
+                <h5 style="margin-left: 5px; color: red; font-weight: bold;"></h5>
+            </div>
+            <div class="ibox-content">
+                    <form role="form" method="POST" enctype="multipart/form-data">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <label>Partidas restantes de calibragem</label>
+                                <input readonly="" type="number" class="form-control" value="0">
+                            </div>
+                            <div class="col-md-4">
+                                <label>Rating</label>
+                                <input readonly="" type="number" class="form-control" value="1655">
+                            </div>
+                            <div class="col-md-4">
+                                <label>Level</label>
+                                <input readonly="" type="number" class="form-control" value="10">
+                            </div>
+                            <div class="col-md-4">
+                                <label>Rating points a ser adicionado</label>
+                                <input name="rating_points" type="number" class="form-control">
+                            </div>
+                            <div class="col-md-4">
+                                <label>Motivo</label>
+                                <select name="reason" class="form-control">
+                                    <option value="" selected="">Não definido (sem notificação)</option>
+                                    <option value="service_instability">Instabilidade de Serviço</option>
+                                    <option value="server_instability">Instabilidade de Servidor</option>
+                                    <option value="cheater">Cheater</option>
+                                    <option value="toxicity">Toxicidade</option>
+                                    <option value="tournament">Premiação de campeonatos</option>
+                                    <option value="others">Outros</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2" id="tournament_wrapper" style="display:none;">
+                                <label>Id do campeonato</label>
+                                <input name="tournament_id" id="tournament_id" type="number" class="form-control">
+                            </div>
+                            <div class="col-md-2" id="cheater_wrapper" style="display:none;">
+                                <label>Id da partida</label>
+                                <input name="match_id" id="match_id" type="number" class="form-control">
+                            </div>
+                            <div class="col-md-6">
+                                <button style="margin-top:15px" class="btn btn-primary btn-rating-points" type="submit">Adicionar rating points</button>
+                            </div>
+                        </div>
+                    </form>
+                    <div class="row">
+                        <div class="col-md-4">
+                            <label>Quantidade de Desafio RP restantes</label>
+                            <input name="double_rating_points_matches_remaining" type="number" class="form-control" id="double_rating_points_matches_remaining" value="0">
+                            <button style="margin-top:15px" class="btn btn-primary button-update_challenge_rp" type="submit">Alterar Desafio RP restante</button>
+                        </div>
+                        <div class="col-md-4">
+                            <label>Quantidade de Freeze RP restantes</label>
+                            <input name="freeze_rating_points_matches_remaining" type="number" class="form-control" id="freeze_rating_points_matches_remaining" value="0">
+                            <button style="margin-top:15px" class="btn btn-primary button-update_freeze_rp" type="submit">Alterar Freeze RP restante</button>
+                        </div>
+                    </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    // Script original da página (colado pelo Celso; IDs removidos). Envia o form ANTES de limpar os campos:
+    $('.btn-rating-points').click(function(e){ var $this=$(this), $form=$this.parents('form'); $this.prop('disabled', true); $form.trigger('submit'); $('#tournament_id').val(''); $('#match_id').val(''); return true });
+    // select[name=reason]: 'tournament' mostra #tournament_wrapper; 'cheater' mostra #cheater_wrapper.
+    // Desafio RP e Freeze RP: swal pedindo digitar "confirmar"; POST /admins/skill-level/challenge_rp e /admins/skill-level/freeze_rp com player_id.
+</script>

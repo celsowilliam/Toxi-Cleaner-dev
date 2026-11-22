@@ -39,6 +39,16 @@ def _acao_de(valor):
     return int(valor) if str(valor).isdigit() else valor
 
 
+def papel_no_devolver(acao):
+    """Papel do jogador no Devolver RP, pela decisão da Análise. Sem decisão ainda: não recebe devolução sugerida
+    (pode virar punido depois). 'nada': Reportado, recebe a devolução. Alerta, cartão ou ban: Punido, nunca recebe."""
+    if acao is None:
+        return "Sem decisão"
+    if acao == "nada":
+        return "Reportado"
+    return "Punido"
+
+
 def _selo_acao(acao):
     """Texto curto da decisão para a linha fina do cartão."""
     if acao is None:
@@ -1231,7 +1241,8 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
         if rep:
             nomes[rep] = {"nick": str(dados.get("nick_reportante") or "").strip(), "papel": "Reportante"}
         for j in jogadores:
-            nomes[str(j["id"])] = {"nick": (j.get("nick") or "").strip(), "papel": "Reportado"}
+            # quem levou punição/alerta fica como "Punido": o Devolver RP não sugere devolver pontos a ele
+            nomes[str(j["id"])] = {"nick": (j.get("nick") or "").strip(), "papel": papel_no_devolver(j["acao"])}
         return nomes
 
     def simular(e=None):
