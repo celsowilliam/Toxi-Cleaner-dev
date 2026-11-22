@@ -192,6 +192,32 @@ class RPWorker:
         qtds = {int(j): int(q) for j, q in cmd["quantidades"].items()}
         motivo = cmd.get("motivo", "")
         confirmado = cmd.get("confirmado") is True
+        if not confirmado:
+            raise rp.ErroRP("Envio recusado: falta a confirmação do usuário.")
+        # Antes de tudo: confere no perfil de cada jogador (atividades) quem JÁ recebeu devolução desta partida. Quem já
+        # recebeu não recebe de novo; quem não deu para conferir também fica de fora (na dúvida, não envia).
+        self._emitir("rp_progresso", 0, len(qtds), "Conferindo nos perfis quem já recebeu...")
+        ja_recebeu: Dict[int, str] = {}
+
+        def _conferir(s: rp.SessaoRP):
+            for jid, q in list(qtds.items()):
+                if q <= 0:
+                    continue                      # retirada não é devolução
+                try:
+                    if partida in s.partidas_devolvidas(jid):
+                        ja_recebeu[jid] = "já recebeu a devolução desta partida (consta nas atividades do perfil)"
+                except rp.ErroSessao:
+                    raise
+                except rp.ErroRP as e:
+                    ja_recebeu[jid] = f"não deu para conferir o perfil, por isso não enviei ({e})"
+        self._com_sessao(_conferir)
+        for jid, motivo_pulo in ja_recebeu.items():
+            q = qtds.pop(jid)
+            self._emitir("rp_resultado", {"jogador": jid, "quantidade": q, "estado": "pulado", "mensagem": "",
+                                          "http": None, "rating_antes": None, "rating_depois": None, "detalhe": motivo_pulo})
+        if not qtds:
+            self._emitir("rp_fim", {"sucesso": 0, "erro": 0, "pulados": len(ja_recebeu)})
+            return
         chave = rp.RegistroSessao.chave_partida(partida, qtds, motivo)
         self._emitir("rp_progresso", 0, len(qtds), f"Conferindo ratings antes ({len(qtds)} jogador(es))...")
         antes: Dict[int, Optional[int]] = {}
@@ -232,6 +258,7 @@ class RPWorker:
             self._emitir("rp_progresso", i, len(qtds), f"Jogador {jid}: {estado}")
             self._historico(q, jid, {"quantidade": q, "motivo": motivo, "origem": "partida", "partida_id": partida,
                                      "estado": estado, "rating_antes": a, "rating_depois": d})
+        resumo["pulados"] = len(ja_recebeu)
         self._emitir("rp_fim", resumo)
 
     def _enviar_jogador(self, cmd: Dict[str, Any]) -> None:

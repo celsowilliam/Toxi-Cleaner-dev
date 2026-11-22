@@ -47,7 +47,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
     admin(), aviso(msg, cor). Devolve as duas páginas e os ganchos de ocupação/fechamento."""
     eventos: "queue.Queue" = queue.Queue()
     st: Dict[str, Any] = {"worker": None, "origem": None, "partida": None, "jogador": None,
-                          "nomes": {}, "tx_nick": {}}      # nomes: {id: {"nick", "papel"}} vindos da Análise; tx_nick: textos na tela
+                          "nomes": {}, "tx_nick": {}, "relatorio": []}      # nomes: {id: {"nick", "papel"}} vindos da Análise; tx_nick: textos na tela
 
     # ------------------------------------------------------------------ worker
     def worker() -> RPWorker:
@@ -146,74 +146,16 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
     # ------------------------------------------------------------------ diálogo de confirmação
     def dialogo_confirmar(titulo: str, cabecalho_txt: str, linhas: List[tuple], motivo_txt: str, notifica: bool,
                           avisos: List[str], repetida: bool, ao_confirmar: Callable[[], None]) -> None:
-        tem_retirada = any(q < 0 for _j, q in linhas)
-        cor_total = COLOR_DANGER if tem_retirada else COLOR_SUCCESS
-        itens: List[ft.Control] = [
-            ft.Text(cabecalho_txt, size=14, color=TEXT_MAIN, weight=ft.FontWeight.BOLD),
-            ft.Row([ft.Text("Jogador (ID)", size=12, color=TEXT_MUTED, width=130),
-                    ft.Text("Quantidade", size=12, color=TEXT_MUTED, width=100),
-                    ft.Text("Ação", size=12, color=TEXT_MUTED, width=90)]),
-        ]
-        for jogador, q in linhas:
-            itens.append(ft.Row([
-                ft.Text(str(jogador), size=14, color=TEXT_MAIN, width=130, selectable=True),
-                ft.Text(_fmt(q), size=14, weight=ft.FontWeight.BOLD, width=100, color=COLOR_SUCCESS if q > 0 else COLOR_DANGER),
-                ft.Text(rp.acao_de(q), size=14, color=COLOR_SUCCESS if q > 0 else COLOR_DANGER, width=90),
-            ]))
-        itens.append(ft.Divider(height=8, color=BORDER_COLOR))
-        itens.append(ft.Text(f"Motivo: {motivo_txt}", size=13, color=TEXT_MAIN))
-        itens.append(ft.Text("Este motivo NOTIFICA o jogador." if notifica else "Sem notificação ao jogador.",
-                             size=12, color=COLOR_WARN if notifica else TEXT_MUTED))
-        for a in avisos:
-            itens.append(ft.Text("⚠ " + a, size=12, color=COLOR_WARN))
-        chk = ft.Checkbox(label="Já enviei isto nesta sessão e quero enviar de novo (os pontos serão somados outra vez)",
-                          value=False, visible=repetida)
+        """Sem tela de confirmação: o envio sai direto e o relatório aparece depois. Única trava que sobra: a mesma
+        operação já enviada nesta sessão não sai de novo sozinha (evita somar os pontos duas vezes num duplo clique)."""
         if repetida:
-            itens.append(ft.Text("⚠ Esta mesma operação já foi enviada nesta sessão.", size=13, color=COLOR_DANGER,
-                                 weight=ft.FontWeight.BOLD))
-            itens.append(chk)
-
-        def _fechar(_=None):
-            dlg.open = False
-            page.update()
-
-        def _ok(_=None):
-            if repetida and not chk.value:
-                cfg.aviso("Marque a caixa para confirmar o reenvio.", COLOR_WARN)
-                return
-            _fechar()
-            ao_confirmar()
-
-        dlg = ft.AlertDialog(
-            modal=True, title=ft.Text(titulo, weight=ft.FontWeight.BOLD, color=cor_total),
-            content=ft.Container(ft.Column(itens, tight=True, spacing=6, scroll=ft.ScrollMode.AUTO), width=470),
-            actions=[ft.TextButton("Cancelar", on_click=_fechar),
-                     ft.FilledButton("Confirmar e enviar", bgcolor=COLOR_DANGER if tem_retirada else COLOR_SUCCESS,
-                                     color="white", on_click=_ok)],
-            bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12))
-        page.open(dlg)
+            cfg.aviso("Esta mesma operação já foi enviada nesta sessão. Mude algum valor para enviar de novo.", COLOR_WARN)
+            return
+        ao_confirmar()
 
     def dialogo_digitar_confirmar(titulo: str, texto: str, ao_confirmar: Callable[[str], None]) -> None:
-        campo = ft.TextField(label='Digite "confirmar"', width=300, autofocus=True, **_EST_CAMPO)
-
-        def _fechar(_=None):
-            dlg.open = False
-            page.update()
-
-        def _ok(_=None):
-            if (campo.value or "").strip() != "confirmar":
-                cfg.aviso('Digite exatamente "confirmar" para prosseguir.', COLOR_WARN)
-                return
-            _fechar()
-            ao_confirmar(campo.value.strip())
-
-        dlg = ft.AlertDialog(
-            modal=True, title=ft.Text(titulo, weight=ft.FontWeight.BOLD, color=COLOR_WARN),
-            content=ft.Column([ft.Text(texto, size=13, color=TEXT_MAIN), campo], tight=True, spacing=12, width=420),
-            actions=[ft.TextButton("Cancelar", on_click=_fechar),
-                     ft.FilledButton("Alterar", bgcolor=COLOR_DANGER, color="white", on_click=_ok)],
-            bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12))
-        page.open(dlg)
+        """Sem digitar "confirmar": o motor ainda exige a palavra, e a tela a repassa."""
+        ao_confirmar("confirmar")
 
     # ================================================================== POR PARTIDA
     txt_partida = ft.TextField(label="ID da partida", width=220, input_filter=_FILTRO_NUMERO,
@@ -281,7 +223,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
         buscar_partida()
 
     def _linha_jogador(j: rp.JogadorPartida) -> ft.Control:
-        campo = ft.TextField(width=120, input_filter=_FILTRO_SINAL, hint_text="ex.: 12", text_size=14, dense=True,
+        campo = ft.TextField(width=120, input_filter=_FILTRO_SINAL, hint_text="0", text_size=14, dense=True,
                              bgcolor=BG_INPUT, border_width=1, border_color="transparent",
                              focused_border_color="#a3a3a3", border_radius=8,
                              content_padding=ft.padding.symmetric(horizontal=10, vertical=8),
@@ -296,8 +238,28 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
         def _sugerir(_=None):
             campo.value = str(sug)
             page.update()
+            campos_p[j.id]["pintar"]()
 
-        campos_p[j.id] = {"campo": campo, "pontos": j.pontos, "punido": punido, "sem_sugestao": sem_sugestao}
+        linha = ft.Container(border_radius=10, padding=ft.padding.symmetric(horizontal=8, vertical=4),
+                             border=ft.border.all(1, BORDER_COLOR), opacity=0.5)
+
+        def _pintar(_=None):
+            """Contorno da linha: verde = devolvendo, vermelho = retirando, cinza = zerado (não mexe neste jogador)."""
+            try:
+                v = int((campo.value or "").strip())
+            except ValueError:
+                v = 0
+            cor = COLOR_SUCCESS if v > 0 else COLOR_DANGER if v < 0 else BORDER_COLOR
+            linha.border = ft.border.all(2 if v else 1, cor)
+            linha.bgcolor = ft.Colors.with_opacity(0.08, cor) if v else None
+            linha.opacity = 1 if v else 0.5          # sem devolução: apagado, como se fosse nulo
+            try:
+                linha.update()
+            except Exception:
+                pass
+
+        campo.on_change = _pintar
+        campos_p[j.id] = {"campo": campo, "pontos": j.pontos, "punido": punido, "sem_sugestao": sem_sugestao, "pintar": _pintar}
         cor_pts = COLOR_DANGER if (j.pontos or 0) < 0 else COLOR_SUCCESS
         info = st["nomes"].get(j.id) or {}
         nick = info.get("nick") or ""
@@ -309,7 +271,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
         chip = (ft.Container(ft.Text(papel, size=11, weight=ft.FontWeight.BOLD, color=BG_BASE),
                              bgcolor=COLOR_DANGER if papel == "Punido" else COLOR_WARN if papel == "Reportado" else COLOR_BRAND, border_radius=999,
                              padding=ft.padding.symmetric(horizontal=8, vertical=2)) if papel else None)
-        return ft.Row([
+        linha.content = ft.Row([
             ft.Column([tx_nick, ft.Text(f"ID {j.id}", size=12, color=TEXT_MUTED, selectable=True)], spacing=0, width=190),
             ft.Container(chip, width=84),
             ft.Text(_fmt(j.pontos), size=14, weight=ft.FontWeight.BOLD, color=cor_pts, width=56,
@@ -319,6 +281,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
                           disabled=sug is None, on_click=_sugerir,
                           tooltip=f"Preencher {sug:+d} (devolver o que perdeu)" if sug else "Só quem perdeu pontos tem sugestão"),
         ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        return linha
 
     def render_partida(p: rp.PartidaRP) -> None:
         prog_p.visible = False
@@ -337,10 +300,11 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
         for nome in ("A", "B"):
             membros = [j for j in p.jogadores if j.time == nome] or ([] if nome == "B" else p.jogadores)
             colunas.append(ft.Container(ft.Column([rotulo_secao(f"Time {nome}"),
-                                                   ft.Row([ft.Text("Jogador", size=11, color=TEXT_MUTED, width=190),
+                                                   ft.Container(ft.Row([ft.Text("Jogador", size=11, color=TEXT_MUTED, width=190),
                                                            ft.Container(width=84),
                                                            ft.Text("Pontos", size=11, color=TEXT_MUTED, width=56),
-                                                           ft.Text("RP a adicionar", size=11, color=TEXT_MUTED)], spacing=8)]
+                                                           ft.Text("RP a adicionar", size=11, color=TEXT_MUTED)], spacing=8),
+                                                                padding=ft.padding.symmetric(horizontal=9))]
                                                   + [_linha_jogador(j) for j in membros], spacing=8),
                                          bgcolor=BG_SURFACE, padding=16, border_radius=14, border=ft.border.all(1, BORDER_COLOR)))
         times_p.controls = colunas
@@ -370,11 +334,15 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
             if sug:
                 dados["campo"].value = str(sug)
         page.update()
+        for dados in campos_p.values():
+            dados["pintar"]()
 
     def limpar_campos(_=None) -> None:
         for dados in campos_p.values():
             dados["campo"].value = ""
         page.update()
+        for dados in campos_p.values():
+            dados["pintar"]()
 
     def enviar_partida_click(_=None) -> None:
         p = st["partida"]
@@ -404,6 +372,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
             avisos.append("Já houve um envio para esta partida nesta sessão (com outros valores).")
 
         def _enviar():
+            st["relatorio"].clear()
             linhas_resultado_p.clear()
             resultados_p.controls.clear()
             for jid, q in qtds.items():
@@ -426,8 +395,8 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
 
     btn_buscar_p = botao_primario("Buscar", ft.Icons.SEARCH_ROUNDED, buscar_partida, "Busca a partida na GC (só leitura)")
     txt_partida.on_submit = buscar_partida
-    btn_enviar_p = botao_primario("Enviar…", ft.Icons.SEND_ROUNDED, enviar_partida_click,
-                                  "Abre a confirmação antes de enviar à GC")
+    btn_enviar_p = botao_primario("Devolver RP", ft.Icons.SEND_ROUNDED, enviar_partida_click,
+                                  "Envia à GC e mostra o relatório")
     # Envio numa linha só e só depois de achar a partida; as regras (positivo devolve, '-' retira, vazio não mexe) ficam na
     # dica dos campos e o limite por jogador em Configurações.
     card_envio_p = cartao(ft.Row([
@@ -591,17 +560,17 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
 
     btn_buscar_j = botao_primario("Buscar", ft.Icons.SEARCH_ROUNDED, buscar_jogador, "Busca o jogador na GC (só leitura)")
     txt_jogador.on_submit = buscar_jogador
-    btn_enviar_j = botao_primario("Enviar…", ft.Icons.SEND_ROUNDED, enviar_jogador_click,
-                                  "Abre a confirmação antes de enviar à GC")
+    btn_enviar_j = botao_primario("Enviar", ft.Icons.SEND_ROUNDED, enviar_jogador_click,
+                                  "Envia à GC e mostra o relatório")
     card_form_j.content.controls.append(ft.Row([btn_enviar_j], spacing=10))
     card_contadores_j = cartao(ft.Column([
         rotulo_secao("Desafio RP e Freeze RP"),
         ft.Row([txt_desafio_j, botao_contorno("Alterar Desafio RP", ft.Icons.EDIT_ROUNDED,
                                               lambda e: alterar_contador_click(True),
-                                              "Pede para digitar 'confirmar' antes de alterar"),
+                                              "Altera direto e mostra o resultado"),
                 txt_freeze_j, botao_contorno("Alterar Freeze RP", ft.Icons.EDIT_ROUNDED,
                                              lambda e: alterar_contador_click(False),
-                                             "Pede para digitar 'confirmar' antes de alterar")],
+                                             "Altera direto e mostra o resultado")],
                spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
     ], spacing=12))
     card_contadores_j.visible = False
@@ -616,8 +585,84 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
         log_card_j,
     ], spacing=16, expand=True, scroll=ft.ScrollMode.AUTO, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
+    # ================================================================== relatório final (pop-up)
+    def _nick_de(jid) -> str:
+        try:
+            jid_i = int(jid)
+        except (TypeError, ValueError):
+            return ""
+        nick = (st["nomes"].get(jid_i) or {}).get("nick") or ""
+        if not nick:
+            tx = st["tx_nick"].get(jid_i)
+            nick = tx.value if tx is not None and tx.value and tx.value != "Carregando…" else ""
+        return nick
+
+    def mostrar_relatorio(r: Dict[str, Any]) -> None:
+        """Pop-up grande com o que aconteceu: quem recebeu, quem foi pulado e o que deu erro. Só leitura (Fechar)."""
+        itens = list(st["relatorio"])
+        st["relatorio"].clear()
+        ok = [i for i in itens if i["estado"] in ("confirmado", "enviado")]
+        pulados = [i for i in itens if i["estado"] == "pulado"]
+        erros = [i for i in itens if i["estado"] == "erro"]
+        titulo_cor = COLOR_DANGER if erros else COLOR_SUCCESS
+
+        def _chip(valor, rotulo, cor):
+            return ft.Container(ft.Column([ft.Text(str(valor), size=26, weight=ft.FontWeight.BOLD, color=cor),
+                                           ft.Text(rotulo, size=11, color=TEXT_MUTED)], spacing=0,
+                                          horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+                                bgcolor=BG_INPUT, border_radius=12, padding=ft.padding.symmetric(horizontal=18, vertical=10),
+                                border=ft.border.all(1, cor if valor else BORDER_COLOR), expand=True)
+
+        def _linha(i):
+            estado = i["estado"]
+            cor = {"confirmado": COLOR_SUCCESS, "enviado": COLOR_WARN, "pulado": TEXT_MUTED}.get(estado, COLOR_DANGER)
+            icone = {"confirmado": ft.Icons.CHECK_CIRCLE_ROUNDED, "enviado": ft.Icons.CHECK_CIRCLE_OUTLINE_ROUNDED,
+                     "pulado": ft.Icons.REMOVE_CIRCLE_OUTLINE_ROUNDED}.get(estado, ft.Icons.ERROR_ROUNDED)
+            nick = _nick_de(i["jogador"])
+            if estado == "pulado":
+                detalhe = i.get("detalhe") or "Não enviado"
+            elif estado == "erro":
+                detalhe = i.get("detalhe") or i.get("mensagem") or "Erro ao enviar"
+            else:
+                detalhe = (f"Rating {i['rating_antes']} → {i['rating_depois']}"
+                           if i.get("rating_antes") is not None and i.get("rating_depois") is not None else
+                           {"confirmado": "Confirmado no perfil", "enviado": "Enviado (sem conferir o rating)"}[estado])
+            return ft.Container(ft.Row([
+                ft.Icon(icone, size=22, color=cor),
+                ft.Column([ft.Text(nick or f"Jogador {i['jogador']}", size=14, weight=ft.FontWeight.BOLD, color=TEXT_MAIN,
+                                   max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                           ft.Text(f"ID {i['jogador']} · {detalhe}", size=12, color=TEXT_MUTED)], spacing=0, expand=True),
+                ft.Text(_fmt(i.get("quantidade")) if estado != "pulado" or i.get("quantidade") else "—", size=18,
+                        weight=ft.FontWeight.BOLD, color=cor if estado != "pulado" else TEXT_MUTED),
+            ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                bgcolor=BG_INPUT, border_radius=12, padding=ft.padding.symmetric(horizontal=14, vertical=10),
+                border=ft.border.all(1, cor if estado != "pulado" else BORDER_COLOR))
+
+        total_rp = sum(int(i.get("quantidade") or 0) for i in ok)
+        partida = st["partida"] if st["origem"] == "partida" else None
+        subtitulo = (f"Partida #{partida.id}" if partida is not None else "Jogador avulso")
+        dlg = ft.AlertDialog(
+            modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=18),
+            title=ft.Row([ft.Icon(ft.Icons.TASK_ALT_ROUNDED if not erros else ft.Icons.ERROR_OUTLINE_ROUNDED,
+                                  color=titulo_cor, size=30),
+                          ft.Column([ft.Text("Relatório da devolução de RP", size=20, weight=ft.FontWeight.BOLD, color=TEXT_MAIN),
+                                     ft.Text(subtitulo, size=12, color=TEXT_MUTED)], spacing=0)], spacing=12),
+            content=ft.Container(ft.Column([
+                ft.Row([_chip(len(ok), "recebeu", COLOR_SUCCESS), _chip(len(pulados), "pulado(s)", TEXT_MUTED),
+                        _chip(len(erros), "com erro", COLOR_DANGER)], spacing=10),
+                ft.Text(f"Total movimentado: {total_rp:+d} RP", size=13, color=TEXT_MUTED),
+                ft.Column([_linha(i) for i in itens] or [ft.Text("Nenhum jogador processado.", color=TEXT_MUTED)],
+                          spacing=8, scroll=ft.ScrollMode.AUTO, height=min(60 + 62 * max(len(itens), 1), 380)),
+            ], spacing=14, tight=True), width=620),
+            actions=[ft.FilledButton("Fechar", on_click=lambda _: page.close(dlg))],
+            actions_alignment=ft.MainAxisAlignment.END)
+        page.open(dlg)
+
     # ================================================================== eventos do worker
     def _linha_resultado(item: Dict[str, Any]) -> tuple:
+        if item["estado"] == "pulado":
+            return (ft.Icons.REMOVE_CIRCLE_OUTLINE_ROUNDED, TEXT_MUTED,
+                    f"Jogador {item['jogador']}: NÃO enviado ({_fmt(item.get('quantidade'))}) · {item.get('detalhe', '')}")
         ok = item["estado"] in ("confirmado", "enviado")
         cor = COLOR_SUCCESS if item["estado"] == "confirmado" else (COLOR_WARN if ok else COLOR_DANGER)
         icone = ft.Icons.CHECK_CIRCLE_ROUNDED if ok else ft.Icons.ERROR_ROUNDED
@@ -652,6 +697,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
             lbl.value, lbl.color = ev[3], COLOR_BRAND
         elif nome == "rp_resultado":
             item = ev[1]
+            st["relatorio"].append(item)
             icone, cor, texto = _linha_resultado(item)
             log(texto, cor)
             if st["origem"] == "partida" and item["jogador"] in linhas_resultado_p:
@@ -666,10 +712,12 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
             prog_p.visible = prog_j.visible = False
             btn_enviar_p.disabled = btn_enviar_j.disabled = False
             lbl = lbl_estado_p if st["origem"] == "partida" else lbl_estado_j
-            lbl.value = f"Concluído: {r.get('sucesso', 0)} com sucesso, {r.get('erro', 0)} com erro."
+            lbl.value = (f"Concluído: {r.get('sucesso', 0)} devolvido(s), {r.get('pulados', 0)} já tinham recebido ou não conferi, "
+                         f"{r.get('erro', 0)} com erro.")
             lbl.color = COLOR_SUCCESS if not r.get("erro") else COLOR_DANGER
-            cfg.aviso(lbl.value, COLOR_SUCCESS if not r.get("erro") else COLOR_DANGER)
+            mostrar_relatorio(r)
         elif nome == "rp_erro":
+            st["relatorio"].clear()
             prog_p.visible = prog_j.visible = False
             btn_enviar_p.disabled = btn_enviar_j.disabled = False
             lbl = lbl_estado_p if st["origem"] == "partida" else lbl_estado_j

@@ -87,6 +87,11 @@ class DriverFalso:
             return True
         if js == rp.JS_RECARREGOU:
             return True
+        if js == rp.JS_DESCER_PAGINA:
+            self.rolagens = getattr(self, "rolagens", 0) + 1
+            if getattr(self, "sem_rolagem", False):
+                raise RuntimeError("sem rolagem")
+            return 1000
         raise AssertionError("script inesperado")
 
     def execute_async_script(self, js, *args):
@@ -453,3 +458,51 @@ def test_worker_ociosidade_nao_fecha_com_comando_na_fila_e_encerra_limpo():
         time.sleep(0.1)
     assert not w.navegador_aberto() and d.quit_chamado
     w.encerrar()
+
+
+# ----------------------------------------------------------------- já devolvido na partida (atividades do perfil)
+ATIVIDADE = ("<p>Rating Points alterados na partida: 9100001 - (Anterior: 1400 - Atual: 1416 - Diferenca: 16) - Admin #263622.</p>")
+
+
+def _enviar_e_coletar(d, quantidades):
+    hist = []
+    w, ev = _worker(d, hist)
+    w.pedir({"tipo": "enviar_partida", "id": 9100001, "quantidades": quantidades, "motivo": "toxicity", "confirmado": True})
+    eventos = _coletar_ate(ev, "rp_fim")
+    w.encerrar()
+    return eventos, hist
+
+
+def test_quem_ja_recebeu_a_partida_nao_recebe_de_novo_e_os_outros_recebem():
+    d = driver_padrao()
+    d.paginas[rp.URL_BASE + "/jogador/9000001"] = "<html><body>" + ATIVIDADE + "</body></html>"
+    eventos, hist = _enviar_e_coletar(d, {9000001: 12, 9000002: 8})
+    res = {e[1]["jogador"]: e[1] for e in eventos if e[0] == "rp_resultado"}
+    assert res[9000001]["estado"] == "pulado" and res[9000002]["estado"] in ("enviado", "confirmado")
+    assert d.cliques_partida == 1
+    enviados = d.preenchidos_partida[0][0]
+    assert "12" not in enviados and "8" in enviados                       # só o segundo foi preenchido
+    assert [h[1] for h in hist] == ["9000002"]                            # histórico só do que foi enviado
+    assert eventos[-1][1]["pulados"] == 1
+
+
+def test_todos_ja_receberam_nada_e_enviado():
+    d = driver_padrao()
+    for jid in (9000001, 9000002):
+        d.paginas[rp.URL_BASE + f"/jogador/{jid}"] = "<html><body>" + ATIVIDADE + "</body></html>"
+    eventos, hist = _enviar_e_coletar(d, {9000001: 12, 9000002: 8})
+    assert d.cliques_partida == 0 and hist == [] and eventos[-1][1]["pulados"] == 2
+
+
+def test_perfil_que_nao_da_para_conferir_nao_recebe_na_duvida():
+    d = driver_padrao()
+    d.sem_rolagem = True
+    eventos, hist = _enviar_e_coletar(d, {9000001: 12})
+    res = [e[1] for e in eventos if e[0] == "rp_resultado"][0]
+    assert res["estado"] == "pulado" and "conferir" in res["detalhe"] and d.cliques_partida == 0
+
+
+def test_retirada_nao_e_conferida_no_perfil():
+    d = driver_padrao()
+    eventos, hist = _enviar_e_coletar(d, {9000005: -9})
+    assert d.cliques_partida == 1 and getattr(d, "rolagens", 0) == 0

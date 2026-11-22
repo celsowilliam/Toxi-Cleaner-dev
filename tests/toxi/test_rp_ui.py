@@ -154,40 +154,23 @@ def test_limite_configuravel_vale_na_tela(ui):
 
 
 # ------------------------------------------------------------------ confirmação obrigatória
-def test_envio_so_acontece_depois_de_confirmar_e_o_dialogo_mostra_tudo(ui):
+def test_envio_sai_direto_sem_tela_de_confirmacao(ui):
     carregar_partida(ui)
     ui._internos.campos_p[9000001]["campo"].value = "12"
     ui._internos.campos_p[9000005]["campo"].value = "-9"
     ui._internos.enviar_partida_click()
-    d = dialogo(ui)
-    t = " | ".join(textos(d))
-    for esperado in ("9100001", "9000001", "+12", "devolver", "9000005", "-9", "retirar", "Motivo", "Sem notificação"):
-        assert esperado in t, esperado
-    assert all(c["tipo"] != "enviar_partida" for c in WorkerFalso.ultimo.comandos)   # ainda nada enviado
-    d.actions[1].on_click(None)                                                      # Confirmar e enviar
+    assert not ui.page.open.called                       # nenhuma confirmação extra
     cmd = WorkerFalso.ultimo.comandos[-1]
     assert cmd["tipo"] == "enviar_partida" and cmd["confirmado"] is True and cmd["id"] == 9100001
     assert cmd["quantidades"] == {9000001: 12, 9000005: -9} and cmd["motivo"] == ""
 
 
-def test_cancelar_nao_envia(ui):
+def test_motivo_escolhido_vai_no_envio(ui):
     carregar_partida(ui)
     ui._internos.campos_p[9000001]["campo"].value = "12"
-    ui._internos.enviar_partida_click()
-    dialogo(ui).actions[0].on_click(None)    # Cancelar
-    assert all(c["tipo"] != "enviar_partida" for c in WorkerFalso.ultimo.comandos)
-
-
-def test_motivo_notifica_e_aparece_no_dialogo(ui):
-    carregar_partida(ui)
-    ui._internos.campos_p[9000001]["campo"].value = "12"
-    # o primeiro filho do card "Enviar" tem o dropdown; usamos o atributo direto via busca na árvore
     dd = [c for c in _todos(ui.pagina_partida) if isinstance(c, ft.Dropdown)][0]
     dd.value = "toxicity"
     ui._internos.enviar_partida_click()
-    t = " | ".join(textos(dialogo(ui)))
-    assert "Toxicidade" in t and "NOTIFICA" in t
-    dialogo(ui).actions[1].on_click(None)
     assert WorkerFalso.ultimo.comandos[-1]["motivo"] == "toxicity"
 
 
@@ -204,31 +187,21 @@ def _todos(c, acc=None):
 
 
 # ------------------------------------------------------------------ duplicidade
-def test_repeticao_na_sessao_exige_marcar_a_caixa(ui):
+def test_repeticao_na_sessao_nao_envia_de_novo(ui):
     carregar_partida(ui)
     w = WorkerFalso.ultimo
     w.registro.marcar(rp.RegistroSessao.chave_partida(9100001, {9000001: 12}, ""))
     ui._internos.campos_p[9000001]["campo"].value = "12"
     ui._internos.enviar_partida_click()
-    d = dialogo(ui)
-    assert "já foi enviada" in " ".join(textos(d))
-    d.actions[1].on_click(None)              # sem marcar a caixa
-    assert all(c["tipo"] != "enviar_partida" for c in w.comandos)
-    caixa = [c for c in _todos(d) if isinstance(c, ft.Checkbox)][0]
-    caixa.value = True
-    d.actions[1].on_click(None)
-    assert w.comandos[-1]["tipo"] == "enviar_partida"
+    assert all(c["tipo"] != "enviar_partida" for c in w.comandos) and any("já foi enviada" in a for a in ui.avisos)
 
 
 # ------------------------------------------------------------------ por jogador
-def test_jogador_negativo_mostra_retirar_e_envia_negativo(ui):
+def test_jogador_negativo_envia_direto(ui):
     carregar_jogador(ui)
     ui._internos.txt_qtd_j.value = "-10"
     ui._internos.enviar_jogador_click()
-    d = dialogo(ui)
-    t = " | ".join(textos(d))
-    assert "2512789" in t and "-10" in t and "retirar" in t and "Rating atual: 1680" in t
-    d.actions[1].on_click(None)
+    assert not ui.page.open.called
     cmd = WorkerFalso.ultimo.comandos[-1]
     assert cmd["tipo"] == "enviar_jogador" and cmd["quantidade"] == -10 and cmd["confirmado"] is True
 
@@ -247,17 +220,11 @@ def test_jogador_sem_busca_previa_nao_envia(ui):
     assert not ui.page.open.called and any("Busque" in a for a in ui.avisos)
 
 
-def test_desafio_exige_digitar_confirmar(ui):
+def test_desafio_altera_direto_sem_digitar(ui):
     carregar_jogador(ui)
     botoes = [c for c in _todos(ui.pagina_jogador) if isinstance(c, ft.OutlinedButton) and "Desafio" in (c.text or "")]
     botoes[0].on_click(None)
-    d = dialogo(ui)
-    campo = [c for c in _todos(d) if isinstance(c, ft.TextField)][0]
-    campo.value = "sim"
-    d.actions[1].on_click(None)
-    assert all(c["tipo"] != "alterar_desafio" for c in WorkerFalso.ultimo.comandos)
-    campo.value = "confirmar"
-    d.actions[1].on_click(None)
+    assert not ui.page.open.called
     cmd = WorkerFalso.ultimo.comandos[-1]
     assert cmd["tipo"] == "alterar_desafio" and cmd["texto_digitado"] == "confirmar" and cmd["valor"] == 2
 
@@ -267,15 +234,65 @@ def test_resultado_por_jogador_atualiza_a_lista_e_destrava(ui):
     carregar_partida(ui)
     ui._internos.campos_p[9000001]["campo"].value = "12"
     ui._internos.enviar_partida_click()
-    dialogo(ui).actions[1].on_click(None)
     ui.tratar(("rp_resultado", {"jogador": 9000001, "quantidade": 12, "estado": "confirmado", "mensagem": "ok",
                                 "rating_antes": 1000, "rating_depois": 1012, "detalhe": ""}))
     ui.tratar(("rp_fim", {"sucesso": 1, "erro": 0}))
     texto = " ".join(textos(ui.pagina_partida))
-    assert "Jogador 9000001" in texto and "1000 → 1012" in texto and "1 com sucesso" in texto
+    assert "Jogador 9000001" in texto and "1000 → 1012" in texto and "1 devolvido" in texto
 
 
 def test_erro_do_worker_aparece_e_nao_trava(ui):
     carregar_partida(ui)
     ui.tratar(("rp_erro", "enviar_partida", "Partida não encontrada na GC."))
     assert any("Partida não encontrada" in a for a in ui.avisos)
+
+
+# ------------------------------------------------------------------ partida já devolvida (atividades do perfil)
+def test_pagina_com_atividade_de_partida_ja_devolvida():
+    html = ("<div>Rating Points alterados na partida: 23847051 - (Anterior: 1400 - Atual: 1416 - Diferenca: 16) - Admin #263622.</div>"
+            "<div>Rating Points alterados na partida: 111 - (Anterior: 1500 - Atual: 1490 - Diferenca: -10) - Admin #1.</div>")
+    assert rp.partidas_devolvidas_na_pagina(html) == {23847051}        # retirada não conta como devolução
+    assert rp.partidas_devolvidas_na_pagina("<p>nada</p>") == set()
+    assert rp.partidas_devolvidas_na_pagina("") == set()
+
+
+def test_contorno_da_linha_verde_devolvendo_vermelho_retirando_cinza_zerado(ui):
+    carregar_partida(ui)
+    d = ui._internos.campos_p[9000001]
+    linha = d["pintar"].__closure__ and next(c.cell_contents for c in d["pintar"].__closure__
+                                            if isinstance(c.cell_contents, ft.Container))
+    cinza = linha.border.top.color
+    d["campo"].value = "16"
+    d["pintar"]()
+    assert linha.border.top.color == rp_visoes.COLOR_SUCCESS and linha.border.top.width == 2
+    d["campo"].value = "-5"
+    d["pintar"]()
+    assert linha.border.top.color == rp_visoes.COLOR_DANGER
+    d["campo"].value = ""
+    d["pintar"]()
+    assert linha.border.top.color == cinza and linha.bgcolor is None and linha.opacity == 0.5   # zerado: apagado
+    d["campo"].value = "16"
+    d["pintar"]()
+    assert linha.opacity == 1 and d["campo"].hint_text != "ex.: 12"          # sem exemplo que confunda
+    ui._internos.campos_p[9000002]["campo"].value = ""      # quem não foi mexido continua cinza
+
+
+def test_relatorio_em_popup_ao_terminar_lista_recebeu_pulado_e_erro(ui):
+    carregar_partida(ui)
+    ui._internos.st["nomes"][9000001] = {"nick": "Plati", "papel": ""}
+    ui.tratar(("rp_resultado", {"jogador": 9000001, "estado": "confirmado", "quantidade": 40,
+                                "rating_antes": 2603, "rating_depois": 2643}))
+    ui.tratar(("rp_resultado", {"jogador": 9000002, "estado": "pulado", "quantidade": 12,
+                                "detalhe": "já recebeu esta partida"}))
+    ui.tratar(("rp_resultado", {"jogador": 9000003, "estado": "erro", "quantidade": 5, "detalhe": "GC recusou"}))
+    assert not ui.page.open.called                       # só abre no fim
+    ui.tratar(("rp_fim", {"sucesso": 1, "pulados": 1, "erro": 1}))
+    dlg = dialogo(ui)
+    txt = " ".join(textos(dlg))
+    assert "Relatório da devolução de RP" in txt and "Plati" in txt and "2603 → 2643" in txt
+    assert "já recebeu esta partida" in txt and "GC recusou" in txt and "Fechar" in txt
+    assert "+40" in txt and "Total movimentado: +40 RP" in txt
+    # o relatório não vaza para a próxima operação
+    ui.page.open.reset_mock()
+    ui.tratar(("rp_fim", {"sucesso": 0, "pulados": 0, "erro": 0}))
+    assert "Plati" not in " ".join(textos(dialogo(ui)))

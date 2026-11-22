@@ -325,6 +325,28 @@ def parse_jogador(html: str) -> JogadorRP:
     return j
 
 
+_RE_RP_PARTIDA = re.compile(
+    r"Rating Points alterados na partida:\s*(\d+)\s*-\s*\(\s*Anterior:\s*(-?\d+)\s*-\s*Atual:\s*(-?\d+)"
+    r"(?:\s*-\s*Diferen[cç]a:\s*(-?\d+))?", re.I)
+
+
+def partidas_devolvidas_na_pagina(html: str) -> set:
+    """IDs das partidas em que a lista de atividades do jogador mostra "Rating Points alterados na partida: <id> - (Anterior..
+    Atual.. Diferenca: N)" com N positivo (devolução). Retirada (negativa) não conta. Texto cru da página, sem interpretar o resto."""
+    texto = _html.unescape(re.sub(r"<[^>]+>", " ", html or ""))
+    texto = re.sub(r"\s+", " ", texto)
+    achadas = set()
+    for m in _RE_RP_PARTIDA.finditer(texto):
+        antes, atual, dif = int(m.group(2)), int(m.group(3)), m.group(4)
+        diferenca = int(dif) if dif is not None else atual - antes
+        if diferenca > 0:
+            achadas.add(int(m.group(1)))
+    return achadas
+
+
+JS_DESCER_PAGINA = "window.scrollTo(0, document.body.scrollHeight); return document.body.scrollHeight;"
+
+
 # ==========================================================================
 # OPERAÇÕES (Selenium)
 # ==========================================================================
@@ -444,6 +466,22 @@ class SessaoRP:
 
     def abrir_jogador(self, jogador_id: int) -> JogadorRP:
         return parse_jogador(self._abrir(f"jogador/{validar_id(jogador_id, 'ID do jogador')}"))
+
+    def partidas_devolvidas(self, jogador_id: int) -> set:
+        """Abre o perfil do jogador, desce até as atividades (a lista pode carregar ao rolar) e devolve os IDs das partidas
+        em que ele JÁ recebeu devolução de RP. Só leitura. Qualquer falha de leitura levanta ErroPagina."""
+        self._abrir(f"jogador/{validar_id(jogador_id, 'ID do jogador')}")
+        altura = -1
+        for _ in range(6):                                  # rola até a página parar de crescer
+            try:
+                nova = self.driver.execute_script(JS_DESCER_PAGINA)
+            except Exception as e:
+                raise ErroPagina(f"Não consegui descer até as atividades do jogador {jogador_id}.") from e
+            self._esperar(0.7)
+            if nova == altura:
+                break
+            altura = nova
+        return partidas_devolvidas_na_pagina(self.driver.page_source)
 
     # ---------- envio ----------
     def enviar_partida(self, partida_id: int, quantidades: Dict[int, int], motivo: str, *, confirmado: bool) -> ResultadoEnvio:
