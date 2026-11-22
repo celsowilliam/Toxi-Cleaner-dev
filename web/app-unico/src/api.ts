@@ -1,0 +1,134 @@
+// Cliente da API local do app (127.0.0.1, mesma origem), no contrato do Atlas (app_unico/servidor.py e
+// app_unico/contrato.py):
+// - POST /api/sessao {chave} -> {token, expira_em}: troca a chave de uso único do "#k=" pelo token `ler`;
+// - POST /api/<secao>/<rota> com JSON; token em "Authorization: Bearer <token>";
+// - 401 nao_autenticado, 403 (escopo_invalido, token_ja_usado, origem_invalida...), 501 acao_real_desligada.
+//
+// Garantias deste lado (REGRAS_SEGURANCA_APP.md A1, A2, A6 e E3):
+// - só fala com "/api/<secao>/<rota>" da própria origem: o token nunca vai para outro endereço;
+// - a chave do "#k=" some da URL antes do pedido e é trocada uma vez só;
+// - o localStorage guarda SÓ o token de sessão (nada de jogador);
+// - o token de ação (uso único) vai só no pedido que o usa, no lugar do token `ler`, e nunca é guardado;
+// - corpo de até 64 KB; 401 apaga a sessão; 501 vira AcaoIndisponivel.
+
+export const CONTRATO = {
+  rotaSessao: "/api/sessao",
+  chaveLocal: "app_unico_sessao",
+};
+
+export const LIMITE_CORPO = 64 * 1024;
+const NOME = "[a-z][a-z0-9_]{0,40}";
+const ROTA_VALIDA = new RegExp(`^/api/${NOME}/${NOME}$`);
+
+export class SemSessao extends Error {
+  constructor() { super("sem_sessao"); this.name = "SemSessao"; }
+}
+
+export class AcaoIndisponivel extends Error {
+  constructor() { super("Esta ação ainda não está ligada no app novo. Use a tela do Clássico."); this.name = "AcaoIndisponivel"; }
+}
+
+/** Erro previsto do servidor: `codigo` é curto e sem dado de jogador (ex.: "escopo_invalido"). */
+export class ErroApi extends Error {
+  constructor(public status: number, public codigo: string) { super(codigo); this.name = "ErroApi"; }
+}
+
+export interface ClienteApi {
+  /** Troca a chave do "#k=" (se houver) pelo token. true se ficou com sessão. */
+  abrirSessao(): Promise<boolean>;
+  temSessao(): boolean;
+  /** Leitura: rota de escopo `ler`. */
+  ler<T = unknown>(rota: string, params?: Record<string, unknown>): Promise<T>;
+  /** Ação: com `tokenAcao` (uso único, do preparar) no lugar do token de sessão. */
+  agir<T = unknown>(rota: string, params: Record<string, unknown>, tokenAcao: string): Promise<T>;
+  sair(): void;
+}
+
+type Local = { hash: string; pathname: string; search: string };
+type Guarda = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+type Opcoes = { fetch?: typeof fetch; armazenamento?: Guarda | null; local?: Local; trocarUrl?: (url: string) => void };
+
+function rotaSegura(rota: string): string {
+  if (typeof rota !== "string" || !ROTA_VALIDA.test(rota)) throw new Error("rota_invalida");
+  return rota;
+}
+
+async function lerJson(r: Response): Promise<Record<string, unknown>> {
+  if (!(r.headers.get("content-type") || "").includes("application/json")) return {};
+  try {
+    const d = await r.json();
+    return d && typeof d === "object" ? (d as Record<string, unknown>) : {};
+  } catch { return {}; }
+}
+
+function corpoJson(params: Record<string, unknown> | undefined): string {
+  const texto = JSON.stringify(params ?? {});
+  if (new TextEncoder().encode(texto).length > LIMITE_CORPO) throw new Error("corpo_grande");
+  return texto;
+}
+
+export function criarCliente(op: Opcoes = {}): ClienteApi {
+  const buscar = op.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const guarda = op.armazenamento === undefined ? localStorageSeguro() : op.armazenamento;
+  const local = op.local ?? window.location;
+  const trocarUrl = op.trocarUrl ?? ((url: string) => window.history.replaceState(null, "", url));
+
+  let token = "";
+  try { token = guarda?.getItem(CONTRATO.chaveLocal) || ""; } catch { token = ""; }
+  const guardar = (valor: string) => {
+    token = valor;
+    try {
+      if (valor) guarda?.setItem(CONTRATO.chaveLocal, valor);
+      else guarda?.removeItem(CONTRATO.chaveLocal);
+    } catch { /* sem localStorage: vale só nesta aba */ }
+  };
+
+  const postar = async <T>(rota: string, corpo: string, credencial: string): Promise<T> => {
+    const r = await buscar(rota, {
+      method: "POST", body: corpo, cache: "no-store", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", ...(credencial ? { Authorization: `Bearer ${credencial}` } : {}) },
+    });
+    const dados = await lerJson(r);
+    if (r.status === 401) { guardar(""); throw new SemSessao(); }
+    if (r.status === 501) throw new AcaoIndisponivel();
+    if (!r.ok) throw new ErroApi(r.status, typeof dados.erro === "string" ? dados.erro : "erro");
+    return dados as T;
+  };
+
+  // uma troca só por carga da página (o StrictMode e duas chamadas seguidas não gastam a chave duas vezes)
+  let abrindo: Promise<boolean> | null = null;
+  const abrir = async (): Promise<boolean> => {
+    const hash = local.hash || "";
+    const m = /(?:^#|&)k=([A-Za-z0-9_-]{16,})/.exec(hash);
+    if (!m) return Boolean(token);
+    const resto = hash.replace(/(^#|&)k=[A-Za-z0-9_-]+/, "$1").replace(/^#&/, "#");
+    trocarUrl(local.pathname + local.search + (resto === "#" ? "" : resto));     // a chave sai da URL antes de tudo
+    const r = await buscar(CONTRATO.rotaSessao, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chave: m[1] }),
+      cache: "no-store", credentials: "same-origin",
+    });
+    const dados = await lerJson(r);
+    if (r.ok && typeof dados.token === "string" && dados.token) { guardar(dados.token); return true; }
+    guardar("");
+    return false;
+  };
+
+  return {
+    abrirSessao() {
+      abrindo = abrindo ?? abrir().catch((e) => { abrindo = null; throw e; });
+      return abrindo;
+    },
+    temSessao: () => Boolean(token),
+    // async: rota ou corpo inválidos viram promessa rejeitada (quem chama trata igual a um erro do servidor)
+    ler: async <T>(rota: string, params?: Record<string, unknown>) => postar<T>(rotaSegura(rota), corpoJson(params), token),
+    agir: async <T>(rota: string, params: Record<string, unknown>, tokenAcao: string) => {
+      if (typeof tokenAcao !== "string" || !tokenAcao) throw new Error("sem_token_acao");
+      return postar<T>(rotaSegura(rota), corpoJson(params), tokenAcao);
+    },
+    sair: () => { abrindo = null; guardar(""); },
+  };
+}
+
+function localStorageSeguro(): Storage | null {
+  try { return window.localStorage; } catch { return null; }
+}

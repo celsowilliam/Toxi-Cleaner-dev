@@ -1,0 +1,55 @@
+/* Tokens de design do app único (REPAGINACAO_PROPOSTA.md v2, seção 7). Telas limpas e pouca cor: a cor é só para
+   ESTADO (perigo, aviso, ok, visto); o resto é escala de cinza com um acento único. Tema escuro é o padrão. */
+:root {
+  color-scheme: dark;
+
+  /* superfícies */
+  --bg: #0f1115;
+  --sup: #161a21;
+  --sup-2: #1d222b;
+  --sup-3: #242a35;
+  --borda: #2a303b;
+  --borda-forte: #3a4250;
+
+  /* texto */
+  --txt: #e6e8eb;
+  --txt-2: #9aa3af;
+  --txt-3: #6b7280;
+
+  /* acento único e estados */
+  --acento: #7c9cff;
+  --acento-fraco: rgba(124, 156, 255, 0.14);
+  --acento-medio: rgba(124, 156, 255, 0.32);
+  --perigo: #e5534b;
+  --aviso: #d29922;
+  --ok: #3fb950;
+  --visto: #b39ddb;
+
+  /* tipografia */
+  --fonte: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fonte-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --t-pequeno: 12px;
+  --t-tabela: 13px;
+  --t-corpo: 14px;
+  --t-sub: 16px;
+  --t-titulo: 20px;
+
+  /* espaço (escala de 4 px), raio e sombra */
+  --e1: 4px;
+  --e2: 8px;
+  --e3: 12px;
+  --e4: 16px;
+  --e5: 24px;
+  --e6: 32px;
+  --raio: 8px;
+  --raio-campo: 6px;
+  --sombra-popup: 0 18px 48px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+
+  /* movimento */
+  --rapido: 120ms;
+  --medio: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --rapido: 0ms; --medio: 0ms; }
+}
