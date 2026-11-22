@@ -115,5 +115,5 @@ def test_faixa_conta_do_estado_e_o_resumo_do_par():
         assert sinais_conta.faixa_conta_do_estado(ruim, HOJE)["estado"] == "nao_consegui_ler"
 
 
-def test_faixa_voz_diz_que_chega_no_passo_2():
-    assert sinais_conta.faixa_voz() == {"estado": "nao_consegui_ler", "porque": "Voz chega no passo 2", "pares": []}
+def test_faixa_voz_sem_comparacao_diz_o_porque():
+    assert sinais_conta.faixa_voz("sem comparação") == {"estado": "nao_consegui_ler", "porque": "sem comparação", "pares": []}

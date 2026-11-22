@@ -180,6 +180,6 @@ def faixa_conta_do_estado(foto_par, hoje):
     return {"estado": "pronto", "pares": pares}
 
 
-def faixa_voz():
-    """A voz chega no passo 2; até lá a tela já mostra a faixa, dizendo por quê."""
-    return {"estado": SEM_LEITURA, "porque": "Voz chega no passo 2", "pares": []}
+def faixa_voz(porque):
+    """Faixa Voz sem comparação para mostrar: 'nao_consegui_ler' e o porquê (a tela mostra a faixa mesmo assim)."""
+    return {"estado": SEM_LEITURA, "porque": porque, "pares": []}

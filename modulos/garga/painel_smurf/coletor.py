@@ -175,18 +175,33 @@ def garantir_login_emac(core, pagina, estado, invisivel=True, espera_max=ESPERA_
     pagina.goto(URL_PAINEL, wait_until="domcontentloaded", timeout=30000)
     if not _emac_pede_login(core, pagina):
         return
-    estado.atualizar(mensagem="O EMAC pediu login. Entre na janela do navegador que abriu; a leitura continua sozinha.")
-    core._mostrar_janela_sync(pagina)
+    # F3: o staff entra; o robô só OBSERVA (`toxigarga_core.seguranca.login.esperar_login`: nunca digita, para em 10 min)
+    from toxigarga_core.seguranca.login import LoginNaoFeito, esperar_login
+
+    def aviso():
+        estado.atualizar(mensagem="O EMAC pediu login. Entre na janela do navegador que abriu; a leitura continua sozinha.")
+        core._mostrar_janela_sync(pagina)
+
+    def dormir_ou_cancelar(segundos):
+        if estado.cancelar.is_set():
+            raise BuscaCancelada()
+        dormir(segundos)
+
+    falhas = []
+
+    def logado():
+        try:
+            return not _emac_pede_login(core, pagina)
+        except Exception as e:          # janela fechada etc.: para de esperar e devolve o erro (como antes)
+            falhas.append(e)
+            return True
+
     try:
-        fim = agora() + espera_max
-        while True:
-            if estado.cancelar.is_set():
-                raise BuscaCancelada()
-            if agora() >= fim:
-                raise PermissionError("login")
-            dormir(passo)
-            if not _emac_pede_login(core, pagina):
-                break
+        esperar_login(logado, espera_max_s=espera_max, passo_s=passo, agora=agora, dormir=dormir_ou_cancelar, aviso=aviso)
+        if falhas:
+            raise falhas[0]
+    except LoginNaoFeito:
+        raise PermissionError("login") from None
     finally:
         if invisivel:
             core._ocultar_janela_sync(pagina)

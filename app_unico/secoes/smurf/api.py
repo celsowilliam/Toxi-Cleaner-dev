@@ -144,8 +144,18 @@ def rota_conta_faixa(params, hoje=None):
 
 
 def rota_voz_faixa(params):
-    """A faixa 'Voz' chega no passo 2; a tela já a mostra dizendo por quê."""
-    return sinais_conta.faixa_voz()
+    """A faixa 'Voz': quantas comparações de voz já existem para as contas da ficha aberta (seção `smurf_voz`). A voz se decide
+    OUVINDO: o app não dá força automática. Sem comparação, ou com o Replay indisponível, 'nao_consegui_ler' e o porquê."""
+    from app_unico.secoes.smurf_voz import api as voz
+    try:
+        comparacoes = voz.rota_estado({"da_ficha": True}).get("comparacoes") or []
+    except Exception as e:                  # Replay ausente, não carregou etc.: só o tipo vai para o log
+        log.info("faixa Voz sem leitura (%s)", type(e).__name__)
+        return sinais_conta.faixa_voz("A voz não está disponível agora.")
+    if not comparacoes:
+        return sinais_conta.faixa_voz("Nenhuma comparação de voz aberta para estas contas. Prepare uma na faixa Voz.")
+    return {"estado": "pronto", "comparacoes": len(comparacoes), "pares": [],
+            "porque": "Comparação de voz pronta: ouça as vozes lado a lado e decida. O app não dá força automática à voz."}
 
 
 # ------------------------------------------------------------------ ação real: 501 até o passo 8

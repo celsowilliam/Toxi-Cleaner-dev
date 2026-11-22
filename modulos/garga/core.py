@@ -149,7 +149,7 @@ LIBERADORES_NAVEGADOR = []
 ESPERA_LIBERAR_NAVEGADOR = 25.0   # s
 
 
-def _tentar_reservar_navegador(fila):
+def _reservar_lock_local(fila):
     if _lock_navegador.acquire(blocking=False):
         return True
     for liberar in list(LIBERADORES_NAVEGADOR):
@@ -166,8 +166,47 @@ def _tentar_reservar_navegador(fila):
     return False
 
 
+# F4: o `_lock_navegador` só vale dentro de UM processo. A reserva entre processos (mutex nomeado do Windows, por perfil) impede
+# que o app novo e o Painel Clássico abram o mesmo PerfilGarga juntos. O mutex é do thread que o pegou: quem reserva é quem libera.
+_reservas_perfil = {}
+MSG_PERFIL_EM_USO = ("O navegador do Garga já está em uso por outro programa (o Painel Clássico ou o app novo). "
+                     "Feche um deles ou espere terminar e tente de novo. Nada foi aberto.")
+
+
+def _reservar_perfil_entre_processos():
+    from toxigarga_core.seguranca.perfil_lock import ReservaPerfil      # vai sempre no exe: sem fallback silencioso
+    reserva = ReservaPerfil(SESSAO_PATH)
+    if not reserva.adquirir(ESPERA_LIBERAR_NAVEGADOR):
+        return False
+    antiga = _reservas_perfil.pop(threading.get_ident(), None)
+    if antiga is not None:
+        antiga.liberar()
+    _reservas_perfil[threading.get_ident()] = reserva
+    return True
+
+
+def _tentar_reservar_navegador(fila):
+    if not _reservar_lock_local(fila):
+        return False
+    try:
+        tem = _reservar_perfil_entre_processos()
+    except Exception:
+        log.exception("Reserva do perfil entre processos falhou")
+        tem = False
+    if not tem:                     # falha fechada: sem o perfil só seu, nada é aberto
+        _lock_navegador.release()
+        fila.put(("erro", MSG_PERFIL_EM_USO))
+        return False
+    return True
+
+
 def _liberar_navegador():
-    _lock_navegador.release()
+    reserva = _reservas_perfil.pop(threading.get_ident(), None)
+    try:
+        _lock_navegador.release()
+    finally:
+        if reserva is not None:
+            reserva.liberar()
 
 
 # ==========================================
@@ -2236,6 +2275,10 @@ class GargaEnforcer(threading.Thread):
                     raise RuntimeError(f"Não consegui ler a página {url}") from e
                 pagina.wait_for_timeout(1000)
 
+    def _algo_foi_aplicado(self):
+        """True se alguma ação deste lote já foi feita de verdade (`_feitas` só ganha o índice depois que a ação termina)."""
+        return any(self._feitas.values())
+
     def _relogin(self, p, contexto_antigo, url):
         """Mostra o navegador normal na página que pediu login e só volta quando a conta estiver logada."""
         _fechar(contexto_antigo)
@@ -2247,24 +2290,40 @@ class GargaEnforcer(threading.Thread):
         pagina = contexto.pages[0] if contexto.pages else contexto.new_page()
         pagina.goto(url, timeout=15000)
 
-        # Só conta como login resolvido depois de ver a tela de login e ela sair
-        viu_login = False
+        # Só conta como login resolvido depois de ver a tela de login e ela sair. F3: o robô só OBSERVA (nunca digita) e
+        # desiste em 10 min (`toxigarga_core.seguranca.login.esperar_login`).
+        from toxigarga_core.seguranca.login import LoginNaoFeito, esperar_login
+        viu_login = [False]
         self.evento_login.clear()
-        while contexto.pages:
-            pagina.wait_for_timeout(2000)
+
+        def dormir(segundos):
+            pagina.wait_for_timeout(int(segundos * 1000))
             if self.evento_login.is_set():
                 self.evento_login.clear()
                 try:
                     pagina.bring_to_front()
                 except Exception:
                     pass
-            em_login = any(_pagina_em_login(pg) for pg in contexto.pages)
-            if em_login:
-                viu_login = True
-            elif viu_login:
-                self.fila.put(("login_resolvido",))
-                self.fila.put(("toast", "✅ Login detectado! Retomando automação...", "success"))
-                break
+
+        def logado():
+            if not contexto.pages:          # o staff fechou a janela: segue como sempre (reabre o navegador do robô)
+                return True
+            if any(_pagina_em_login(pg) for pg in contexto.pages):
+                viu_login[0] = True
+                return False
+            return viu_login[0]
+
+        try:
+            esperar_login(logado, passo_s=2.0, dormir=dormir)
+        except LoginNaoFeito:
+            _fechar(contexto)
+            if self._algo_foi_aplicado():     # login caiu no meio de um lote: o que já saiu está no relatório
+                raise RuntimeError("O login não foi feito em 10 minutos. O que já estava concluído está no relatório; "
+                                   "o restante não foi aplicado.") from None
+            raise RuntimeError("O login não foi feito em 10 minutos. Nada foi aplicado.") from None
+        if viu_login[0] and contexto.pages:
+            self.fila.put(("login_resolvido",))
+            self.fila.put(("toast", "✅ Login detectado! Retomando automação...", "success"))
 
         _fechar(contexto)
         self._pagina_atual = None

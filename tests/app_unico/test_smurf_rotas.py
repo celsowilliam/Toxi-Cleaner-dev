@@ -117,8 +117,37 @@ def test_conta_faixa_com_as_contas_lidas_e_antes_da_leitura(motor):
     assert r["estado"] == "pronto" and r["pares"][0]["forca"] == "forte" and r["pares"][0]["faixa"] == "conta"
 
 
-def test_voz_faixa_ja_existe_e_diz_que_chega_no_passo_2():
-    assert api.rota_voz_faixa({}) == {"estado": "nao_consegui_ler", "porque": "Voz chega no passo 2", "pares": []}
+def _voz(monkeypatch, retorno):
+    from app_unico.secoes.smurf_voz import api as voz
+
+    def estado(params):
+        assert params == {"da_ficha": True}                 # só as comparações das contas da ficha aberta
+        if isinstance(retorno, Exception):
+            raise retorno
+        return retorno
+    monkeypatch.setattr(voz, "rota_estado", estado)
+
+
+def test_voz_faixa_nunca_mais_diz_que_chega_no_passo_2(monkeypatch):
+    for retorno in ({"ok": True, "comparacoes": []}, RuntimeError("replay"), {"ok": True, "comparacoes": [{"id": "x"}]}):
+        _voz(monkeypatch, retorno)
+        assert "passo 2" not in json.dumps(api.rota_voz_faixa({}))
+
+
+def test_voz_faixa_sem_comparacao_ou_sem_replay_nao_consegue_ler(monkeypatch):
+    _voz(monkeypatch, {"ok": True, "comparacoes": []})
+    r = api.rota_voz_faixa({})
+    assert r["estado"] == "nao_consegui_ler" and r["pares"] == [] and "Prepare" in r["porque"]
+    _voz(monkeypatch, RuntimeError("segredo 76561198000000001"))
+    r = api.rota_voz_faixa({})
+    assert r["estado"] == "nao_consegui_ler" and "76561198" not in json.dumps(r)
+
+
+def test_voz_faixa_com_comparacao_pronta_nao_inventa_forca(monkeypatch):
+    _voz(monkeypatch, {"ok": True, "comparacoes": [{"id": "a"}, {"id": "b"}]})
+    r = api.rota_voz_faixa({})
+    assert r["estado"] == "pronto" and r["comparacoes"] == 2 and r["pares"] == [] and "forca" not in r
+    assert "ouça" in r["porque"]
 
 
 def test_cancelar_para_as_tres_leituras(motor):
@@ -181,7 +210,7 @@ def test_pelo_servidor_leitura_com_token_ler_responde_json(pedir, sessao, motor)
     r = pedir("POST", "/api/smurf/conta_faixa", {}, token=sessao)
     assert r.status == 200 and r.json()["estado"] == "nao_consegui_ler"
     r = pedir("POST", "/api/smurf/voz_faixa", {}, token=sessao)
-    assert r.status == 200 and r.json()["porque"] == "Voz chega no passo 2"
+    assert r.status == 200 and "passo 2" not in r.json()["porque"] and r.json()["estado"] in ("nao_consegui_ler", "pronto")
 
 
 def test_pelo_servidor_sem_token_nao_le(pedir, motor):
