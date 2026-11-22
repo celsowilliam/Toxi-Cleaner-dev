@@ -537,13 +537,28 @@ def test_todos_ja_receberam_grava_so_o_resultado_que_faltou(toxi, monkeypatch):
     assert 10 in toxi.analisados
 
 
-def test_sem_punicao_conclui_direto_e_nao_chama_o_motor(toxi, monkeypatch):
+def test_todos_em_nada_sem_marcar_o_report_nao_conclui(toxi, monkeypatch):
     monkeypatch.setattr(ap, "executar", lambda *a, **k: pytest.fail("não deveria aplicar"))
     p = toxi.paineis[10]
     p.definir_acao("24467", "nada")
     p.definir_acao("235312", "nada")
     concluir_todos(p)
     p.simular(None)
+    assert 10 not in toxi.analisados
+
+
+def test_invalido_grava_so_o_resultado_e_conclui(toxi, monkeypatch):
+    chamadas = _executar_falso(monkeypatch)
+    p = toxi.paineis[10]
+    p.definir_acao("24467", "nada")
+    p.definir_acao("235312", "nada")
+    concluir_todos(p)
+    p.seg_resultado._clicou("Insuficiente")
+    p.simular(None)
+    assert chamadas[-1][0]["resultado_sem_punicao"] == "Insuficiente"
+    cb = chamadas[-1][1]
+    cb(("alvo", "10", "concluido", "Feito"))
+    cb(("fim_ban", 0, 0, "Vários", []))
     assert 10 in toxi.analisados
 
 
@@ -551,6 +566,9 @@ def test_sem_punicao_conclui_direto_e_nao_chama_o_motor(toxi, monkeypatch):
 class ServicoFalso:
     def __init__(self, resposta=None):
         self.pedidos, self.resposta, self.encerrado = [], resposta, 0
+
+    def pedir_antecedentes(self, jid, entregar):
+        self.pedidos_ant = getattr(self, "pedidos_ant", []) + [jid]
 
     def pedir(self, jid, entregar):
         self.pedidos.append(jid)

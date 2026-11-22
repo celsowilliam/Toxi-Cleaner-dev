@@ -1061,7 +1061,8 @@ def construir(page: ft.Page, ctx=None):
                 aplicando.discard(id_report)
 
         aplicavel = bool(p.get("aplicavel"))
-        if not aplicavel or not aplicar_punicoes.alvos_da_aplicacao(p):
+        # Inválido/Insuficiente não tem alvo, mas tem resultado a gravar no report: segue para a aplicação
+        if not aplicavel or (not aplicar_punicoes.alvos_da_aplicacao(p) and not p.get("resultado_sem_punicao")):
             add_log(f"✅ Report #{p['report_id']} concluído: nada a aplicar.")
             _marcar_analisado()
             return
@@ -1071,7 +1072,9 @@ def construir(page: ft.Page, ctx=None):
             aplicando.add(id_report)
 
         dlg = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
-                             title=ft.Text("Aplicando punições…", weight=ft.FontWeight.BOLD))
+                             title=ft.Text(f"Gravando «{p['resultado_sem_punicao']}» no report…"
+                                           if p.get("resultado_sem_punicao") else "Aplicando punições…",
+                                           weight=ft.FontWeight.BOLD))
         cabeca = ft.Text("", size=13, color=TEXT_MAIN, weight=ft.FontWeight.BOLD)
         erro_resultado = False
         try:
@@ -1109,7 +1112,9 @@ def construir(page: ft.Page, ctx=None):
                 if jid == id_report and jid not in ids_alerta and grava:
                     nome_item, ok = f"Resultado e comentário do report #{jid}", "salvos na GC ✅"
                 else:
-                    nome_item, ok = f"Jogador {jid}", "alerta enviado ✅" if jid in ids_alerta else "punição aplicada ✅"
+                    eh_denunciante = aplicar_punicoes.reportante_a_avisar(p_aplicar) == jid
+                    nome_item = f"Denunciante {jid}" if eh_denunciante else f"Jogador {jid}"
+                    ok = "alerta enviado ✅" if jid in ids_alerta else "punição aplicada ✅"
                 rotulo = {"pendente": "aguardando", "executando": "aplicando…",
                           "concluido": ok,
                           "ignorado": f"ignorado ({detalhe})", "falhou": f"FALHOU ({detalhe})",
@@ -1161,7 +1166,11 @@ def construir(page: ft.Page, ctx=None):
             dlg.actions = [ft.TextButton("Ver logs", on_click=lambda e: abrir_log_garga()),
                            ft.TextButton("Fechar", on_click=_fechar)]
 
-        dlg.content = ft.Column([cabeca] + avisos + list(status.values()), spacing=8, tight=True, width=520)
+        def _cartao_status(t):
+            return ft.Container(t, bgcolor=BG_CARD, border_radius=8, border=ft.border.all(1, BORDER_COLOR),
+                                padding=ft.padding.symmetric(horizontal=12, vertical=8))
+
+        dlg.content = ft.Column([cabeca] + avisos + [_cartao_status(t) for t in status.values()], spacing=8, tight=True, width=520)
         dlg.actions = []
         page.open(dlg)
         add_log(f"⚖️ Aplicando as punições do report #{p['report_id']} (cartão/ban de verdade).")

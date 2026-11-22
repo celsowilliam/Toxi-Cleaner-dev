@@ -35,6 +35,8 @@ _ID = re.compile(r"\d{1,12}")          # IDs da GC são só números: nada de "/
 _URL_PROVA = r"https?://[^\s<>\"']{4,500}"
 _PROVA = re.compile(rf"{_URL_PROVA}(?:\s+{_URL_PROVA})*", re.IGNORECASE)   # um ou mais links (prints, Drive, vídeo) separados por espaço
 LIMITE_TEXTO = 2000
+RESULTADOS_SEM_PUNICAO = ("Inválido", "Insuficiente")   # report concluído sem punir ninguém (igual ao painel)
+LIMITE_OBS_RESULTADO = 300
 URL_REPORT_PADRAO = "https://cx.gamersclub.com.br/admin/toxicidade/analisar/{id}"
 
 
@@ -69,9 +71,31 @@ def jogadores_aplicaveis(payload):
     return saida
 
 
+ALERTA_REPORTANTE = "denuncia_ok"      # mensagem "Denúncia bem-sucedida" (modulos.garga.alertas)
+
+
+def reportante_a_avisar(payload):
+    """ID do denunciante que recebe o alerta "Denúncia bem-sucedida", ou None. Só quando o staff marcou a opção, alguém
+    foi punido/alertado neste report e o denunciante ainda não foi avisado (reaplicação não repete). ID inválido: None
+    aqui (a tela segue) e `montar_configs` recusa a aplicação inteira, para o robô não mandar nada na dúvida."""
+    if not payload.get("alertar_reportante") or payload.get("reportante_ja_alertado"):
+        return None
+    rid = str(payload.get("reportante_id") or "").strip()
+    if not _ID.fullmatch(rid):
+        return None
+    jogadores = payload.get("jogadores", [])
+    if not any(j.get("acao") not in (None, "nada") for j in jogadores):
+        return None          # ninguém punido/alertado: não houve denúncia bem-sucedida
+    if rid in {str(j["id"]) for j in jogadores}:
+        return None          # denunciante também é reportado: não recebe o aviso
+    return rid
+
+
 def jogadores_alerta(payload):
-    """[id] dos jogadores que recebem a mensagem de alerta."""
-    return [str(j["id"]) for j in payload.get("jogadores", []) if j.get("acao") == ACAO_ALERTA and not j.get("ja_aplicado")]
+    """[id] dos jogadores que recebem a mensagem de alerta (e, se marcado, o denunciante, no fim)."""
+    ids = [str(j["id"]) for j in payload.get("jogadores", []) if j.get("acao") == ACAO_ALERTA and not j.get("ja_aplicado")]
+    rid = reportante_a_avisar(payload)
+    return ids + [rid] if rid else ids
 
 
 def _rotulo_acao(acao):
@@ -93,6 +117,10 @@ def marcar_ja_aplicados(payload, repetir=False):
     if repetir:
         return novo
     ja = repetidos(payload)
+    rid = str(payload.get("reportante_id") or "").strip()
+    if rid and rid in punicoes_aplicadas.consultar(payload.get("report_id")):
+        novo["reportante_ja_alertado"] = True     # o denunciante já foi avisado neste report
+    # (o alerta do denunciante é gravado no registro com o ID dele, igual aos jogadores)
     novo["jogadores"] = [dict(j, ja_aplicado=True) if str(j["id"]) in ja else dict(j) for j in payload.get("jogadores", [])]
     return novo
 
@@ -127,6 +155,9 @@ def alertas_por_jogador(payload):
         if chave and chave not in por_chave:
             raise ErroAplicacao("Tipo de alerta desconhecido.")
         saida[str(j["id"])] = por_chave[chave] if chave else alerta_do_motivo(payload.get("motivo_id"))
+    rid = reportante_a_avisar(payload)
+    if rid:
+        saida[rid] = por_chave[ALERTA_REPORTANTE]
     return saida
 
 
@@ -179,13 +210,17 @@ def partida_para_devolver_rp(payload):
     if not _ID.fullmatch(partida):
         return None
     try:
-        if not jogadores_aplicaveis(payload):
+        alertas_antijogo = any(j.get("acao") == ACAO_ALERTA and not j.get("ja_aplicado")
+                               and str(j.get("alerta") or "") == "toxicidade_antijogo" for j in payload.get("jogadores", []))
+        alertas_do_motivo = any(j.get("acao") == ACAO_ALERTA and not j.get("ja_aplicado") and not j.get("alerta")
+                                for j in payload.get("jogadores", []))
+        if not jogadores_aplicaveis(payload) and not alertas_antijogo and not alertas_do_motivo:
             return None
     except Exception:
         return None
     motivos = {str(j.get("motivo_id") or "") for j in payload.get("jogadores", [])} | {str(payload.get("motivo_id") or "")}
     tipo = unicodedata.normalize("NFKD", str(payload.get("motivo") or "")).encode("ascii", "ignore").decode().lower()
-    if motivos & ANTIJOGO_MOTIVOS or re.search(r"anti[\s-]?jogo", tipo):
+    if alertas_antijogo or motivos & ANTIJOGO_MOTIVOS or re.search(r"anti[\s-]?jogo", tipo):
         return partida
     return None
 
@@ -262,6 +297,18 @@ def resultado_do_report(payload):
     from modulos.toxi import analise_report as ar
     pares = [(str(j["id"]), j["acao"]) for j in payload.get("jogadores", []) if j.get("acao") not in (None, "nada")]
     nome = str(payload.get("nome") or "").strip()
+    sem_punicao = str(payload.get("resultado_sem_punicao") or "").strip()
+    if sem_punicao:
+        # Report Inválido/Insuficiente: só grava o resultado e "<nome> - Inválido[: motivo]". Com alguém punido junto, a
+        # escolha é contraditória: para sem gravar nada.
+        if sem_punicao not in RESULTADOS_SEM_PUNICAO:
+            raise ErroAplicacao("Resultado do report desconhecido.")
+        if pares:
+            raise ErroAplicacao("O report está como Inválido/Insuficiente, mas há jogador com punição ou alerta.")
+        if not nome:
+            raise ErroAplicacao("Informe o seu nome antes de concluir.")
+        obs = " ".join(str(payload.get("obs_resultado") or "").split())[:LIMITE_OBS_RESULTADO]
+        return sem_punicao, f"{nome} - {sem_punicao}" + (f": {obs}" if obs else "")
     if not pares or not nome:
         return None
     try:
@@ -297,6 +344,9 @@ def montar_config_resultado(payload, admin_id="", invisivel=False, staff=""):
 def montar_configs(payload, admin_id="", invisivel=False, staff=""):
     """Etapas da aplicação, na ordem: cartões/ban, alertas e, por último, o resultado do report. Valida tudo antes."""
     etapas = []
+    if (payload.get("alertar_reportante") and not payload.get("reportante_ja_alertado")
+            and not _ID.fullmatch(str(payload.get("reportante_id") or "").strip())):
+        raise ErroAplicacao("ID do denunciante inválido: desmarque o aviso ao denunciante ou confira o report.")
     if jogadores_aplicaveis(payload):
         for parte in grupos_de_punicao(payload):
             etapas.append(montar_config(parte, admin_id, invisivel, staff))

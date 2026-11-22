@@ -25,6 +25,9 @@ from modulos.toxi.toxi_flet import (
 
 ACOES = [("nada", "Nada"), ("alerta", "Alerta"), ("1", "C1"), ("2", "C2"), ("3", "C3"), ("4", "C4"), ("5", "C5"), ("ban", "Ban")]
 OPCOES_RESULTADO = ["Inválido", "Insuficiente", "Alerta", "Cartão 1", "Cartão 2", "Cartão 3", "Banido"]
+# Report concluído sem punir ninguém: o resultado gravado na GC (mesmo texto do dropdown "Resultado da análise")
+RESULTADOS_SEM_PUNICAO = ("Inválido", "Insuficiente")
+LIMITE_OBS_RESULTADO = 300
 PROVA_REPORT = "report"
 PROVA_NOVA = "nova"
 
@@ -70,6 +73,8 @@ def _cores_acao(valor):
         return COLOR_WARN, BG_BASE
     if valor == "ban":
         return COLOR_BAN, "#ffffff"
+    if valor in RESULTADOS_SEM_PUNICAO:
+        return COLOR_ACCENT, BG_BASE
     return COLOR_DANGER, BG_BASE
 
 
@@ -934,6 +939,31 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
             bgcolor={ft.ControlState.DISABLED: BTN_OFF_BG, ft.ControlState.DEFAULT: COLOR_ACCENT},
             color={ft.ControlState.DISABLED: BTN_OFF_FG, ft.ControlState.DEFAULT: BG_BASE},
             shape=ft.RoundedRectangleBorder(radius=12)))
+    # Report sem punição: Inválido ou Insuficiente vai para o "Resultado da análise" da GC. Só aparece enquanto nenhum
+    # jogador tem cartão, ban ou alerta (as duas coisas juntas não fazem sentido e a aplicação recusaria).
+    sem_punicao = {"valor": None}
+
+    def _escolheu_resultado(e):
+        novo = _selecionado(e)
+        sem_punicao["valor"] = None if novo == sem_punicao["valor"] else novo   # clicar de novo desmarca
+        seg_resultado.selected = {sem_punicao["valor"]} if sem_punicao["valor"] else set()
+        _atualizar(seg_resultado)
+        recalcular()
+
+    seg_resultado = Segmentos([(r, r) for r in RESULTADOS_SEM_PUNICAO], None, _escolheu_resultado)
+    tf_obs_resultado = ft.TextField(
+        label="Motivo (opcional)", hint_text="Ex.: duplicado do #123456, sem prova, prova sem acesso",
+        max_length=LIMITE_OBS_RESULTADO, **estilo_campo)
+    bloco_resultado = ft.Container(
+        content=ft.Column([
+            ft.Text("SEM PUNIÇÃO? MARQUE O REPORT", size=12, weight=ft.FontWeight.BOLD, color=TEXT_MUTED),
+            seg_resultado, tf_obs_resultado], spacing=8),
+        bgcolor=BG_CARD, border_radius=12, padding=ft.padding.symmetric(horizontal=14, vertical=12))
+
+    # Avisar quem denunciou ("Denúncia bem-sucedida"): opcional, desligado por padrão (é uma mensagem de verdade na GC).
+    # Só aparece com alguém punido/alertado e com o ID do reportante conhecido.
+    reportante_id = str(dados.get("perfil_reportante") or "").strip()
+    cb_avisar = ft.Checkbox(label="Avisar o denunciante (Denúncia bem-sucedida)", value=False, visible=False)
 
     def _atualizar(*controles):
         for c in controles:
@@ -941,6 +971,10 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
                 c.update()
             except Exception:
                 pass  # controle ainda fora da página (montagem/testes)
+
+    def _punindo():
+        """Algum jogador com cartão, ban ou alerta."""
+        return any(j["acao"] not in (None, "nada") for j in jogadores)
 
     def _definir_msg(texto):
         msg.value = texto
@@ -978,6 +1012,11 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
 
     def _faltas():
         """O que ainda impede de concluir o report (vazio = pronto)."""
+        if not _punindo():
+            if sem_punicao["valor"]:
+                return []          # Inválido/Insuficiente: ninguém é punido, os jogadores não precisam de decisão
+            if not jogadores or all(j["acao"] == "nada" for j in jogadores):
+                return ["Ninguém punido: marque o report como Inválido ou Insuficiente"]
         if not jogadores:
             return ["Adicione ao menos um jogador"]
         sem_acao = [j for j in jogadores if j["acao"] is None]
@@ -1012,6 +1051,19 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
     def recalcular(*_):
         for j in jogadores:
             _mostrar(j)
+        punindo = _punindo()
+        if punindo and sem_punicao["valor"]:
+            sem_punicao["valor"] = None          # alguém passou a ser punido: o report deixa de ser Inválido/Insuficiente
+            seg_resultado.selected = set()
+        if bloco_resultado.visible == punindo:
+            bloco_resultado.visible = not punindo
+            _atualizar(bloco_resultado)
+        pode_avisar = punindo and reportante_id.isdigit()
+        if cb_avisar.visible != pode_avisar:
+            cb_avisar.visible = pode_avisar
+            if not pode_avisar:
+                cb_avisar.value = False          # sem punição não há denúncia bem-sucedida para avisar
+            _atualizar(cb_avisar)
         faltas = _faltas()
         pronto = not faltas
         txt_faltam.value = "Pronto para concluir" if pronto else faltas[0]
@@ -1019,7 +1071,8 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
         icone_motivo.name = ft.Icons.CHECK_CIRCLE_ROUNDED if pronto else ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED
         icone_motivo.color = COLOR_SUCCESS if pronto else COLOR_WARN
         btn_final.disabled = not pronto
-        btn_final.tooltip = ("Registra a punição (modo simulação: nada é enviado à plataforma)" if pronto
+        btn_final.tooltip = ((f"Grava «{sem_punicao['valor']}» no report da GC" if sem_punicao["valor"]
+                              else "Aplica a punição e grava o resultado no report") if pronto
                              else "Conclua cada jogador para liberar")
         if pronto:
             _definir_msg("")
@@ -1199,13 +1252,19 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
 
     def payload():
         pares = _pares()
+        resultado_sem = None if pares and any(a != "nada" for _, a in pares) else sem_punicao["valor"]
+        obs_resultado = " ".join((tf_obs_resultado.value or "").split())[:LIMITE_OBS_RESULTADO] if resultado_sem else ""
         try:
             comentario = ar.gerar_comentario(nome_admin() or "", pares) if pares else ""
         except ValueError:
             comentario = ""
+        if resultado_sem:
+            nome = (nome_admin() or "").strip()
+            comentario = f"{nome} - {resultado_sem}" + (f": {obs_resultado}" if obs_resultado else "") if nome else ""
         itens = []
         for j in jogadores:
-            nivel = _acao_de(j["acao"]) if j["acao"] is not None else None
+            acao = j["acao"] if j["acao"] is not None or not resultado_sem else "nada"   # sem decisão + Inválido = Nada
+            nivel = _acao_de(acao) if acao is not None else None
             com_prova = _cartao_ou_ban(j)
             usa_do_report = not (j["tf_prova"].value or "").strip()
             itens.append({
@@ -1222,8 +1281,9 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
         return {
             "report_id": report_id, "nome": (nome_admin() or "").strip(), "motivo": dados.get("tipo_report", ""),
             "partida": dados.get("id_partida", ""), "jogadores": itens,
-            "resultado": (ar.resultado_sugerido([a for _, a in pares]) if pares else None) or "Sem punição",
+            "resultado": resultado_sem or (ar.resultado_sugerido([a for _, a in pares]) if pares else None) or "Sem punição",
             "comentario": comentario,
+            "resultado_sem_punicao": resultado_sem or "", "obs_resultado": obs_resultado,
             # dados para APLICAR a punição de verdade (modulos.toxi.aplicar_punicoes): prova, descrição e motivo são de cada
             # jogador (em `jogadores`); estes campos só valem como padrão para quem não os trouxer
             "aplicavel": True, "prova": primeiro.get("nova_prova", ""),
@@ -1231,6 +1291,7 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
             "descricao": primeiro.get("observacao", ""),
             "motivo_id": next((i["motivo_id"] for i in itens if i["motivo_id"]), motivo_padrao or ""),
             "reportante_id": dados.get("perfil_reportante", ""),
+            "alertar_reportante": bool(cb_avisar.value) and cb_avisar.visible,
             "nomes": _nomes_da_partida(),
         }
 
@@ -1287,11 +1348,13 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
             ft.Row([tf_extra, ft.TextButton("Adicionar jogador", icon=ft.Icons.PERSON_ADD_ROUNDED,
                                             on_click=ao_adicionar_extra, tooltip="Mais um jogador a punir")], spacing=10),
         ], spacing=8),
+        bloco_resultado,
     ], spacing=16)
 
     rodape = ft.Container(
         content=ft.Column([
             faixa_erro,
+            cb_avisar,
             ft.Row([ft.Container(content=ft.Row([icone_motivo, txt_faltam], spacing=8), expand=True,
                                  padding=ft.padding.symmetric(horizontal=4, vertical=6)),
                     btn_final], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
@@ -1303,6 +1366,7 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
     painel = SimpleNamespace(controle=controle, payload=payload, simular=simular, adicionar=adicionar, jogadores=jogadores,
                            msg=msg, recalcular=recalcular, definir_acao=definir_acao, topo=topo, corpo=corpo, rodape=rodape,
                            faixa_erro=faixa_erro, btn_final=btn_final, txt_faltam=txt_faltam, simplificado=True,
+                           seg_resultado=seg_resultado, tf_obs_resultado=tf_obs_resultado, bloco_resultado=bloco_resultado,
                            concluir_jogador=concluir_jogador, abrir_jogador=abrir_jogador, carregar_nicks=ident_report.carregar)
     ident_report.carregar()   # o nick que faltar é buscado já (serviço em segundo plano com cache), sem esperar clique
     return painel
