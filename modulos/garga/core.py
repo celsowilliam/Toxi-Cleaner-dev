@@ -387,7 +387,10 @@ def sincronizar_dados_nuvem_para_local(admin_id):
     with _lock_placar:
         entrada = _entrada_placar(_carregar_dados(), hoje, admin_id)
         local_s, local_p = entrada["smurfs"], entrada["principais"]
+        corrigido = bool(entrada.get("corrigido"))
 
+    if corrigido:       # o staff acertou o número à mão hoje: a nuvem (que só sobe) não pode devolver o antigo
+        return local_s, local_p
     equipe = _cliente_equipe()
     client = None if equipe else get_supabase()
     if not equipe and not client:
@@ -420,6 +423,46 @@ def _enviar_para_nuvem(hoje, admin_id, local_s, local_p):
             _sincronizar_nuvem(client, hoje, admin_id, local_s, local_p)
     except Exception:
         log.exception("Falha ao enviar o placar para a nuvem")
+
+
+def _corrigir_na_nuvem(hoje, admin_id, smurfs, principais):
+    """Define (não soma, não usa o maior) o total do dia na nuvem. Falha em silêncio: o local já está certo."""
+    equipe = _cliente_equipe()
+    try:
+        if equipe:
+            equipe.placar_corrigir(hoje, smurfs, principais)      # precisa da migration 0005; sem ela só o PC é corrigido
+            return
+        client = get_supabase()
+        if client:
+            client.table(TABELA_STATS).update({"smurfs_banidas": smurfs, "principais_punidas": principais}
+                                              ).eq("data", hoje).eq("admin_id", admin_id).execute()
+    except Exception:
+        log.exception("Falha ao corrigir o placar na nuvem")
+
+
+def corrigir_placar(admin_id, smurfs, principais=None):
+    """Correção manual do placar do dia (o staff vê um número errado e quer o certo). Define o valor, em vez de somar,
+    e marca o dia como corrigido para a nuvem não devolver o número antigo (ela só sobe). Também baixa a memória do
+    "já enviado à planilha" para não passar do novo total. Devolve (smurfs, principais)."""
+    admin_id = str(admin_id).strip()
+    smurfs = int(smurfs)
+    if smurfs < 0 or (principais is not None and int(principais) < 0):
+        raise ValueError("O placar não pode ser negativo.")
+    hoje = _hoje()
+    with _lock_placar:
+        dados = _carregar_dados()
+        entrada = _entrada_placar(dados, hoje, admin_id)
+        entrada["smurfs"] = smurfs
+        if principais is not None:
+            entrada["principais"] = int(principais)
+        entrada["corrigido"] = True
+        planilha = entrada.get("planilha", {})
+        for nome, enviado in list(planilha.items()):
+            planilha[nome] = min(int(enviado), smurfs)
+        salvar_criptografado(LOCAL_DATA_FILE, dados, APP_DIR)
+        local_s, local_p = entrada["smurfs"], entrada["principais"]
+    threading.Thread(target=_corrigir_na_nuvem, args=(hoje, admin_id, local_s, local_p), daemon=True).start()
+    return local_s, local_p
 
 
 def update_local_score(admin_id, smurfs_add, principais_add):
@@ -2287,7 +2330,10 @@ class GargaSheetAPIWorker(threading.Thread):
         if self.ja_enviado is None:
             # Primeiro envio com a lógica nova neste dia: o envio antigo gravava o TOTAL numa linha "BOT AUTO". Isso já
             # está na planilha, então conta como enviado (senão seria somado de novo).
-            self.ja_enviado = min(int(self.quantidade), soma_bot_do_dia(linhas, self.nome, hoje))
+            # REGRA: a planilha nunca passa do total do dia. Se não há linha do bot, o que já está lançado à mão no dia
+            # conta como parte dos bans do software (são os mesmos bans), então só a diferença sobe; nunca se soma por cima.
+            ja_planilha = soma_bot_do_dia(linhas, self.nome, hoje) or soma_do_dia(linhas, self.nome, hoje)
+            self.ja_enviado = min(int(self.quantidade), ja_planilha)
         # O que o staff lançou direto na planilha (ban feito por fora) passa a contar no software: a planilha tem mais do
         # que o software já enviou. A diferença entra no placar e no "já enviado", então nunca é somada de novo.
         externo = max(0, soma_do_dia(linhas, self.nome, hoje) - self.ja_enviado)

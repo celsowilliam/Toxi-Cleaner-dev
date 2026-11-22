@@ -27,6 +27,7 @@ from .core import (
     GargaEnforcer,
     GargaSheetAPIWorker,
     calcular_delta_planilha,
+    corrigir_placar,
     get_planilha_enviado,
     GargaWorker,
     configurar_logs,
@@ -600,7 +601,9 @@ class GargaApp:
                     ft.IconButton(ft.Icons.REFRESH, on_click=self._sincronizar_placar, icon_color=C.WHITE54),
                 ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                 ft.Container(height=10),
-                ft.Column([self.lbl_smurfs, ft.Text("SMURFS BANIDAS", size=11, weight=ft.FontWeight.BOLD, color=C.WHITE54)],
+                ft.Column([self.lbl_smurfs, ft.Text("SMURFS BANIDAS", size=11, weight=ft.FontWeight.BOLD, color=C.WHITE54),
+                           ft.TextButton("Corrigir número", icon=ft.Icons.EDIT_OUTLINED, on_click=self._corrigir_smurfs,
+                                         tooltip="Se o número de hoje está errado, digite o certo")],
                           horizontal_alignment=ft.CrossAxisAlignment.CENTER),
                 ft.Divider(color=BORDER_COLOR, height=30),
                 ft.Column([self.lbl_principais, ft.Text("PRINCIPAIS PUNIDAS", size=11, weight=ft.FontWeight.BOLD, color=C.WHITE54)],
@@ -1520,6 +1523,36 @@ class GargaApp:
         self.btn_planilha.disabled = True
         self.page.update()
         GargaSheetAPIWorker(self.cb_planilha.value, total, self.fila, admin_id=admin, ja_enviado=ja_enviado).start()
+
+    def _corrigir_smurfs(self, e=None):
+        """Acerta à mão o número de smurfs banidas de hoje (define o valor, não soma)."""
+        admin = self._admin_id()
+        if not admin:
+            self._toast("Preencha o seu ID de admin para corrigir o placar.", "warning")
+            return
+        campo = ft.TextField(label="Smurfs banidas hoje", value=str(self.lbl_smurfs.value), autofocus=True,
+                             keyboard_type=ft.KeyboardType.NUMBER, width=220)
+
+        def salvar(_=None):
+            try:
+                novo = int(str(campo.value).strip())
+                if novo < 0:
+                    raise ValueError
+            except ValueError:
+                campo.error_text = "Digite um número inteiro (0 ou mais)."
+                self.page.update()
+                return
+            s, p = corrigir_placar(admin, novo)
+            self.page.close(dlg)
+            self._mostrar_placar(s, p)
+            self.page.update()
+            self._toast(f"Placar corrigido para {s}. Se a planilha estiver diferente, ajuste a célula nela.", "success")
+
+        campo.on_submit = salvar
+        dlg = ft.AlertDialog(title=ft.Text("Corrigir smurfs banidas"), content=campo,
+                             actions=[ft.TextButton("Cancelar", on_click=lambda _: self.page.close(dlg)),
+                                      ft.TextButton("Salvar", on_click=salvar)])
+        self.page.open(dlg)
 
     def _mostrar_placar(self, smurfs, principais):
         self.lbl_smurfs.value = str(smurfs)

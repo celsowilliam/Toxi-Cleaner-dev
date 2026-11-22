@@ -160,10 +160,23 @@ def test_transicao_envio_antigo_ja_estava_na_planilha_nao_soma_de_novo(planilha)
     assert [l[2] for l in aba.linhas[1:]] == ["13", "5", "10"]       # soma de Celso agora = 15 (3 manuais + 2 novos + 10)
 
 
-def test_transicao_sem_linha_bot_o_primeiro_envio_soma_tudo(planilha):
-    aba, memoria = planilha                                          # só a linha manual (1)
+def test_primeiro_envio_do_dia_nao_soma_por_cima_do_que_foi_lancado_a_mao(planilha):
+    # caso do Celso: 9 lançados à mão na planilha, software com 10 (os 9 + 1 novo): a planilha vai a 10, nunca 19
+    aba, memoria = planilha
+    aba.linhas[1][2] = "9"
     _enviar(planilha, total=10, ja=None)
-    assert aba.linhas[1][2] == "11" and memoria[("42", "celso")] == 11   # 10 do software + 1 lançado à mão
+    assert aba.linhas[1][2] == "10" and memoria[("42", "celso")] == 10
+    _enviar(planilha, total=10, ja=10)                               # reenviar não muda nada
+    assert aba.linhas[1][2] == "10"
+
+
+def test_primeiro_envio_com_planilha_igual_ou_maior_nao_escreve(planilha):
+    aba, memoria = planilha
+    aba.linhas[1][2] = "10"
+    _enviar(planilha, total=10, ja=None)
+    assert aba.linhas[1][2] == "10"
+    _enviar(planilha, total=3, ja=None)
+    assert aba.linhas[1][2] == "10"                                  # nunca passa do que já está lá
 
 
 def test_transicao_nunca_considera_enviado_mais_que_o_total_do_software(planilha):
@@ -200,3 +213,29 @@ def test_sem_linha_do_dia_o_bot_cria(planilha):
     aba.linhas = [CAB]
     _enviar(planilha, total=3, ja=0)
     assert aba.linhas[1][2:] == ["3", "Não", "BOT AUTO"] and aba.placar == []
+
+
+# ---- correção manual do placar (o staff acerta o número que ficou errado)
+def _placar_falso(monkeypatch, dados):
+    monkeypatch.setattr(core, "_carregar_dados", lambda: dados)
+    monkeypatch.setattr(core, "salvar_criptografado", lambda *a, **k: None)
+    monkeypatch.setattr(core, "_corrigir_na_nuvem", lambda *a, **k: None)
+    monkeypatch.setattr(core, "_cliente_equipe", lambda: pytest.fail("não deveria consultar a nuvem"))
+
+
+def test_corrigir_placar_define_o_valor_baixa_o_enviado_e_trava_a_nuvem(monkeypatch):
+    dados = {}
+    _placar_falso(monkeypatch, dados)
+    hoje = core._hoje()
+    dados["scores"] = {hoje: {"42": {"smurfs": 19, "principais": 5, "planilha": {"celso": 19, "bob": 4}}}}
+    assert core.corrigir_placar("42", 10) == (10, 5)                      # define (não soma) e mantém principais
+    e = dados["scores"][hoje]["42"]
+    assert e["planilha"] == {"celso": 10, "bob": 4} and e["corrigido"] is True
+    # a nuvem só sobe: com o dia corrigido ela não devolve o 19 antigo
+    assert core.sincronizar_dados_nuvem_para_local("42") == (10, 5)
+
+
+def test_corrigir_placar_recusa_negativo(monkeypatch):
+    _placar_falso(monkeypatch, {})
+    with pytest.raises(ValueError):
+        core.corrigir_placar("42", -1)
