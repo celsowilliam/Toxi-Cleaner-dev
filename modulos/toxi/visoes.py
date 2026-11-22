@@ -610,10 +610,12 @@ def construir(page: ft.Page, ctx=None):
         definir_estado("Parando", COLOR_WARN, "Terminando o report atual.", ft.Icons.STOP_ROUNDED)
         page.update()
 
+    parar_poll = threading.Event()      # só os testes usam: no app o laço roda até fechar (daemon)
+
     def _poll_backend():
         nonlocal total_encontrados_sessao
         ultimo_update = 0.0
-        while True:
+        while not parar_poll.is_set():
             try:
                 ev = fila_eventos.get_nowait()
                 tipo = ev[0]
@@ -706,9 +708,16 @@ def construir(page: ft.Page, ctx=None):
                 # Um erro em um evento não pode parar a atualização da interface.
                 traceback.print_exc()
             if fila_eventos.empty():
-                time.sleep(0.1)   # só espera quando não há nada pendente (antes: 0,1 s depois de CADA evento)
+                parar_poll.wait(0.1)   # só espera quando não há nada pendente (antes: 0,1 s depois de CADA evento)
 
-    threading.Thread(target=_poll_backend, daemon=True).start()
+    _thread_poll = threading.Thread(target=_poll_backend, daemon=True)
+    _thread_poll.start()
+
+    def _encerrar_poll():
+        """Só os testes usam: para o laço e espera ele sair (nenhum evento em andamento mexe na tela depois)."""
+        parar_poll.set()
+        if _thread_poll is not threading.current_thread():
+            _thread_poll.join(5)
 
     # ==========================================
     # PÁGINA: TRIAGEM (barra de comando, estado, lista e detalhe)
@@ -1450,6 +1459,7 @@ def construir(page: ft.Page, ctx=None):
     except Exception:
         pass
     return SimpleNamespace(
+        parar_poll=_encerrar_poll,
         txt_logs=txt_logs, pagina_triagem=pagina_triagem, pagina_rp_partida=rp_ui.pagina_partida, rp=rp_ui, pagina_rp_jogador=rp_ui.pagina_jogador,
         rp_ocupado=rp_ui.ocupado, rp_ao_fechar=rp_ui.ao_fechar, pagina_estatisticas=pagina_estatisticas,
         pagina_config=pagina_config,

@@ -53,9 +53,13 @@ class Cofre:
     @classmethod
     def abrir(cls, caminho_chave: os.PathLike) -> "Cofre":
         """Abre uma chave existente (texto puro do Garga ou protegida por DPAPI). Nao cria nada."""
-        bruto = Path(caminho_chave).read_bytes().strip()
+        bruto = Path(caminho_chave).read_bytes()
         if bruto.startswith(CABECALHO_DPAPI):
+            # o bloco do DPAPI é binário: NÃO se tira espaço do fim. Um bloco que termina em byte de espaço/quebra de linha
+            # (~2% das chaves) perdia esse byte e a chave nunca mais abria.
             bruto = dpapi.desproteger(bruto[len(CABECALHO_DPAPI):], _ENTROPIA)
+        else:
+            bruto = bruto.strip()
         return cls(bruto)
 
     @classmethod

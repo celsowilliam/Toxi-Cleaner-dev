@@ -112,3 +112,16 @@ def test_sem_legado_claro_trata_como_corrompido(tmp_path):
 
 def test_caminho_chave_garga_segue_a_regra_atual(tmp_path):
     assert caminho_chave_garga(tmp_path / "GargaIntelData") == tmp_path / "GargaIntelKeys" / ".garga_master.key"
+
+
+def test_chave_protegida_cujo_bloco_termina_em_espaco_ainda_abre(tmp_path, monkeypatch):
+    """O bloco do DPAPI é binário e pode terminar em byte de espaço/quebra de linha (~2% das chaves): ler a chave não pode
+    cortar esse byte (era a falha intermitente de test_criar_com_dpapi_e_reabrir e de test_migracao_chave)."""
+    for final in (b"\x20", b"\n", b"\r", b"\t", b"\x0b", b"\x0c"):
+        monkeypatch.setattr(dpapi, "disponivel", lambda: True)
+        monkeypatch.setattr(dpapi, "proteger", lambda dados, entropia=None, f=final: b"\x01\x02" + dados + f)
+        monkeypatch.setattr(dpapi, "desproteger", lambda blob, entropia=None, f=final: blob[2:-1] if blob.endswith(f) else 1 / 0)
+        arq = tmp_path / f"k{final.hex()}.key"
+        c = Cofre.criar(arq, proteger=True)
+        assert arq.read_bytes().endswith(final)
+        assert Cofre.abrir(arq).decifrar(c.cifrar("seg")) == b"seg"

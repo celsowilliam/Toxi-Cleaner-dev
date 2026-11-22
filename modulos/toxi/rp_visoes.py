@@ -659,8 +659,10 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
             log(f"ERRO: {ev[2]}", COLOR_DANGER)
             cfg.aviso(ev[2], COLOR_DANGER)
 
+    parar_poll = threading.Event()      # só os testes usam: no app o laço roda até fechar (daemon)
+
     def _poll() -> None:
-        while True:
+        while not parar_poll.is_set():
             try:
                 ev = eventos.get(timeout=0.2)
             except queue.Empty:
@@ -673,7 +675,7 @@ def construir_rp(page: ft.Page, ctx: Any, cfg: SimpleNamespace) -> SimpleNamespa
 
     threading.Thread(target=_poll, daemon=True, name="RPPoll").start()
 
-    return SimpleNamespace(pagina_partida=pagina_partida, pagina_jogador=pagina_jogador, ocupado=ocupado,
+    return SimpleNamespace(parar_poll=parar_poll.set, pagina_partida=pagina_partida, pagina_jogador=pagina_jogador, ocupado=ocupado,
                            abrir_partida=abrir_partida,
                            navegador_aberto=navegador_aberto, fechar_navegador=fechar_navegador, ao_fechar=ao_fechar,
                            worker=worker, tratar=_tratar,

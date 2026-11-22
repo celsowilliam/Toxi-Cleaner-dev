@@ -1169,6 +1169,19 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
             _atualizar(tf_extra, cartoes)
             abrir_jogador(novo, rolar=False)
 
+    # definida ANTES do laço abaixo: com os antecedentes já em cache a resposta chega na mesma chamada de `adicionar` e usa
+    # esta função (antes ela vinha depois e dava NameError: "Não foi possível montar a análise" ao reabrir um jogador lido)
+    def _nick_chegou(jid, nick):
+        """O nick buscado em segundo plano também entra no cartão do jogador (nick em cima, ID embaixo)."""
+        j = next((x for x in jogadores if x["id"] == jid), None)
+        if j is None or j["nick"] == nick:
+            return
+        j["nick"] = nick
+        j["tx_nick"].value = nick
+        j["tx_nick"].tooltip = nick
+        j["tx_id"].visible = True
+        _atualizar(j["tx_nick"], j["tx_id"])
+
     for jog in dados.get("jogadores", []):
         adicionar(jog["id"], jog.get("nick", ""))
     if jogadores:
@@ -1236,17 +1249,6 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
     def _icone(icone, dica, ao_clicar):
         return ft.IconButton(icon=icone, icon_size=16, tooltip=dica, on_click=ao_clicar, width=32, height=32,
                              icon_color=TEXT_MUTED, style=ft.ButtonStyle(padding=0))
-
-    def _nick_chegou(jid, nick):
-        """O nick buscado em segundo plano também entra no cartão do jogador (nick em cima, ID embaixo)."""
-        j = next((x for x in jogadores if x["id"] == jid), None)
-        if j is None or j["nick"] == nick:
-            return
-        j["nick"] = nick
-        j["tx_nick"].value = nick
-        j["tx_nick"].tooltip = nick
-        j["tx_id"].visible = True
-        _atualizar(j["tx_nick"], j["tx_id"])
 
     ident_report = identificacao_report(dados, consultar_nick, ao_nick=_nick_chegou)
     partes = ident_report.partes if ident_report.controle is not None else SimpleNamespace(reportante=None, partida=None, reportados=None)

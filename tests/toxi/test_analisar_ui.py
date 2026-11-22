@@ -371,12 +371,16 @@ def test_lista_recolhe_para_a_esquerda_com_selo_de_numeros(toxi):
 
 # ---- ajustes: ordem da lista e análise liberada durante a limpeza ----
 def _esperar(cond, tentativas=50):
+    """Espera a condição (um poller em outra thread processa os eventos). O prazo é de relógio e só pesa quando falha:
+    passando, volta na hora. Antes eram `tentativas` voltas de 0,1 s que contavam o tempo parado do próprio sleep."""
     import time
-    for _ in range(tentativas):
+    prazo = time.monotonic() + max(tentativas * 0.1, 15.0)
+    while True:
         if cond():
             return True
+        if time.monotonic() > prazo:
+            return False
         time.sleep(0.1)
-    return False
 
 
 def _ids_da_lista(toxi):
@@ -410,7 +414,8 @@ def test_report_limpo_fica_analisavel_com_o_robo_rodando(toxi):
     assert _esperar(lambda: 10 in [r[0] for r in toxi.resultados_globais])
     assert toxi.btn_init.disabled   # o robô segue rodando nos demais
     # painel simplificado: punição por jogador + prova + descrição (sem o seletor Detalhado/Compacto)
-    assert 10 in toxi.paineis and toxi.paineis[10].simplificado
+    assert _esperar(lambda: 10 in toxi.paineis)      # o poller monta o painel DEPOIS de registrar o resultado
+    assert toxi.paineis[10].simplificado
     assert _achar(toxi.detalhe_corpo, ft.TextField)
     # o que ainda está sendo processado não é clicável nem tem painel
     assert 11 not in toxi.dados_analise and 11 not in [r[0] for r in toxi.resultados_globais]
