@@ -67,3 +67,63 @@ def test_painel_marca_punido_e_so_mostra_o_aviso_com_punicao():
     assert cb.visible and cb.value is False                # desligado por padrão
     p.definir_acao("111", "nada")
     assert not cb.visible
+
+
+# ---- antecedentes (punição/observação) no cartão e no serviço de leitura ----
+def _servico(ler_ant):
+    from modulos.toxi import leitor_nick
+    return leitor_nick.ServicoNick(abrir=lambda: type("S", (), {"pagina": None, "fechar": lambda self: None})(),
+                                   ler=lambda s, jid: "Nick" + jid, ler_ant=ler_ant, ocioso=0.3)
+
+
+def _esperar_valor(cond, n=50):
+    import time
+    for _ in range(n):
+        if cond():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_servico_entrega_antecedentes_e_guarda_no_cache():
+    info = {"nick": "Zeta", "punicoes": [], "observacoes": []}
+    chamadas = []
+    s = _servico(lambda sess, jid: chamadas.append(jid) or info)
+    got = []
+    s.pedir_antecedentes("55", got.append)
+    assert _esperar_valor(lambda: got)
+    s.pedir_antecedentes("55", got.append)                 # segunda vez: do cache, sem ler de novo
+    assert len(got) == 2 and got[1]["nick"] == "Zeta" and chamadas == ["55"]
+    s.encerrar(esperar=2)
+
+
+def test_falha_na_leitura_nao_vira_sem_antecedentes_nem_entra_no_cache():
+    from modulos.toxi.leitor_membro import LeituraIndisponivel
+
+    def _falha(sess, jid):
+        raise LeituraIndisponivel("a tabela não carregou a tempo")
+    s = _servico(_falha)
+    got = []
+    s.pedir_antecedentes("55", got.append)
+    assert _esperar_valor(lambda: got) and "erro" in got[0] and "punicoes" not in got[0]
+    assert "55" not in s._cache_ant
+    s.encerrar(esperar=2)
+
+
+def test_cartao_mostra_punicao_ativa_e_observacao_ao_chegar_os_antecedentes():
+    import datetime as dt
+    from tests.toxi.test_analise_simples import DADOS_T6, _painel
+    hoje = dt.date.today()
+    pun = [{"nivel": 2, "aplicado_em": "01/11/2026", "aplicado_em_data": hoje, "por": "Adm", "motivo": "Toxicidade",
+            "punido_ate": hoje + dt.timedelta(days=5), "visivel_ate": hoje + dt.timedelta(days=9)}]
+    obs = [{"tipo": "observacao", "data": "02/11/2026", "data_dt": hoje, "por": "Adm", "obs": "ofendeu no chat"}]
+    pedidos = []
+    p, _ = _painel(DADOS_T6, consultar_antecedentes=lambda jid, entregar: pedidos.append((jid, entregar)))
+    assert pedidos, "o painel pede os antecedentes de cada jogador ao entrar"
+    jid, entregar = pedidos[0]
+    j = next(x for x in p.jogadores if x["id"] == jid)
+    assert "Lendo" in j["chip_ant"].content.value
+    entregar({"nick": "Alfa", "punicoes": pun, "observacoes": obs})
+    assert "PUNIÇÃO ATIVA C2" in j["chip_ant"].content.value and j["ant_box"].visible
+    entregar({"erro": "X", "detalhe": "y"})
+    assert "indisponíveis" in j["chip_ant"].content.value            # erro: nunca "sem antecedentes"

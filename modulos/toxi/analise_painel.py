@@ -278,7 +278,8 @@ def _dado(rotulo, valor):
 
 
 def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, aviso_dia="", copiar=None, abrir=None,
-                     consultar=None, hoje=None, abrir_report=None, copiar_url=None, ao_rolar=None, simplificado=False, consultar_nick=None):
+                     consultar=None, hoje=None, abrir_report=None, copiar_url=None, ao_rolar=None, simplificado=False, consultar_nick=None,
+                     consultar_antecedentes=None):
     """`dados` = extrair_dados_report(...). `nome_admin()` devolve o nome atual (primeiro nome do staff).
     `copiar(link)` e `abrir(url)` são dos botões dos links de prova (a página real faz a cópia e abre o navegador).
     `consultar(jid, entregar)` lê nick e antecedentes em segundo plano (antecedentes.LeitorAntecedentes).
@@ -288,7 +289,7 @@ def construir_painel(report_id, dados, nome_admin, estilo_campo, ao_simular, avi
     if simplificado:
         return construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simular, copiar=copiar, abrir=abrir,
                                         abrir_report=abrir_report, copiar_url=copiar_url, ao_rolar=ao_rolar,
-                                        consultar_nick=consultar_nick)
+                                        consultar_nick=consultar_nick, consultar_antecedentes=consultar_antecedentes)
     copiar = copiar or (lambda texto: None)
     abrir = abrir or (lambda url: None)
     abrir_report = abrir_report or (lambda: None)
@@ -904,7 +905,7 @@ def motivo_sugerido(tipo_report, motivos):
 
 
 def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simular, copiar=None, abrir=None,
-                             abrir_report=None, copiar_url=None, ao_rolar=None, consultar_nick=None):
+                             abrir_report=None, copiar_url=None, ao_rolar=None, consultar_nick=None, consultar_antecedentes=None):
     """Painel enxuto, jogador por jogador.
 
     Cada jogador é um cartão que fecha e abre ("leque"): fechado mostra só o nome e a decisão (Nada, Alerta, C1..Ban, e se
@@ -1192,7 +1193,15 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
         j["tx_nick"] = ft.Text(nick or jid, size=15, weight=ft.FontWeight.BOLD, color=TEXT_MAIN, selectable=True, width=260,
                                max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, tooltip=nick or jid)
         j["tx_id"] = ft.Text(jid, size=11, color=TEXT_MUTED, selectable=True, visible=bool(nick))
-        titulo = [ft.Column([j["tx_nick"], j["tx_id"]], spacing=0), ft.Container(expand=True), j["selo"]]
+        # antecedentes (punição ativa, punições, alertas, observações) lidos do perfil logo que o jogador entra: o staff vê
+        # na hora, sem abrir o admin do membro. Falha de leitura nunca vira "sem antecedentes".
+        j["chip_ant"] = ft.Container(content=ft.Text("Lendo antecedentes…" if consultar_antecedentes is not None else "", size=12,
+                                                     weight=ft.FontWeight.BOLD, color=TEXT_MUTED),
+                                     bgcolor=BG_INPUT, border_radius=999, padding=ft.padding.symmetric(horizontal=10, vertical=3),
+                                     visible=consultar_antecedentes is not None)
+        j["ant_box"] = ft.Column([], spacing=6, visible=False)
+        j["ant"] = None
+        titulo = [ft.Column([j["tx_nick"], j["tx_id"]], spacing=0), j["chip_ant"], ft.Container(expand=True), j["selo"]]
         if extra:
             titulo.append(ft.IconButton(ft.Icons.CLOSE_ROUNDED, icon_size=16, width=32, height=32, tooltip="Remover jogador",
                                         icon_color=TEXT_MUTED, on_click=lambda e, i=jid: remover(i)))
@@ -1201,7 +1210,7 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
         j["cabeca"] = ft.Container(content=ft.Row(titulo, spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                                    on_click=lambda e, i=jid: _alternar(i), ink=True, border_radius=8,
                                    tooltip="Clique para abrir ou fechar as opções deste jogador")
-        j["corpo"] = ft.Column([j["seg"], j["dd_alerta"], j["linha_prova"], j["tf_desc"],
+        j["corpo"] = ft.Column([j["ant_box"], j["seg"], j["dd_alerta"], j["linha_prova"], j["tf_desc"],
                                 ft.Row([j["aviso"], ft.Container(expand=True), j["btn_ok"]],
                                        vertical_alignment=ft.CrossAxisAlignment.CENTER)], spacing=12, visible=False)
         # o leque desliza ao abrir/fechar (o tamanho anima e o excesso é cortado)
@@ -1214,7 +1223,48 @@ def construir_painel_simples(report_id, dados, nome_admin, estilo_campo, ao_simu
             border=ft.border.only(left=ft.border.BorderSide(4, COLOR_WARN)), key=f"jog-{jid}")
         jogadores.append(j)
         cartoes.controls.append(j["cartao"])
+        if consultar_antecedentes is not None:
+            consultar_antecedentes(jid, lambda info, i=jid: _antecedentes_chegaram(i, info))
         return True
+
+    _atualizar_real = _atualizar
+
+    def _antecedentes_chegaram(jid, info):
+        """Mostra no cartão a punição ativa, o resumo e o histórico (chega em segundo plano)."""
+        j = next((x for x in jogadores if x["id"] == jid), None)
+        if j is None:
+            return
+        montado = getattr(j["chip_ant"], "page", None) is not None   # fora da página não há o que atualizar (e nada de update à toa)
+        _atualizar = (lambda *c: None) if not montado else _atualizar_real
+        if not info or info.get("erro"):
+            j["chip_ant"].content.value = "Antecedentes indisponíveis: confira no admin"
+            j["chip_ant"].content.color = COLOR_WARN
+            _atualizar(j["chip_ant"])
+            return
+        if info.get("nick"):
+            _nick_chegou(jid, info["nick"])
+        punicoes, observacoes = info.get("punicoes", []), info.get("observacoes", [])
+        r = ant.resumo(punicoes, observacoes)
+        j["ant"] = r
+        ativas = r["ativas"]
+        cor = COLOR_DANGER if ativas else COLOR_WARN if (r["reincidente"] or observacoes) else COLOR_SUCCESS
+        texto = ant.texto_selo(r)
+        if observacoes and r["n_obs"]:
+            texto += f" · {r['n_obs']} observação(ões)"
+        if ativas:
+            maior = ativas[0]
+            texto = f"PUNIÇÃO ATIVA {('C' + str(maior['nivel'])) if maior.get('nivel') else ''} · " + texto
+        j["chip_ant"].content.value = texto.replace("  ", " ")
+        j["chip_ant"].content.color = BG_BASE
+        j["chip_ant"].bgcolor = cor
+        linhas = [ft.Text(ant.texto_ativa(a), size=13, weight=ft.FontWeight.BOLD, color=COLOR_DANGER) for a in ativas]
+        hist = ant.linhas_historico(punicoes, observacoes)[:8]
+        linhas += [ft.Text(t, size=12, color=TEXT_MAIN, selectable=True) for t in hist]
+        if not linhas:
+            linhas = [ft.Text("Sem punições, alertas ou observações no perfil.", size=12, color=COLOR_SUCCESS)]
+        j["ant_box"].controls = linhas
+        j["ant_box"].visible = True
+        _atualizar(j["chip_ant"], j["ant_box"], j["tx_nick"], j["tx_id"])
 
     def ao_adicionar_extra(e):
         if not tf_extra.visible:        # 1º clique em "+ jogador": só abre o campo do ID

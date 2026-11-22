@@ -269,8 +269,10 @@ class BotWorker(threading.Thread):
         while not self._parar.is_set():
             time.sleep(2)
             try:
-                # Enquanto o formulário de senha estiver na tela, não recarrega nada (o staff está digitando).
-                formulario_aberto = bool(driver.find_elements("css selector", "input[type='password']"))
+                # Enquanto o formulário de senha estiver na tela, ou a janela estiver no Google/Steam (incluindo a
+                # tela "verifique no celular", sem campo de senha), não navega: o staff está no meio do login.
+                formulario_aberto = (bool(driver.find_elements("css selector", "input[type='password']"))
+                                     or scraper.login_em_andamento(driver.current_url, self.config["url_pendentes"]))
             except Exception:
                 formulario_aberto = True
             if not formulario_aberto and scraper.esta_logado(driver, self.config, timeout=6):

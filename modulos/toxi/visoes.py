@@ -965,6 +965,11 @@ def construir(page: ft.Page, ctx=None):
             entregar(info)
         leitor_nick.servico.pedir(jid, _entregar)
 
+    def _consultar_antecedentes(jid, entregar):
+        """Punições e observações do jogador pelo MESMO navegador oculto do nick (cache, nick primeiro). Se falhar, o chip do
+        cartão avisa ("Antecedentes indisponíveis: confira no admin"): sem linha de log, para não pesar o lote de reports."""
+        leitor_nick.servico.pedir_antecedentes(jid, entregar)
+
     def _consultar_com_log(jid, entregar):
         """Leitura do nick/antecedentes com o motivo da falha no log da tela (antes a falha era silenciosa)."""
         def _entregar(info):
@@ -981,6 +986,7 @@ def construir(page: ft.Page, ctx=None):
             paineis[rid] = analise_painel.construir_painel(
                 rid, dados, lambda: (val_inicial.value or "").strip(), estilo_campo, concluir_analise, aviso_dia["texto"],
                 copiar=copiar_link, abrir=abrir_link, consultar=_consultar_com_log, consultar_nick=_consultar_nick,
+                consultar_antecedentes=_consultar_antecedentes,
                 abrir_report=lambda r=rid: abrir_report(r), copiar_url=lambda r=rid: copiar_url(r),
                 ao_rolar=lambda chave: detalhe_corpo.scroll_to(key=chave, duration=240, curve=ft.AnimationCurve.EASE_OUT),
                 simplificado=analise_painel.ANALISE_SIMPLIFICADA)

@@ -64,6 +64,7 @@ def test_tela_inteira_sem_wrap_com_expand_com_robo_rodando_e_em_repouso(toxi):  
     toxi.fila_eventos.put(("processando", 11))
     toxi.fila_eventos.put(("resultado", 10, "Para analisar", "link", "", "55", "x", None))
     assert _esperar(lambda: toxi.resultados_globais)
+    toxi.parar_poll()        # o poller ainda terminava o lote (montava/renderizava o painel) enquanto o teste mexia na tela
     for recolhido in (False, True):
         toxi.recolher_cabecalho(recolhido, salvar=False)
         toxi.selecao["id"] = 10
@@ -77,6 +78,7 @@ def test_erro_ao_montar_o_painel_mostra_mensagem_legivel(toxi, monkeypatch):  # 
     toxi.fila_eventos.put(("dados_report", 10, dict(DADOS)))
     toxi.fila_eventos.put(("resultado", 10, "Para analisar", "link", "", "55", "x", None))
     assert _esperar(lambda: toxi.resultados_globais)
+    toxi.parar_poll()        # sem o poller montando o painel em paralelo com o `_quebra` do teste
 
     def _quebra(*a, **k):
         raise RuntimeError("falha de teste")
@@ -105,6 +107,7 @@ def test_mensagem_de_erro_do_painel_nao_vaza_token_email_nem_caminho_e_tem_no_ma
     toxi.fila_eventos.put(("dados_report", 10, dict(DADOS)))
     toxi.fila_eventos.put(("resultado", 10, "Para analisar", "link", "", "55", "x", None))
     assert _esperar(lambda: toxi.resultados_globais)
+    toxi.parar_poll()
     segredo = "Bearer ABCDEFGHIJKLMNOP token=abc123segredo jogador@exemplo.com C:" + chr(92) + "Users" + chr(92) + "celso" + chr(92) + "arquivo.py " + "z" * 500
 
     def _quebra(*a, **k):

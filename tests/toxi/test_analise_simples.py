@@ -8,9 +8,9 @@ DADOS = {"provas": "gamersclub.com.br/highlight/1", "descricao": "xingou", "perf
          "jogadores": [{"id": "111", "nick": "Alfa"}, {"id": "222"}]}
 
 
-def _painel(dados=None, env=None):
+def _painel(dados=None, env=None, **kw):
     env = [] if env is None else env
-    return ap.construir_painel(7, dados or DADOS, lambda: "Celso", {}, env.append, simplificado=True), env
+    return ap.construir_painel(7, dados or DADOS, lambda: "Celso", {}, env.append, simplificado=True, **kw), env
 
 
 def _textos(c, acc=None):

@@ -126,6 +126,21 @@ def esta_logado(driver, config, timeout=6):
     except TimeoutException:
         return False
 
+def login_em_andamento(url_atual, url_pendentes):
+    """True se a janela está numa tela de login que o robô NÃO pode recarregar: qualquer site que não seja o da GC
+    (Google, Steam...) ou uma página de login da própria GC. Na verificação em duas etapas (aprovar no celular) não há
+    campo de senha na tela; navegar nesse momento derruba o login e volta ao e-mail. Na dúvida, não navega."""
+    from urllib.parse import urlparse
+    try:
+        atual, alvo = urlparse(str(url_atual or "")), urlparse(str(url_pendentes or ""))
+    except ValueError:
+        return True
+    if not atual.hostname:
+        return False   # about:blank / janela nova: pode seguir para a GC
+    if atual.hostname != alvo.hostname:
+        return True
+    return any(p in atual.path.lower() for p in ("login", "signin", "auth", "oauth"))
+
 def _texto_header(cell):
     return (cell.text or "").strip().upper()
 

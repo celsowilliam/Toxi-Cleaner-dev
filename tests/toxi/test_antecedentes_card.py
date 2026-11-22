@@ -120,3 +120,13 @@ def test_leitor_uma_por_vez_com_cache_e_falha_nao_trava():
     assert any(i.get("erro") == "RuntimeError" for i in recebidos) and any(i.get("nick") == "n2" for i in recebidos)
     leitor.consultar("2", entregar)                          # cache: não chama buscar de novo
     assert chamadas.count("2") == 1
+
+
+def test_antecedentes_ja_em_cache_chegam_na_hora_sem_quebrar_a_montagem_do_painel():
+    """Com o jogador já lido (cache) a resposta chega DENTRO de `adicionar`, antes de o painel terminar de montar: dava NameError
+    ("Não foi possível montar a análise") ao reabrir um report cujos jogadores já tinham sido lidos."""
+    p = analise_painel.construir_painel(1, DADOS, lambda: "Celso", {}, lambda x: None, hoje=HOJE, simplificado=True,
+                                        consultar_antecedentes=lambda jid, entregar: entregar(_info(nick="NickDoCache")))
+    a = p.jogadores[0]
+    assert a["tx_nick"].value == "NickDoCache" and a["ant_box"].visible
+    assert a["chip_ant"].content.value != "Lendo antecedentes…"
