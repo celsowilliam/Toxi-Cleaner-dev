@@ -197,7 +197,7 @@ def _roteiro(**troca):
         "/user/": {"emac": emac},
         "/player/": {"perfil": {"steam": STEAM, "lobby": {"partidas": "24 Partidas", "detalhe": "10 Vitórias 14 Derrotas"}}},
         "/admins/membros/view/": {
-            "admin": {"steam": STEAM, "alertas": [], "linha_ban": ""}, "steams": [STEAM],
+            "admin": {"steam": STEAM, "steams": [STEAM], "alertas": [], "linha_ban": ""}, "steams": [STEAM],
             "obs": [_lin("2026-10-14 16:12:35", "staff", "alerta", "Remover")],
             "pun": [_lin("1", "2", "Antijogo", "9", "0", "1", "a", "b", "c", "botões")],
             "periodos": ["10/2026 - 7 partidas jogadas"]},
@@ -451,3 +451,155 @@ def test_resolver_steam_navegador_fechado_sobe():
 
 def test_js_do_resolver_nao_clica_em_nada():
     assert "click" not in contas.JS_STEAMS_DO_MEMBRO and "submit" not in contas.JS_STEAMS_DO_MEMBRO
+
+
+# ------------------------------------------------------------------ bloco que não leu: registro e segunda tentativa
+URL_ADMIN = f"{core.GC_BASE}/admins/membros/view/{GC}"
+
+
+class PaginaAdminLenta(Pagina):
+    """O admin abre em outro endereço nas primeiras `falhas` visitas (redirecionamento que não terminou)."""
+
+    def __init__(self, roteiro, falhas):
+        super().__init__(roteiro)
+        self.falhas = falhas
+
+    def goto(self, url, **k):
+        self.visitadas.append(url)
+        lento = url == URL_ADMIN and self.visitadas.count(URL_ADMIN) <= self.falhas
+        self.url = f"{url}9" if lento else url
+
+
+def test_admin_lento_na_primeira_vez_e_lido_na_segunda():
+    pg = PaginaAdminLenta(_roteiro(), falhas=1)
+    f = contas.ler_conta(pg, STEAM)
+    assert f["admin"] is not None and "admin" not in f["erros"]
+    assert pg.visitadas.count(URL_ADMIN) == 2
+
+
+def test_admin_que_continua_falhando_tenta_so_duas_vezes():
+    pg = PaginaAdminLenta(_roteiro(), falhas=99)
+    f = contas.ler_conta(pg, STEAM)
+    assert f["admin"] is None and f["erros"]["admin"] == "pagina_de_outro_alvo"
+    assert pg.visitadas.count(URL_ADMIN) == 2
+
+
+def test_steam_que_nao_confere_nao_e_repetido():
+    pg = Pagina(_roteiro(**{"/admins/membros/view/": {"admin": {"steam": "76561198000000009", "alertas": [], "linha_ban": ""}}}))
+    f = contas.ler_conta(pg, STEAM)
+    assert f["erros"]["admin"] == "steam_nao_confere" and pg.visitadas.count(URL_ADMIN) == 1
+
+
+def test_login_nao_e_repetido(monkeypatch):
+    monkeypatch.setattr(core, "_estado_sync", lambda pagina, timeout=1500: ("sign in", "entrar", ""))
+    pg = Pagina(_roteiro())
+    contas.ler_conta(pg, STEAM)
+    assert pg.visitadas.count(URL_ADMIN) == 0        # sem GC ID (EMAC pediu login) nem chega ao admin
+
+
+def test_motivo_da_falha_vai_para_o_registro_sem_texto_da_pagina(caplog):
+    pg = Pagina(_roteiro(**{"/admins/membros/view/": {"pun": RuntimeError("conteúdo secreto da página")}}))
+    with caplog.at_level("WARNING", logger="garga.painel_smurf"):
+        contas.ler_conta(pg, STEAM)
+    texto = " ".join(r.getMessage() for r in caplog.records)
+    assert "admin.punicoes" in texto and "RuntimeError" in texto
+    assert "secreto" not in texto
+
+
+def test_admin_com_dois_steams_no_campo_vale_se_o_da_conta_esta_entre_eles():
+    # o primeiro link da página é de outro Steam (observação/lista), mas o campo de dados do membro tem o da conta
+    adm = {"steam": "76561198000000009", "steams": ["76561198000000009", STEAM], "alertas": [], "linha_ban": ""}
+    f = contas.ler_conta(Pagina(_roteiro(**{"/admins/membros/view/": {"admin": adm}})), STEAM)
+    assert f["admin"] is not None and "admin" not in f["erros"]
+
+
+def test_admin_cujo_campo_nao_tem_o_steam_da_conta_continua_recusado():
+    adm = {"steam": STEAM, "steams": ["76561198000000009"], "alertas": [], "linha_ban": ""}   # 1º link bate, mas o campo não
+    pg = Pagina(_roteiro(**{"/admins/membros/view/": {"admin": adm}}))
+    f = contas.ler_conta(pg, STEAM)
+    assert f["admin"] is None and f["erros"]["admin"] == "steam_nao_confere" and pg.abas == []
+
+
+def test_hardware_do_emac_sem_rede_nem_ip_e_limitado():
+    hw = [{"tipo": "GPU", "valor": "NVIDIA RTX 3060"}, {"tipo": "gpu", "valor": "NVIDIA RTX 3060"},      # repetido some
+          {"tipo": "WINDOWS", "valor": "Windows 10  Pro"}, {"tipo": "MAC", "valor": "AA:BB:CC:DD:EE:FF"},
+          {"tipo": "MODEM MAC", "valor": "11:22"}, {"tipo": "IP", "valor": "192.0.2.10"},
+          {"tipo": "SYSTEM UUID", "valor": "{U}"}, {"tipo": "HDD", "valor": ""}, {"tipo": "", "valor": "x"}]
+    h = contas.hardware_do_emac(hw)
+    assert set(h) == {"GPU", "WINDOWS"}
+    assert [x["valor"] for x in h["GPU"]] == ["NVIDIA RTX 3060"] and h["WINDOWS"][0]["valor"] == "Windows 10 Pro"
+    muitos = [{"tipo": "RAM", "valor": f"r{i}"} for i in range(20)] + [{"tipo": f"T{i}", "valor": "v"} for i in range(30)]
+    h = contas.hardware_do_emac(muitos)
+    assert len(h["RAM"]) == contas.HARDWARE_MAX_VALORES and len(h) <= contas.HARDWARE_MAX_TIPOS
+    assert len(contas.hardware_do_emac([{"tipo": "GPU", "valor": "x" * 500}])["GPU"][0]["valor"]) == contas.HARDWARE_MAX_TEXTO
+
+
+def test_valor_generico_de_fabrica_e_marcado_com_a_regra_do_scanner():
+    # "Default string" e serial zerado batem em PCs sem relação: aparecem, mas marcados para nunca contar como vínculo
+    h = contas.hardware_do_emac([
+        {"tipo": "MOTHERBOARD", "valor": "Gigabyte Technology Co., Ltd. B760M H DDR4 x.x(Serial: Default string, Tag: Default string)"},
+        {"tipo": "MOTHERBOARD", "valor": "Micro-Star PRO B660M-A DDR4 (MS-7D43) 1.0(Serial: 07D4310_LC1C064826, Tag: Default string)"},
+        {"tipo": "RAM", "valor": "A-DATA 16GB @ 2667MHz(Serial: 00000000, Part: X)"},
+        {"tipo": "RAM", "valor": "A-DATA 16GB @ 2667MHz(Serial: 11FB0300, Part: 9876543210)"}])
+    assert [x["generico"] for x in h["MOTHERBOARD"]] == [True, False]
+    assert [x["generico"] for x in h["RAM"]] == [True, False]
+
+
+def test_ficha_leva_o_hardware_mas_nunca_mac_nem_ip():
+    f = contas.ler_conta(Pagina(_roteiro()), STEAM)
+    assert [x["valor"] for x in f["emac"]["hardware"]["HDD"]] == ["H1"] and set(f["emac"]["hardware"]) == {"HDD"}   # UUID tem campo próprio
+    assert isinstance(f["emac"]["system_uuid_generico"], bool)     # o "{UUID-1}" do exemplo é curto: a regra o vê como genérico
+    assert contas.valor_generico("SYSTEM UUID", "{03FF0210-04E0-0508-2606-5A0700080009}") is False
+    assert "192.0.2.10" not in json.dumps(f)
+
+
+# ------------------------------------------------------------------ dados da conta para a análise (criação, horas, PC)
+def test_conta_do_admin_le_criacao_horas_verificado_e_assinatura():
+    d = {"membro_desde": "2026-09-02 16:35:15", "horas_steam": "1.234", "verificado": True, "assinatura": "Premium"}
+    assert contas.conta_do_admin(d) == {"membro_desde": "2026-09-02 16:35:15", "horas_steam": "1.234", "verificado": True,
+                                        "assinatura": "Premium"}
+    vazio = contas.conta_do_admin({"membro_desde": "Ainda não coletado", "horas_steam": "N/A", "verificado": "sim"})
+    assert vazio == {"membro_desde": "", "horas_steam": "", "verificado": False, "assinatura": "Não"}   # só True conta
+
+
+def test_campos_da_conta_so_entram_os_da_lista_branca():
+    campos = {"tempo de conta da steam": "2 meses", "registrado em": "02/09/2026 16:35", "horas jogadas de counter strike": "Não informado",
+              "email": "x@y.com", "nome": "Fulano", "localização do último login": "Belo Horizonte", "endereço ip": "192.0.2.10"}
+    assert contas.campos_da_conta(campos) == {"tempo_steam": "2 meses", "registrado_em": "02/09/2026 16:35", "horas_cs": "Não informado"}
+
+
+def test_pcs_do_emac_sem_repetir_e_limitado():
+    pc = {"cpu": "Intel i5-12400F", "gpu": "RTX 3060", "ram": "16 GB", "windows": "Windows 10 Pro", "nome": "DESKTOP-ABC", "data": "12/11/2026"}
+    saida = contas.pcs_do_emac([pc, dict(pc), {"cpu": "", "gpu": "", "windows": "", "nome": ""}] + [{**pc, "nome": f"PC{i}"} for i in range(20)])
+    assert saida[0] == pc and len(saida) == contas.PCS_MAX
+    assert all(p["nome"] for p in saida)
+
+
+def test_ficha_traz_pc_campos_da_conta_e_nome_steam_mas_nunca_email_ip_ou_local():
+    emac = {"steam": STEAM, "gc_id": GC, "nick": "nick_exemplo", "nome": "Droga Bololo", "level": "6", "contas": [], "hwids": [], "ips": [],
+            "pcs": [{"cpu": "Intel i5", "gpu": "RTX 3060", "ram": "16 GB", "windows": "Windows 10", "nome": "DESKTOP-1", "data": "x"}],
+            "campos": {"tempo de conta da steam": "2 meses", "email": "segredo@exemplo.com", "localização do último login": "Cidade X"}}
+    f = contas.ler_conta(Pagina(_roteiro(**{"/user/": {"emac": emac}})), STEAM)
+    e = f["emac"]
+    assert e["pcs"][0]["cpu"] == "Intel i5" and e["tempo_steam"] == "2 meses" and e["nome_steam"] == "Droga Bololo"
+    texto = json.dumps(f, ensure_ascii=False)
+    assert "segredo@exemplo.com" not in texto and "Cidade X" not in texto
+
+
+def test_admin_da_ficha_traz_os_dados_da_conta_na_gc():
+    adm = {"steam": STEAM, "steams": [STEAM], "alertas": [], "linha_ban": "", "membro_desde": "2026-09-02 16:35:15", "horas_steam": "50",
+           "verificado": True, "assinatura": "Plus"}
+    a = contas.ler_conta(Pagina(_roteiro(**{"/admins/membros/view/": {"admin": adm}})), STEAM)["admin"]
+    assert (a["membro_desde"], a["horas_steam"], a["verificado"], a["assinatura"]) == ("2026-09-02 16:35:15", "50", True, "Plus")
+    assert a["banido"] is False
+
+
+def test_admin_sem_o_campo_de_steam_falha_fechado_mesmo_com_o_primeiro_link_batendo():
+    """Sem o campo de dados (`steams` vazio ou ausente) o primeiro link da página não serve de reserva: pode ser de uma
+    observação ou lista de outra conta. Falha `steam_nao_confere` e o staff cola o Steam64 (se a GC mudar esse campo, é isso
+    que vai aparecer: ver LEIAME de tests/fixtures/gc_real)."""
+    for adm in ({"steam": STEAM, "steams": [], "alertas": [], "linha_ban": ""},
+                {"steam": STEAM, "alertas": [], "linha_ban": ""}):
+        pg = Pagina(_roteiro(**{"/admins/membros/view/": {"admin": adm}}))
+        f = contas.ler_conta(pg, STEAM)
+        assert f["admin"] is None and f["erros"]["admin"] == "steam_nao_confere" and pg.abas == []

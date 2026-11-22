@@ -1,0 +1,3012 @@
+<!DOCTYPE html><html><head>
+
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1024, initial-scale=0">
+
+    <title>Gamers Club - Dashboard</title>
+
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/jquery-ui.min.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/font-awesome.min.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/jquery.toast.min.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/colorpicker/bootstrap-colorpicker.min.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/footable/footable.core.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/tui-pagination/tui-pagination.min.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/sweetalert/sweetalert.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/simplemde/simplemde.min.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/select2/select2.min.css" rel="stylesheet">
+
+    <style>
+        /* overwrite estilos do datepicker*/
+        .xdsoft_datetimepicker .xdsoft_calendar td.xdsoft_today {
+            color: #1ab394 !important;
+            background: #FFF;
+            box-shadow: 0 !important;
+        }
+
+        .xdsoft_datetimepicker .xdsoft_calendar td.xdsoft_default,
+        .xdsoft_datetimepicker .xdsoft_calendar td.xdsoft_current,
+        .xdsoft_datetimepicker .xdsoft_timepicker .xdsoft_time_box>div>div.xdsoft_current,
+        {
+        background: #1ab394;
+        box-shadow: 0 !important;
+        color: #FFF;
+        }
+
+        .green {
+            color: #1AB394;
+        }
+
+        .red {
+            color: #C03221;
+        }
+
+        .black {
+            color: #25283D;
+        }
+
+        .option-selected,
+        .option-selected>* {
+            color: 'black' !important;
+        }
+
+        .table-overflow thead,
+        .table-overflow tr,
+        .table-overflow tbody {
+            width: 100%;
+            display: block;
+        }
+
+        .table-overflow tbody .nick-overflow {
+            width: 80px;
+            display: block;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .table-overflow tbody {
+            width: 100%;
+            height: 200px;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .env_alert {
+            position: fixed;
+            font-size: 14px;
+            background: #49af95;
+            color: white;
+            width: 100%;
+            z-index: 10000;
+            padding: 10px;
+            height: 40px;
+            display: flex;
+            justify-content: center;
+            font-weight: bold;
+        }
+    </style>
+
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/animate.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/style.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/components/_switch.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/components/_crisis.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/components/_machines.css" rel="stylesheet">
+
+    <link href="//cdnjs.cloudflare.com/ajax/libs/x-editable/1.5.0/bootstrap3-editable/css/bootstrap-editable.css" rel="stylesheet">
+
+    
+    
+</head>
+
+<body class=" pace-done"><div class="pace  pace-inactive"><div class="pace-progress" data-progress-text="100%" data-progress="99" style="transform: translate3d(100%, 0px, 0px);">
+  <div class="pace-progress-inner"></div>
+</div>
+<div class="pace-activity"></div></div>
+        <div id="wrapper">
+
+        <nav class="navbar-default navbar-static-side" role="navigation">
+            <div class="sidebar-collapse">
+                <ul class="nav metismenu" id="side-menu">
+                    <li class="nav-header">
+                        <div class="dropdown profile-element">
+                            <span class="clear">
+                                <img height="28" src="foto-teste.png" alt="">
+                                <span class="block m-t-xs"> <strong class="font-bold">StaffTeste</strong>
+                                </span>
+                            </span>
+                        </div>
+                        <div class="logo-element">
+                            <img width="30" src="foto-teste.png" alt="">
+                        </div>
+                    </li>
+                    <li>
+                        <form action="/buscar" method="get">
+                            <input type="hidden" name="redirect" value="">
+                            <input style="width: 90%;margin: 5%;" type="search" name="busca" value="" placeholder="Digite e pressione enter para procurar">
+                        </form>
+                    </li>
+                    <li class="">
+                        <a href="/admins"><i class="fa fa-th"></i> <span class="nav-label">Dashboard</span></a>
+                    </li>
+                    <li class="" style="background-color: #C33;">
+                        <a href="/admins/durante-crises" style="color: white"><i class="fa fa-exclamation-triangle"></i> <span class="nav-label">Durante crises</span></a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/gcid"><i class="fa fa-user"></i> <span class="nav-label">GC ID</span></a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/brevo/lists"><i class="fa fa-envelope"></i> <span class="nav-label">Contatos Brevo</span></a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/beta-landing-signups"><i class="fa fa-user-plus"></i> <span class="nav-label">Waitlist Beta</span></a>
+                    </li>
+                    <li class="">
+                        <a href="#"><i class="fa fa-lock"></i> <span class="nav-label">Gerenciar Acessos</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/access_control/users"><i class="fa fa-user"></i> <span class="nav-label">Usuários</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/access_control/groups"><i class="fa fa-users"></i> <span class="nav-label">Grupos</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/access_control/routes"><i class="fa fa-asterisk"></i> <span class="nav-label">Rotas</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/access_control/apis_users"><i class="fa fa-server"></i> <span class="nav-label">API's users</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/access_control/apis"><i class="fa fa-server"></i> <span class="nav-label">API's permissions</span></a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/skill-level"><i class="fa fa-line-chart"></i> <span class="nav-label">Skill Level</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/skill-level/pesos"><i class="fa fa-balance-scale"></i> <span class="nav-label">Pesos</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/skill-level/alphas"><i class="fa fa-cogs"></i><span class="nav-item">Alphas</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/skill-level/jogador"><i class="fa fa-user"></i><span class="nav-item"> Jogador</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/skill-level/partida"><i class="fa fa-gamepad"></i><span class="nav-item"> Partida</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/skill-level/level_21"><i class="fa fa-space-shuttle"></i><span class="nav-item"> Level 21</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/skill-level/level_manager"><i class="fa fa-space-shuttle"></i><span class="nav-item"> Configurar Level </span></a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/avisos"><i class="fa fa-database"></i> <span class="nav-label">Gerenciar Site</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/anti-cheat"><i class="fa fa-exclamation-triangle"></i> <span class="nav-label">Anti Cheat</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/upload"><i class="fa fa-cloud-upload"></i> <span class="nav-label">Upload AWS</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/avisos"><i class="fa fa-bullhorn"></i> <span class="nav-label">Avisos</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/streaming"><i class="fa fa-youtube fa"></i> <span class="nav-label">Streaming</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/home/banner"><i class="fa fa-picture-o"></i> <span class="nav-label">Banners</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/settings"><i class="fa fa-cog"></i> <span class="nav-label">Configurações</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/custom-styles"><i class="fa fa-diamond"></i> <span class="nav-label">Estilos globais</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/notifications"><i class="fa fa-exclamation-circle"></i> <span class="nav-label">Notificar players</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/modal-advertising"><i class="fa fa-tags"></i> <span class="nav-label">Modal de Advertising</span></a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="#"><i class="fa fa-check"></i> <span class="nav-label">Docs. validados</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/players/documents/search">Buscar Documento</a></li>
+                            <li class=""><a href="/admins/players/documents/add">Adicionar Documento</a></li>
+                            <li class=""><a href="/admins/players/documents/block-list">Lista de Bloqueios</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="#"><i class="fa fa-star"></i> <span class="nav-label">TAGs Official/PRO</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/players/documents/tag-list">Lista de PRO/Oficial</a></li>
+                            <li class=""><a href="/admins/players/documents/serie-a-pro-players">PRO - Série A</a></li>
+                            <li class=""><a href="/admins/players/documents/valve-rank-pro-players">PRO - Ranking Valve</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/keys"><i class="fa fa-key"></i> <span class="nav-label">Gerenciar chaves</span></a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/ebacon2"><i class="fa fa-desktop"></i> <span class="nav-label">eBacon 2</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/ebacon2/machines">Máquinas</a></li>
+                            <li class=""><a href="/admins/ebacon2/servers">Servidores</a></li>
+                            <li class=""><a href="/admins/ebacon2/steam-accounts">Contas da Steam</a></li>
+                            <li class=""><a href="/admins/ebacon2/matches">Partidas</a></li>
+                            <li class=""><a href="/admins/ebacon2/matches/stucked">Partidas travadas</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/lobby"><i class="fa fa-steam"></i> <span class="nav-label">Lobby</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/lobby_bans">Lista de banidos</a></li>
+                            <li class=""><a href="/admins/lobby/countPlayersMM">Buscando partidas</a></li>
+                            <li class=""><a href="/admins/lobby/matchs">Últimas partidas</a></li>
+                            <li class=""><a href="/admins/lobby/unprocessed">Partidas não processadas</a></li>
+                            <li class=""><a href="/admins/lobby/presos">Presos na lobby</a></li>
+                            <li class=""><a href="/admins/lobby/limit">Limite de lobbies</a></li>
+                            <li class=""><a href="/admins/lobby/searchAndUnlock">Procurar e liberar</a></li>
+                            <li class=""><a href="/admins/lobby/expireReady">Tempo para expirar o Ready</a></li>
+                            <li class=""><a href="/admins/lobby/warmupTime">Duração do Warmup</a></li>
+                            <li class=""><a href="/admins/lobby/expireLobby">Timer de expiração e renovação Premium</a></li>
+
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/course"><i class="fa fa-shopping-cart"></i> <span class="nav-label">Cursos</span></a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/leaderboard"><i class="fa fa-star"></i> <span class="nav-label">Hall of Fame</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/leaderboard">Seasons</a></li>
+                            <li class=""><a href="/admins/leaderboard/changelog">Novidades por season</a></li>
+                            <li class=""><a href="/admins/leaderboard/prizes">Splits e Premiações</a></li>
+                            <li class=""><a href="/admins/leaderboard/season-points">Season Points</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/medalhas"><i class="fa fa-shield"></i> <span class="nav-label">Medalhas</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/medalhas">Distribuir medalhas</a></li>
+                            <li class=""><a href="/admins/manage_medals">Gerenciar medalhas</a></li>
+                            <li class=""><a href="/admins/player-honor">Gerenciar honras</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/achievements"><i class="fa fa-trophy"></i> <span class="nav-label">Conquistas</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/distribution_achievements">Distribuir conquistas</a></li>
+                            <li class=""><a href="/admins/achievements">Gerenciar conquistas</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="#"><i class="fa fa-bolt"></i> <span class="nav-label">Rankeds</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/patentes"><i class="fa fa-diamond"></i> <span class="nav-label">Patentes</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/bonuslevel"><i class="fa fa-star"></i> Bonus Level</a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/lendas"><i class="fa fa-star"></i> Lendas</a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/rankeds/1/seasons"><i class="fa fa-star"></i> Seasons</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="#">
+                            <i class="fa fa-picture-o"></i>
+                            <span class="nav-label">Backgrounds</span>
+                            <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/backgrounds">Estatísticas</a>
+                            </li>
+                        </ul>
+                    </li>
+
+                    <li class="">
+                        <a href="/admins/pagamentos/pagamentos"><i class="fa fa-money"></i> <span class="nav-label">Pagamentos</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/invoice">Notas Fiscais</a></li>
+                            <li class=""><a href="/admins/chargeback">Chargebacks</a></li>
+                            <li class=""><a href="/admins/pagamentos/pagamentos">Lista de pagamentos</a></li>
+                            <li class=""><a href="/admins/ebanx">Pagamentos EBANX</a></li>
+                            <li class=""><a href="/admins/discount">Descontos</a></li>
+                            <li class=""><a href="/admins/discount/insert_batch_csv">Inserir descontos (CSV)</a></li>
+                        </ul>
+                    </li>
+
+                    <li class="">
+                        <a href="/admins/promotions"><i class="fa fa-gift"></i> <span class="nav-label">Promoções</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/promotions">Lista de promoções</a></li>
+                        </ul>
+                    </li>
+
+                    <li>
+                        <a href="#"><i class="fa fa-cubes"></i> <span class="nav-label">Servidores 4fun</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/servers">Servidores</a></li>
+                            <li><a href="/admins/servers/types">Tipos de servidores</a></li>
+                            <li><a href="/admins/servers/modes">Modos de jogo</a></li>
+                            <li><a href="/admins/servers/filters">Filtros</a></li>
+                            <li><a href="/admins/servers/maps">Mapas</a></li>
+                        </ul>
+                    </li>
+
+                    <li>
+                        <a href="">
+                            <i class="fa fa-sitemap"></i>
+                            <span class="nav-label">Campeonatos</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/campeonatos">Listagem</a></li>
+                            <li><a href="/admins/campeonatos/auditoria">Auditoria</a></li>
+                            <li>
+                                <a href="">
+                                    <span class="nav-label">Clutch</span> <span class="fa arrow"></span>
+                                </a>
+                                                            </li>
+                        </ul>
+                    </li>
+
+                    <li>
+                        <a href="">
+                            <i class="fa fa-trophy"></i>
+                            <span class="nav-label">Premiações</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/awards/list">Premiações</a></li>
+                            <li><a href="/admins/awards/winners">Vencedores</a></li>
+                            <li><a href="/admins/awards/main-tournaments">Ligas Principais</a></li>
+                        </ul>
+                    </li>
+
+                    <li>
+                        <a href="">
+                            <i class="fa fa-star"></i>
+                            <span class="nav-label">Advertising</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/advertising">Advertising</a></li>
+                            <li><a href="/admins/advertising/pages">Páginas</a></li>
+                            <li><a href="/admins/advertising/types">Posição</a></li>
+                            <li><a href="/admins/advertising/stake">Stake API</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-server"></i>
+                            <span class="nav-label">Datacenters</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/datacenters">Datacenters</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="">
+                            <i class="fa fa-globe"></i>
+                            <span class="nav-label">Regionalização</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/regionalization/regions">Regiões</a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/regionalization/region-features">Recursos por Região</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-gift"></i>
+                            <span class="nav-label">Referral</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/referral/campaigns">Campanhas</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="/admins/lock_reputation">
+                            <i class="fa fa-lock"></i>
+                            <span class="nav-item">Travas de Reputação</span>
+                        </a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/maps">
+                            <i class="fa fa-map"></i>
+                            <span class="nav-item">Map Pool</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="/admins/ranking-reports">
+                            <i class="fa fa-bug"></i>
+                            <span class="nav-item">Ranking Report</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-exclamation"></i>
+                            <span class="nav-label">Advertências/Punições</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/punishment-reasons">Motivos</a></li>
+                            <li><a href="/admins/functionalities">Funcionalidades</a></li>
+                            <li><a href="/admins/infractions">Infrações</a></li>
+                            <li class="">
+                                <a href="/admins/badwords"><span class="nav-label">Badwords</span></a>
+                            </li>
+                            <li><a href="/admins/offensive-names" class="nav-label">Nomes Ofensivos</a></li>
+                            <li><a href="/admins/bans">Banimentos</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-gift"></i>
+                            <span class="nav-label">Pesquisa de qualidade</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/user-feedback/question">Gerenciar perguntas</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-gift"></i>
+                            <span class="nav-label">Gamificação</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/rewards/packages">Pacotes</a></li>
+                            <li><a href="/admins/rewards/features">Funcionalidades</a></li>
+                            <li><a href="/admins/rewards/requirements">Requisitos</a></li>
+                            <li><a href="/admins/rewards/categories">Categorias</a></li>
+                            <li><a href="/admins/rewards/settings">Configurações</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-road" aria-hidden="true"></i>
+                            <span class="nav-label">Onboarding</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/onboarding/steps">Gerenciar etapas</a></li>
+                            <li><a href="/admins/questions">Gerenciar perguntas</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-arrows-alt"></i>
+                            <span class="nav-label">Experiência de Batalha</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/battle-xp">Gerenciar Experiência de Batalha</a></li>
+                            <li><a href="/admins/prestige">Gerenciar Prestígio</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="#"><i class="fa fa-gamepad"></i> <span class="nav-label">Premiações do ranking (1x1)</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/ranking-prizes"><i class="fa fa-money"></i> <span class="nav-label">Premiações</span></a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="https://gamersclub.gupy.io/companies">
+                            <i class="fa fa-briefcase"></i>
+                            <span class="nav-label">Vagas</span>
+                        </a>
+                    </li>
+                </ul>
+
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="gray-bg" style="min-height: 1952px;">
+            <div class="row border-bottom">
+                <nav class="navbar navbar-static-top" role="navigation" style="margin-bottom: 0">
+                    <div class="navbar-header">
+                        <a class="navbar-minimalize minimalize-styl-2 btn btn-primary " href="#"><i class="fa fa-bars"></i> </a>
+                    </div>
+                    <ul class="nav navbar-top-links navbar-right">
+                        <li>
+                            <span class="m-r-sm text-muted welcome-message">Bem-vindo ao painel administrativo da Gamers Club &lt;3</span>
+                        </li>
+                        <li class="dropdown">
+                            <a class="dropdown-toggle count-info" data-toggle="dropdown" href="#">
+                                <i class="fa fa-envelope"></i>
+                            </a>
+                            <ul class="dropdown-menu dropdown-messages">
+                                <li>
+                                    <div class="text-center link-block">
+                                        <i class="fa fa-envelope"></i> <strong>Em desenvolvimento</strong>
+                                    </div>
+                                </li>
+                            </ul>
+                        </li>
+                        <li class="dropdown">
+                            <a class="dropdown-toggle count-info" data-toggle="dropdown" href="#">
+                                <i class="fa fa-bell"></i>
+                            </a>
+                            <ul class="dropdown-menu dropdown-alerts">
+                                <li>
+                                    <div class="text-center link-block">
+                                        <strong>Em desenvolvimento</strong>
+                                        <i class="fa fa-angle-right"></i>
+                                    </div>
+                                </li>
+                            </ul>
+                        </li>
+                    </ul>
+                </nav>
+            </div><style>
+    .footable-filtering {
+        display: none;
+    }
+</style>
+<div class="row wrapper border-bottom white-bg page-heading">
+    <div class="col-lg-12">
+        <h2>JogadorTeste</h2>
+        <ol class="breadcrumb">
+            <li>
+                <a href="/admins">Dashboard</a>
+            </li>
+            <li>
+                <a>Membros</a>
+            </li>
+            <li class="active">
+                <strong>Informações de #9000000</strong>
+            </li>
+        </ol>
+    </div>
+</div>
+
+<div class="wrapper wrapper-content animated fadeInRight membros">
+    <div class="row">
+        <div class="col-lg-12 text-right">
+            <a href="https://console.gamersclub.com.br/auth?redirectTo=/apps/coins/wallet/9000000" target="blank" class="btn btn-success">Gerenciar carteira do usuário</a>
+            <a href="https://console.gamersclub.com.br/auth?redirectTo=/apps/inventory/76561198000000001" target="blank" class="btn btn-success">Gerenciar inventário</a>
+            <a href="/player/9000001" target="blank" class="btn btn-info">Visualizar perfil no site</a>
+            <a href="/admins/skill-level/jogador/9000000" target="blank" class="btn btn-info">Banco de dados - skill level</a>
+            <a href="https://ac.gcsys.ws/panel/user/76561198000000001" target="blank" class="btn btn-success">Anti-Cheat</a>
+        </div>
+        <hr>
+        <div class="col-lg-12">
+            <div class="tabs-container">
+                <ul class="nav nav-tabs nav-stacked nav-custom tabs-left">
+                    <li class=""><a data-toggle="tab" href="#perfil" onclick="renderView(9000000);" aria-expanded="false">Perfil</a></li>
+                    <li class=""><a data-toggle="tab" href="#xpDeBatalha" onclick="renderXpDeBatalha(9000000);">Xp de batalha</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoAssinaturas" onclick="renderHistoricoAssinaturas(9000000);">Assinaturas</a></li>
+                    <li class=""><a class="nav-link" data-toggle="tab" href="#historicoPunicoes" onclick="renderhistoricoPunicoes(9000000);" aria-expanded="false">Punições</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoMedalhas" onclick="renderHistoricoMedalhas(9000000);">Medalhas</a></li>
+                    <li class="active"><a data-toggle="tab" href="#historicoPartidasLobby" onclick="renderHistoricoPartidasLobby(9000000);" aria-expanded="true">Partidas (lobby)</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoBansLobby" onclick="renderHistoricoBansLobby(9000000);">BANS (lobby)</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoLobbychat" onclick="renderHistorico('lobbychat',9000000, 'lobbychat/list');">Chat (Lobby)</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoLobby" onclick="renderHistoricoLobby(9000000);">Histórico de Lobby</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoOBS" onclick="renderHistoricoOBS(9000000);" aria-expanded="false">Observações</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoRevalidacao" onclick="renderHistoricoRevalidacao(9000000);">Revalidação de conta</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoNicks" onclick="renderHistoricoNicks(9000000);">Nicks</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoTimes" onclick="renderHistoricoTimes(9000000);">Times</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoNotifications" onclick="renderHistorico('notifications',9000000, 'notifications');">Notificacões</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoAtividades" onclick="renderHistoricoAtividades(9000000);">Atividades</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoOnboarding" onclick="renderHistorico('onboarding',9000000, 'onboarding');">Onboarding</a></li>
+                    <li class=""><a data-toggle="tab" href="#freeTrial" onclick="renderFreeTrial(9000000);">Free Trial</a></li>
+                    <li class=""><a data-toggle="tab" href="#seasonPoints" onclick="renderSeasonPoints(9000000);">Season Points</a></li>
+                                            <li class=""><a data-toggle="tab" href="#customUrl" onclick="renderCustomUrlView(9000000);">URL personalizada</a></li>
+                                    </ul>
+                <div class="tab-content content">
+                    <div id="perfil" class="tab-pane">
+                        <div class="panel-body" id="membroInfo" data-idplayer="9000000">
+    <div id="changeProfileModal"></div>
+    <div class="ibox float-e-margins">
+        <div class="ibox-title">
+            <h5>
+                Informações de <strong>#9000000</strong>
+            </h5>
+        </div>
+        <div class="ibox-content">
+            <div class="form-horizontal">
+                <div class="row">
+                    <div class="col-md-12">
+
+
+                        <div class="alert alert-danger">
+                            <p>
+                                Player está BANIDO: Comportamento Tóxico por 9000100 em 2026-11-24 22:08:22 até 2031-11-23 22:08:22
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    
+                    <div class="col-md-9">
+
+                        <h2>Perfil</h2>
+                        <div style="background: #f3f3f4">
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Nick</label>
+                                <div class="col-lg-5">
+                                    <div class="form-control-static">
+                                        JogadorTeste [Prime: 1]
+                                    </div>
+                                    <p class="form-control-static">Mudou de nick <strong>0</strong>x esse mês.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Membro desde</label>
+                                <div class="col-lg-5">
+                                    <div class="form-control-static">
+                                    2020-07-10 04:23:58
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Nome</label>
+                                <div class="col-lg-5">
+                                    <div class="form-control-static">
+                                        Fulano de Tal
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Email</label>
+                                <div class="col-lg-5">
+                                    <div class="form-control-static">
+                                        jogador01@exemplo.test
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Região</label>
+                                <div class="col-lg-5">
+                                    <div class="form-control-static">
+                                        América do Sul - Argentina
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Steam</label>
+                                <div class="col-sm-10">
+                                    <div class="row">
+                                        <div class="col-md-3"><p class="form-control-static"><a href="https://steamcommunity.com/profiles/76561198000000001" target="_blank">76561198000000001</a></p></div>
+                                        <div class="col-md-3"><p class="form-control-static">STEAM_1:0:1000001</p></div>
+                                        <div class="col-md-3"><p class="form-control-static">1000001</p></div>
+                                        <div class="col-md-3"><p class="form-control-static">Conta criada em:
+                                            09/07/2020 02:53:25
+
+                                        </p></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Horas jogadas na Steam</label>
+                                <div class="col-sm-10">
+                                    <div class="row">
+                                        <div class="col-md-4"><p class="form-control-static">
+                                        Ainda não coletado
+                                        </p></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+
+
+
+
+
+
+
+
+
+
+
+                    </div>
+
+                    
+                    <div class="col-md-3">
+                        <div class="form-group">
+                            <label class="col-lg-12">
+                                <h2>Ações</h2>
+                            </label>
+                            <div class="col-lg-12">
+                                <button class="btn btn-block btn-info" id="openChangeProfile">
+                                    <i class="fa fa-edit"></i>
+                                    Alterar cadastro
+                                </button>
+                                <div class="hr-line-dashed"></div>
+                                <div class="hr-line-dashed"></div>
+                                <button type="button" class="btn btn-block steamSync">
+                                    <i class="fa fa-steam"></i> Sincronizar com Steam
+                                </button>
+                                <button type="button" class="btn btn-block btn-primary enableLobby">
+                                    <i class="fa fa-unlock"></i> Habilitar lobby
+                                </button>
+                                <button type="button" class="btn btn-block btn-info resetPrime">
+                                    <i class="fa fa-wrench"></i> Resetar prime
+                                </button>
+                                <button type="button" class="btn btn-block btn-info enablePrime">
+                                    <i class="fa fa-wrench"></i> Habilitar prime
+                                </button>
+                                    <button type="button" class="btn btn-block btn-info" id="toggleStreamMode">
+                                        <i class="fa fa-check"></i>
+                                        Ativar modo streamer
+                                    </button>
+                            </div>
+                            <div class="col-lg-12">
+                                <div class="hr-line-dashed"></div>
+                                <button type="button" class="btn btn-block btn-danger removeAvatar">
+                                    <i class="fa fa-close"></i> Avatar
+                                </button>
+                                <button type="button" class="btn btn-block btn-danger removeCover">
+                                    <i class="fa fa-close"></i> Capa
+                                </button>
+                            </div>
+                            <div class="col-lg-12">
+                                <div class="hr-line-dashed"></div>
+                                    <button type="button" class="btn btn-block btn-warning" id="toggleBlockProfile">
+                                        <i class="fa fa-check"></i>
+                                        Bloquear Perfil
+                                    </button>
+                                <button type="button" class="btn btn-block btn-danger inactivateAccount">
+                                    <i class="fa fa-close"></i> Inativar conta
+                                </button>
+                                <button type="button" class="btn btn-block btn-primary activateAccount">
+                                    <i class="fa fa-check"></i> Ativar conta
+                                </button>
+                            </div>
+
+
+                        </div>
+                    </div>
+                </div>
+
+                <div class="hr-line-dashed"></div>
+
+                
+                <div class="form-group">
+                    <label class="col-lg-2"><h2>Configs</h2></label>
+                    <div class="col-lg-2">
+                        <button type="button" class="btn btn-block btn-danger remove-config">
+                            <i class="fa fa-trash"></i> Remover todas
+                        </button>
+                    </div>
+                </div>
+                <table cellspacing="0" cellpadding="0" border="0" width="100%" class="footable table toggle-arrow-tiny no-paging footable-loaded">
+                    <thead>
+                        <tr>
+                            <th class="footable-sortable" width="250">Nome</th>
+                            <th class="footable-sortable" width="250">Downloads</th>
+                            <th class="footable-sortable" width="120">Ações / País</th>
+                            <th width="120"></th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    </tbody>
+                </table>
+
+                
+                <div class="form-group">
+                    <label class="col-lg-2"><h2>Logins</h2></label>
+                </div>
+                <table cellspacing="0" cellpadding="0" border="0" width="100%" class="footable table toggle-arrow-tiny no-paging footable-loaded">
+                    <thead>
+                        <tr>
+                            <th class="footable-sortable" width="250">Data</th>
+                            <th class="footable-sortable" width="250">IP</th>
+                            <th class="footable-sortable" width="120">Cidade / País</th>
+                            <th class="footable-sortable" width="420">Player(s)</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>26/11/2026 21:25:51</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>25/11/2026 18:00:48</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>25/11/2026 17:34:03</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>25/11/2026 17:27:42</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>25/11/2026 17:25:26</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>23/10/2026 03:36:14</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>08/10/2026 03:45:02</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>13/08/2026 05:08:04</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>05/08/2026 04:56:21</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>15/05/2026 23:26:58</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>11/04/2026 20:11:26</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>17/03/2026 23:24:19</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>27/02/2026 06:51:10</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>30/09/2025 04:32:32</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>01/08/2023 03:49:18</td>
+                            <td>203.0.113.3</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.3" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.3" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>01/08/2023 03:46:20</td>
+                            <td>203.0.113.3</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.3" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.3" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>24/03/2023 07:26:20</td>
+                            <td>203.0.113.4</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.4" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.4" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>30/11/2022 08:15:48</td>
+                            <td>203.0.113.5</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.5" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.5" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>30/11/2022 08:11:03</td>
+                            <td>203.0.113.5</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.5" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.5" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>04/11/2022 22:12:22</td>
+                            <td>203.0.113.5</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.5" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.5" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>28/07/2022 01:21:15</td>
+                            <td>203.0.113.6</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.6" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.6" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>12/07/2022 06:12:43</td>
+                            <td>203.0.113.6</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.6" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.6" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>02/02/2022 00:24:55</td>
+                            <td>203.0.113.7</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.7" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.7" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>28/10/2021 17:07:24</td>
+                            <td>203.0.113.8</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.8" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.8" class="badge badge-default geo-ip-players">3</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>20/10/2021 06:50:12</td>
+                            <td>203.0.113.9</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.9" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.9" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>20/10/2021 00:35:05</td>
+                            <td>203.0.113.10</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.10" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.10" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>12/09/2021 19:48:37</td>
+                            <td>203.0.113.11</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.11" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.11" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>04/09/2021 01:12:59</td>
+                            <td>203.0.113.11</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.11" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.11" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>04/09/2021 01:12:50</td>
+                            <td>203.0.113.11</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.11" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.11" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>04/09/2021 01:12:44</td>
+                            <td>203.0.113.11</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.11" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.11" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>09/08/2021 09:37:20</td>
+                            <td>203.0.113.11</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.11" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.11" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>01/08/2021 05:34:19</td>
+                            <td>203.0.113.11</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.11" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.11" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>18/04/2021 15:18:12</td>
+                            <td>203.0.113.12</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.12" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.12" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>11/03/2021 05:11:07</td>
+                            <td>203.0.113.13</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.13" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.13" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>11/01/2021 02:31:00</td>
+                            <td>203.0.113.14</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.14" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.14" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>21/12/2020 05:58:15</td>
+                            <td>203.0.113.14</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.14" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.14" class="badge badge-default geo-ip-players">1</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>12/11/2020 15:05:15</td>
+                            <td>203.0.113.15</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.15" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.15" class="badge badge-default geo-ip-players">8</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>12/11/2020 13:58:43</td>
+                            <td>203.0.113.16</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.16" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.16" class="badge badge-default geo-ip-players">1979</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>27/10/2020 22:16:58</td>
+                            <td>203.0.113.17</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.17" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.17" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>25/10/2020 01:52:08</td>
+                            <td>203.0.113.18</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.18" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.18" class="badge badge-default geo-ip-players">1986</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>24/10/2020 01:59:07</td>
+                            <td>203.0.113.18</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.18" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.18" class="badge badge-default geo-ip-players">1986</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>23/10/2020 20:52:35</td>
+                            <td>203.0.113.17</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.17" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.17" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>22/10/2020 22:38:21</td>
+                            <td>203.0.113.18</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.18" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.18" class="badge badge-default geo-ip-players">1986</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>22/10/2020 21:40:50</td>
+                            <td>203.0.113.17</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.17" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.17" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>03/10/2020 04:05:24</td>
+                            <td>203.0.113.19</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.19" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.19" class="badge badge-default geo-ip-players">4</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>23/09/2020 07:18:15</td>
+                            <td>203.0.113.19</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.19" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.19" class="badge badge-default geo-ip-players">4</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>17/09/2020 09:20:45</td>
+                            <td>203.0.113.19</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.19" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.19" class="badge badge-default geo-ip-players">4</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>01/08/2020 19:20:15</td>
+                            <td>203.0.113.20</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.20" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.20" class="badge badge-default geo-ip-players">3</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>29/07/2020 15:58:10</td>
+                            <td>203.0.113.21</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.21" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.21" class="badge badge-default geo-ip-players">1964</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>29/07/2020 15:55:42</td>
+                            <td>203.0.113.20</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.20" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.20" class="badge badge-default geo-ip-players">3</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>18/07/2020 11:37:51</td>
+                            <td>203.0.113.22</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.22" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.22" class="badge badge-default geo-ip-players">1897</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>18/07/2020 10:42:48</td>
+                            <td>203.0.113.23</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.23" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.23" class="badge badge-default geo-ip-players">3</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>17/07/2020 02:53:52</td>
+                            <td>203.0.113.18</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.18" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.18" class="badge badge-default geo-ip-players">1986</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>16/07/2020 07:02:24</td>
+                            <td>203.0.113.23</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.23" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.23" class="badge badge-default geo-ip-players">3</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>15/07/2020 07:32:24</td>
+                            <td>203.0.113.22</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.22" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.22" class="badge badge-default geo-ip-players">1897</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>15/07/2020 07:19:27</td>
+                            <td>203.0.113.23</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.23" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.23" class="badge badge-default geo-ip-players">3</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>14/07/2020 23:53:08</td>
+                            <td>203.0.113.22</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.22" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.22" class="badge badge-default geo-ip-players">1897</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>14/07/2020 09:40:19</td>
+                            <td>203.0.113.23</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.23" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.23" class="badge badge-default geo-ip-players">3</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>13/07/2020 11:20:18</td>
+                            <td>203.0.113.24</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.24" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.24" class="badge badge-default geo-ip-players">12</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>13/07/2020 09:52:02</td>
+                            <td>203.0.113.23</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.23" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.23" class="badge badge-default geo-ip-players">3</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>13/07/2020 08:22:27</td>
+                            <td>203.0.113.21</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.21" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.21" class="badge badge-default geo-ip-players">1964</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>12/07/2020 11:52:36</td>
+                            <td>203.0.113.25</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.25" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.25" class="badge badge-default geo-ip-players">667</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>10/07/2020 04:23:59</td>
+                            <td>203.0.113.18</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.18" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.18" class="badge badge-default geo-ip-players">1986</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+                    </div>
+                    <div id="historicoTimes" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoTimes">
+                            <strong>Times</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="xpDeBatalha" class="tab-pane">
+                        <div class="panel-body" id="viewXpDeBatalha">
+                            <strong>Xp de batalha</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoAssinaturas" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoAssinaturas">
+                            <strong>Assinaturas</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoPunicoes" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoPunicoes">
+    <h4>CADASTRANDO UMA PUNIÇÃO:</h4>
+        <hr>
+        <div class="form-group row">
+            <div class="col-md-9">
+                <div class="row">
+                    <div class="col-md-5">
+                        <label for="">MOTIVO*: <small>(<a href="/admins/punishment-reasons/create" target="_blank">Adicionar motivo</a>)</small></label>
+                        <select class="form-control required" id="reasonId">
+                        <option value="">-- SELECIONE --</option>
+                        <option value="2">Discurso de ódio</option>
+                        <option value="3">Conduta de má fé</option>
+                        <option value="4">Antijogo</option>
+                        <option value="5">Mau uso do chat</option>
+                        <option value="7">Apelido inapropriado</option>
+                        <option value="8">Texto ou imagens ofensivas no perfil Gamers Club</option>
+                        <option value="9">Ofensa suporte</option>
+                        <option value="10">Entrar em contato com a administração</option>
+                        <option value="11">Mau uso do chat site (lobby/vetos)</option>
+                        <option value="12">Mau uso do chat (4fun)</option>
+                        <option value="22">Antijogo(4fun)</option>
+                        <option value="23">Mau uso do chat (voice)</option>
+                        <option value="24">Tag Ofensiva</option>
+                        <option value="25">Mau uso de chat (campeonato) </option>
+                        <option value="26">Permaneceu como espectador sendo coach</option>
+                        <option value="27">Avatar Inapropriado</option>
+                        <option value="28">Antijogo + Mau uso de chat</option>
+                        <option value="29">Compartilhamento de conta</option>
+                        <option value="30">Denúncia falsa</option>
+                        <option value="32">Uso de contas secundárias (smurf)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="">PARTIDA (ID):</label>
+                        <input type="text" class="form-control" id="matchId">
+                    </div>
+                    <div class="col-md-2">
+                        <label for="">- REP (%)*:</label>
+                        <input type="text" placeholder="10" class="form-control required" id="reputationDrop" value="">
+                    </div>
+                    <div class="col-md-2">
+                        <label for="">NIVEL DA PUNIÇÃO*:</label>
+                        <select class="form-control required" id="punishmentLevel">
+                        <option value="1">1 (3 dias)</option>
+                        <option value="2">2 (10 dias)</option>
+                        <option value="3">3 (30 dias)</option>
+                        <option value="4">4 (90 dias)</option>
+                        <option value="5">5 (180 dias)</option>
+                        </select>
+                    </div>
+                </div>
+                <br>
+                <div class="row">
+                    <div class="col-md-6">
+                        <label for="">OBSERVAÇÕES INTERNAS*: </label>
+                        <input type="text" class="form-control required" id="note">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="">USUÁRIOS QUE REPORTARAM*: <small>Preencher com <i>ids</i> separados por vírgula.</small></label>
+                        <input type="text" placeholder="1" class="form-control required" id="reporters">
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="row">
+                    <div class="col-md-12">
+                        <label for="">DESABILITAR FUNÇÕES*: <small>(<a href="/admins/functionalities/create" target="_blank">Adicionar funcionalidade</a>)</small></label>
+                        <select class="form-control required" multiple="multiple" style="height: 110px;" id="functionalities">
+                            <option value="1" selected="">Lobbies Competitivas</option>
+                            <option value="2" selected="">Partidas Rankeadas</option>
+                            <option value="3" selected="">Servidores 4FUN</option>
+                            <option value="4" selected="">Lobbies Competitivas</option>
+                            <option value="5" selected="">Partidas Rankeadas</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-12">
+                <div class="row">
+                    <div class="col-md-12">
+                        <button class="btn btn-info pull-right addPunishment" type="buttom">Enviar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <hr>
+        <h4>PUNIÇÕES APLICADAS:</h4>
+        <button class="btn btn-danger removePunishment" type="buttom">Remover Última Punição (Visível)</button>
+        <hr>
+        <table class="footable table toggle-arrow-tiny footable-loaded">
+            <thead>
+                <tr>
+                    <th class="footable-sortable">ID<span class="footable-sort-indicator"></span></th>
+                    <th class="footable-sortable">POR<span class="footable-sort-indicator"></span></th>
+                    <th class="footable-sortable">MOTIVO<span class="footable-sort-indicator"></span></th>
+                    <th class="footable-sortable">PARTIDA<span class="footable-sort-indicator"></span></th>
+                    <th class="footable-sortable">-REP(%)<span class="footable-sort-indicator"></span></th>
+                    <th class="footable-sortable">NIVEL DA PUNIÇÃO<span class="footable-sort-indicator"></span></th>
+                    <th class="footable-sortable">PUNIDO ATÉ<span class="footable-sort-indicator"></span></th>
+                    <th class="footable-sortable">VISÍVEL ATÉ<span class="footable-sort-indicator"></span></th>
+                    <th class="footable-sortable">APLICADO EM<span class="footable-sort-indicator"></span></th>
+                    <th class="footable-sortable"><span class="footable-sort-indicator"></span></th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="12">
+                        <ul class="pagination"></ul>
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+
+        <div class="modal inmodal" id="punishmentAddReportersModal" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content animated bounceInRight" id="reportersModalContent">
+                </div>
+            </div>
+        </div>
+    </div>
+                    </div>
+                    <div id="historicoAtividades" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoAtividades">
+                            <strong>Atividades</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoNicks" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoNicks">
+                            <strong>Nicks</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoBansLobby" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoBansLobby">
+                            <strong>BANS na lobby</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoPartidasLobby" class="tab-pane active">
+                        <div class="panel-body" id="listaHistoricoPartidasLobby">
+    <div class="ibox float-e-margins">
+                <div class="ibox-title">
+                    <h5>Partidas (competitivo)</h5>
+                </div>
+                <div class="ibox-content">
+                    <table id="live-matches" class="footable table footable-loaded" style="display:none;">
+                        <thead>
+                            <tr>
+                                <th class="footable-sortable">Partidas em andamento<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">EBACON<span class="footable-sort-indicator"></span></th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+
+                    <div class="row">
+                        <div class="col-md-3">
+                            <select class="form-control m-b" id="period" name="period">
+                                <option value="2026-11" selected="">11/2026 - 48 partidas jogadas</option>
+                                <option value="2026-10">10/2026 - 34 partidas jogadas</option>
+                                <option value="2026-03">03/2026 - 4 partidas jogadas</option>
+                                <option value="2026-01">01/2026 - 12 partidas jogadas</option>
+                                <option value="2025-12">12/2025 - 81 partidas jogadas</option>
+                                <option value="2025-11">11/2025 - 74 partidas jogadas</option>
+                                <option value="2025-10">10/2025 - 79 partidas jogadas</option>
+                                <option value="2025-09">09/2025 - 17 partidas jogadas</option>
+                                <option value="2022-11">11/2022 - 5 partidas jogadas</option>
+                                <option value="2022-07">07/2022 - 6 partidas jogadas</option>
+                                <option value="2021-09">09/2021 - 24 partidas jogadas</option>
+                                <option value="2021-03">03/2021 - 4 partidas jogadas</option>
+                                <option value="2020-11">11/2020 - 16 partidas jogadas</option>
+                                <option value="2020-10">10/2020 - 28 partidas jogadas</option>
+                                <option value="2020-09">09/2020 - 20 partidas jogadas</option>
+                                <option value="2020-08">08/2020 - 5 partidas jogadas</option>
+                                <option value="2020-07">07/2020 - 59 partidas jogadas</option>
+                            </select>
+                        </div>
+                        <div class="col-md-9">
+                            <button type="submit" class="btn btn-primary" onclick="renderHistoricoPartidasLobby(9000000);">Fitrar</button>
+                        </div>
+                    </div>
+                    <br>
+                    <div class="row">
+                        <div class="col-md-12">
+                            <input type="text" class="form-control input-sm m-b-xs" id="filterPartidasLobby" placeholder="Procure pelas partidas">
+                        </div>
+                    </div>
+                    <br>
+                    <table class="footable table toggle-arrow-tiny no-paging footable-loaded" data-paging="true" data-filtering="true" data-sorting="true" data-state="true" data-page-size="100" data-filter="#filterPartidasLobby">
+                        <thead>
+                            <tr>
+                                <th data-toggle="true" class="footable-sortable">Data<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">Lobby<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">Time A Teste</th>
+                                <th colspan="2" class="footable-sortable">Resultado<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">Time<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">Time B Teste</th>
+                                <th class="footable-sortable">K/A/D<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">Tipo<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">Modo<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">Status<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">Level Inicial | Rating Inicial<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">Level Final | Rating Final<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable">Pontuação<span class="footable-sort-indicator"></span></th>
+                                <th class="footable-sortable"><span class="footable-sort-indicator"></span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>24/11/2026 03:59</td>
+                                <td>5000001</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">14</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">16</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_inferno</td>
+                                <td>0/0/0</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1986</td>
+                                <td>13 | 1986</td>
+                                <td>0</td>
+                                <td>
+                                    <a href="/lobby/match/5000300" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000001);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000001);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>21/11/2026 22:29</td>
+                                <td>5000002</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">7</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>14/4/14</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1977</td>
+                                <td>13 | 1986</td>
+                                <td>9</td>
+                                <td>
+                                    <a href="/lobby/match/5000301" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000002);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000002);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>21/11/2026 21:55</td>
+                                <td>5000003</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">2</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>8/5/15</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1986</td>
+                                <td>13 | 1977</td>
+                                <td>-9</td>
+                                <td>
+                                    <a href="/lobby/match/5000302" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000003);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000003);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>20/11/2026 23:24</td>
+                                <td>5000004</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">7</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>13/6/17</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1996</td>
+                                <td>13 | 1986</td>
+                                <td>-10</td>
+                                <td>
+                                    <a href="/lobby/match/5000303" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000004);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000004);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>20/11/2026 22:47</td>
+                                <td>5000005</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">3</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>16/6/6</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1983</td>
+                                <td>13 | 1996</td>
+                                <td>13</td>
+                                <td>
+                                    <a href="/lobby/match/5000304" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000005);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000005);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>20/11/2026 22:00</td>
+                                <td>5000006</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">8</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_cache</td>
+                                <td>30/4/13</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1964</td>
+                                <td>13 | 1983</td>
+                                <td>19</td>
+                                <td>
+                                    <a href="/lobby/match/5000305" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000006);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000006);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>20/11/2026 06:30</td>
+                                <td>5000007</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">10</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>14/8/20</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1975</td>
+                                <td>13 | 1964</td>
+                                <td>-11</td>
+                                <td>
+                                    <a href="/lobby/match/5000306" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000007);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000007);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>20/11/2026 05:38</td>
+                                <td>5000008</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">10</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_anubis</td>
+                                <td>9/4/17</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 2000</td>
+                                <td>13 | 1975</td>
+                                <td>-25</td>
+                                <td>
+                                    <a href="/lobby/match/5000307" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000008);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000008);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>19/11/2026 06:23</td>
+                                <td>5000009</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">8</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_anubis</td>
+                                <td>15/2/18</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 2017</td>
+                                <td>13 | 2000</td>
+                                <td>-17</td>
+                                <td>
+                                    <a href="/lobby/match/5000308" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000009);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000009);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>19/11/2026 05:36</td>
+                                <td>5000010</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">6</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>16/1/14</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 2030</td>
+                                <td>13 | 2017</td>
+                                <td>-13</td>
+                                <td>
+                                    <a href="/lobby/match/5000309" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000010);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000010);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>19/11/2026 01:41</td>
+                                <td>5000011</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">11</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_anubis</td>
+                                <td>16/12/17</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 2039</td>
+                                <td>13 | 2030</td>
+                                <td>-9</td>
+                                <td>
+                                    <a href="/lobby/match/5000310" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000011);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000011);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>16/11/2026 05:44</td>
+                                <td>5000012</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">11</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>19/4/19</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>14 | 2050</td>
+                                <td>13 | 2039</td>
+                                <td>-11</td>
+                                <td>
+                                    <a href="/lobby/match/5000311" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000012);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000012);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>16/11/2026 04:57</td>
+                                <td>5000013</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">4</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>15/4/14</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>14 | 2059</td>
+                                <td>14 | 2050</td>
+                                <td>-9</td>
+                                <td>
+                                    <a href="/lobby/match/5000312" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000013);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000013);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>14/11/2026 23:42</td>
+                                <td>5000014</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">7</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>22/4/12</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>14 | 2047</td>
+                                <td>14 | 2059</td>
+                                <td>12</td>
+                                <td>
+                                    <a href="/lobby/match/5000313" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000014);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000014);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>14/11/2026 22:27</td>
+                                <td>5000015</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">11</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_anubis</td>
+                                <td>14/6/16</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>14 | 2063</td>
+                                <td>14 | 2047</td>
+                                <td>-16</td>
+                                <td>
+                                    <a href="/lobby/match/5000314" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000015);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000015);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>14/11/2026 21:42</td>
+                                <td>5000016</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">5</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>21/7/10</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>14 | 2052</td>
+                                <td>14 | 2063</td>
+                                <td>11</td>
+                                <td>
+                                    <a href="/lobby/match/5000315" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000016);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000016);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>14/11/2026 19:05</td>
+                                <td>5000017</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">10</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>22/5/16</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>14 | 2060</td>
+                                <td>14 | 2052</td>
+                                <td>-8</td>
+                                <td>
+                                    <a href="/lobby/match/5000316" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000017);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000017);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>14/11/2026 18:27</td>
+                                <td>5000018</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">9</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>21/9/15</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>14 | 2044</td>
+                                <td>14 | 2060</td>
+                                <td>16</td>
+                                <td>
+                                    <a href="/lobby/match/5000317" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000018);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000018);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>14/11/2026 06:35</td>
+                                <td>5000019</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">6</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_inferno</td>
+                                <td>19/9/10</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 2032</td>
+                                <td>14 | 2044</td>
+                                <td>12</td>
+                                <td>
+                                    <a href="/lobby/match/5000318" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000019);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000019);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>14/11/2026 04:39</td>
+                                <td>5000020</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">26</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">28</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>72/19/34</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 2017</td>
+                                <td>13 | 2032</td>
+                                <td>15</td>
+                                <td>
+                                    <a href="/lobby/match/5000319" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000020);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000020);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>14/11/2026 03:58</td>
+                                <td>5000021</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">10</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>19/12/16</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 2005</td>
+                                <td>13 | 2017</td>
+                                <td>12</td>
+                                <td>
+                                    <a href="/lobby/match/5000320" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000021);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000021);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>13/11/2026 19:25</td>
+                                <td>5000022</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">8</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_inferno</td>
+                                <td>14/7/15</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1994</td>
+                                <td>13 | 2005</td>
+                                <td>11</td>
+                                <td>
+                                    <a href="/lobby/match/5000321" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000022);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000022);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>13/11/2026 18:36</td>
+                                <td>5000023</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">9</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>23/8/16</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1972</td>
+                                <td>13 | 1994</td>
+                                <td>22</td>
+                                <td>
+                                    <a href="/lobby/match/5000322" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000023);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000023);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>13/11/2026 17:17</td>
+                                <td>5000024</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">19</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">22</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>33/16/27</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1957</td>
+                                <td>13 | 1972</td>
+                                <td>15</td>
+                                <td>
+                                    <a href="/lobby/match/5000323" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000024);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000024);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>13/11/2026 16:39</td>
+                                <td>5000025</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">6</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_anubis</td>
+                                <td>21/3/11</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1941</td>
+                                <td>13 | 1957</td>
+                                <td>16</td>
+                                <td>
+                                    <a href="/lobby/match/5000324" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000025);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000025);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>13/11/2026 05:14</td>
+                                <td>5000026</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">16</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>24/10/22</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>12 | 1927</td>
+                                <td>13 | 1941</td>
+                                <td>14</td>
+                                <td>
+                                    <a href="/lobby/match/5000325" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000026);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000026);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>13/11/2026 04:37</td>
+                                <td>5000027</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">5</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>23/8/9</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>12 | 1916</td>
+                                <td>12 | 1927</td>
+                                <td>11</td>
+                                <td>
+                                    <a href="/lobby/match/5000326" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000027);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000027);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>13/11/2026 03:30</td>
+                                <td>5000028</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">4</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>13/3/16</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>12 | 1933</td>
+                                <td>12 | 1933</td>
+                                <td>0</td>
+                                <td>
+                                    <a href="/lobby/match/5000327" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000028);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000028);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>13/11/2026 02:46</td>
+                                <td>5000029</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">4</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_ancient</td>
+                                <td>14/1/15</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1945</td>
+                                <td>12 | 1933</td>
+                                <td>-12</td>
+                                <td>
+                                    <a href="/lobby/match/5000328" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000029);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000029);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>13/11/2026 01:54</td>
+                                <td>5000030</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">8</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>12/5/14</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1961</td>
+                                <td>13 | 1945</td>
+                                <td>-16</td>
+                                <td>
+                                    <a href="/lobby/match/5000329" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000030);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000030);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>12/11/2026 06:09</td>
+                                <td>5000031</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">11</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>15/8/18</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1951</td>
+                                <td>13 | 1961</td>
+                                <td>10</td>
+                                <td>
+                                    <a href="/lobby/match/5000330" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000031);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000031);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>12/11/2026 04:48</td>
+                                <td>5000032</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">16</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_anubis</td>
+                                <td>20/15/23</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1961</td>
+                                <td>13 | 1951</td>
+                                <td>-10</td>
+                                <td>
+                                    <a href="/lobby/match/5000331" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000032);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000032);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>12/11/2026 04:00</td>
+                                <td>5000033</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">11</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>18/4/16</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1949</td>
+                                <td>13 | 1961</td>
+                                <td>12</td>
+                                <td>
+                                    <a href="/lobby/match/5000332" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000033);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000033);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>10/11/2026 05:27</td>
+                                <td>5000034</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">7</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>27/7/11</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>12 | 1931</td>
+                                <td>13 | 1949</td>
+                                <td>18</td>
+                                <td>
+                                    <a href="/lobby/match/5000333" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000034);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000034);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>10/11/2026 03:20</td>
+                                <td>5000035</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">2</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>6/2/12</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1948</td>
+                                <td>12 | 1931</td>
+                                <td>-17</td>
+                                <td>
+                                    <a href="/lobby/match/5000334" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000035);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000035);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>10/11/2026 02:37</td>
+                                <td>5000036</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">6</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>12/4/10</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1936</td>
+                                <td>13 | 1948</td>
+                                <td>12</td>
+                                <td>
+                                    <a href="/lobby/match/5000335" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000036);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000036);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>10/11/2026 01:56</td>
+                                <td>5000037</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">8</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>30/6/13</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1943</td>
+                                <td>13 | 1936</td>
+                                <td>-7</td>
+                                <td>
+                                    <a href="/lobby/match/5000336" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000037);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000037);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>10/11/2026 01:18</td>
+                                <td>5000038</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">6</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>7/6/17</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1960</td>
+                                <td>13 | 1943</td>
+                                <td>-17</td>
+                                <td>
+                                    <a href="/lobby/match/5000337" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000038);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000038);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>10/11/2026 00:22</td>
+                                <td>5000039</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">10</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>21/5/17</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1970</td>
+                                <td>13 | 1960</td>
+                                <td>-10</td>
+                                <td>
+                                    <a href="/lobby/match/5000338" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000039);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000039);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>09/11/2026 06:29</td>
+                                <td>5000040</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-danger">5</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>15/5/11</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1957</td>
+                                <td>13 | 1970</td>
+                                <td>13</td>
+                                <td>
+                                    <a href="/lobby/match/5000339" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000040);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000040);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>08/11/2026 04:34</td>
+                                <td>5000041</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">7</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_dust2</td>
+                                <td>28/4/12</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>13 | 1938</td>
+                                <td>13 | 1957</td>
+                                <td>19</td>
+                                <td>
+                                    <a href="/lobby/match/5000340" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000041);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000041);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>08/11/2026 03:18</td>
+                                <td>5000042</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">11</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>31/6/17</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>12 | 1922</td>
+                                <td>13 | 1938</td>
+                                <td>16</td>
+                                <td>
+                                    <a href="/lobby/match/5000341" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000042);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000042);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>08/11/2026 02:37</td>
+                                <td>5000043</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">5</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>12/3/17</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>12 | 1932</td>
+                                <td>12 | 1922</td>
+                                <td>-10</td>
+                                <td>
+                                    <a href="/lobby/match/5000342" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000043);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000043);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-odd" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>07/11/2026 18:02</td>
+                                <td>5000044</td>
+                                <td class="text-right" style="">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">11</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">13</span>
+                                </td>
+                                <td class="text-left" style="font-weight: bold">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>20/7/11</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>12 | 1917</td>
+                                <td>12 | 1932</td>
+                                <td>15</td>
+                                <td>
+                                    <a href="/lobby/match/5000343" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000044);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000044);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                            <tr class="footable-even" style="display: table-row;">
+                                <td style="width: 135px;"><span class="footable-toggle"></span>07/11/2026 07:23</td>
+                                <td>5000045</td>
+                                <td class="text-right" style="font-weight: bold">Time A Teste</td>
+                                <td class="text-right"><span class="label label-danger">17</span>
+                                </td>
+                                <td class="text-left" style="border-left: 1px solid #333;"><span class="label label-success">19</span>
+                                </td>
+                                <td class="text-left" style="">Time B Teste</td>
+                                <td>de_mirage</td>
+                                <td>31/16/26</td>
+                                <td>Competitivo</td>
+                                <td>
+                                    <span class="badge badge-info">Lobby</span>
+                                        <br>
+                                        <span class="badge badge-warning">Perfect Match</span>
+                                </td>
+                                <td><span class="badge">Finalizada</span></td>
+                                <td>12 | 1924</td>
+                                <td>12 | 1917</td>
+                                <td>-7</td>
+                                <td>
+                                    <a href="/lobby/match/5000344" target="_blank" class="btn btn-primary btn-xs">Ver partida</a>
+                                    <button class="btn btn-info btn-xs" data-toggle="modal" data-target="#eventosLobbyPartida" onclick="renderHistoricoEventosLobbyPartida(5000045);">Ver eventos</button>
+                                    <button class="btn btn-warning btn-xs" data-toggle="modal" data-target="#eventosBansEbacon" onclick="renderHistoricoBansEbacon(5000045);">Ver bans eBacon</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="12">
+                                    <ul class="pagination pull-right"><li class="footable-page-arrow disabled"><a data-page="first" href="#first">«</a></li><li class="footable-page-arrow disabled"><a data-page="prev" href="#prev">‹</a></li><li class="footable-page active"><a data-page="0" href="#">1</a></li><li class="footable-page-arrow disabled"><a data-page="next" href="#next">›</a></li><li class="footable-page-arrow disabled"><a data-page="last" href="#last">»</a></li></ul>
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    
+                    <div class="modal inmodal" id="eventosLobbyPartida" tabindex="-1" role="dialog" aria-hidden="true">
+                        <div class="modal-dialog modal-lg">
+                            <div class="modal-content animated bounceInRight">
+                                <div class="modal-header">
+                                    <button type="button" class="close" data-dismiss="modal"><span aria-hidden="true">×</span><span class="sr-only">Close</span></button>
+                                    <h4 class="modal-title">Eventos da partida</h4>
+                                </div>
+                                <div class="modal-body" id="listaEventosLobbyPartida">
+                                    <p>Carregando, por favor aguarde.</p>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-white" data-dismiss="modal">Fechar</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                
+                <div class="modal inmodal" id="eventosBansEbacon" tabindex="-1" role="dialog" aria-hidden="true">
+                    <div class="modal-dialog modal-lg">
+                        <div class="modal-content animated bounceInRight">
+                            <div class="modal-header">
+                                <button type="button" class="close" data-dismiss="modal"><span aria-hidden="true">×</span><span class="sr-only">Close</span></button>
+                                <h4 class="modal-title">Bans no eBacon</h4>
+                            </div>
+                            <div class="modal-body" id="listaHistoricoBansEbacon">
+                                <p>Carregando, por favor aguarde.</p>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-white" data-dismiss="modal">Fechar</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+        
+    
+</div>
+                    </div>
+                    <div id="historicoLobby" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoLobby">
+                            <strong>Lobby</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoMedalhas" class="tab-pane">
+                        <div class="panel-body">
+                            <div class="tabs-container">
+                                <ul class="nav nav-tabs" role="tablist">
+                                    <li class="active"><a class="nav-link active" data-toggle="tab" href="#tab-medalhas" onclick="renderHistoricoMedalhas(9000000);">Medalhas</a></li>
+                                    <li><a class="nav-link" data-toggle="tab" href="#tab-medalhas_level" onclick="renderHistoricoMedalhasLevel(9000000);">Level de Medalhas</a></li>
+                                    <li><a class="nav-link" data-toggle="tab" href="#tab-medalhas_level_check" onclick="renderHistoricoMedalhasLevelCheck(9000000);">Check Level de Medalhas</a></li>
+                                </ul>
+                                <div class="tab-content">
+                                    <div role="tabpanel" id="tab-medalhas" class="tab-pane active">
+                                        <div class="panel-body" id="listaHistoricoMedalhas">
+                                            <strong>Medalhas</strong>
+                                            <p>Carregando, por favor aguarde.</p>
+                                        </div>
+                                    </div>
+                                    <div role="tabpanel" id="tab-medalhas_level" class="tab-pane">
+                                        <div class="panel-body" id="listaHistoricoMedalhasLevel">
+                                            <strong>Level de Medalhas</strong>
+                                            <p>Carregando, por favor aguarde.</p>
+                                        </div>
+                                    </div>
+                                    <div role="tabpanel" id="tab-medalhas_level_check" class="tab-pane">
+                                        <div class="panel-body" id="listaHistoricoMedalhasLevelCheck">
+                                            <strong>Check Level de Medalhas</strong>
+                                            <p>Carregando, por favor aguarde.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="historicoOBS" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoOBS">
+    <div class="ibox float-e-margins">
+        <div class="ibox-title">
+            <h5>Observações do jogador</h5>
+        </div>
+        <div class="ibox-content">
+            <input type="text" class="form-control input-sm m-b-xs" id="filterlistaOBS" placeholder="Procurar pela observação">
+            <div class="form-inline">
+                <div class="form-group" style="margin-bottom: 10px;">
+                    <textarea name="obs" id="obs" class="form-control" rows="4" cols="189" required="required"></textarea>
+                </div>
+                <button class="btn btn-primary addOBS" type="button">Adicionar observação</button>
+            </div>
+        </div>
+    </div>
+    <table class="footable table toggle-arrow-tiny no-paging footable-loaded" data-paging="true" data-filtering="true" data-sorting="true" data-state="true" data-page-size="100" data-filter="#filterlistaOBS">
+        <thead>
+            <tr>
+                <th data-toggle="true" class="footable-sortable">Data<span class="footable-sort-indicator"></span></th>
+                <th class="footable-sortable">Por<span class="footable-sort-indicator"></span></th>
+                <th class="footable-sortable">OBS<span class="footable-sort-indicator"></span></th>
+                <th class="footable-sortable"><span class="footable-sort-indicator"></span></th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr class="footable-even" style="display: table-row;">
+                <td><span class="footable-toggle"></span>2026-11-24 22:08:22</td>
+                <td><a href="/player/9000002" target="_blank">StaffTeste</a></td>
+                <td>https://exemplo.test/caso/9000001</td>
+                <td><button type="button" class="btn btn-xs btn-danger disableOBS" data-obsid="9000447">Remover</button></td>
+            </tr>
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="6">
+                    <ul class="pagination pull-right"><li class="footable-page-arrow disabled"><a data-page="first" href="#first">«</a></li><li class="footable-page-arrow disabled"><a data-page="prev" href="#prev">‹</a></li><li class="footable-page active"><a data-page="0" href="#">1</a></li><li class="footable-page-arrow disabled"><a data-page="next" href="#next">›</a></li><li class="footable-page-arrow disabled"><a data-page="last" href="#last">»</a></li></ul>
+                </td>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+                    </div>
+                    <div id="historicoRevalidacao" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoRevalidacao">
+                            <strong>Revalidação de conta</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoLobbychat" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoLobbychat">
+                            <strong>Lobbychat do jogador</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoNotifications" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoNotifications">
+                            <strong>Notificações do player</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoOnboarding" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoOnboarding">
+                            <strong>Onboarding do player</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="freeTrial" class="tab-pane">
+                        <div class="panel-body" id="freeTrialContent">
+                            <strong>Free Trial</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="seasonPoints" class="tab-pane">
+                        <div class="panel-body" id="seasonPointsContent">
+                            <strong>Season Points</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                                            <div id="customUrl" class="tab-pane">
+                            <div class="panel-body" id="customUrlData">
+                                <strong>URL Personalizada</strong>
+                                <p>Carregando, por favor aguarde.</p>
+                            </div>
+                        </div>
+                                    </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+
+
+
+</div>
+</div>
+
+<style>
+  #dev-console {
+    position: fixed;
+    width: 235px;
+    z-index: 2002;
+    bottom: 0;
+    text-align: center;
+    padding: 10px;
+    margin: 0;
+    background: #000;
+    display: none;
+    border-top-right-radius: 10px;
+  }
+
+  #dev-console h2 {
+    margin-top: 5px;
+    margin-bottom: 15px;
+    text-align: left;
+    font-size: 24px;
+  }
+
+  #dev-console input {
+    border-radius: 5px;
+    height: 33px;
+    border: 0;
+  }
+</style>
+
+
+
+
+<link href="https://unpkg.com/jogador02@exemplo.test/jquery.datetimepicker.css" rel="stylesheet">
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <div id="dev-console">
+    <h2>Custom Login</h2>
+    <form id="customLoginForm" method="POST" action="/admins/login">
+      <input type="number" value="" name="playerId" autofocus="">
+      <button type="submit" class="btn btn-info">logar</button>
+    </form>
+  </div>
+
+
+
+
+
+
+</body></html>

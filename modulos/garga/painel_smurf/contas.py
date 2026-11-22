@@ -12,7 +12,7 @@ import logging
 import re
 
 from .. import core
-from ..scanner_matriz import partidas_por_mes
+from ..scanner_matriz import partidas_por_mes, valor_generico
 from . import partidas
 
 log = logging.getLogger("garga.painel_smurf")
@@ -21,6 +21,9 @@ ESPERA_ABA_MS = 700
 ESPERA_URL_ALVO_PASSOS = 20      # x 500 ms: redirecionamentos do admin antes de chegar à página do membro
 TENTATIVAS_LISTA = 16            # x 500 ms: tempo máximo esperando uma lista do admin carregar
 ABAS_DE_LEITURA = ("#historicoOBS", "#historicoPunicoes", "#historicoPartidasLobby")
+# motivos que costumam ser da página lenta e não do jogador: valem uma segunda tentativa. "login", "inexistente" e
+# "steam_nao_confere" NÃO entram: repetir não resolve e a conferência do alvo não pode ser contornada.
+FALHAS_PASSAGEIRAS = ("pagina_de_outro_alvo", "lista_nao_carregou", "partidas_nao_carregaram", "TimeoutError")
 
 
 Falha = partidas.Falha      # bloco que não deu para ler; o texto é um motivo curto, sem conteúdo da página
@@ -30,8 +33,10 @@ Falha = partidas.Falha      # bloco que não deu para ler; o texto é um motivo 
 _LIMPA = "const l = s => (s || '').replace(/\\s+/g, ' ').trim();"
 
 JS_PERFIL_PUBLICO = "() => {" + _LIMPA + r"""
-    const a = document.querySelector('a.steam-link[href*="steamcommunity.com/profiles/"]')
-           || document.querySelector('a[href*="steamcommunity.com/profiles/"]');
+    // steam: só o link do próprio dono do perfil (a.steam-link). steam_solto: o primeiro link Steam qualquer da página
+    // (pode ser de amigo ou lista): serve só para CONFERIR um Steam já conhecido, nunca para descobrir um.
+    const a = document.querySelector('a.steam-link[href*="steamcommunity.com/profiles/"]');
+    const solto = a ? null : document.querySelector('a[href*="steamcommunity.com/profiles/"]');
     const item = document.querySelector('#cs2-history-list .gc-card-history-item-lobby');
     let lobby = null;
     if (item) {
@@ -39,15 +44,27 @@ JS_PERFIL_PUBLICO = "() => {" + _LIMPA + r"""
         const d = item.querySelector('.gc-card-history-detail');
         lobby = { partidas: t ? l(t.textContent) : '', detalhe: d ? l(d.textContent) : '' };
     }
-    return { steam: a ? a.href.split('/').filter(Boolean).pop() : '', lobby: lobby };
+    return { steam: a ? a.href.split('/').filter(Boolean).pop() : '',
+             steam_solto: solto ? solto.href.split('/').filter(Boolean).pop() : '', lobby: lobby };
 }"""
 
 JS_ADMIN_CONTA = "() => {" + _LIMPA + r"""
     const a = document.querySelector('a[href*="steamcommunity.com/profiles/"]');
     const linha = (document.body.innerText || '').split('\n').map(l).find(t => /BANIDO/i.test(t) && /(est[aá]|j[aá] foi)/i.test(t)) || '';
-    return { steam: a ? a.href.split('/').filter(Boolean).pop() : '',
+    // steams: os do campo de dados do membro (não o primeiro link da página, que pode ser de uma observação ou lista)
+    const doCampo = Array.from(new Set(Array.from(
+        document.querySelectorAll('p.form-control-static a[href*="steamcommunity.com/profiles/"]'))
+        .map(x => x.href.split('/').filter(Boolean).pop())));
+    // conta na GC: mesmas regras do Scanner (core.JS_ADMIN)
+    const txt = document.body.innerText || '';
+    const mCriado = txt.match(/(?:Conta criada em:|Membro desde:?)\s*([^\n]+)/i);
+    const mHoras = txt.match(/Horas jogadas na Steam\s*:?\s*([\d.,]+|Ainda não coletado)/i);
+    const assinatura = txt.includes('Premium') ? 'Premium' : txt.includes('Plus') ? 'Plus'
+        : txt.includes('É assinante: Sim') ? 'Assinante' : 'Não';
+    return { steam: a ? a.href.split('/').filter(Boolean).pop() : '', steams: doCampo,
              alertas: Array.from(document.querySelectorAll('.alert')).map(e => l(e.textContent)),
-             linha_ban: linha };
+             linha_ban: linha, membro_desde: mCriado ? l(mCriado[1]) : '', horas_steam: mHoras ? l(mHoras[1]) : '',
+             verificado: !!document.querySelector('button#unlinkMeuID') || txt.includes('Conta Verificada'), assinatura };
 }"""
 
 # `:scope > tbody > tr`: só as linhas da tabela de fora (a linha "Detalhes" da punição tem uma tabela dentro)
@@ -161,6 +178,53 @@ def punicoes_das_linhas(linhas):
     return saida
 
 
+_NAO_COLETADO = re.compile(r"ainda n[aã]o coletado|^n/?a$|^-$", re.I)
+
+
+def _texto_curto(v, n=60):
+    t = " ".join(str(v or "").split())[:n]
+    return "" if _NAO_COLETADO.search(t) else t
+
+
+def conta_do_admin(dados):
+    """Dados da conta na GC lidos do perfil admin: criação, horas na Steam, verificado e assinatura (texto curto)."""
+    assinatura = _texto_curto(dados.get("assinatura"), 20) or "Não"
+    return {"membro_desde": _texto_curto(dados.get("membro_desde")), "horas_steam": _texto_curto(dados.get("horas_steam"), 20),
+            "verificado": dados.get("verificado") is True, "assinatura": assinatura}
+
+
+# Campos rotulados do EMAC que interessam para a análise (lista branca: e-mail, nome, IP e localização nunca entram)
+CAMPOS_DA_CONTA = (("tempo de conta", "tempo_steam"), ("registrado", "registrado_em"), ("horas jogadas", "horas_cs"))
+PCS_MAX = 8
+
+
+def campos_da_conta(campos):
+    saida = {}
+    for rotulo, valor in (campos or {}).items():
+        r = str(rotulo or "").lower()
+        if any(x in r for x in ("mail", "ip", "localiza", "nome")):
+            continue
+        for trecho, chave in CAMPOS_DA_CONTA:
+            if trecho in r and chave not in saida and _texto_curto(valor):
+                saida[chave] = _texto_curto(valor)
+    return saida
+
+
+def pcs_do_emac(pcs):
+    """Computadores que o EMAC mostra (CPU, GPU, RAM, Windows, nome do PC, data), sem repetir e limitado."""
+    saida, vistos = [], set()
+    for pc in pcs or []:
+        item = {k: _texto_curto(pc.get(k), 120) for k in ("cpu", "gpu", "ram", "windows", "nome", "data")}
+        chave = tuple(item[k].lower() for k in ("cpu", "gpu", "windows", "nome"))
+        if not any(item[k] for k in ("cpu", "gpu", "windows", "nome")) or chave in vistos:
+            continue
+        vistos.add(chave)
+        saida.append(item)
+        if len(saida) >= PCS_MAX:
+            break
+    return saida
+
+
 def ban_do_admin(dados):
     """{banido, ja_foi_banido, motivo_ban, motivo_tipo} do aviso do perfil admin.
     "Player está BANIDO: <motivo> por <staff> em <data> até <data>" ou "Player já foi banido: ... e foi desbanido por ..."."""
@@ -176,6 +240,43 @@ def ban_do_admin(dados):
 
 
 # ------------------------------------------------------------------ blocos
+# Hardware do EMAC para comparar contas (Windows, GPU, placa-mãe, disco...). MAC, MODEM MAC e IP ficam de fora: são
+# identificadores de rede/dispositivo, e o contrato do Painel nunca devolve IP. SYSTEM UUID já vem em `system_uuid`.
+HARDWARE_FORA = {"MAC", "MODEM MAC", "IP", "IPS", "SYSTEM UUID"}
+HARDWARE_MAX_TIPOS = 14
+HARDWARE_MAX_VALORES = 6
+HARDWARE_MAX_TEXTO = 120
+
+
+def ban_do_emac(dados):
+    """{banido, motivo_ban} do aviso vermelho do perfil no EMAC ("Player está BANIDO: <motivo> por ... em ... até ...").
+    Sem aviso: banido False (o EMAC mostra o aviso em toda conta banida)."""
+    if not dados.get("banido"):
+        return {"banido": False, "motivo_ban": ""}
+    texto = str(dados.get("ban_texto") or "")
+    i = texto.upper().find("BANIDO")
+    motivo = core.interpretar_ban(texto[i:])["ban_detalhe"] if i >= 0 else ""
+    return {"banido": True, "motivo_ban": _texto_curto(motivo, 120)}
+
+
+def hardware_do_emac(hwids):
+    """{TIPO: [{"valor", "generico"}]} do que o EMAC mostra, sem rede/IP e limitado em tamanho. `generico` usa a MESMA regra
+    do Scanner (`scanner_matriz.valor_generico`): padrão de fábrica ("Default string", serial zerado...) aparece, mas nunca
+    conta como vínculo, porque bate em PCs que não têm nada a ver um com o outro."""
+    saida = {}
+    for h in hwids or []:
+        tipo = str(h.get("tipo") or "").strip().upper()
+        valor = " ".join(str(h.get("valor") or "").split())[:HARDWARE_MAX_TEXTO]
+        if not tipo or not valor or tipo in HARDWARE_FORA:
+            continue
+        if tipo not in saida and len(saida) >= HARDWARE_MAX_TIPOS:
+            continue
+        lista = saida.setdefault(tipo, [])
+        if all(x["valor"] != valor for x in lista) and len(lista) < HARDWARE_MAX_VALORES:
+            lista.append({"valor": valor, "generico": bool(valor_generico(tipo, valor))})
+    return saida
+
+
 def _ler_emac(pagina, steam):
     _abrir(pagina, f"{core.EMAC_BASE}/user/{steam}", steam)
     try:
@@ -192,17 +293,21 @@ def _ler_emac(pagina, steam):
     uuids = list(dict.fromkeys(h["valor"] for h in d.get("hwids") or []
                                if str(h.get("tipo") or "").upper() == "SYSTEM UUID" and h.get("valor")))
     gc = str(d.get("gc_id") or "")
-    return {"gc_id": gc if gc.isdigit() else "", "nick": d.get("nick", ""), "level": d.get("level", ""),
+    return {**ban_do_emac(d), "gc_id": gc if gc.isdigit() else "", "nick": d.get("nick", ""), "level": d.get("level", ""),
             "tipo_conta": d.get("tipo_conta", ""), "ultimo_login": d.get("ultimo_login", ""),
             "n_contas": len(contas), "contas": contas,
             "n_hwids": len(d.get("hwids") or []), "n_ips": len(d.get("ips") or []),
-            "system_uuid": uuids[0] if uuids else "", "system_uuids": uuids}
+            "system_uuid": uuids[0] if uuids else "", "system_uuids": uuids,
+            "system_uuid_generico": bool(uuids) and bool(valor_generico("SYSTEM UUID", uuids[0])),
+            "hardware": hardware_do_emac(d.get("hwids")), "pcs": pcs_do_emac(d.get("pcs")),
+            "nome_steam": "" if str(d.get("nome") or "").strip() in ("", "-") else _texto_curto(d.get("nome")),
+            **campos_da_conta(d.get("campos"))}
 
 
 def _ler_perfil_publico(pagina, steam, gc):
     _abrir(pagina, f"{core.GC_LINK_PUBLICO}/player/{gc}", gc)
     d = pagina.evaluate(JS_PERFIL_PUBLICO) or {}
-    if d.get("steam") != steam:
+    if steam not in (d.get("steam"), d.get("steam_solto")):      # confere um Steam JÁ conhecido: o link solto basta
         raise Falha("steam_nao_confere")
     if not d.get("lobby"):
         raise Falha("card_lobby_ausente")
@@ -219,15 +324,21 @@ def _subbloco(erros, nome, funcao):
         if core._parece_fechamento(e):
             raise core.NavegadorFechado() from e
         erros[nome] = str(e) if isinstance(e, Falha) else type(e).__name__
+        # o motivo é um código curto (sem texto da página nem dados do jogador): vai para o registro para dar para investigar
+        log.warning("Painel de Smurf: bloco %s não leu (%s)", nome, erros[nome])
         return None
 
 
 def _ler_admin(pagina, steam, gc, erros):
     _abrir(pagina, f"{core.GC_BASE}/admins/membros/view/{gc}", gc)
     d = pagina.evaluate(JS_ADMIN_CONTA) or {}
-    if d.get("steam") != steam:
+    # a página prova o dono pelo campo de dados do membro (a URL já traz o ID da GC inteiro). Esse campo pode ter mais de
+    # um Steam: vale se o da conta está entre eles. Sem o campo falha fechado (o primeiro link da página pode ser de outro).
+    do_campo = d.get("steams")
+    confere = isinstance(do_campo, list) and steam in do_campo
+    if not confere:
         raise Falha("steam_nao_confere")
-    admin = ban_do_admin(d)
+    admin = {**ban_do_admin(d), **conta_do_admin(d)}
 
     def obs():
         _abrir_aba(pagina, "#historicoOBS")
@@ -286,7 +397,8 @@ def _steam_do_perfil(pagina, gc):
 
 def resolver_steam(pagina, gc):
     """Steam64 da conta `gc` (ID da GC), lido do que a própria página do membro mostra: primeiro o perfil admin, e se
-    ele não der um Steam único, o perfil público. SÓ LEITURA. Sem prova, Falha curta (login, pagina_de_outro_alvo,
+    ele não mostrar nenhum Steam, o link do dono do perfil público (nunca um link solto da página). Com 2 ou mais
+    Steams no admin falha `steam_ambiguo` e o perfil não desempata. SÓ LEITURA. Sem prova, Falha curta (login, pagina_de_outro_alvo,
     steam_ambiguo, steam_nao_encontrado...): nunca chuta. Quem usa o resultado deve conferir depois que o EMAC desse
     Steam aponta para o mesmo `gc` (ler_conta devolve emac.gc_id)."""
     gc = str(gc or "").strip()
@@ -296,7 +408,7 @@ def resolver_steam(pagina, gc):
         return _tentando(lambda: _steam_do_admin(pagina, gc))
     except Falha as e:
         motivo = str(e)
-        if motivo == "login":
+        if motivo in ("login", "steam_ambiguo"):      # na dúvida entre contas, falha fechado: o perfil não desempata
             raise
     try:
         return _tentando(lambda: _steam_do_perfil(pagina, gc))
@@ -318,6 +430,11 @@ def ler_conta(pagina, steam64):
     if gc:
         perfil = _subbloco(erros, "perfil_publico", lambda: _ler_perfil_publico(pagina, steam, gc))
         admin = _subbloco(erros, "admin", lambda: _ler_admin(pagina, steam, gc, erros))
+        if admin is None and erros.get("admin") in FALHAS_PASSAGEIRAS:
+            # página lenta ou redirecionamento que não terminou: leitura só de leitura, então tenta uma vez de novo
+            for chave in [k for k in erros if k == "admin" or k.startswith("admin.")]:
+                erros.pop(chave)
+            admin = _subbloco(erros, "admin", lambda: _ler_admin(pagina, steam, gc, erros))
     else:
         perfil = admin = None
         erros.setdefault("perfil_publico", "sem_gc")

@@ -1,0 +1,1135 @@
+<!DOCTYPE html><html><head>
+
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1024, initial-scale=0">
+
+    <title>Gamers Club - Dashboard</title>
+
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/jquery-ui.min.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/font-awesome.min.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/jquery.toast.min.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/colorpicker/bootstrap-colorpicker.min.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/footable/footable.core.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/tui-pagination/tui-pagination.min.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/sweetalert/sweetalert.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/simplemde/simplemde.min.css" rel="stylesheet">
+
+    
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/plugins/select2/select2.min.css" rel="stylesheet">
+
+    <style>
+        /* overwrite estilos do datepicker*/
+        .xdsoft_datetimepicker .xdsoft_calendar td.xdsoft_today {
+            color: #1ab394 !important;
+            background: #FFF;
+            box-shadow: 0 !important;
+        }
+
+        .xdsoft_datetimepicker .xdsoft_calendar td.xdsoft_default,
+        .xdsoft_datetimepicker .xdsoft_calendar td.xdsoft_current,
+        .xdsoft_datetimepicker .xdsoft_timepicker .xdsoft_time_box>div>div.xdsoft_current,
+        {
+        background: #1ab394;
+        box-shadow: 0 !important;
+        color: #FFF;
+        }
+
+        .green {
+            color: #1AB394;
+        }
+
+        .red {
+            color: #C03221;
+        }
+
+        .black {
+            color: #25283D;
+        }
+
+        .option-selected,
+        .option-selected>* {
+            color: 'black' !important;
+        }
+
+        .table-overflow thead,
+        .table-overflow tr,
+        .table-overflow tbody {
+            width: 100%;
+            display: block;
+        }
+
+        .table-overflow tbody .nick-overflow {
+            width: 80px;
+            display: block;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .table-overflow tbody {
+            width: 100%;
+            height: 200px;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .env_alert {
+            position: fixed;
+            font-size: 14px;
+            background: #49af95;
+            color: white;
+            width: 100%;
+            z-index: 10000;
+            padding: 10px;
+            height: 40px;
+            display: flex;
+            justify-content: center;
+            font-weight: bold;
+        }
+    </style>
+
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/animate.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/style.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/components/_switch.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/components/_crisis.css" rel="stylesheet">
+    <link href="https://gcv1-assets.gamersclub.com.br/assets/admin/css/components/_machines.css" rel="stylesheet">
+
+    <link href="//cdnjs.cloudflare.com/ajax/libs/x-editable/1.5.0/bootstrap3-editable/css/bootstrap-editable.css" rel="stylesheet">
+
+    
+    
+</head>
+
+<body class=" pace-done"><div class="pace  pace-inactive"><div class="pace-progress" data-progress-text="100%" data-progress="99" style="transform: translate3d(100%, 0px, 0px);">
+  <div class="pace-progress-inner"></div>
+</div>
+<div class="pace-activity"></div></div>
+        <div id="wrapper">
+
+        <nav class="navbar-default navbar-static-side" role="navigation">
+            <div class="sidebar-collapse">
+                <ul class="nav metismenu" id="side-menu">
+                    <li class="nav-header">
+                        <div class="dropdown profile-element">
+                            <span class="clear">
+                                <img height="28" src="foto-teste.png" alt="">
+                                <span class="block m-t-xs"> <strong class="font-bold">StaffTeste</strong>
+                                </span>
+                            </span>
+                        </div>
+                        <div class="logo-element">
+                            <img width="30" src="foto-teste.png" alt="">
+                        </div>
+                    </li>
+                    <li>
+                        <form action="/buscar" method="get">
+                            <input type="hidden" name="redirect" value="">
+                            <input style="width: 90%;margin: 5%;" type="search" name="busca" value="" placeholder="Digite e pressione enter para procurar">
+                        </form>
+                    </li>
+                    <li class="">
+                        <a href="/admins"><i class="fa fa-th"></i> <span class="nav-label">Dashboard</span></a>
+                    </li>
+                    <li class="" style="background-color: #C33;">
+                        <a href="/admins/durante-crises" style="color: white"><i class="fa fa-exclamation-triangle"></i> <span class="nav-label">Durante crises</span></a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/gcid"><i class="fa fa-user"></i> <span class="nav-label">GC ID</span></a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/brevo/lists"><i class="fa fa-envelope"></i> <span class="nav-label">Contatos Brevo</span></a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/beta-landing-signups"><i class="fa fa-user-plus"></i> <span class="nav-label">Waitlist Beta</span></a>
+                    </li>
+                    <li class="">
+                        <a href="#"><i class="fa fa-lock"></i> <span class="nav-label">Gerenciar Acessos</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/access_control/users"><i class="fa fa-user"></i> <span class="nav-label">Usuários</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/access_control/groups"><i class="fa fa-users"></i> <span class="nav-label">Grupos</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/access_control/routes"><i class="fa fa-asterisk"></i> <span class="nav-label">Rotas</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/access_control/apis_users"><i class="fa fa-server"></i> <span class="nav-label">API's users</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/access_control/apis"><i class="fa fa-server"></i> <span class="nav-label">API's permissions</span></a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/skill-level"><i class="fa fa-line-chart"></i> <span class="nav-label">Skill Level</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/skill-level/pesos"><i class="fa fa-balance-scale"></i> <span class="nav-label">Pesos</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/skill-level/alphas"><i class="fa fa-cogs"></i><span class="nav-item">Alphas</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/skill-level/jogador"><i class="fa fa-user"></i><span class="nav-item"> Jogador</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/skill-level/partida"><i class="fa fa-gamepad"></i><span class="nav-item"> Partida</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/skill-level/level_21"><i class="fa fa-space-shuttle"></i><span class="nav-item"> Level 21</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/skill-level/level_manager"><i class="fa fa-space-shuttle"></i><span class="nav-item"> Configurar Level </span></a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/avisos"><i class="fa fa-database"></i> <span class="nav-label">Gerenciar Site</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/anti-cheat"><i class="fa fa-exclamation-triangle"></i> <span class="nav-label">Anti Cheat</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/upload"><i class="fa fa-cloud-upload"></i> <span class="nav-label">Upload AWS</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/avisos"><i class="fa fa-bullhorn"></i> <span class="nav-label">Avisos</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/streaming"><i class="fa fa-youtube fa"></i> <span class="nav-label">Streaming</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/home/banner"><i class="fa fa-picture-o"></i> <span class="nav-label">Banners</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/settings"><i class="fa fa-cog"></i> <span class="nav-label">Configurações</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/custom-styles"><i class="fa fa-diamond"></i> <span class="nav-label">Estilos globais</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/notifications"><i class="fa fa-exclamation-circle"></i> <span class="nav-label">Notificar players</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/modal-advertising"><i class="fa fa-tags"></i> <span class="nav-label">Modal de Advertising</span></a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="#"><i class="fa fa-check"></i> <span class="nav-label">Docs. validados</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/players/documents/search">Buscar Documento</a></li>
+                            <li class=""><a href="/admins/players/documents/add">Adicionar Documento</a></li>
+                            <li class=""><a href="/admins/players/documents/block-list">Lista de Bloqueios</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="#"><i class="fa fa-star"></i> <span class="nav-label">TAGs Official/PRO</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/players/documents/tag-list">Lista de PRO/Oficial</a></li>
+                            <li class=""><a href="/admins/players/documents/serie-a-pro-players">PRO - Série A</a></li>
+                            <li class=""><a href="/admins/players/documents/valve-rank-pro-players">PRO - Ranking Valve</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/keys"><i class="fa fa-key"></i> <span class="nav-label">Gerenciar chaves</span></a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/ebacon2"><i class="fa fa-desktop"></i> <span class="nav-label">eBacon 2</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/ebacon2/machines">Máquinas</a></li>
+                            <li class=""><a href="/admins/ebacon2/servers">Servidores</a></li>
+                            <li class=""><a href="/admins/ebacon2/steam-accounts">Contas da Steam</a></li>
+                            <li class=""><a href="/admins/ebacon2/matches">Partidas</a></li>
+                            <li class=""><a href="/admins/ebacon2/matches/stucked">Partidas travadas</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/lobby"><i class="fa fa-steam"></i> <span class="nav-label">Lobby</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/lobby_bans">Lista de banidos</a></li>
+                            <li class=""><a href="/admins/lobby/countPlayersMM">Buscando partidas</a></li>
+                            <li class=""><a href="/admins/lobby/matchs">Últimas partidas</a></li>
+                            <li class=""><a href="/admins/lobby/unprocessed">Partidas não processadas</a></li>
+                            <li class=""><a href="/admins/lobby/presos">Presos na lobby</a></li>
+                            <li class=""><a href="/admins/lobby/limit">Limite de lobbies</a></li>
+                            <li class=""><a href="/admins/lobby/searchAndUnlock">Procurar e liberar</a></li>
+                            <li class=""><a href="/admins/lobby/expireReady">Tempo para expirar o Ready</a></li>
+                            <li class=""><a href="/admins/lobby/warmupTime">Duração do Warmup</a></li>
+                            <li class=""><a href="/admins/lobby/expireLobby">Timer de expiração e renovação Premium</a></li>
+
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/course"><i class="fa fa-shopping-cart"></i> <span class="nav-label">Cursos</span></a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/leaderboard"><i class="fa fa-star"></i> <span class="nav-label">Hall of Fame</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/leaderboard">Seasons</a></li>
+                            <li class=""><a href="/admins/leaderboard/changelog">Novidades por season</a></li>
+                            <li class=""><a href="/admins/leaderboard/prizes">Splits e Premiações</a></li>
+                            <li class=""><a href="/admins/leaderboard/season-points">Season Points</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/medalhas"><i class="fa fa-shield"></i> <span class="nav-label">Medalhas</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/medalhas">Distribuir medalhas</a></li>
+                            <li class=""><a href="/admins/manage_medals">Gerenciar medalhas</a></li>
+                            <li class=""><a href="/admins/player-honor">Gerenciar honras</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="/admins/achievements"><i class="fa fa-trophy"></i> <span class="nav-label">Conquistas</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/distribution_achievements">Distribuir conquistas</a></li>
+                            <li class=""><a href="/admins/achievements">Gerenciar conquistas</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="#"><i class="fa fa-bolt"></i> <span class="nav-label">Rankeds</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/patentes"><i class="fa fa-diamond"></i> <span class="nav-label">Patentes</span></a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/bonuslevel"><i class="fa fa-star"></i> Bonus Level</a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/lendas"><i class="fa fa-star"></i> Lendas</a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/rankeds/1/seasons"><i class="fa fa-star"></i> Seasons</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="#">
+                            <i class="fa fa-picture-o"></i>
+                            <span class="nav-label">Backgrounds</span>
+                            <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/backgrounds">Estatísticas</a>
+                            </li>
+                        </ul>
+                    </li>
+
+                    <li class="">
+                        <a href="/admins/pagamentos/pagamentos"><i class="fa fa-money"></i> <span class="nav-label">Pagamentos</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/invoice">Notas Fiscais</a></li>
+                            <li class=""><a href="/admins/chargeback">Chargebacks</a></li>
+                            <li class=""><a href="/admins/pagamentos/pagamentos">Lista de pagamentos</a></li>
+                            <li class=""><a href="/admins/ebanx">Pagamentos EBANX</a></li>
+                            <li class=""><a href="/admins/discount">Descontos</a></li>
+                            <li class=""><a href="/admins/discount/insert_batch_csv">Inserir descontos (CSV)</a></li>
+                        </ul>
+                    </li>
+
+                    <li class="">
+                        <a href="/admins/promotions"><i class="fa fa-gift"></i> <span class="nav-label">Promoções</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class=""><a href="/admins/promotions">Lista de promoções</a></li>
+                        </ul>
+                    </li>
+
+                    <li>
+                        <a href="#"><i class="fa fa-cubes"></i> <span class="nav-label">Servidores 4fun</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/servers">Servidores</a></li>
+                            <li><a href="/admins/servers/types">Tipos de servidores</a></li>
+                            <li><a href="/admins/servers/modes">Modos de jogo</a></li>
+                            <li><a href="/admins/servers/filters">Filtros</a></li>
+                            <li><a href="/admins/servers/maps">Mapas</a></li>
+                        </ul>
+                    </li>
+
+                    <li>
+                        <a href="">
+                            <i class="fa fa-sitemap"></i>
+                            <span class="nav-label">Campeonatos</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/campeonatos">Listagem</a></li>
+                            <li><a href="/admins/campeonatos/auditoria">Auditoria</a></li>
+                            <li>
+                                <a href="">
+                                    <span class="nav-label">Clutch</span> <span class="fa arrow"></span>
+                                </a>
+                                                            </li>
+                        </ul>
+                    </li>
+
+                    <li>
+                        <a href="">
+                            <i class="fa fa-trophy"></i>
+                            <span class="nav-label">Premiações</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/awards/list">Premiações</a></li>
+                            <li><a href="/admins/awards/winners">Vencedores</a></li>
+                            <li><a href="/admins/awards/main-tournaments">Ligas Principais</a></li>
+                        </ul>
+                    </li>
+
+                    <li>
+                        <a href="">
+                            <i class="fa fa-star"></i>
+                            <span class="nav-label">Advertising</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/advertising">Advertising</a></li>
+                            <li><a href="/admins/advertising/pages">Páginas</a></li>
+                            <li><a href="/admins/advertising/types">Posição</a></li>
+                            <li><a href="/admins/advertising/stake">Stake API</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-server"></i>
+                            <span class="nav-label">Datacenters</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/datacenters">Datacenters</a></li>
+                        </ul>
+                    </li>
+                    <li class="">
+                        <a href="">
+                            <i class="fa fa-globe"></i>
+                            <span class="nav-label">Regionalização</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/regionalization/regions">Regiões</a>
+                            </li>
+                            <li class="">
+                                <a href="/admins/regionalization/region-features">Recursos por Região</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-gift"></i>
+                            <span class="nav-label">Referral</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/referral/campaigns">Campanhas</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="/admins/lock_reputation">
+                            <i class="fa fa-lock"></i>
+                            <span class="nav-item">Travas de Reputação</span>
+                        </a>
+                    </li>
+                    <li class="">
+                        <a href="/admins/maps">
+                            <i class="fa fa-map"></i>
+                            <span class="nav-item">Map Pool</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="/admins/ranking-reports">
+                            <i class="fa fa-bug"></i>
+                            <span class="nav-item">Ranking Report</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-exclamation"></i>
+                            <span class="nav-label">Advertências/Punições</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/punishment-reasons">Motivos</a></li>
+                            <li><a href="/admins/functionalities">Funcionalidades</a></li>
+                            <li><a href="/admins/infractions">Infrações</a></li>
+                            <li class="">
+                                <a href="/admins/badwords"><span class="nav-label">Badwords</span></a>
+                            </li>
+                            <li><a href="/admins/offensive-names" class="nav-label">Nomes Ofensivos</a></li>
+                            <li><a href="/admins/bans">Banimentos</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-gift"></i>
+                            <span class="nav-label">Pesquisa de qualidade</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/user-feedback/question">Gerenciar perguntas</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-gift"></i>
+                            <span class="nav-label">Gamificação</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/rewards/packages">Pacotes</a></li>
+                            <li><a href="/admins/rewards/features">Funcionalidades</a></li>
+                            <li><a href="/admins/rewards/requirements">Requisitos</a></li>
+                            <li><a href="/admins/rewards/categories">Categorias</a></li>
+                            <li><a href="/admins/rewards/settings">Configurações</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-road" aria-hidden="true"></i>
+                            <span class="nav-label">Onboarding</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/onboarding/steps">Gerenciar etapas</a></li>
+                            <li><a href="/admins/questions">Gerenciar perguntas</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="">
+                            <i class="fa fa-arrows-alt"></i>
+                            <span class="nav-label">Experiência de Batalha</span> <span class="fa arrow"></span>
+                        </a>
+                        <ul class="nav nav-second-level collapse">
+                            <li><a href="/admins/battle-xp">Gerenciar Experiência de Batalha</a></li>
+                            <li><a href="/admins/prestige">Gerenciar Prestígio</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="#"><i class="fa fa-gamepad"></i> <span class="nav-label">Premiações do ranking (1x1)</span> <span class="fa arrow"></span></a>
+                        <ul class="nav nav-second-level collapse">
+                            <li class="">
+                                <a href="/admins/ranking-prizes"><i class="fa fa-money"></i> <span class="nav-label">Premiações</span></a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="https://gamersclub.gupy.io/companies">
+                            <i class="fa fa-briefcase"></i>
+                            <span class="nav-label">Vagas</span>
+                        </a>
+                    </li>
+                </ul>
+
+            </div>
+        </nav>
+
+        <div id="page-wrapper" class="gray-bg" style="min-height: 1952px;">
+            <div class="row border-bottom">
+                <nav class="navbar navbar-static-top" role="navigation" style="margin-bottom: 0">
+                    <div class="navbar-header">
+                        <a class="navbar-minimalize minimalize-styl-2 btn btn-primary " href="#"><i class="fa fa-bars"></i> </a>
+                    </div>
+                    <ul class="nav navbar-top-links navbar-right">
+                        <li>
+                            <span class="m-r-sm text-muted welcome-message">Bem-vindo ao painel administrativo da Gamers Club &lt;3</span>
+                        </li>
+                        <li class="dropdown">
+                            <a class="dropdown-toggle count-info" data-toggle="dropdown" href="#">
+                                <i class="fa fa-envelope"></i>
+                            </a>
+                            <ul class="dropdown-menu dropdown-messages">
+                                <li>
+                                    <div class="text-center link-block">
+                                        <i class="fa fa-envelope"></i> <strong>Em desenvolvimento</strong>
+                                    </div>
+                                </li>
+                            </ul>
+                        </li>
+                        <li class="dropdown">
+                            <a class="dropdown-toggle count-info" data-toggle="dropdown" href="#">
+                                <i class="fa fa-bell"></i>
+                            </a>
+                            <ul class="dropdown-menu dropdown-alerts">
+                                <li>
+                                    <div class="text-center link-block">
+                                        <strong>Em desenvolvimento</strong>
+                                        <i class="fa fa-angle-right"></i>
+                                    </div>
+                                </li>
+                            </ul>
+                        </li>
+                    </ul>
+                </nav>
+            </div><style>
+    .footable-filtering {
+        display: none;
+    }
+</style>
+<div class="row wrapper border-bottom white-bg page-heading">
+    <div class="col-lg-12">
+        <h2>JogadorTeste</h2>
+        <ol class="breadcrumb">
+            <li>
+                <a href="/admins">Dashboard</a>
+            </li>
+            <li>
+                <a>Membros</a>
+            </li>
+            <li class="active">
+                <strong>Informações de #9000000</strong>
+            </li>
+        </ol>
+    </div>
+</div>
+
+<div class="wrapper wrapper-content animated fadeInRight membros">
+    <div class="row">
+        <div class="col-lg-12 text-right">
+            <a href="https://console.gamersclub.com.br/auth?redirectTo=/apps/coins/wallet/9000000" target="blank" class="btn btn-success">Gerenciar carteira do usuário</a>
+            <a href="https://console.gamersclub.com.br/auth?redirectTo=/apps/inventory/76561198000000001" target="blank" class="btn btn-success">Gerenciar inventário</a>
+            <a href="/player/9000003" target="blank" class="btn btn-info">Visualizar perfil no site</a>
+            <a href="/admins/skill-level/jogador/9000000" target="blank" class="btn btn-info">Banco de dados - skill level</a>
+            <a href="https://ac.gcsys.ws/panel/user/76561198000000001" target="blank" class="btn btn-success">Anti-Cheat</a>
+        </div>
+        <hr>
+        <div class="col-lg-12">
+            <div class="tabs-container">
+                <ul class="nav nav-tabs nav-stacked nav-custom tabs-left">
+                    <li class="active"><a data-toggle="tab" href="#perfil" onclick="renderView(9000000);">Perfil</a></li>
+                    <li class=""><a data-toggle="tab" href="#xpDeBatalha" onclick="renderXpDeBatalha(9000000);">Xp de batalha</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoAssinaturas" onclick="renderHistoricoAssinaturas(9000000);">Assinaturas</a></li>
+                    <li class=""><a class="nav-link" data-toggle="tab" href="#historicoPunicoes" onclick="renderhistoricoPunicoes(9000000);">Punições</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoMedalhas" onclick="renderHistoricoMedalhas(9000000);">Medalhas</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoPartidasLobby" onclick="renderHistoricoPartidasLobby(9000000);">Partidas (lobby)</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoBansLobby" onclick="renderHistoricoBansLobby(9000000);">BANS (lobby)</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoLobbychat" onclick="renderHistorico('lobbychat',9000000, 'lobbychat/list');">Chat (Lobby)</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoLobby" onclick="renderHistoricoLobby(9000000);">Histórico de Lobby</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoOBS" onclick="renderHistoricoOBS(9000000);">Observações</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoRevalidacao" onclick="renderHistoricoRevalidacao(9000000);">Revalidação de conta</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoNicks" onclick="renderHistoricoNicks(9000000);">Nicks</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoTimes" onclick="renderHistoricoTimes(9000000);">Times</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoNotifications" onclick="renderHistorico('notifications',9000000, 'notifications');">Notificacões</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoAtividades" onclick="renderHistoricoAtividades(9000000);">Atividades</a></li>
+                    <li class=""><a data-toggle="tab" href="#historicoOnboarding" onclick="renderHistorico('onboarding',9000000, 'onboarding');">Onboarding</a></li>
+                    <li class=""><a data-toggle="tab" href="#freeTrial" onclick="renderFreeTrial(9000000);">Free Trial</a></li>
+                    <li class=""><a data-toggle="tab" href="#seasonPoints" onclick="renderSeasonPoints(9000000);">Season Points</a></li>
+                                            <li class=""><a data-toggle="tab" href="#customUrl" onclick="renderCustomUrlView(9000000);">URL personalizada</a></li>
+                                    </ul>
+                <div class="tab-content content">
+                    <div id="perfil" class="tab-pane active">
+                        <div class="panel-body" id="membroInfo" data-idplayer="9000000">
+    <div id="changeProfileModal"></div>
+    <div class="ibox float-e-margins">
+        <div class="ibox-title">
+            <h5>
+                Informações de <strong>#9000000</strong>
+            </h5>
+        </div>
+        <div class="ibox-content">
+            <div class="form-horizontal">
+                <div class="row">
+                    <div class="col-md-12">
+
+
+                    </div>
+                </div>
+
+                <div class="row">
+                    
+                    <div class="col-md-9">
+
+                        <h2>Perfil</h2>
+                        <div style="background: #f3f3f4">
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Nick</label>
+                                <div class="col-lg-5">
+                                    <div class="form-control-static">
+                                        JogadorTeste [Prime: 0]
+                                    </div>
+                                    <p class="form-control-static">Mudou de nick <strong>0</strong>x esse mês.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Membro desde</label>
+                                <div class="col-lg-5">
+                                    <div class="form-control-static">
+                                    2025-10-29 03:27:43
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Nome</label>
+                                <div class="col-lg-5">
+                                    <div class="form-control-static">
+                                        Fulano de Tal
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Email</label>
+                                <div class="col-lg-5">
+                                    <div class="form-control-static">
+                                        jogador01@exemplo.test
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Região</label>
+                                <div class="col-lg-5">
+                                    <div class="form-control-static">
+                                        América do Sul - Brasil
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Steam</label>
+                                <div class="col-sm-10">
+                                    <div class="row">
+                                        <div class="col-md-3"><p class="form-control-static"><a href="https://steamcommunity.com/profiles/76561198000000001" target="_blank">76561198000000001</a></p></div>
+                                        <div class="col-md-3"><p class="form-control-static">STEAM_1:0:1000001</p></div>
+                                        <div class="col-md-3"><p class="form-control-static">1000001</p></div>
+                                        <div class="col-md-3"><p class="form-control-static">Conta criada em:
+                                            15/05/2016 01:21:05
+
+                                        </p></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="col-lg-2 control-label">Horas jogadas na Steam</label>
+                                <div class="col-sm-10">
+                                    <div class="row">
+                                        <div class="col-md-4"><p class="form-control-static">
+                                        166
+                                        </p></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+
+
+
+
+
+
+
+
+
+
+
+                    </div>
+
+                    
+                    <div class="col-md-3">
+                        <div class="form-group">
+                            <label class="col-lg-12">
+                                <h2>Ações</h2>
+                            </label>
+                            <div class="col-lg-12">
+                                <button class="btn btn-block btn-info" id="openChangeProfile">
+                                    <i class="fa fa-edit"></i>
+                                    Alterar cadastro
+                                </button>
+                                <div class="hr-line-dashed"></div>
+                                <div class="hr-line-dashed"></div>
+                                <button type="button" class="btn btn-block steamSync">
+                                    <i class="fa fa-steam"></i> Sincronizar com Steam
+                                </button>
+                                <button type="button" class="btn btn-block btn-primary enableLobby">
+                                    <i class="fa fa-unlock"></i> Habilitar lobby
+                                </button>
+                                <button type="button" class="btn btn-block btn-info resetPrime">
+                                    <i class="fa fa-wrench"></i> Resetar prime
+                                </button>
+                                <button type="button" class="btn btn-block btn-info enablePrime">
+                                    <i class="fa fa-wrench"></i> Habilitar prime
+                                </button>
+                                    <button type="button" class="btn btn-block btn-info" id="toggleStreamMode">
+                                        <i class="fa fa-check"></i>
+                                        Ativar modo streamer
+                                    </button>
+                            </div>
+                            <div class="col-lg-12">
+                                <div class="hr-line-dashed"></div>
+                                <button type="button" class="btn btn-block btn-danger removeAvatar">
+                                    <i class="fa fa-close"></i> Avatar
+                                </button>
+                                <button type="button" class="btn btn-block btn-danger removeCover">
+                                    <i class="fa fa-close"></i> Capa
+                                </button>
+                            </div>
+                            <div class="col-lg-12">
+                                <div class="hr-line-dashed"></div>
+                                    <button type="button" class="btn btn-block btn-warning" id="toggleBlockProfile">
+                                        <i class="fa fa-check"></i>
+                                        Bloquear Perfil
+                                    </button>
+                                <button type="button" class="btn btn-block btn-danger inactivateAccount">
+                                    <i class="fa fa-close"></i> Inativar conta
+                                </button>
+                                <button type="button" class="btn btn-block btn-primary activateAccount">
+                                    <i class="fa fa-check"></i> Ativar conta
+                                </button>
+                            </div>
+
+
+                        </div>
+                    </div>
+                </div>
+
+                <div class="hr-line-dashed"></div>
+
+                
+                <div class="form-group">
+                    <label class="col-lg-2"><h2>Configs</h2></label>
+                    <div class="col-lg-2">
+                        <button type="button" class="btn btn-block btn-danger remove-config">
+                            <i class="fa fa-trash"></i> Remover todas
+                        </button>
+                    </div>
+                </div>
+                <table cellspacing="0" cellpadding="0" border="0" width="100%" class="footable table toggle-arrow-tiny no-paging footable-loaded">
+                    <thead>
+                        <tr>
+                            <th class="footable-sortable" width="250">Nome</th>
+                            <th class="footable-sortable" width="250">Downloads</th>
+                            <th class="footable-sortable" width="120">Ações / País</th>
+                            <th width="120"></th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    </tbody>
+                </table>
+
+                
+                <div class="form-group">
+                    <label class="col-lg-2"><h2>Logins</h2></label>
+                </div>
+                <table cellspacing="0" cellpadding="0" border="0" width="100%" class="footable table toggle-arrow-tiny no-paging footable-loaded">
+                    <thead>
+                        <tr>
+                            <th class="footable-sortable" width="250">Data</th>
+                            <th class="footable-sortable" width="250">IP</th>
+                            <th class="footable-sortable" width="120">Cidade / País</th>
+                            <th class="footable-sortable" width="420">Player(s)</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>29/09/2026 04:06:16</td>
+                            <td>203.0.113.2</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.2" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.2" class="badge badge-default geo-ip-players">4</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                        <tr>
+                            <td>29/10/2025 03:27:44</td>
+                            <td>203.0.113.3</td>
+                            <td><a href="" data-url="/players/getIPCountry/203.0.113.3" class="badge badge-info geo-ip">GeoIP</a></td>
+                            <td><a href="" data-url="/players/getPlayersByIP/203.0.113.3" class="badge badge-default geo-ip-players">2</a></td>
+                            <td class="aditional-info"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+                    </div>
+                    <div id="historicoTimes" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoTimes">
+                            <strong>Times</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="xpDeBatalha" class="tab-pane">
+                        <div class="panel-body" id="viewXpDeBatalha">
+                            <strong>Xp de batalha</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoAssinaturas" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoAssinaturas">
+                            <strong>Assinaturas</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoPunicoes" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoPunicoes">
+                            <h5>Carregando, por favor aguarde.</h5>
+                        </div>
+                    </div>
+                    <div id="historicoAtividades" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoAtividades">
+                            <strong>Atividades</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoNicks" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoNicks">
+                            <strong>Nicks</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoBansLobby" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoBansLobby">
+                            <strong>BANS na lobby</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoPartidasLobby" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoPartidasLobby">
+                            <strong>Partidas na lobby</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoLobby" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoLobby">
+                            <strong>Lobby</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoMedalhas" class="tab-pane">
+                        <div class="panel-body">
+                            <div class="tabs-container">
+                                <ul class="nav nav-tabs" role="tablist">
+                                    <li class="active"><a class="nav-link active" data-toggle="tab" href="#tab-medalhas" onclick="renderHistoricoMedalhas(9000000);">Medalhas</a></li>
+                                    <li><a class="nav-link" data-toggle="tab" href="#tab-medalhas_level" onclick="renderHistoricoMedalhasLevel(9000000);">Level de Medalhas</a></li>
+                                    <li><a class="nav-link" data-toggle="tab" href="#tab-medalhas_level_check" onclick="renderHistoricoMedalhasLevelCheck(9000000);">Check Level de Medalhas</a></li>
+                                </ul>
+                                <div class="tab-content">
+                                    <div role="tabpanel" id="tab-medalhas" class="tab-pane active">
+                                        <div class="panel-body" id="listaHistoricoMedalhas">
+                                            <strong>Medalhas</strong>
+                                            <p>Carregando, por favor aguarde.</p>
+                                        </div>
+                                    </div>
+                                    <div role="tabpanel" id="tab-medalhas_level" class="tab-pane">
+                                        <div class="panel-body" id="listaHistoricoMedalhasLevel">
+                                            <strong>Level de Medalhas</strong>
+                                            <p>Carregando, por favor aguarde.</p>
+                                        </div>
+                                    </div>
+                                    <div role="tabpanel" id="tab-medalhas_level_check" class="tab-pane">
+                                        <div class="panel-body" id="listaHistoricoMedalhasLevelCheck">
+                                            <strong>Check Level de Medalhas</strong>
+                                            <p>Carregando, por favor aguarde.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="historicoOBS" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoOBS">
+                            <strong>Observações do jogador</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoRevalidacao" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoRevalidacao">
+                            <strong>Revalidação de conta</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoLobbychat" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoLobbychat">
+                            <strong>Lobbychat do jogador</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoNotifications" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoNotifications">
+                            <strong>Notificações do player</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="historicoOnboarding" class="tab-pane">
+                        <div class="panel-body" id="listaHistoricoOnboarding">
+                            <strong>Onboarding do player</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="freeTrial" class="tab-pane">
+                        <div class="panel-body" id="freeTrialContent">
+                            <strong>Free Trial</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                    <div id="seasonPoints" class="tab-pane">
+                        <div class="panel-body" id="seasonPointsContent">
+                            <strong>Season Points</strong>
+                            <p>Carregando, por favor aguarde.</p>
+                        </div>
+                    </div>
+                                            <div id="customUrl" class="tab-pane">
+                            <div class="panel-body" id="customUrlData">
+                                <strong>URL Personalizada</strong>
+                                <p>Carregando, por favor aguarde.</p>
+                            </div>
+                        </div>
+                                    </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+
+
+
+</div>
+</div>
+
+<style>
+  #dev-console {
+    position: fixed;
+    width: 235px;
+    z-index: 2002;
+    bottom: 0;
+    text-align: center;
+    padding: 10px;
+    margin: 0;
+    background: #000;
+    display: none;
+    border-top-right-radius: 10px;
+  }
+
+  #dev-console h2 {
+    margin-top: 5px;
+    margin-bottom: 15px;
+    text-align: left;
+    font-size: 24px;
+  }
+
+  #dev-console input {
+    border-radius: 5px;
+    height: 33px;
+    border: 0;
+  }
+</style>
+
+
+
+
+<link href="https://unpkg.com/jogador02@exemplo.test/jquery.datetimepicker.css" rel="stylesheet">
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <div id="dev-console">
+    <h2>Custom Login</h2>
+    <form id="customLoginForm" method="POST" action="/admins/login">
+      <input type="number" value="" name="playerId" autofocus="">
+      <button type="submit" class="btn btn-info">logar</button>
+    </form>
+  </div>
+
+
+
+
+
+
+</body></html>
+<!-- FIXTURE ANONIMIZADA (Fase 0, 26/11/2026): dados pessoais trocados por valores falsos; scripts, fotos e tokens removidos. Ver LEIAME.md. -->
