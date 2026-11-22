@@ -1,0 +1,142 @@
+"""Fixtures do app único: servidor real em 127.0.0.1 numa porta livre (a 8770 fixa só vale no app de verdade)."""
+import http.client
+import json
+import socket
+import types
+
+import pytest
+
+from app_unico.arquivos import IndiceArquivos
+from app_unico.contrato import Registro
+from app_unico.servidor import Servidor
+from app_unico.tokens import Tokens
+
+STEAM_FALSO = "76561198000000001"
+
+
+def porta_livre_qualquer() -> int:
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+class Relogio:
+    def __init__(self, t=1_000_000.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+    def avancar(self, s):
+        self.t += s
+
+
+@pytest.fixture
+def relogio():
+    return Relogio()
+
+
+@pytest.fixture
+def chamadas():
+    return []
+
+
+@pytest.fixture
+def registro(chamadas):
+    reg = Registro()
+
+    def ler_eco(params):
+        chamadas.append(("ler", dict(params)))
+        return {"eco": params.get("x", 0)}
+
+    def ler_quebra(params):
+        raise RuntimeError(f"página falsa com {STEAM_FALSO} e fulano@exemplo.test")
+
+    def ler_nao_dict(params):
+        return [1, 2]
+
+    def acao_real(params):
+        chamadas.append(("agir", dict(params)))           # NUNCA pode ser chamada no passo 0
+        return {"ok": True}
+
+    reg.adicionar("teste", ler={"eco": ler_eco, "quebra": ler_quebra, "lista": ler_nao_dict}, agir={"punir": acao_real})
+    return reg
+
+
+@pytest.fixture
+def tokens(relogio):
+    return Tokens(agora=relogio)
+
+
+@pytest.fixture
+def pasta_arquivos(tmp_path):
+    p = tmp_path / "arquivos"
+    p.mkdir()
+    return p
+
+
+@pytest.fixture
+def indice(pasta_arquivos):
+    return IndiceArquivos(str(pasta_arquivos))
+
+
+@pytest.fixture
+def app(registro, tokens, indice, tmp_path):
+    estatico = tmp_path / "estatico_vazio"          # sem index.html: cai no placeholder
+    estatico.mkdir()
+    porta = porta_livre_qualquer()
+    srv = Servidor(porta, registro, tokens, indice, pasta_estatico=str(estatico))
+    srv.iniciar()
+    yield srv
+    srv.parar()
+
+
+@pytest.fixture
+def sessao(app, tokens):
+    """Token `ler` já trocado pela chave de abertura."""
+    chave = tokens.nova_abertura()
+    token, _ = tokens.trocar_chave(chave)
+    return token
+
+
+class Resposta:
+    def __init__(self, status, cab, corpo):
+        self.status, self.cab, self.corpo = status, {k.lower(): v for k, v in cab}, corpo
+
+    def json(self):
+        return json.loads(self.corpo.decode("utf-8"))
+
+
+@pytest.fixture
+def pedir(app):
+    def _pedir(metodo, caminho, corpo=None, host="auto", origem="auto", token=None, tipo="application/json",
+               cabecalhos=None, bruto=None, content_length="auto"):
+        conn = http.client.HTTPConnection("127.0.0.1", app.porta, timeout=10)
+        h = {}
+        h["Host"] = app.host_exato if host == "auto" else host
+        if origem == "auto":
+            if metodo == "POST":
+                h["Origin"] = app.origem_exata
+        elif origem is not None:
+            h["Origin"] = origem
+        if token:
+            h["Authorization"] = "Bearer " + token
+        if tipo and metodo in ("POST", "PUT"):
+            h["Content-Type"] = tipo
+        h.update(cabecalhos or {})
+        dados = bruto if bruto is not None else (json.dumps(corpo).encode() if corpo is not None else None)
+        if dados is not None and content_length == "auto":
+            h["Content-Length"] = str(len(dados))
+        elif content_length not in ("auto", None):
+            h["Content-Length"] = str(content_length)
+        conn.putrequest(metodo, caminho, skip_host=True, skip_accept_encoding=True)
+        for k, v in h.items():
+            conn.putheader(k, v)
+        conn.endheaders(dados if dados is not None else None)
+        r = conn.getresponse()
+        res = Resposta(r.status, r.getheaders(), r.read())
+        conn.close()
+        return res
+    return _pedir

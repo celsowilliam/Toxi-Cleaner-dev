@@ -1,0 +1,70 @@
+# app_unico: casca e servidor (passo 0)
+
+Quem escreve seção (Garga em `secoes/smurf/`, Replay em `secoes/partida_dados/`, depois os outros): **leia "Contrato de rotas"**.
+
+## Como rodar
+
+```
+cd ToxiBot-app-unico
+..\ToxiBot\.venv\Scripts\python.exe -m app_unico              # janela PyWebView
+..\ToxiBot\.venv\Scripts\python.exe -m app_unico --navegador  # navegador padrão (desenvolvimento)
+..\ToxiBot\.venv\Scripts\python.exe -m app_unico --sem-janela # só o servidor
+..\ToxiBot\.venv\Scripts\python.exe -m pytest tests\app_unico
+```
+
+- Precisa de `pywebview` (instalado no venv do ToxiBot: pywebview 6.2.1, que traz pythonnet, clr_loader, bottle e proxy_tools). Falta acrescentar em `requirements.txt`.
+- Porta **8770** fixa. Ocupada, usa a reserva **8772** e avisa quem ocupa (o Painel de Smurf antigo também usa a 8770). Nunca sorteia porta.
+- Sem build em `app_unico/estatico/index.html`, serve a página provisória de `app_unico/placeholder/`. O build do Front (`web/app-unico`) deve sair em `app_unico/estatico/`.
+- Dados do app em `%LOCALAPPDATA%\ToxiGarga` (logs, arquivos, armazenamento da janela). Nunca no OneDrive nem no repositório.
+- Segunda abertura: o mutex nomeado impede um segundo servidor; ela traz a janela para a frente e a primeira gera chave nova.
+
+## Contrato de rotas (para as seções)
+
+Uma seção é uma pasta `app_unico/secoes/<secao>/` com `__init__.py` e `api.py`. O servidor descobre `api.py` sozinho. O `api.py` expõe até **dois dicionários**:
+
+```python
+# app_unico/secoes/smurf/api.py
+from app_unico.contrato import ErroDeRota
+
+def pares(params: dict) -> dict:            # função PURA: recebe o JSON do corpo, devolve dict
+    if not params.get("periodo"):
+        raise ErroDeRota(400, "periodo_obrigatorio")     # erro previsto: status + código curto, sem dado de jogador
+    return {"pares": [...]}
+
+ROTAS_LER = {"pares": pares}                # leitura: POST /api/smurf/pares, token `ler`
+ROTAS_AGIR = {}                             # AÇÃO REAL: só do passo 8 em diante (hoje, 501 e a função nem é chamada)
+```
+
+Regras do contrato:
+
+1. **URL**: `POST /api/<secao>/<rota>` com `Content-Type: application/json` e o objeto no corpo (vira `params`). Nomes: `[a-z][a-z0-9_]{0,40}`. Toda rota é POST (até as de leitura): a conferência de Origin vale para todas.
+2. **Função pura**: `def rota_x(params: dict) -> dict`. Nada de HTTP, cabeçalho, token ou `print`. Tem de devolver `dict` serializável em JSON (outro tipo vira 500).
+3. **Erro previsto**: `raise ErroDeRota(status, "codigo_curto")`. Qualquer outra exceção vira 500 `{"erro": "erro_interno"}` e o log guarda **só o tipo** da exceção (E2): não coloque Steam, nick nem texto de página na mensagem da exceção mesmo assim.
+4. **Reaproveite os módulos atuais por import** (`modulos/garga/painel_smurf/*`, `toxigarga_core/*`...). Não reescreva regra de negócio nem trava de alvo.
+5. **Leitura só lê**: nada que clique, grave, puna, alerte ou marque. O que muda estado é `ROTAS_AGIR`.
+6. **ROTAS_AGIR (passo 8)**: exigem token `acao` (uso único, 120 s, preso ao pedido) e passam por `toxigarga_core/acoes/registro.py` (reserva antes de agir, `NadaAplicado` só quando nada foi aplicado). Até lá o servidor responde **501 `acao_real_desligada`** e **não chama a função**. Não coloque ação real em `ROTAS_LER`.
+7. **Rotas reservadas do servidor**: `/api/sessao`, `/api/acao/preparar` (token `ler`) e `/api/acao/confirmar` (token `acao`), ambas 501 por enquanto. Não use a seção `acao`.
+8. **Seção que não importa** não derruba o app: fica em `Registro.falhas` e o log guarda só o nome da seção e o tipo do erro. Rotas duplicadas ou nomes inválidos também recusam a seção inteira.
+9. **Arquivos grandes** (áudio, demo): não devolva bytes por JSON. Registre no `IndiceArquivos` (`app_unico/arquivos.py`: `registrar(caminho, caso, mime)`, o caminho tem de estar dentro da pasta de arquivos do app) e devolva o **ID opaco**; o front pede `GET /arquivo/<id>?t=<token arquivo>` (token do escopo `arquivo`, preso ao caso, 10 min, emitido por `Tokens.emitir_arquivo(caso)`). Tipos permitidos: `audio/*`, `video/mp4|webm`, `application/octet-stream`; nunca HTML/SVG/JS.
+10. **Logs**: use `logging.getLogger("app_unico.<secao>")`. O filtro apaga Steam64, e-mail, IP, UUID e token, mas **não escreva** ID de jogador, Steam, nick, voz, IP, e-mail, HWID, nome de PC, token, cookie nem chave: pode número do caso, tipo do erro e código curto (regra E).
+11. **Testes**: chame a função direto (`pares({...})`) e, se quiser, registre em `Registro().adicionar("smurf", ler=ROTAS_LER)` e fale com o servidor de teste (`tests/app_unico/conftest.py` tem `app`, `pedir`, `sessao`).
+
+## Segurança (resumo; o texto completo é `REGRAS_SEGURANCA_APP.md`)
+
+- Host exato `127.0.0.1:<porta>` (421); Origin exato nos POST (403); só JSON até 64 KB (415, 411, 413); sem CORS (OPTIONS 405); CSP `'self'` e `no-store`.
+- Tokens: `ler` (12 h), `arquivo` (10 min, de um caso), `acao` (uso único, 120 s). Um escopo não vale no outro. A chave de abertura vai só em `#k=`, é de uso único e vira sessão; uma abertura nova derruba as sessões antigas.
+- O front manda **letras**, nunca IDs; quem monta o pedido e confere o alvo é o Python (passo 8).
+
+## Perfil do navegador, login e logs (regras F3, F4, E)
+
+- **Um perfil, um dono (F4)**: `app_unico/perfil_lock.py`. `with usar_perfil(pasta_do_perfil, lock_local=core._lock_navegador):` pega o mutex nomeado do Windows daquele perfil (vale entre processos) e depois o lock local do core. Ocupado além da espera: `PerfilOcupado` e nada é aberto. O mutex é da thread que o pegou (adquirir e liberar na mesma thread); dono que morreu não trava o perfil.
+- **Login é do staff (F3)**: `app_unico/login.py`. `esperar_login(esta_logado)` só observa; nunca digita nem clica nem navega; limite de 10 min, depois `LoginNaoFeito` e a ação nem começa. Chame antes de qualquer ação real.
+- **Logs**: `logs.configurar(pasta)` põe o arquivo e o filtro (Steam, e-mail, IP, UUID, token, `logmask`) nos loggers `app_unico`, `modulos` e `toxigarga_core` e em todos os handlers do root. Chame depois de criar os outros handlers. `logs.desinstalar()` desfaz (testes).
+- **Tempos**: socket parado por mais de `config.TEMPO_SOCKET_S` (10 s, o mesmo do Painel antigo) é derrubado. Uma rota que espera o navegador não é cortada por isso (a espera não usa o socket); o limite dela é o do navegador, `config.PRAZO_ROTA_NAVEGADOR_S` = `navegador.PRAZO_TAREFA_SEG` = 15 min, e o front precisa esperar esse tempo.
+
+## O que ainda não existe (fica para depois)
+
+**Pendente (dono: Garga, arquivos do Painel antigo e do core)**: o Painel antigo e as automações do Garga ainda NÃO usam `usar_perfil`; enquanto não usarem, o app novo só exclui outro processo que também use o mutex. É preciso ligar `usar_perfil` onde o core abre o `PerfilGarga` (`modulos/garga/core.py`, `painel_smurf/navegador.py`).
+
+
+Ação real (passo 8); `preparar`/`confirmar` de verdade; trava de 15 s; `PerfilApp` ligado à abertura (existe `perfil.criar_do_garga`, não chamada); migração dos dados antigos.

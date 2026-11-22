@@ -1,0 +1,58 @@
+"""Constantes do app único. Nada aqui lê segredo nem dado de jogador."""
+from __future__ import annotations
+
+import os
+
+HOST = "127.0.0.1"
+PORTA_PADRAO = 8770          # A4: porta fixa (origem estável para o localStorage)
+PORTA_RESERVA = 8772         # A4: única alternativa; nunca se sorteia porta
+LIMITE_CORPO = 64 * 1024     # A1: 64 KB
+
+# A2: validade por escopo (segundos)
+VALIDADE_S = {"ler": 12 * 3600, "arquivo": 10 * 60, "acao": 120}
+
+# Tempo de INATIVIDADE do socket (ler cabeçalho/corpo, escrever resposta). Mesmo valor do Painel antigo (TEMPO_CONEXAO = 10 s):
+# sem isso um cliente que abre a conexão e não manda nada prenderia a thread para sempre. NÃO é o prazo do navegador.
+TEMPO_SOCKET_S = 10
+
+# Rota que espera o navegador (leitura do EMAC, login do staff...) bloqueia a thread da rota, não o socket: o socket só
+# fica parado enquanto a função roda. O limite dessa espera é o do próprio navegador (painel_smurf.navegador.PRAZO_TAREFA_SEG
+# = 15 min, que inclui os 10 min de login do EMAC). O front precisa esperar pelo menos isso, e a rota nunca deve passar
+# desse prazo (o `TempoEsgotado` do navegador a corta antes). Constante só para os dois ficarem documentados juntos.
+PRAZO_ROTA_NAVEGADOR_S = 15 * 60
+
+# Ação real só passa a existir no passo 8. Até lá, toda rota "agir" responde 501 SEM chamar a função da seção.
+ACOES_REAIS_LIGADAS = False
+
+NOME_MUTEX = "Local\\ToxiGargaAppUnico"
+NOME_EVENTO_REABRIR = "Local\\ToxiGargaAppUnico.Reabrir"
+TITULO_JANELA = "Toxi + Garga + Replay"
+
+RAIZ_PACOTE = os.path.dirname(os.path.abspath(__file__))
+PASTA_ESTATICO = os.path.join(RAIZ_PACOTE, "estatico")        # build do front (web/app-unico)
+PASTA_PLACEHOLDER = os.path.join(RAIZ_PACOTE, "placeholder")   # usada só se não houver build
+RAIZ_REPOSITORIO = os.path.dirname(RAIZ_PACOTE)
+
+
+class PastaInvalida(RuntimeError):
+    pass
+
+
+def recusa_onedrive_ou_repo(caminho: str) -> str:
+    """Dados do app nunca moram no OneDrive nem dentro do repositório (C5, F1)."""
+    real = os.path.realpath(caminho)
+    baixo = real.lower()
+    if "onedrive" in baixo:
+        raise PastaInvalida("pasta no OneDrive")
+    repo = os.path.realpath(RAIZ_REPOSITORIO).lower()
+    if baixo == repo or baixo.startswith(repo + os.sep):
+        raise PastaInvalida("pasta dentro do repositório")
+    return real
+
+
+def pasta_dados() -> str:
+    """%LOCALAPPDATA%\\ToxiGarga (fora do OneDrive e do repositório)."""
+    base = os.environ.get("LOCALAPPDATA") or ""
+    if not base:
+        raise PastaInvalida("LOCALAPPDATA indisponível")
+    return recusa_onedrive_ou_repo(os.path.join(base, "ToxiGarga"))

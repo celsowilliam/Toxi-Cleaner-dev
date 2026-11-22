@@ -41,6 +41,7 @@ browser_profile_drive/
 .pytest_cache/
 *.egg-info/
 PerfilGarga/
+PerfilApp/
 data/
 credentials*.json
 google-oauth-client.json
