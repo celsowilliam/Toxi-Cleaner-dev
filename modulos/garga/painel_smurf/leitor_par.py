@@ -122,12 +122,33 @@ class EstadoPar(coletor.EstadoBusca):
             return {**self._dados, "contas": dict(self._dados["contas"]), "steams": list(self._dados["steams"])}
 
 
+def pedido_reler(corpo, quantas):
+    """Do corpo da página: `reler: true` (todas as contas) ou `reler_contas: ['B']` (só essas letras) -> True, um
+    frozenset de letras ou False. `reler` só vale se for exatamente true (como sempre). ValueError se uma letra
+    não existir entre as `quantas` contas lidas ou se a lista não for de letras."""
+    if corpo.get("reler") is True:
+        return True
+    letras = corpo.get("reler_contas")
+    if letras is None:
+        return False
+    validas = LETRAS[:quantas]
+    if (not isinstance(letras, list) or not letras or len(letras) > MAX_CONTAS
+            or not all(isinstance(x, str) and len(x) == 1 and x in validas for x in letras)):
+        raise ValueError("Conta para reler inválida.")
+    return frozenset(letras)
+
+
+def _forcar(reler, lado):
+    """`reler` True lê todas de novo; um conjunto de letras lê só essas (as outras vêm do cache)."""
+    return reler is True or (not isinstance(reler, bool) and bool(reler) and lado in reler)
+
+
 def ler_par(abrir_pagina, ler_conta, pid, steams, estado, reler=False):
-    """Lê as contas na ordem (do cache quando já lidas, salvo `reler`). `abrir_pagina()` só é chamada se faltar
-    alguma. Separado do navegador para os testes."""
+    """Lê as contas na ordem (do cache quando já lidas, salvo `reler`). `reler` pode ser True (todas) ou um conjunto
+    de letras (só essas). `abrir_pagina()` só é chamada se faltar alguma. Separado do navegador para os testes."""
     lados = list(zip(LETRAS, steams))
     with _trava_cache:
-        prontas = {lado: (None if reler else _do_cache(s)) for lado, s in lados}
+        prontas = {lado: (None if _forcar(reler, lado) else _do_cache(s)) for lado, s in lados}
     estado.atualizar(contas={k: v for k, v in prontas.items() if v})
     faltam = [(lado, s) for lado, s in lados if not prontas[lado]]
     if faltam:
@@ -136,8 +157,10 @@ def ler_par(abrir_pagina, ler_conta, pid, steams, estado, reler=False):
             if estado.cancelar.is_set():
                 raise coletor.BuscaCancelada()
             estado.atualizar(mensagem=f"Lendo a conta {lado}...")
-            conta = para_pagina(ler_conta(pagina, steam), steam)
-            _guardar(steam, conta)
+            ficha = ler_conta(pagina, steam)
+            conta = para_pagina(ficha, steam)
+            if not caiu_no_login(ficha):       # caída no login vai para a tela como erro, mas não fica no cache
+                _guardar(steam, conta)
             with estado._trava:
                 estado._dados["contas"] = {**estado._dados["contas"], lado: conta}
     estado.atualizar(estado="pronto", mensagem="")
@@ -196,10 +219,7 @@ class LeitorPar(threading.Thread):
     def run(self):
         from modulos.garga import core
         from . import contas as fichas
-
-        class _Fila:
-            def put(_, ev):
-                self.estado.atualizar(estado="erro", mensagem=str(ev[-1]))
+        from . import navegador
 
         self.estado.atualizar(estado="buscando", mensagem="Abrindo as contas...")
         resolver = any(x.startswith(PREFIXO_GC) for x in self.contas)
@@ -208,27 +228,160 @@ class LeitorPar(threading.Thread):
         if tudo_no_cache:
             ler_par(lambda: None, fichas.ler_conta, self.pid, self.contas, self.estado)
             return
-        if not core._tentar_reservar_navegador(_Fila()):
-            return
+
+        def no_navegador(aberto):
+            abrir = aberto.pagina
+            if not aberto.login_ok:
+                # sessão do EMAC caída: mostra a janela e espera o staff entrar, em vez de desistir. Conferido uma vez
+                # por abertura do navegador (com ele aberto entre os pares, não repete a cada par)
+                coletor.garantir_login_emac(core, abrir(), self.estado, self.invisivel)
+                aberto.login_ok = True
+            steams = resolver_contas(abrir, fichas.resolver_steam, self.contas, self.estado)
+
+            def ler_conferindo(pagina, steam):
+                ficha = fichas.ler_conta(pagina, steam)
+                if caiu_no_login(ficha):
+                    aberto.login_ok = False      # a sessão caiu no meio: a próxima leitura confere de novo
+                return ficha
+
+            ler_par(abrir, ler_conferindo, self.pid, steams, self.estado, reler=self.reler)
+            conferir_gc(self.estado, self.contas, steams)
+
         try:
-            from playwright.sync_api import sync_playwright
-            with sync_playwright() as p:
-                ctx = p.chromium.launch_persistent_context(user_data_dir=core.SESSAO_PATH, channel="msedge",
-                                                           headless=False, no_viewport=True,
-                                                           args=core._args_navegador(self.invisivel))
-                try:
-                    abrir = lambda: ctx.pages[0] if ctx.pages else ctx.new_page()   # noqa: E731
-                    steams = resolver_contas(abrir, fichas.resolver_steam, self.contas, self.estado)
-                    ler_par(abrir, fichas.ler_conta, self.pid, steams, self.estado, reler=self.reler)
-                    conferir_gc(self.estado, self.contas, steams)
-                finally:
-                    ctx.close()
+            navegador.sessao.executar(no_navegador, invisivel=self.invisivel)
         except coletor.BuscaCancelada:
             self.estado.atualizar(estado="parado", mensagem="Leitura cancelada.")
         except ContaNaoAchada as e:
             self.estado.atualizar(estado="erro", mensagem=str(e))
+        except (navegador.NavegadorOcupado, navegador.SessaoEncerrada) as e:
+            self.estado.atualizar(estado="erro", mensagem=str(e))
+        except PermissionError as e:
+            self.estado.atualizar(estado="erro", mensagem=coletor._mensagem_de_erro(e))
         except Exception as e:
             log.warning("Painel de Smurf: leitura das contas falhou (%s)", type(e).__name__)
             self.estado.atualizar(estado="erro", mensagem="Não consegui ler as contas. Veja o registro do Garga.")
-        finally:
-            core._liberar_navegador()
+
+
+def caiu_no_login(ficha):
+    """Algum bloco da ficha (`contas.ler_conta`) caiu no login: a sessão da GC/EMAC expirou no meio."""
+    return "login" in ((ficha or {}).get("erros") or {}).values()
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Pré-leitura e resumo do mouse (fundo: o que o staff abriu passa na frente; nunca pede login no fundo)
+# ---------------------------------------------------------------------------------------------------------------------
+MAX_PRELER = 4                  # contas por pedido de pré-leitura (os próximos 2 pares)
+CAMPOS_RESUMO = ("nick", "nome_steam", "level", "tipo_conta", "gc_id", "ultimo_login", "n_contas", "tempo_steam")
+_resumos = {}                   # steam -> (instante, resumo): só o EMAC, lido quando o mouse para em cima
+_resumos_em_curso = set()
+VALIDADE_INDISPONIVEL_SEG = 15  # "não deu para ler" não fica guardado: o mouse de novo tenta outra vez
+
+
+def conferir_login_quieto(aberto):
+    """Login do EMAC já vale nesta sessão do navegador? Só OLHA (abre o painel e lê a página): nunca mostra a janela
+    nem espera o staff entrar. Usado pelo cartão do mouse."""
+    if aberto.login_ok:
+        return True
+    from modulos.garga import core
+    pagina = aberto.pagina()
+    pagina.goto(coletor.URL_PAINEL, wait_until="domcontentloaded", timeout=30000)
+    if coletor._emac_pede_login(core, pagina):
+        return False
+    aberto.login_ok = True
+    return True
+
+
+def resumo_de(emac, admin=None):
+    """Bloco do EMAC (e o Admin GC, se lido) -> o cartão do mouse. Sem IP, e-mail ou localização."""
+    emac = emac or {}
+    r = {k: emac.get(k) for k in CAMPOS_RESUMO if emac.get(k) not in (None, "")}
+    fonte = admin if isinstance(admin, dict) else emac        # o Admin GC, quando lido, manda; senão o aviso do EMAC
+    if "banido" in fonte:
+        r["banido"] = fonte.get("banido") is True
+        if r["banido"] and fonte.get("motivo_ban"):
+            r["motivo_ban"] = fonte["motivo_ban"]
+    return r
+
+
+def resumo_do_cache(steam):
+    """Resumo já conhecido (da ficha completa ou do cartão do mouse) ou None."""
+    with _trava_cache:
+        conta = _do_cache(steam)
+        if conta and conta.get("emac"):
+            return resumo_de(conta["emac"], conta.get("admin"))
+        item = _resumos.get(steam)
+        if item:
+            idade = _relogio() - item[0]
+            validade = VALIDADE_INDISPONIVEL_SEG if item[1].get("indisponivel") else VALIDADE_CACHE_SEG
+            if idade <= validade:
+                return item[1]
+    return None
+
+
+def pedir_resumo(steam, invisivel=True, sessao=None, ler_emac=None, conferir=None):
+    """Devolve o resumo se já existe; senão começa a ler só o EMAC desta conta (em segundo plano) e devolve None."""
+    if not _STEAM.fullmatch(str(steam or "")):
+        raise ValueError("Steam inválido.")
+    pronto = resumo_do_cache(steam)
+    if pronto is not None:
+        return pronto
+    with _trava_cache:
+        if steam in _resumos_em_curso:
+            return None
+        _resumos_em_curso.add(steam)
+
+    def ler():
+        from . import contas as fichas
+        from . import navegador
+        s = sessao or navegador.sessao
+
+        def no_navegador(aberto):
+            if not (conferir or conferir_login_quieto)(aberto):
+                return None                         # deslogado: não pede login por causa do mouse
+            return (ler_emac or fichas._ler_emac)(aberto.pagina(), steam)
+
+        try:
+            emac = s.executar(no_navegador, invisivel=invisivel, prioridade=navegador.FUNDO)
+            resumo = resumo_de(emac) if emac else {"indisponivel": True}
+        except Exception as e:
+            log.info("Painel de Smurf: resumo da conta não leu (%s)", type(e).__name__)
+            resumo = {"indisponivel": True}
+        with _trava_cache:
+            _resumos_em_curso.discard(steam)
+            _resumos[steam] = (_relogio(), resumo)
+            while len(_resumos) > MAX_CACHE:
+                del _resumos[min(_resumos, key=lambda k: _resumos[k][0])]
+
+    threading.Thread(target=ler, daemon=True, name="garga-painel-smurf-resumo").start()
+    return None
+
+
+def preler(steams, invisivel=True, sessao=None, ler_conta=None):
+    """Lê para o cache as contas dos próximos pares, enquanto o staff olha o atual. Para entre uma conta e outra se o
+    staff abrir algo (tarefa urgente). Sem login conferido, não faz nada."""
+    from . import navegador
+    s = sessao or navegador.sessao
+    with _trava_cache:
+        faltam = [x for x in dict.fromkeys(steams) if _STEAM.fullmatch(str(x or "")) and _do_cache(x) is None]
+    faltam = faltam[:MAX_PRELER]
+    if not faltam:
+        return 0
+
+    def no_navegador(aberto):
+        from . import contas as fichas
+        lidas = 0
+        for steam in faltam:
+            if s.tem_urgente() or not aberto.login_ok:
+                break
+            with _trava_cache:
+                if _do_cache(steam) is not None:
+                    continue
+            ficha = (ler_conta or fichas.ler_conta)(aberto.pagina(), steam)
+            if caiu_no_login(ficha):
+                aberto.login_ok = False          # não guarda ficha com bloco caído no login
+                break
+            _guardar(steam, para_pagina(ficha, steam))
+            lidas += 1
+        return lidas
+
+    return s.executar(no_navegador, invisivel=invisivel, prioridade=navegador.FUNDO)

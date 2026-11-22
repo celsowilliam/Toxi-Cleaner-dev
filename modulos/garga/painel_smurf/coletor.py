@@ -93,69 +93,112 @@ class ColetorPares(threading.Thread):
 
     def run(self):
         from modulos.garga import core
-
-        class _Fila:            # o reservador avisa por fila; aqui o aviso vira a mensagem do painel
-            def put(_, ev):
-                self.estado.atualizar(estado="erro", mensagem=str(ev[-1]))
+        from . import navegador
 
         self.estado.atualizar(estado="buscando", mensagem="Abrindo o painel do EMAC...", pagina=0, lidos=0, pares=[])
-        if not core._tentar_reservar_navegador(_Fila()):
-            return
         try:
-            achados, cortou = self._com_navegador(core)
+            achados, cortou = navegador.sessao.executar(lambda aberto: self._no_navegador(core, aberto),
+                                                        invisivel=self.invisivel)
             fim = f"{len(achados)} pares no intervalo."
             if cortou:
                 fim += f" Parei em {pares.MAX_PAGINAS} páginas: divida o intervalo para ver o resto."
             self.estado.atualizar(estado="pronto", mensagem=fim, pares=achados)
         except BuscaCancelada:
             self.estado.atualizar(estado="parado", mensagem="Busca cancelada.")
+        except (navegador.NavegadorOcupado, navegador.SessaoEncerrada) as e:
+            self.estado.atualizar(estado="erro", mensagem=str(e))
         except Exception as e:
             log.warning("Painel de Smurf: busca falhou (%s)", type(e).__name__)
             self.estado.atualizar(estado="erro", mensagem=_mensagem_de_erro(e))
+
+    def _no_navegador(self, core, aberto):
+        """Roda na thread do navegador compartilhado (`navegador.sessao`): o Edge já está aberto."""
+        ctx, pagina = aberto.ctx, aberto.pagina()
+        garantir_login_emac(core, pagina, self.estado, self.invisivel)   # abre o painel; pede login na janela
+        aberto.login_ok = True
+        pagina.wait_for_selector("select.custom-select", timeout=30000)
+        cabecalhos = capturar_cabecalhos(pagina)
+        try:
+            def pedir_pagina(numero):
+                r = ctx.request.get(url_da_pagina(numero), headers=cabecalhos, timeout=30000)
+                if r.status in (401, 403):
+                    raise PermissionError("login")
+                if not r.ok:
+                    raise RuntimeError(f"O EMAC respondeu {r.status}.")
+                return r.json()
+
+            return coletar(pedir_pagina, self.desde, self.ate, self.estado, hwid=self.hwid, ip=self.ip)
         finally:
-            core._liberar_navegador()
+            cabecalhos = None
 
-    def _com_navegador(self, core):
-        from playwright.sync_api import sync_playwright
 
-        with sync_playwright() as p:
-            ctx = p.chromium.launch_persistent_context(user_data_dir=core.SESSAO_PATH, channel="msedge", headless=False,
-                                                       no_viewport=True, args=core._args_navegador(self.invisivel))
-            try:
-                pagina = ctx.pages[0] if ctx.pages else ctx.new_page()
-                pagina.goto(URL_PAINEL, wait_until="domcontentloaded", timeout=30000)
-                titulo = (pagina.title() or "").lower()
-                if core._precisa_login(titulo, pagina.url, ""):
-                    raise PermissionError("login")
-                pagina.wait_for_selector("select.custom-select", timeout=30000)
-                botao = pagina.get_by_role("button", name="Pesquisar", exact=True)
-                checar_partes([botao.inner_text(timeout=5000), botao.get_attribute("title"),
-                               botao.get_attribute("aria-label")])     # trava de ações: nunca clicar em remover/desfazer
-                with pagina.expect_response(lambda r: _e_da_api(r.url) and r.request.method == "GET",
-                                            timeout=30000) as info:
-                    botao.click()
-                resposta = info.value
-                if resposta.status in (401, 403):
-                    raise PermissionError("login")
-                cabecalhos = _cabecalhos_reaproveitaveis(resposta.request.all_headers())
+def capturar_cabecalhos(pagina):
+    """Clica em "Pesquisar" (só busca) e devolve os cabeçalhos do pedido que a própria página montou (com a sessão do
+    staff). Ficam só na memória de quem chamou."""
+    botao = pagina.get_by_role("button", name="Pesquisar", exact=True)
+    checar_partes([botao.inner_text(timeout=5000), botao.get_attribute("title"),
+                   botao.get_attribute("aria-label")])     # trava de ações: nunca clicar em remover/desfazer
+    with pagina.expect_response(lambda r: _e_da_api(r.url) and r.request.method == "GET", timeout=30000) as info:
+        botao.click()
+    resposta = info.value
+    if resposta.status in (401, 403):
+        raise PermissionError("login")
+    return _cabecalhos_reaproveitaveis(resposta.request.all_headers())
 
-                def pedir_pagina(numero):
-                    r = ctx.request.get(url_da_pagina(numero), headers=cabecalhos, timeout=30000)
-                    if r.status in (401, 403):
-                        raise PermissionError("login")
-                    if not r.ok:
-                        raise RuntimeError(f"O EMAC respondeu {r.status}.")
-                    return r.json()
 
-                return coletar(pedir_pagina, self.desde, self.ate, self.estado, hwid=self.hwid, ip=self.ip)
-            finally:
-                cabecalhos = None
-                ctx.close()
+HOST_EMAC = "ac.gcsys.ws"
+ESPERA_LOGIN_S = 600           # quanto tempo a janela espera o staff entrar antes de desistir
+PASSO_LOGIN_S = 2.0
+
+
+def _emac_pede_login(core, pagina):
+    """True enquanto a janela NÃO está numa página logada do EMAC. Só LÊ a página (nunca navega). Fora do site do EMAC
+    (Google, Steam, verificação no celular) conta como "ainda entrando": a tela "verifique no celular" não tem "login"
+    na URL nem campo de senha, e o `_precisa_login` do Garga sozinho acharia que já terminou."""
+    try:
+        texto, titulo, url = core._estado_sync(pagina)
+    except Exception as e:
+        if core._parece_fechamento(e):
+            raise core.NavegadorFechado() from e
+        return True
+    if urlsplit(url).hostname != HOST_EMAC:
+        return True
+    return bool(core._precisa_login(titulo, url, texto))
+
+
+def garantir_login_emac(core, pagina, estado, invisivel=True, espera_max=ESPERA_LOGIN_S, passo=PASSO_LOGIN_S,
+                        dormir=time.sleep, agora=time.monotonic):
+    """Abre o painel do EMAC. Se ele pedir login, traz a janela do navegador para a tela (mesmo no modo fantasma) e ESPERA
+    o staff entrar: a senha e a verificação são dele, o robô não digita nada. Durante a espera nada é recarregado.
+    Ao entrar, esconde a janela de novo e deixa a página no painel. Cancelar, janela fechada ou prazo esgotado: nada é
+    lido (PermissionError('login') no prazo)."""
+    pagina.goto(URL_PAINEL, wait_until="domcontentloaded", timeout=30000)
+    if not _emac_pede_login(core, pagina):
+        return
+    estado.atualizar(mensagem="O EMAC pediu login. Entre na janela do navegador que abriu; a leitura continua sozinha.")
+    core._mostrar_janela_sync(pagina)
+    try:
+        fim = agora() + espera_max
+        while True:
+            if estado.cancelar.is_set():
+                raise BuscaCancelada()
+            if agora() >= fim:
+                raise PermissionError("login")
+            dormir(passo)
+            if not _emac_pede_login(core, pagina):
+                break
+    finally:
+        if invisivel:
+            core._ocultar_janela_sync(pagina)
+    estado.atualizar(mensagem="Login feito. Lendo...")
+    pagina.goto(URL_PAINEL, wait_until="domcontentloaded", timeout=30000)     # confirma a sessão já com a janela escondida
+    if _emac_pede_login(core, pagina):
+        raise PermissionError("login")
 
 
 def _mensagem_de_erro(e):
     if isinstance(e, PermissionError):
-        return "O EMAC pediu login. Entre no EMAC pelo Scanner do Garga e tente de novo."
+        return "O EMAC pediu login e ninguém entrou a tempo. Busque de novo e entre na janela do navegador que abrir."
     if "Timeout" in type(e).__name__:
         return "O EMAC demorou para responder. Tente de novo."
     if isinstance(e, RuntimeError):

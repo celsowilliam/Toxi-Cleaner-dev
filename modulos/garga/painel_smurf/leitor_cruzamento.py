@@ -84,30 +84,17 @@ class LeitorCruzamento(threading.Thread):
         self.estado, self.invisivel = estado, invisivel
 
     def run(self):
-        from modulos.garga import core
-        from . import partidas
+        from . import navegador, partidas
 
-        class _Fila:
-            def put(_, ev):
-                self.estado.atualizar(estado="erro", mensagem=str(ev[-1]))
+        def no_navegador(aberto):
+            cruzar_contas(aberto.pagina(), partidas.ler_partidas, partidas.cruzar, self.gcs, self.meses, self.estado)
 
-        if not core._tentar_reservar_navegador(_Fila()):
-            return
         try:
-            from playwright.sync_api import sync_playwright
-            with sync_playwright() as p:
-                ctx = p.chromium.launch_persistent_context(user_data_dir=core.SESSAO_PATH, channel="msedge",
-                                                           headless=False, no_viewport=True,
-                                                           args=core._args_navegador(self.invisivel))
-                try:
-                    pagina = ctx.pages[0] if ctx.pages else ctx.new_page()
-                    cruzar_contas(pagina, partidas.ler_partidas, partidas.cruzar, self.gcs, self.meses, self.estado)
-                finally:
-                    ctx.close()
+            navegador.sessao.executar(no_navegador, invisivel=self.invisivel)
         except coletor.BuscaCancelada:
             self.estado.atualizar(estado="parado", mensagem="Leitura cancelada.")
+        except (navegador.NavegadorOcupado, navegador.SessaoEncerrada) as e:
+            self.estado.atualizar(estado="erro", mensagem=str(e))
         except Exception as e:
             log.warning("Painel de Smurf: cruzamento falhou (%s)", type(e).__name__)
             self.estado.atualizar(estado="erro", mensagem="Não consegui ler as partidas. Veja o registro do Garga.")
-        finally:
-            core._liberar_navegador()
