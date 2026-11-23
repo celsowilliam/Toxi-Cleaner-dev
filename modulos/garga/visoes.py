@@ -75,7 +75,8 @@ def criar_visoes(page: ft.Page, ctx=None):
     def abrir_painel_smurf():
         from .painel_smurf import servidor
         try:
-            servidor.abrir_no_navegador(invisivel=lambda: bool(app.chk_invisivel.value))
+            servidor.abrir_no_navegador(invisivel=lambda: bool(app.chk_invisivel.value),
+                                       punir=app.ponte_punicao_painel())
         except Exception:
             import logging
             logging.getLogger("garga.painel_smurf").exception("Não abriu o Painel de Smurf")
@@ -87,7 +88,7 @@ def criar_visoes(page: ft.Page, ctx=None):
     visoes = [
         Visao("garga.scanner", "Scanner", ft.Icons.RADAR, app.controle_scanner(),
               ao_fechar=fechar, ocupado=app.ocupado_scanner, dica="Varredura OSINT e análise de hardware"),
-        # Item de ação: abre o navegador em 127.0.0.1 (só leitura; punir continua na tela de Punição)
+        # Item de ação: abre o navegador em 127.0.0.1. Ler é direto; punir só pede ao app (pop-up de confirmação na página)
         Visao("garga.painel_smurf", "Painel de Smurf", ft.Icons.OPEN_IN_BROWSER_ROUNDED, ft.Container(),
               acao=abrir_painel_smurf, ao_fechar=fechar_painel_smurf,
               dica="Pares de voz do EMAC por intervalo, no navegador"),

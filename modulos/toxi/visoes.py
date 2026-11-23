@@ -36,7 +36,7 @@ from modulos.toxi.toxi_flet import (
 MSG_NOME_OBRIGATORIO = "Informe seu nome para iniciar"
 
 
-from modulos.toxi.resumo import categoria_do_status, linha_resumo, texto_invalidos_detalhe, texto_parada, totais
+from modulos.toxi.resumo import categoria_do_status, eh_revisao_manual, linha_resumo, texto_invalidos_detalhe, texto_parada, totais
 
 
 def construir(page: ft.Page, ctx=None):
@@ -197,7 +197,8 @@ def construir(page: ft.Page, ctx=None):
     # LISTA DE RESULTADOS (uma só, com filtros)
     # ==========================================
     lista_resultados = ft.ListView(expand=True, spacing=8, padding=ft.padding.only(right=10))
-    contagens = {"todos": 0, "analisar": 0, "valido": 0, "invalido": 0, "hack": 0, "smurf": 0, "hacksmurf": 0, "revisao": 0, "erro": 0}
+    contagens = {"todos": 0, "analisar": 0, "valido": 0, "invalido": 0, "hack": 0, "smurf": 0, "hacksmurf": 0, "revisao": 0, "erro": 0,
+                 "revisao_manual": 0}   # revisao_manual: parte de "revisao" que passou (sem os cancelados); não é chip
     estado_total = {"encontrados": 0}  # reports do dia achados na listagem (M)
     chips = {}
     analisados = set()   # reports cuja análise já foi revisada/simulada nesta sessão
@@ -252,9 +253,11 @@ def construir(page: ft.Page, ctx=None):
 
     def atualizar_chips():
         total_processado = contagens["todos"]
-        passou = contagens["valido"]
+        passou = totais(contagens, 0)["passou"]   # válidos + revisão manual: o robô não invalidou, segue para a staff
         nao_passou = totais(contagens, 0)["invalido_total"]  # hack + smurf + hack/smurf + outros; revisão e erro têm linha própria
         lbl_passou.value = str(passou)
+        placar_validos.tooltip = "Reports que passaram" + (
+            f" (inclui {contagens['revisao_manual']} em revisão manual)" if contagens["revisao_manual"] else "")
         lbl_nao_passou.value = str(nao_passou)
         for chave, (cont, texto, rotulo) in chips.items():
             qtd = contagens["todos"] if chave == "todos" else contagens[chave]
@@ -395,10 +398,12 @@ def construir(page: ft.Page, ctx=None):
 
     def atualizar_contadores(pagina=True):
         contagens["todos"] = len(resultados_globais)
-        for chave in ("analisar", "valido", "invalido", "hack", "smurf", "hacksmurf", "revisao", "erro"):
+        for chave in ("analisar", "valido", "invalido", "hack", "smurf", "hacksmurf", "revisao", "erro", "revisao_manual"):
             contagens[chave] = 0
         for res in resultados_globais:
             contagens[categoria(res[1])] += 1
+            if eh_revisao_manual(res[1]):
+                contagens["revisao_manual"] += 1
         atualizar_chips()
         if pagina:   # o poller junta várias atualizações e faz um único page.update() por lote
             page.update()

@@ -254,7 +254,9 @@ def construir_historico(page: ft.Page, config_data: Dict[str, Any], animador: An
         animador.numero(txt_media, r["media"], lambda v: f"{v:.1f}".replace(".", ","))
         animador.numero(txt_pico, r["pico_valor"], lambda v: str(int(round(v))))
         animador.numero(txt_pct, r["pct_aprovados"], lambda v: f"{int(round(v))}%")
-        animador.numero(det_aprov, r["aprovados"], lambda v: f"{int(round(v))} reports válidos")
+        em_rev = r["em_revisao"]
+        animador.numero(det_aprov, r["passaram"], lambda v: f"{int(round(v))} reports válidos"
+                        + (f" (inclui {em_rev} em revisão manual)" if em_rev else ""))
         animador.numero(lbl_pico_hist, r["maximo"], lambda v: f"Máximo por barra: {int(round(v))}")
         det_total.value = nome_periodo = nomes_periodo[periodo]
         det_pico.value = f"Em {r['pico_rotulo']}"

@@ -128,6 +128,26 @@ def test_chips_filtram_o_pico_mas_nao_o_total(base):
     assert r["total"] == 9 and r["pico_valor"] == 2 and r["pico_rotulo"] == "14/10" and r["maximo"] == 2
 
 
+def test_revisao_manual_conta_como_valido_no_kpi_e_continua_separada_nas_barras():
+    serie = [("14/10", {"aprovados": 2, "revisao": 3, "outros": 5})]
+    r = est.resumo_serie(serie)
+    assert r["por_grupo"]["aprovados"] == 2 and r["por_grupo"]["revisao"] == 3      # barras: grupos separados
+    assert r["aprovados"] == 2 and r["em_revisao"] == 3 and r["passaram"] == 5      # KPI: passaram = aprovados + revisão
+    assert r["total"] == 10 and r["pct_aprovados"] == 50
+
+
+def test_pct_sem_revisao_nao_muda():
+    r = est.resumo_serie([("14/10", {"aprovados": 2, "outros": 7})])
+    assert r["passaram"] == r["aprovados"] == 2 and r["em_revisao"] == 0 and r["pct_aprovados"] == 22
+
+
+def test_cancelado_do_historico_nao_entra_nos_validos():
+    # no Histórico "Cancelado" vai para "outros" (não para "revisao"), então nunca soma aos válidos
+    assert est.normalizar_grupo("Cancelado 🛑") == "outros"
+    r = est.resumo_serie([("14/10", {"aprovados": 1, "outros": 1})])
+    assert r["passaram"] == 1
+
+
 def test_serie_vazia_nao_quebra():
     r = est.resumo_serie(est.serie_periodo([], "mes", HOJE))
     assert r["total"] == 0 and r["pct_aprovados"] == 0 and r["maximo"] == 1

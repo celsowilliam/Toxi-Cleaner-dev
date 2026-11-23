@@ -235,9 +235,13 @@ def resumo_serie(serie: Sequence[Tuple[str, Dict[str, int]]], visiveis: Optional
     total = sum(por_grupo.values())
     n = len(barras)
     pico_rotulo, pico_valor = max(((r, t) for r, _v, t in barras), key=lambda x: x[1], default=("—", 0))
+    # PASSARAM = aprovados + revisão manual. O robô não invalidou a revisão manual: ela segue para a staff, então conta
+    # como válida. As barras continuam separando os dois grupos; "aprovados" segue sendo só o grupo puro.
+    passaram = por_grupo["aprovados"] + por_grupo["revisao"]
     return {
         "total": total, "media": (total / n if n else 0.0), "pico_valor": pico_valor, "pico_rotulo": pico_rotulo,
         "por_grupo": por_grupo, "aprovados": por_grupo["aprovados"],
-        "pct_aprovados": round(por_grupo["aprovados"] * 100 / total) if total else 0,
+        "passaram": passaram, "em_revisao": por_grupo["revisao"],
+        "pct_aprovados": round(passaram * 100 / total) if total else 0,
         "maximo": max([t for _r, _v, t in barras] + [1]), "barras": barras,
     }
