@@ -1,7 +1,7 @@
 """'As partidas se cruzam?': lê as partidas de lobby das duas contas do par e compara as linhas do tempo. SÓ LEITURA.
 
 Quem lê e compara é `partidas` (ler_partidas / cruzar); aqui ficam a reserva do navegador e o estado que a página
-consulta. Os IDs da GC vêm da ficha do par que o painel já leu (cache do leitor_par): sem ela, a página pede para
+consulta. Os IDs da GC vêm do que o painel leu no EMAC (leitor_par.gc_lido), nunca da página: sem leitura, pede para
 abrir o par antes. O resultado não leva times nem jogadores (dados de terceiros).
 """
 import logging
@@ -29,12 +29,23 @@ class EstadoCruzamento(coletor.EstadoBusca):
 
 
 def ids_da_gc(steams):
-    """IDs da GC das contas, do cache das fichas já lidas (válido por 5 min). ValueError se faltar algum."""
-    with leitor_par._trava_cache:
-        fichas = [leitor_par._do_cache(s) for s in steams]
-    gcs = [str(((f or {}).get("emac") or {}).get("gc_id") or "") for f in fichas]
-    if not all(_GC.fullmatch(g) for g in gcs):
-        raise ValueError("Abra as contas antes (preciso do ID da GC de todas).")
+    """IDs da GC que o EMAC mostrou na última leitura de cada conta (não vencem com o cache da ficha: a conta segue aberta
+    na tela). ValueError dizendo qual conta está sem o ID e por quê."""
+    gcs, faltam = [], []
+    for letra, steam in zip(leitor_par.LETRAS, steams):
+        lido = leitor_par.gc_lido(steam)
+        gc, leu_emac = lido or ("", False)
+        gcs.append(gc)
+        if _GC.fullmatch(gc):
+            continue
+        if lido is None:
+            faltam.append(f"a conta {letra} ainda não foi lida (Abra as contas antes)")
+        elif not leu_emac:
+            faltam.append(f"o EMAC da conta {letra} não foi lido (use Reler)")
+        else:
+            faltam.append(f"o EMAC não mostra o ID da GC da conta {letra}")
+    if faltam:
+        raise ValueError("Não dá para verificar: " + "; ".join(faltam) + ".")
     return gcs
 
 

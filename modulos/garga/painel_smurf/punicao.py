@@ -25,7 +25,7 @@ MAX_PEDIDOS = 8
 TRAVA_DUPLO_CLIQUE_SEG = 15        # depois de aceitar uma execução, nenhuma outra entra por este tempo
 JA_PUNIDO_SEG = 30 * 60            # contas de uma punição aceita: nenhum pedido novo para elas por este tempo
 LEITURA_MAX_SEG = 5 * 60           # confirmar só com as contas envolvidas lidas há até 5 min
-CAMPOS_COMPARADOS = ("decisao", "steams", "modo", "main_id", "smurfs_ids", "nivel", "main_inativa")
+CAMPOS_COMPARADOS = ("decisao", "steams", "modo", "main_id", "smurfs_ids", "nivel", "main_inativa", "so_observacao")
 _STEAM = re.compile(r"\d{17}")
 
 
@@ -96,14 +96,23 @@ def montar_pedido(corpo, foto, niveis, nivel_padrao=None):
         if admin.get("banido") is True:
             raise ValueError(f"A conta {letra} já está banida.")
 
-    punir = decisao == "punir_principal"
+    # "Só observação": a smurf é banida e a principal recebe SÓ a observação (passou de 1 mês). Vale o mesmo modo do
+    # motor que "Sem punir a principal": nenhum cartão, ban ou alerta na principal.
+    so_obs, quer_inativa = corpo.get("so_observacao", False), corpo.get("principal_inativa", False)
+    if not isinstance(so_obs, bool) or not isinstance(quer_inativa, bool):
+        raise ValueError("Opções da principal inválidas.")
+    if so_obs and quer_inativa:
+        raise ValueError('Escolha só uma opção: "só observação" ou "principal inativa (vira alerta)".')
+    if so_obs and decisao != "punir_principal":
+        raise ValueError("Opções da principal inválidas.")
+    punir = decisao == "punir_principal" and not so_obs
     nivel = None
     if punir:
         validos = {str(v) for v, _ in niveis}
         nivel = str(corpo.get("nivel") or nivel_padrao or "")
         if nivel not in validos:
             raise ValueError("Escolha o nível de punição da principal.")
-    inativa = bool(corpo.get("principal_inativa")) if punir else False
+    inativa = quer_inativa if punir else False
     rotulo_nivel = dict((str(v), r) for v, r in niveis).get(nivel, "")
 
     avisos = []
@@ -116,7 +125,8 @@ def montar_pedido(corpo, foto, niveis, nivel_padrao=None):
             if punir:
                 acao = f"Punir: cartão {rotulo_nivel}" + (" (inativa: alerta)" if inativa else "")
             else:
-                acao = "Sem punição: só uma observação com o link das secundárias"
+                acao = ("Principal: só observação (sem punição, cartão ou alerta)" if so_obs
+                        else "Sem punição: só uma observação com o link das secundárias")
             papel = "principal"
         elif letra in smurfs:
             papel, acao = "smurf", "Banir (permaban automático)"
@@ -129,9 +139,10 @@ def montar_pedido(corpo, foto, niveis, nivel_padrao=None):
         "modo": "smurf" if punir else "smurf_sem_punicao",
         "main_id": steams[letras.index(principal)],
         "smurfs_ids": [steams[letras.index(x)] for x in smurfs],
-        "nivel": nivel, "main_inativa": inativa,
+        "nivel": nivel, "main_inativa": inativa, "so_observacao": so_obs,
     }
-    resumo = {"decisao": decisao, "titulo": "Punir a principal" if punir else "Sem punir a principal",
+    resumo = {"decisao": decisao, "titulo": ("Punir a principal" if punir else
+                                              "Principal: só observação" if so_obs else "Sem punir a principal"),
               "linhas": linhas, "avisos": avisos,
               "mensagem": "A ação é executada no site da GC e não pode ser desfeita." + (
                   ' Quando terminar com as smurfs banidas, o par é marcado "Sim" no EMAC e sai da lista.'

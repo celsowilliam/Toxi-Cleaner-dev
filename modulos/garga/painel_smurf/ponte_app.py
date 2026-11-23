@@ -44,12 +44,14 @@ class PonteApp:
     def executar(self, pedido):
         """Entrega o pedido ao app (assíncrono). Devolve (aceito, motivo)."""
         punir = pedido["modo"] == "smurf"
+        if punir and pedido.get("so_observacao"):      # contradição: na dúvida, nada é executado
+            return False, "Pedido inválido: a principal só recebe observação. Nada foi aplicado."
         cfg = {
             "modo": core.MODO_SMURF if punir else core.MODO_SMURF_SEM_PUNICAO,
             "admin_id": self.app._admin_id(),
             "prova": "",
             "nivel_punicao": pedido["nivel"] or str(self.app.cb_nivel.value or ""),
-            "main_inativa": bool(pedido["main_inativa"]),
+            "main_inativa": punir and bool(pedido["main_inativa"]),     # sem punir, nunca vira alerta
             "punir_principal": punir,
             "invisivel": bool(self.app.chk_invisivel.value),
             "main_id": pedido["main_id"],
