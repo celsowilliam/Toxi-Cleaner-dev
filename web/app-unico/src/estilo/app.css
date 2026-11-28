@@ -324,3 +324,26 @@ kbd {
 .botao.perigo-cheio { background: var(--perigo); border-color: var(--perigo); color: #fff; }
 .botao.perigo-cheio:hover:not(:disabled) { background: #ef6b63; border-color: #ef6b63; }
 .diag-linhas { display: flex; flex-direction: column; gap: 4px; font-family: var(--fonte-mono); font-size: 12.5px; color: var(--txt-2); }
+
+/* ------------------------------------------------------------------ Reports > Semana */
+.barra-busca select.campo { width: 180px; }
+.semana-detalhe { min-width: 0; }
+.semana-detalhe .faixa-erro { margin-bottom: 0; }
+.partida { border: 1px solid var(--borda); border-radius: var(--raio); padding: var(--e3) var(--e4); display: flex; flex-direction: column; gap: var(--e2); overflow-x: auto; }
+.partida h3 { margin: 0; font-size: var(--t-corpo); font-weight: 600; }
+.partida h3 small { font-weight: 400; }
+.partida-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--e3); }
+.semana-aviso { color: var(--aviso); font-size: var(--t-tabela); }
+.semana-veredito, .semana-final { display: flex; flex-direction: column; gap: var(--e2); font-size: var(--t-tabela); }
+.texto-cru { white-space: pre-wrap; overflow-wrap: anywhere; }
+.semana-provas { overflow-wrap: anywhere; user-select: all; color: var(--txt-2); }
+.decisao { display: inline-block; font-size: var(--t-pequeno); font-weight: 600; border-radius: 999px; padding: 1px var(--e2); margin-right: var(--e1); border: 1px solid var(--borda-forte); }
+.decisao.nada { color: var(--ok); border-color: var(--ok); }
+.decisao.alerta { color: #e3c341; border-color: #e3c341; }
+.decisao.cartao { color: #f0883e; border-color: #f0883e; }
+.decisao.forte { color: #f0663e; border-color: #f0663e; }
+.decisao.ban { color: var(--perigo); border-color: var(--perigo); }
+.semana-copia { display: flex; flex-direction: column; gap: var(--e1); color: var(--aviso); }
+.semana-copia textarea { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: var(--e2); font: inherit; }
+.resumo { display: flex; flex-direction: column; gap: var(--e3); font-size: var(--t-tabela); border-top: 1px solid var(--borda); padding-top: var(--e3); max-height: 420px; overflow-y: auto; }
+.resumo h4 { margin: 0 0 var(--e1); font-size: var(--t-tabela); }

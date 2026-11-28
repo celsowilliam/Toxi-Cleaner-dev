@@ -4,11 +4,13 @@ import type { Secao, Subsecao } from "./secoes";
 import TelaCaso from "./smurf/TelaCaso";
 import TelaComparar from "./smurf/TelaComparar";
 import TelaPares from "./smurf/TelaPares";
+import TelaSemana from "./reports/TelaSemana";
 import { TelaArquivos, TelaDemos, TelaDiagnostico } from "./ferramentas/Telas";
 import { TelaEquipe, TelaLimpezas, TelaMeuTrabalho, TelaPlacar, TelaReplay } from "./historico/Telas";
 
 // Telas que já existem (o resto mostra o que vem e em que passo). Tela pronta: as outras telas da seção viram abas.
 export const TELAS: Record<string, ComponentType> = { "smurf/pares": TelaPares, "smurf/caso": TelaCaso, "smurf/comparar": TelaComparar,
+  "reports/semana": TelaSemana,
   "historico/meu": TelaMeuTrabalho, "historico/equipe": TelaEquipe, "historico/placar": TelaPlacar,
   "historico/limpezas": TelaLimpezas, "historico/replay": TelaReplay,
   "ferramentas/arquivos": TelaArquivos, "ferramentas/demos": TelaDemos, "ferramentas/diagnostico": TelaDiagnostico };
