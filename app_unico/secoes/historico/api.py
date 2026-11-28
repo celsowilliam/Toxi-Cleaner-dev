@@ -13,6 +13,7 @@ o que deixa os testes com dados falsos e mantém o caminho real fora deste módu
 Regra de privacidade: a resposta só leva o que a tela mostra, e nada disso vai para log (só o tipo do erro).
 O KPI de "Revisão manual" do passo 3 NÃO está aqui: espera a decisão do Celso.
 """
+import json
 import logging
 import re
 from typing import Any, Callable, Dict, Optional
@@ -20,7 +21,7 @@ from typing import Any, Callable, Dict, Optional
 from app_unico.contrato import ErroDeRota
 from modulos.garga import historico_equipe
 from modulos.toxi import limpezas_por_dia
-from modulos.toxi.bot import estatisticas
+from modulos.toxi.bot import arquivo_reports, estatisticas
 from toxigarga_core.history.erros import ErroTemporario
 from toxigarga_core.history.leitura import SemPermissaoLeitura
 
@@ -39,6 +40,50 @@ _fontes: Dict[str, Optional[Callable[..., Any]]] = {
 }
 
 
+# ------------------------------------------------------------------ fontes reais (só leitura, dados locais do ToxiBot)
+def _config_local():
+    """config.json local (sem a busca na nuvem do Clássico, que espera a rede). Sem ele: 503 config_indisponivel."""
+    from modulos.toxi.caminhos import recurso
+    try:
+        with open(recurso("config.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        raise ErroDeRota(503, "config_indisponivel") from None
+
+
+def _base_gc_real():
+    return estatisticas.carregar(_config_local())
+
+
+def _itens_gc_real():
+    cfg = _config_local()
+    base = estatisticas.carregar(cfg)
+    return arquivo_reports.combinar(base.unicos, arquivo_reports.carregar(cfg))
+
+
+def _criar_leitor_real():
+    try:
+        return historico_equipe._criar_leitor_padrao()      # None se o PC não está conectado à equipe
+    except Exception as e:
+        log.warning("leitura da equipe indisponível (%s)", type(e).__name__)
+        return None
+
+
+def _criar_cliente_real():
+    try:
+        from toxigarga_core.history import conexao
+        return conexao.cliente_equipe()                      # None se não conectado
+    except Exception as e:
+        log.warning("placar da equipe indisponível (%s)", type(e).__name__)
+        return None
+
+
+_REAIS: Dict[str, Callable[..., Any]] = {
+    "base_gc": _base_gc_real, "itens_gc": _itens_gc_real,
+    "criar_leitor": _criar_leitor_real, "criar_cliente": _criar_cliente_real,
+}
+
+
 def definir_fontes(**fontes: Callable[..., Any]) -> None:
     """Liga as fontes reais (no servidor) ou falsas (nos testes). Chaves desconhecidas são recusadas."""
     for chave, valor in fontes.items():
@@ -48,7 +93,7 @@ def definir_fontes(**fontes: Callable[..., Any]) -> None:
 
 
 def _fonte(nome: str) -> Callable[..., Any]:
-    fn = _fontes.get(nome)
+    fn = _fontes.get(nome) or _REAIS.get(nome)     # sem fonte injetada, usa a real (dados locais)
     if fn is None:
         raise ErroDeRota(503, "fonte_indisponivel")
     return fn

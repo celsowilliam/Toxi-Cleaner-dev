@@ -45,7 +45,8 @@ def test_reports_gc_periodo_invalido_e_recusado():
     assert e.value.status == 400
 
 
-def test_sem_fonte_responde_503_e_nao_inventa_numero():
+def test_sem_fonte_responde_503_e_nao_inventa_numero(monkeypatch):
+    monkeypatch.setattr(api, "_REAIS", {k: None for k in api._REAIS})
     with pytest.raises(ErroDeRota) as e:
         api.reports_gc({"periodo": "mes"})
     assert (e.value.status, e.value.codigo) == (503, "fonte_indisponivel")
@@ -141,3 +142,35 @@ def test_a_seção_nao_chama_nenhuma_escrita_do_placar():
     import inspect
     fonte = inspect.getsource(api)
     assert "placar_registrar" not in fonte and "placar_corrigir" not in fonte and "placar_importar" not in fonte
+
+
+# ------------------------------------------------------------------ fontes reais (dados locais, sem escrever)
+def test_sem_fonte_injetada_usa_o_historico_local(monkeypatch):
+    monkeypatch.setattr(api, "_config_local", lambda: {"arquivo_log_csv": "logs/x.csv"})
+    monkeypatch.setattr(estatisticas, "carregar", lambda cfg: estatisticas.Base(unicos=[_report(1, "aprovados")]))
+    r = api.reports_gc({"periodo": "mes"})
+    assert r["kpis"]["total"] == 1
+
+
+def test_config_local_ausente_vira_503(monkeypatch):
+    from modulos.toxi import caminhos
+    monkeypatch.setattr(caminhos, "recurso", lambda nome: "/nao/existe/config.json")
+    with pytest.raises(ErroDeRota) as e:
+        api.reports_gc({"periodo": "mes"})
+    assert (e.value.status, e.value.codigo) == (503, "config_indisponivel")
+
+
+def test_equipe_sem_conexao_no_pc_responde_409(monkeypatch):
+    from modulos.garga import historico_equipe as he
+    monkeypatch.setattr(he, "_criar_leitor_padrao", lambda: None)
+    with pytest.raises(ErroDeRota) as e:
+        api.equipe({})
+    assert e.value.status == 409
+
+
+def test_placar_sem_conexao_no_pc_responde_409(monkeypatch):
+    from toxigarga_core.history import conexao
+    monkeypatch.setattr(conexao, "cliente_equipe", lambda *a, **k: None)
+    with pytest.raises(ErroDeRota) as e:
+        api.placar({"desde": "2026-11-01", "ate": "2026-11-10"})
+    assert e.value.status == 409
