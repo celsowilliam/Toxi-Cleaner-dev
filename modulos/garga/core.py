@@ -1287,10 +1287,14 @@ class GargaWorker(threading.Thread):
             self.fila.put(("pedir_login",))
 
             self.evento_login.clear()
+            from toxigarga_core.seguranca.login import ESPERA_LOGIN_S      # F3: o login é do staff, e a espera tem limite
+            fim_espera = time.monotonic() + ESPERA_LOGIN_S
             while True:
                 await pagina.wait_for_timeout(2000)
                 if pagina.is_closed():
                     raise NavegadorFechado()
+                if time.monotonic() >= fim_espera:
+                    raise RuntimeError("O login não foi feito em 10 minutos. A leitura foi cancelada.")
                 if self.evento_login.is_set():
                     self.evento_login.clear()
                     await self._trazer_janela(pagina)
