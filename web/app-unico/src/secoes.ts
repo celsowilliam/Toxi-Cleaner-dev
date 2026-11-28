@@ -83,12 +83,14 @@ export const SECOES: Secao[] = [
     id: "historico", titulo: "Histórico", icone: History,
     resumo: "O que foi feito: o seu trabalho, o da equipe, o placar e as limpezas por dia.",
     subs: [
-      { id: "meu", titulo: "Meu trabalho", passo: "Passo 3", apelidos: ["Quadro do time", "Registros"],
-        resumo: "O que você extraiu, analisou e decidiu." },
+      { id: "meu", titulo: "Meu trabalho", passo: "Passo 3", apelidos: ["Reports GC", "Estatísticas"],
+        resumo: "Os reports por período e o resultado de cada um." },
       { id: "equipe", titulo: "Equipe", passo: "Passo 3", resumo: "Quem baniu e quem puniu quem." },
       { id: "placar", titulo: "Placar", passo: "Passo 3", resumo: "O placar da equipe na nuvem." },
-      { id: "limpezas", titulo: "Limpezas por dia", passo: "Passo 3", apelidos: ["Histórico GC", "Reports GC"],
+      { id: "limpezas", titulo: "Limpezas por dia", passo: "Passo 3", apelidos: ["Histórico GC"],
         resumo: "Os reports de cada dia limpo e os motivos de invalidação." },
+      { id: "replay", titulo: "Replay", passo: "Passo 3", apelidos: ["Quadro do time", "Vereditos", "Histórico do Replay"],
+        resumo: "O quadro do time do Replay: quem extraiu, gerou e analisou, e as decisões de cada semana." },
     ],
   },
   {
