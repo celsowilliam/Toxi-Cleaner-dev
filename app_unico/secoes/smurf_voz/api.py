@@ -18,6 +18,7 @@ nunca a Steam solta. É pseudonimização, não anonimização: quem tiver o arq
 
 Dado de jogador: o ID da GC nunca sai nas respostas (só a letra). Log só com tipo de erro e códigos (regras E1 e E2).
 """
+import contextlib
 import hashlib
 import hmac
 import json
@@ -119,15 +120,20 @@ def _sal(backend, criar=False):
     except (OSError, ValueError):
         return None
     os.makedirs(backend.PASTA, exist_ok=True)
+    novo = secrets.token_hex(16)
+    temporario = f"{caminho}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
     try:
-        fd = os.open(caminho, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)           # exclusivo: duas aberturas não criam dois sais
-    except FileExistsError:
-        return _sal(backend, False)
+        with open(temporario, "w", encoding="ascii") as f:          # o conteúdo já está inteiro quando o arquivo "aparece"
+            f.write(novo)
+        try:
+            os.link(temporario, caminho)                            # atômico e exclusivo: só um criador ganha
+        except FileExistsError:
+            return _sal(backend, False)                             # outro criou antes: vale o dele (completo, nunca pela metade)
     except OSError:
         return None
-    novo = secrets.token_hex(16)
-    with os.fdopen(fd, "w", encoding="ascii") as f:
-        f.write(novo)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(temporario)
     return novo
 
 

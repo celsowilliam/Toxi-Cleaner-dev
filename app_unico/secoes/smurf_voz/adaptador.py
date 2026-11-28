@@ -112,6 +112,9 @@ def _sem_trocar_o_popen():
             subprocess.Popen.__init__ = original
 
 
+sem_trocar_o_popen = _sem_trocar_o_popen          # público: a seção ferramentas_replay carrega os módulos do Replay do mesmo jeito
+
+
 def _importar_replay():
     pasta = pasta_replay()
     arquivo = os.path.join(pasta, "smurf.py")

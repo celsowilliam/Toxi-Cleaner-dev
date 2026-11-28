@@ -537,7 +537,8 @@ def test_sal_criado_por_varias_threads_ao_mesmo_tempo_e_unico(falso):
     ts = [threading.Thread(target=criar) for _ in range(12)]
     [t.start() for t in ts]
     [t.join() for t in ts]
-    assert len(set(achados)) == 1 and achados[0]
+    assert len(set(achados)) == 1 and achados[0] and len(achados[0]) == 32          # ninguém leu o arquivo pela metade
+    assert [n for n in os.listdir(falso.PASTA) if n.endswith(".tmp")] == []          # sem sobra do arquivo temporário
 
 
 def test_sal_corrompido_falha_fechada_e_nao_e_refeito(falso):
