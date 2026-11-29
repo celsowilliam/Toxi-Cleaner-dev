@@ -145,11 +145,46 @@ def test_a_seção_nao_chama_nenhuma_escrita_do_placar():
 
 
 # ------------------------------------------------------------------ fontes reais (dados locais, sem escrever)
-def test_sem_fonte_injetada_usa_o_historico_local(monkeypatch):
-    monkeypatch.setattr(api, "_config_local", lambda: {"arquivo_log_csv": "logs/x.csv"})
+def test_sem_fonte_injetada_usa_o_historico_local(monkeypatch, tmp_path):
+    csv_falso = tmp_path / "x.csv"
+    csv_falso.write_text("timestamp,report_numero\n", encoding="utf-8")     # existe: a leitura real só segue se o CSV existe
+    monkeypatch.setattr(api, "_config_local", lambda: {"arquivo_log_csv": str(csv_falso)})
     monkeypatch.setattr(estatisticas, "carregar", lambda cfg: estatisticas.Base(unicos=[_report(1, "aprovados")]))
     r = api.reports_gc({"periodo": "mes"})
     assert r["kpis"]["total"] == 1
+
+
+@pytest.mark.parametrize("rota,params", [("reports_gc", {"periodo": "mes"}), ("limpezas_dias", {}),
+                                         ("limpezas_dias", {"data": "10/11/2026"})])
+def test_fonte_que_nao_leu_e_503_e_nunca_zero(rota, params):
+    """Não lido (None) ou erro na fonte = 503 nao_consegui_ler. Antes, `or []` virava 'nenhuma limpeza' (zero falso)."""
+    def nao_leu():
+        return None
+
+    def erro():
+        raise OSError("disco ilegível")
+    for falha in (nao_leu, erro):
+        api.definir_fontes(base_gc=falha, itens_gc=falha)
+        with pytest.raises(ErroDeRota) as e:
+            getattr(api, rota)(params)
+        assert (e.value.status, e.value.codigo) == (503, "nao_consegui_ler")
+
+
+def test_vazio_de_verdade_continua_vazio_e_com_200():
+    api.definir_fontes(base_gc=lambda: estatisticas.Base(unicos=[]), itens_gc=lambda: [])
+    assert api.reports_gc({"periodo": "mes"})["kpis"]["total"] == 0
+    assert api.limpezas_dias({})["dias"] == []
+    assert api.limpezas_dias({"data": "10/11/2026"})["reports"] == []
+
+
+def test_csv_ausente_nao_vira_zero_e_nao_cria_arquivo(monkeypatch, tmp_path):
+    """estatisticas.carregar criaria o CSV (garantir_arquivo) e mostraria zero: a leitura real tem de responder 503."""
+    monkeypatch.setattr(api, "_config_local", lambda: {"arquivo_log_csv": str(tmp_path / "logs" / "x.csv")})
+    for chamada in (lambda: api.reports_gc({"periodo": "mes"}), lambda: api.limpezas_dias({})):
+        with pytest.raises(ErroDeRota) as e:
+            chamada()
+        assert (e.value.status, e.value.codigo) == (503, "nao_consegui_ler")
+    assert not (tmp_path / "logs").exists()
 
 
 def test_config_local_ausente_vira_503(monkeypatch):

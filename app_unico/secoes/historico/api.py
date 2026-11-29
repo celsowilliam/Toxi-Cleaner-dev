@@ -15,6 +15,7 @@ O KPI de "Revisão manual" do passo 3 NÃO está aqui: espera a decisão do Cels
 """
 import json
 import logging
+import os
 import re
 from typing import Any, Callable, Dict, Optional
 
@@ -51,14 +52,55 @@ def _config_local():
         raise ErroDeRota(503, "config_indisponivel") from None
 
 
+def _csv_lido(cfg):
+    """CSV de histórico que existe e abre. Ausente ou ilegível = não lido (503), nunca lista vazia. Não cria o arquivo:
+    `estatisticas.carregar` criaria (storage.garantir_arquivo), então a checagem vem antes."""
+    from modulos.toxi import caminhos
+    caminho = os.path.join(caminhos.raiz_dados(), cfg["arquivo_log_csv"])
+    if not os.path.isfile(caminho):
+        raise ErroDeRota(503, "nao_consegui_ler")
+    try:
+        with open(caminho, "rb"):
+            pass
+    except OSError:
+        raise ErroDeRota(503, "nao_consegui_ler") from None
+    return estatisticas.carregar(cfg)
+
+
 def _base_gc_real():
-    return estatisticas.carregar(_config_local())
+    return _csv_lido(_config_local())
 
 
 def _itens_gc_real():
+    from modulos.toxi import caminhos
     cfg = _config_local()
-    base = estatisticas.carregar(cfg)
-    return arquivo_reports.combinar(base.unicos, arquivo_reports.carregar(cfg))
+    base = _csv_lido(cfg)
+    csv_path = os.path.join(caminhos.raiz_dados(), cfg["arquivo_log_csv"])
+    arquivo = os.path.join(os.path.dirname(csv_path), arquivo_reports.NOME_ARQUIVO)
+    arquivados = {}
+    if os.path.isfile(arquivo):                           # ausente = nenhum report arquivado (válido)
+        try:
+            with open(arquivo, "rb"):
+                pass
+        except OSError:
+            raise ErroDeRota(503, "nao_consegui_ler") from None
+        arquivados = arquivo_reports.carregar(cfg)
+    return arquivo_reports.combinar(base.unicos, arquivados)
+
+
+def _lido(fonte, nome):
+    """Resultado de uma fonte, ou 503 `nao_consegui_ler` se ela falhou ou não devolveu nada. Vazio de verdade (lista ou
+    Base sem reports) passa como está: o zero só aparece quando a leitura deu certo."""
+    try:
+        dado = fonte()
+    except ErroDeRota:
+        raise
+    except Exception as e:                                # E2: só o tipo
+        log.warning("leitura de %s falhou (%s)", nome, type(e).__name__)
+        raise ErroDeRota(503, "nao_consegui_ler") from None
+    if dado is None:
+        raise ErroDeRota(503, "nao_consegui_ler")
+    return dado
 
 
 def _criar_leitor_real():
@@ -105,7 +147,7 @@ def reports_gc(params: dict) -> dict:
     if periodo not in _PERIODOS:
         raise ErroDeRota(400, "periodo_invalido")
     grupos = [g for g, _r, _d in estatisticas.GRUPOS]
-    base = _fonte("base_gc")()
+    base = _lido(_fonte("base_gc"), "base_gc")
     serie = estatisticas.serie_periodo(base.unicos, periodo)
     resumo = estatisticas.resumo_serie(serie, set(grupos))
     return {
@@ -118,7 +160,7 @@ def reports_gc(params: dict) -> dict:
 
 # ------------------------------------------------------------------ Limpezas por dia
 def limpezas_dias(params: dict) -> dict:
-    itens = _fonte("itens_gc")() or []
+    itens = _lido(_fonte("itens_gc"), "itens_gc")
     data = params.get("data")
     if data is None:
         return {"dias": [{"data": d, "quantidade": n} for d, n in limpezas_por_dia.dias(itens)]}
