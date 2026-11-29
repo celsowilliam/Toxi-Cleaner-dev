@@ -44,7 +44,8 @@ _ID_ARQUIVO = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 class Servidor:
     def __init__(self, porta: int, registro: Registro, tokens: Tokens, indice: Optional[IndiceArquivos] = None,
                  pasta_estatico: str = config.PASTA_ESTATICO, pasta_placeholder: str = config.PASTA_PLACEHOLDER,
-                 tempo_socket_s: float = config.TEMPO_SOCKET_S):
+                 tempo_socket_s: float = config.TEMPO_SOCKET_S, fluxo=None):
+        self.fluxo = fluxo                                      # passo 8 (acoes_fluxo.Fluxo); None = nenhuma ação existe
         self.porta = int(porta)
         self.tempo_socket_s = float(tempo_socket_s)
         self.registro, self.tokens, self.indice = registro, tokens, indice
@@ -238,10 +239,16 @@ class _Manipulador(BaseHTTPRequestHandler):
         if corpo is None:
             return
 
-        if secao == "acao" and nome in ("preparar", "confirmar"):         # reservadas para o passo 8
-            if self._exigir("ler" if nome == "preparar" else "acao", rota) is None:
+        if secao == "acao" and nome in ("preparar", "confirmar"):         # passo 8
+            dados = self._exigir("ler" if nome == "preparar" else "acao", rota)
+            if dados is None:
                 return
-            return self._erro(501, "acao_real_desligada", rota)
+            fluxo = self.app.fluxo
+            if not config.ACOES_REAIS_LIGADAS or fluxo is None:
+                return self._erro(501, "acao_real_desligada", rota)
+            if nome == "preparar":
+                return self._responder(rota, lambda: fluxo.preparar(corpo))
+            return self._responder(rota, lambda: fluxo.confirmar(corpo, dados.get("pedido")))
 
         achada = self.app.registro.buscar(secao, nome)
         if achada is None:
@@ -255,8 +262,11 @@ class _Manipulador(BaseHTTPRequestHandler):
             return self._erro(501, "acao_real_desligada", rota)           # a função NÃO é chamada (passo 8)
         if self._exigir("ler", rota) is None:
             return
+        self._responder(rota, lambda: self._com_url_de_arquivo_se_dict(funcao(corpo)))
+
+    def _responder(self, rota: str, chamar) -> None:
         try:
-            resposta = funcao(corpo)
+            resposta = chamar()
         except ErroDeRota as e:
             return self._erro(e.status, e.codigo, rota)
         except Exception as e:                                            # E2
@@ -265,7 +275,10 @@ class _Manipulador(BaseHTTPRequestHandler):
         if not isinstance(resposta, dict):
             log.warning("rota %s devolveu %s", rota, type(resposta).__name__)
             return self._erro(500, "erro_interno", rota)
-        self._json(200, self._com_url_de_arquivo(resposta), rota)
+        self._json(200, resposta, rota)
+
+    def _com_url_de_arquivo_se_dict(self, resposta):
+        return self._com_url_de_arquivo(resposta) if isinstance(resposta, dict) else resposta
 
     def _com_url_de_arquivo(self, resposta: dict) -> dict:
         """Uma rota que registrou um arquivo no índice devolve `{"arquivo": <id>, "caso": <caso>}`; o servidor acrescenta `url`

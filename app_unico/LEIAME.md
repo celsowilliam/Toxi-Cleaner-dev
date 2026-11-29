@@ -50,6 +50,21 @@ Regras do contrato:
 10. **Logs**: use `logging.getLogger("app_unico.<secao>")`. O filtro apaga Steam64, e-mail, IP, UUID e token, mas **não escreva** ID de jogador, Steam, nick, voz, IP, e-mail, HWID, nome de PC, token, cookie nem chave: pode número do caso, tipo do erro e código curto (regra E).
 11. **Testes**: chame a função direto (`pares({...})`) e, se quiser, registre em `Registro().adicionar("smurf", ler=ROTAS_LER)` e fale com o servidor de teste (`tests/app_unico/conftest.py` tem `app`, `pedir`, `sessao`).
 
+## Passo 8a: preparar e confirmar (`acoes_fluxo.py`), TUDO DESLIGADO
+
+Três portas fechadas: `config.ACOES_REAIS_LIGADAS = False`, todo tipo é do Clássico em `toxigarga_core/acoes/donos.py` e o app sobe sem fluxo (nenhum `Caminho` registrado; só os testes registram, com executor falso). As rotas respondem 501.
+
+Corpo: `preparar` `{tipo, caso, decisao, letras}`; `confirmar` os mesmos mais `confirmacao`. `caso` é opaco (`c_...`), criado pelo Python; letras A a F; campo a mais é 400. Códigos: 400 entrada; 403 `pedido_diferente`; 401 `pedido_vencido`; 409 `aguarde_15s`, `outra_acao_em_andamento`, `sem_ficha`, `ficha_mudou`, `ficha_velha`, `conta_punida_ha_pouco`, `alvo_nao_conferido`, `nada_aplicado`; 502 `resultado_incerto`; 503 `registro_indisponivel`. Já registrada: 200 `{executada: false, estado, hora}`.
+
+**Antes de ligar qualquer tipo (8c, com revisão do Cyber):**
+- o Clássico daquele tipo passar a consultar `donos.quem_aplica` e recusar (hoje não consulta);
+- `conferir_alvo` real de cada caminho, com teste do 186184;
+- chave `alt:` do registro sem validade bloqueia repunição legítima depois de desban: precisa de identificador por caso ou validade;
+- os 30 min por conta ficam só em memória (reabrir o app esquece; o registro ainda barra o mesmo report com as mesmas contas);
+- processo morto no meio: o registro mostra `em_andamento` por 10 min e só depois `incerto` (nos dois, recusa); falta a tela de `resolver_incerto`;
+- o sal do registro não é recriado com ações gravadas (falha fechada, `registro_indisponivel`);
+- seções de leitura já importam `modulos.garga.core` (Scanner) e `painel_smurf.servidor` (Smurf); o teste estático proíbe os executores nos imports diretos, não nos indiretos.
+
 ## Segurança (resumo; o texto completo é `REGRAS_SEGURANCA_APP.md`)
 
 - Host exato `127.0.0.1:<porta>` (421); Origin exato nos POST (403); só JSON até 64 KB (415, 411, 413); sem CORS (OPTIONS 405); CSP `'self'` e `no-store`.
