@@ -23,7 +23,7 @@ from app_unico.contrato import ErroDeRota
 from modulos.garga import historico_equipe
 from modulos.toxi import limpezas_por_dia
 from modulos.toxi.bot import arquivo_reports, estatisticas
-from toxigarga_core.history.erros import ErroTemporario
+from toxigarga_core.history.equipe import LimiteExcedido
 from toxigarga_core.history.leitura import SemPermissaoLeitura
 
 log = logging.getLogger("app_unico.historico")
@@ -173,6 +173,21 @@ def limpezas_dias(params: dict) -> dict:
     return {"data": data, "reports": saida}
 
 
+def _ler_nuvem(chamar: Callable[[], Any]) -> Any:
+    """Toda falha da leitura na nuvem vira 503 com código certo. Sem rede, timeout, 5xx ou resposta estranha é
+    `nao_consegui_ler`; só o limite de leituras do servidor é `limite_de_leituras`; código recusado é 403.
+    Só o tipo do erro é logado (nada de URL, chave, código nem texto da resposta)."""
+    try:
+        return chamar()
+    except SemPermissaoLeitura:
+        raise ErroDeRota(403, "codigo_recusado") from None
+    except LimiteExcedido:
+        raise ErroDeRota(503, "limite_de_leituras") from None
+    except Exception as e:                                # E2: sem rede, timeout, HTTP, resposta quebrada...
+        log.warning("leitura da nuvem falhou (%s)", type(e).__name__)
+        raise ErroDeRota(503, "nao_consegui_ler") from None
+
+
 # ------------------------------------------------------------------ Equipe (leitura)
 def equipe(params: dict) -> dict:
     acao = str(params.get("acao") or "todos")
@@ -187,12 +202,7 @@ def equipe(params: dict) -> dict:
     leitor = _fonte("criar_leitor")()
     if leitor is None:
         raise ErroDeRota(409, "equipe_nao_conectada")
-    try:
-        registros = leitor.listar(limite=limite)
-    except SemPermissaoLeitura:
-        raise ErroDeRota(403, "codigo_recusado") from None
-    except ErroTemporario:
-        raise ErroDeRota(503, "limite_de_leituras") from None
+    registros = _ler_nuvem(lambda: leitor.listar(limite=limite))
     busca = str(params.get("busca") or "")
     saida = []
     for registro, d in historico_equipe.filtrar(registros, busca=busca, acao=acao):
@@ -208,12 +218,7 @@ def placar(params: dict) -> dict:
     cliente = _fonte("criar_cliente")()
     if cliente is None:
         raise ErroDeRota(409, "equipe_nao_conectada")
-    try:
-        linhas = cliente.placar_ler(desde, ate)
-    except SemPermissaoLeitura:
-        raise ErroDeRota(403, "codigo_recusado") from None
-    except ErroTemporario:
-        raise ErroDeRota(503, "limite_de_leituras") from None
+    linhas = _ler_nuvem(lambda: cliente.placar_ler(desde, ate))
     return {"desde": desde, "ate": ate, "linhas": [l for l in linhas if isinstance(l, dict)]}
 
 

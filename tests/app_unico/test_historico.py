@@ -209,3 +209,67 @@ def test_placar_sem_conexao_no_pc_responde_409(monkeypatch):
     with pytest.raises(ErroDeRota) as e:
         api.placar({"desde": "2026-11-01", "ate": "2026-11-10"})
     assert e.value.status == 409
+
+
+# ------------------------------------------------------------------ falhas da nuvem viram 503 com código certo
+import socket                                              # noqa: E402
+import logging                                             # noqa: E402
+
+from toxigarga_core.history.equipe import LimiteExcedido   # noqa: E402
+from toxigarga_core.history.erros import ErroTemporario, ErroPermanente  # noqa: E402
+
+
+class _Cliente503:
+    def __init__(self, erro):
+        self.erro = erro
+
+    def placar_ler(self, desde, ate, gcid=None):
+        raise self.erro
+
+
+def _chamar_e_ver(fn):
+    with pytest.raises(ErroDeRota) as e:
+        fn()
+    return e.value.status, e.value.codigo
+
+
+@pytest.mark.parametrize("erro", [OSError("sem rede"), RuntimeError("socket"), ErroTemporario("rede indisponivel"),
+                                  ErroPermanente("HTTP 404"), ConnectionResetError("caiu")])
+def test_equipe_falha_de_rede_ou_qualquer_erro_e_nao_consegui_ler(erro):
+    api.definir_fontes(criar_leitor=lambda: _Leitor(erro=erro))
+    assert _chamar_e_ver(lambda: api.equipe({})) == (503, "nao_consegui_ler")
+
+
+@pytest.mark.parametrize("erro", [OSError("sem rede"), RuntimeError("socket"), ErroTemporario("rede indisponivel"),
+                                  ErroPermanente("HTTP 500")])
+def test_placar_falha_de_rede_ou_qualquer_erro_e_nao_consegui_ler(erro):
+    api.definir_fontes(criar_cliente=lambda: _Cliente503(erro))
+    assert _chamar_e_ver(lambda: api.placar({"desde": "2026-11-01", "ate": "2026-11-10"})) == (503, "nao_consegui_ler")
+
+
+def test_limite_de_leituras_continua_limite_de_leituras_nas_duas_rotas():
+    api.definir_fontes(criar_leitor=lambda: _Leitor(erro=LimiteExcedido("limite_excedido")),
+                       criar_cliente=lambda: _Cliente503(LimiteExcedido("limite_excedido")))
+    assert _chamar_e_ver(lambda: api.equipe({})) == (503, "limite_de_leituras")
+    assert _chamar_e_ver(lambda: api.placar({"desde": "2026-11-01", "ate": "2026-11-10"})) == (503, "limite_de_leituras")
+
+
+def test_sem_rede_de_verdade_porta_fechada_no_pc_vira_nao_consegui_ler(caplog):
+    """Sem internet: o transporte real (urllib) tenta uma porta local FECHADA. Nada chama a nuvem."""
+    from toxigarga_core.history import LeitorHistorico, nuvem
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        porta = s.getsockname()[1]                         # porta livre e fechada ao sair do bloco
+    url_fechada = f"http://127.0.0.1:{porta}/rest/v1/"
+
+    def transporte(metodo, _url, cab, corpo, timeout):
+        return nuvem.transporte_urllib(metodo, url_fechada, cab, corpo, 2)
+
+    leitor = LeitorHistorico("https://exemplo.invalid/rest/v1/", "CHAVE-FALSA-123", "CODIGO-FALSO-456",
+                             transporte=transporte, timeout=2)
+    api.definir_fontes(criar_leitor=lambda: leitor)
+    caplog.set_level(logging.WARNING, logger="app_unico.historico")
+    assert _chamar_e_ver(lambda: api.equipe({})) == (503, "nao_consegui_ler")
+    texto = " ".join(r.getMessage() for r in caplog.records)
+    assert "ErroTemporario" in texto
+    assert "CHAVE-FALSA" not in texto and "CODIGO-FALSO" not in texto and "127.0.0.1" not in texto
