@@ -37,7 +37,7 @@ function Semanas({ api }: { api: Api }) {
   const [aberto, setAberto] = useState<{ semana: string; id: string } | null>(null);
   const semanas = useLeituraDaChave(() => api.semanas(), `semanas|${vez}`);
   const todas = semanas.dados?.semanas ?? [];
-  // a última da planilha é a mais nova (o clássico abre nela)
+  // como o clássico: lista na ordem da resposta e, sem escolha do staff, abre a última
   const semana: Semana | undefined = todas.find((s) => s.nome === escolha) ?? todas[todas.length - 1];
   const chave = semana ? `${semana.nome}|${vez}` : null;
   const linhas = useLeituraDaChave(() => api.linhas(semana!.nome), chave);
@@ -55,7 +55,7 @@ function Semanas({ api }: { api: Api }) {
       <div className="barra-busca">
         <label>Semana
           <select className="campo" value={semana.nome} onChange={(e) => { setEscolha(e.target.value); setAberto(null); }}>
-            {[...todas].reverse().map((s) => <option key={s.nome} value={s.nome}>{s.nome}</option>)}
+            {todas.map((s) => <option key={s.nome} value={s.nome}>{s.nome}</option>)}
           </select>
         </label>
         {semana.situacao === "extraida" && <span className="selo">Falta gravar na planilha</span>}
@@ -77,7 +77,7 @@ function Semanas({ api }: { api: Api }) {
                   <button key={j.id_gc} role="option" aria-selected={jogador?.id_gc === j.id_gc}
                           className={jogador?.id_gc === j.id_gc ? "item atual" : "item"} onClick={() => setAberto({ semana: semana.nome, id: j.id_gc })}>
                     <span className="item-titulo">Nº {j.num} · {estadoDoJogador(j)}</span>
-                    <span className="item-passo">{j.total} {j.total === 1 ? "report" : "reports"} ·{j.partidas.length} {j.partidas.length === 1 ? "partida" : "partidas"}</span>
+                    <span className="item-passo">{j.total} {j.total === 1 ? "report" : "reports"} · {j.partidas.length} {j.partidas.length === 1 ? "partida" : "partidas"}</span>
                   </button>
                 ))}
             </div>

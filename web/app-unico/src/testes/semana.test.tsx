@@ -322,3 +322,54 @@ describe("Replay GC > Semana: Ver resumo", () => {
     expect(screen.queryByRole("button", { name: "Ver resumo" })).toBeNull();
   });
 });
+
+describe("Replay GC > Semana: ordem e semana aberta como no clássico", () => {
+  // ordem em que a planilha devolve: não é a numérica
+  const NOMES = ["Semana 19", "Semana 2", "Semana 9", "Semana 16"];
+  const emOrdem = (nomes: () => string[]) => rotas({
+    semanas: () => ({ ok: true, semanas: nomes().map((n) => semana(n)) }),
+    linhas: (p) => ({ ok: true, semana: p.semana, jogadores: [jogador("111", `Nick ${p.semana}`, [partida()])] }),
+  });
+  const caixa = () => screen.getByRole("combobox") as HTMLSelectElement;
+
+  it("lista sem reordenar e abre a última", async () => {
+    const { cliente, chamadas } = falso(emOrdem(() => NOMES));
+    abrirTela(cliente);
+    await screen.findByRole("option", { name: /Nº 1/ });
+    expect([...caixa().options].map((o) => o.value)).toEqual(NOMES);
+    expect(caixa().value).toBe("Semana 16");
+    expect(chamadas.filter((c) => c[0] !== "semanas").map((c) => c[1].semana)).toEqual(["Semana 16", "Semana 16"]);
+  });
+
+  it("Atualizar mantém a escolha do staff, mesmo com semana nova no fim", async () => {
+    let nomes = NOMES;
+    abrirTela(falso(emOrdem(() => nomes)).cliente);
+    await screen.findByRole("option", { name: /Nº 1/ });
+    fireEvent.change(caixa(), { target: { value: "Semana 2" } });
+    await screen.findByRole("option", { name: /Nº 1/ });
+    nomes = [...NOMES, "Semana 20"];
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await screen.findByRole("option", { name: "Semana 20" });
+    expect(caixa().value).toBe("Semana 2");
+    expect(within(await abrirJogador()).getByRole("heading", { name: "Nick Semana 2" })).toBeTruthy();
+  });
+
+  it("se a semana escolhida sumir, abre a última e o jogador dela não passa para a outra", async () => {
+    let nomes = NOMES;
+    abrirTela(falso(emOrdem(() => nomes)).cliente);
+    await screen.findByRole("option", { name: /Nº 1/ });
+    fireEvent.change(caixa(), { target: { value: "Semana 2" } });
+    await abrirJogador();
+    nomes = NOMES.filter((n) => n !== "Semana 2");
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await screen.findByText("Escolha um jogador.");
+    expect(caixa().value).toBe("Semana 16");
+    expect(screen.queryByText(/Nick Semana/)).toBeNull();
+  });
+
+  it("o item da lista separa reports e partidas", async () => {
+    abrirTela(falso(rotas()).cliente);
+    const item = await screen.findByRole("option", { name: /Nº 1/ });
+    expect(item.querySelector(".item-passo")!.textContent).toBe("3 reports · 1 partida");
+  });
+});
