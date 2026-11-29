@@ -306,7 +306,8 @@ class GargaApp:
         self.linhas_tox = []
         self._modo_execucao = MODO_SMURF
         self._enforcer = None
-        self._trava_inicio = threading.Lock()      # duplo clique em Banir: um só GargaEnforcer
+        self._trava_inicio = threading.Lock()      # duplo clique em Executar: um só GargaEnforcer
+        self._pedido_confirmacao = None            # confirmação aberta que ainda pode executar
         self._alertas_feitos = []
 
         self._handlers = {
@@ -1423,21 +1424,17 @@ class GargaApp:
         return base, resumo
 
     def _on_banir(self, e=None):
-        # um clique de cada vez (a trava cobre o intervalo até o robô estar vivo) e nunca com outra punição rodando
-        if not self._trava_inicio.acquire(blocking=False):
+        # nada é executado daqui: só abre a confirmação, e nunca com outra punição rodando
+        if self.ocupado_enforcement():
+            self._toast("Já tem uma punição rodando. Espere terminar.", "warning")
             return
-        try:
-            if self.ocupado_enforcement():
-                self._toast("Já tem uma punição rodando. Espere terminar.", "warning")
-                return
-            resultado = self._ler_config_banimento()
-            if resultado is not None:
-                cfg, resumo = resultado
-                self._iniciar_enforcement(cfg)      # sem confirmação extra: o painel de execução mostra o que aconteceu
-        finally:
-            self._trava_inicio.release()
+        resultado = self._ler_config_banimento()
+        if resultado is not None:
+            cfg, resumo = resultado
+            self._confirmar_execucao(cfg, resumo)
 
     def _confirmar_execucao(self, cfg, resumo):
+        pedido = self._pedido_confirmacao = object()     # só a confirmação mais nova vale, e uma vez só
         linhas = [ft.Text(linha, size=12) for linha in resumo]
         if cfg["prova"]:
             linhas.append(ft.Text(f"Prova: {cfg['prova']}", size=12, color=C.WHITE54))
@@ -1453,8 +1450,20 @@ class GargaApp:
             self.page.update()
 
         def executar(e):
-            self.page.close(dlg)
-            self._iniciar_enforcement(cfg)
+            # um clique de cada vez (a trava cobre o intervalo até o robô estar vivo) e nunca com outra punição rodando
+            if not self._trava_inicio.acquire(blocking=False):
+                return
+            try:
+                self.page.close(dlg)
+                if self._pedido_confirmacao is not pedido:       # já executada, ou há uma confirmação mais nova
+                    return
+                self._pedido_confirmacao = None
+                if self.ocupado_enforcement():
+                    self._toast("Já tem uma punição rodando. Espere terminar.", "warning")
+                    return
+                self._iniciar_enforcement(cfg)
+            finally:
+                self._trava_inicio.release()
 
         ciente.on_change = ao_marcar
         btn_ok.on_click = executar
