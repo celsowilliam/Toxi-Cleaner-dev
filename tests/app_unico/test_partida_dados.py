@@ -529,3 +529,10 @@ def test_lista_de_partidas_sem_dado_de_jogador(origem, banco, monkeypatch):
     texto = json.dumps(lista, ensure_ascii=False)
     for p in ("Jogador", "Reporter", "frase falsa", '"111"', '"222"', '"333"', "exemplo.test"):
         assert p not in texto
+
+
+def test_pasta_so_com_cache_nao_e_item_pulado_mas_replay_sem_info_e(origem, banco):
+    os.makedirs(os.path.join(origem, "dados", "replay_7000001", "cache"))        # nunca gerada
+    _grava(os.path.join(origem, "dados", "replay_7000002", "data.js"), "window.DADOS = {};")
+    partidas = importador.importar(origem, banco)["tipos"]["partidas"]
+    assert partidas["sem_replay"] == 1 and partidas["pulados"] == {"sem_info": 1}

@@ -375,7 +375,10 @@ def _importa_partidas(con, pastas, rel, dia):
             continue
         info, motivo = _le_json(os.path.join(pasta, "info.json"))
         if motivo == "ausente":                  # pasta sem info.json: não há o que ler (a pasta continua existindo)
-            rel.pula("partidas", motivo)
+            if os.path.exists(os.path.join(pasta, "data.js")):
+                rel.pula("partidas", "sem_info")         # há replay e ele ficou de fora do app: isso é falta
+            else:
+                rel.conta("partidas", "sem_replay")      # só cache do Replay (nunca gerada): esperado, não é "pulado"
             continue
         if motivo or not isinstance(info, dict):
             rel.pula_arquivo("partidas", motivo or "formato")
