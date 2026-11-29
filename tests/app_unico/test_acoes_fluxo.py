@@ -952,3 +952,22 @@ def test_caminho_sem_campos_recusa_ate_dados_vazio_e_report_nada(mundo):
     recusa("dados_invalidos", lambda: mundo.fluxo.preparar({**mundo.corpo(), "dados": {}}))
     with pytest.raises(ValueError):
         mundo.novo(decisoes_report=("nada",))
+
+
+@pytest.mark.parametrize("lidas,ok", [(["100", "100"], True), (["99", "100"], False), (["100", "99"], False),
+                                      ([None, "100"], False), ([100, 100], False), ([TimeoutError(), "100"], False)])
+def test_resultado_conferido_pelo_numero_na_pagina_do_executor(mundo, lidas, ok):
+    fila = list(lidas)
+
+    def ler():
+        v = fila.pop(0)
+        if isinstance(v, Exception):
+            raise v
+        return v
+
+    f = _toxi(mundo, lambda p, g: g.gravar_report(lambda: mundo.clicar(p, "report"), lambda: None, ler))
+    if ok:
+        assert _ir(mundo, f, "invalido")["executada"] and fila == []
+    else:
+        recusa("resultado_incerto", lambda: _ir(mundo, f, "invalido"))
+        assert len(mundo.cliques) == (1 if lidas[0] == "100" else 0)

@@ -153,14 +153,23 @@ class Guarda:
                               lambda: _conta_provada(self._caminho, self._pedido, letra),
                               lambda: self._faltam.discard(letra), clicar, assentar)
 
-    def gravar_report(self, clicar: Callable[[], object], assentar: Callable[[], object]):
-        """Só depois de todas as letras: com falha antes, o Resultado não é gravado."""
+    def gravar_report(self, clicar: Callable[[], object], assentar: Callable[[], object],
+                      ler_numero: Optional[Callable[[], object]] = None):
+        """Só depois de todas as letras: com falha antes, o Resultado não é gravado. `ler_numero` lê o "ANALISANDO REPORT
+        ID" na página do executor (o navegador já é dele; as letras foram provadas uma a uma). Sem ele, vale `ler_alvo`."""
         def marcar():
             self._falta_report = False
 
-        return self._gravacao(self._falta_report and not self._faltam,
-                              lambda: _provado(self._caminho, self._pedido, tuple(self._pedido.contas)),
-                              marcar, clicar, assentar)
+        def provar() -> bool:
+            if ler_numero is None:
+                return _provado(self._caminho, self._pedido, tuple(self._pedido.contas))
+            try:
+                return ler_numero() == self._pedido.report
+            except Exception as erro:
+                log.warning("conferência do report falhou (%s)", type(erro).__name__)
+                return False
+
+        return self._gravacao(self._falta_report and not self._faltam, provar, marcar, clicar, assentar)
 
     @property
     def completa(self) -> bool:

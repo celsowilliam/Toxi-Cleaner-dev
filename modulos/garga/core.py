@@ -871,6 +871,30 @@ def _clicar(locator):
         locator.evaluate("node => node.click()")
 
 
+def _clicar_gravando(locator):
+    """Clique que grava com a porta ligada: dispara UMA vez só. `_clicar` repete pelo JS quando o clique falha, e um clique
+    que falhou depois de disparar gravaria duas vezes. Aqui o ensaio (`trial`, não clica) escolhe o caminho antes."""
+    _checar_controle(locator)
+    try:
+        locator.click(trial=True, timeout=1200)
+    except Exception:
+        locator.evaluate("node => node.click()")     # coberto/escondido: o clique de verdade nem foi tentado
+        return
+    locator.click(timeout=1200)
+
+
+def _id_do_perfil_aberto(pagina):
+    """ID do jogador que a URL ABERTA AGORA mostra (perfil público ou admin da GC), ou None."""
+    try:
+        url = urlsplit(str(pagina.url))
+    except Exception:
+        return None
+    if url.hostname not in (urlsplit(GC_BASE).hostname, urlsplit(GC_LINK_PUBLICO).hostname):
+        return None
+    m = re.fullmatch(r"/(?:player|admins/membros/view)/([0-9]+)/?", url.path)
+    return m.group(1) if m else None
+
+
 def _parar(pagina):
     try:
         pagina.evaluate("window.stop();")
@@ -1156,7 +1180,7 @@ def _abrir_punicoes(pagina):
     _esperar_campo(pagina, "select#reasonId")
 
 
-def _submeter_punicao(pagina):
+def _preparar_submit(pagina):
     btn = pagina.locator("button.addPunishment").first
     try:
         pagina.evaluate(JS_REMOVER_SOBREPOSICOES)
@@ -1164,6 +1188,11 @@ def _submeter_punicao(pagina):
         pagina.wait_for_timeout(150)
     except Exception:
         pass
+    return btn
+
+
+def _submeter_punicao(pagina):
+    btn = _preparar_submit(pagina)
     _clicar(btn)
     pagina.wait_for_timeout(2000)
     _parar(pagina)
@@ -1607,12 +1636,22 @@ def escolher_opcao_resultado(opcoes, desejada):
     return prefixo[0] if len(prefixo) == 1 else None
 
 
+class PortaParou(Exception):
+    """A porta de gravação recusou ou falhou: o motor para, sem mais cliques e sem repetir."""
+
+
+MODOS_COM_PORTA = (MODO_TOXICIDADE, MODO_ALERTA, MODO_RESULTADO)     # ver PORTA_8C.md
+
+
 class GargaEnforcer(threading.Thread):
     def __init__(self, modo, main_id, smurfs_ids, obs_principal, obs_smurfs, admin_id,
                  nivel_punicao, main_inativa, fila_eventos, evento_login, invisivel,
                  nivel_por_alvo=None, toxicidade=None, prova="", punir_principal=True, contexto=None,
-                 resultado_final=None):
+                 resultado_final=None, porta=None):
+        if porta is not None and modo not in MODOS_COM_PORTA:     # os outros modos têm cliques que não passam por ela
+            raise ValueError(f"O modo «{modo}» não grava pela porta")
         super().__init__(daemon=True)
+        self.porta = porta
         configurar_logs()
         # Passo extra no fim do plano, na mesma abertura do navegador: {report_id, url, resultado, comentario}
         self.resultado_final = dict(resultado_final) if resultado_final else None
@@ -1669,6 +1708,9 @@ class GargaEnforcer(threading.Thread):
             self.fila.put(("fim_ban", self.stats["smurfs"], self.stats["principais"], principal, self.smurfs_executadas))
         except NavegadorFechado:
             self.fila.put(("erro", "Operação abortada: navegador fechado."))
+        except PortaParou as e:     # antes do genérico: nunca vira só "navegador fechado", pode ter gravado
+            log.error("%s", e)
+            self.fila.put(("erro", str(e)))
         except Exception as e:
             if _parece_fechamento(e):
                 self.fila.put(("erro", "Operação abortada: navegador fechado."))
@@ -1926,7 +1968,7 @@ class GargaEnforcer(threading.Thread):
                 if resultado:
                     return resultado
                 feitas.add(i)
-        except (SessaoExpirada, NavegadorFechado):
+        except (SessaoExpirada, NavegadorFechado, PortaParou):
             raise
         except Exception as e:
             if _parece_fechamento(e):
@@ -1996,6 +2038,43 @@ class GargaEnforcer(threading.Thread):
         except Exception:
             log.exception("Falha ao registrar %s no histórico da nuvem", alvo)
 
+    def _pela_porta(self, alvo, ler, clicar, assentar):
+        """Entrega à porta o único trecho que grava: `porta.conta` (com `alvo`) ou `porta.report` (alvo None). Qualquer
+        recusa ou falha vira PortaParou, inclusive sessão expirada (que, fora daqui, refaria o passo) e erro que a porta
+        engoliu. `clicar` e `assentar` rodam uma vez cada; com `alvo`, a página é relida antes de clicar."""
+        feito, erros = [], []
+
+        def passo(nome, funcao):
+            def rodar():
+                try:
+                    if nome in feito:
+                        raise RuntimeError(f"a porta pediu «{nome}» duas vezes")
+                    feito.append(nome)
+                    return funcao()
+                except BaseException as e:
+                    erros.append(e)
+                    raise
+            return rodar
+
+        def conferido():
+            if alvo is not None and ler() != str(alvo):
+                raise RuntimeError("a página aberta não é a do alvo")
+            return clicar()
+
+        try:
+            if alvo is None:
+                self.porta.report(ler, passo("clicar", conferido), passo("assentar", assentar))
+            else:
+                self.porta.conta(str(alvo), ler, passo("clicar", conferido), passo("assentar", assentar))
+            if erros:
+                raise erros[0]
+            if feito != ["clicar", "assentar"]:
+                raise RuntimeError("a porta voltou sem clicar e depois assentar")
+        except Exception as e:
+            quem = "report" if alvo is None else alvo
+            raise PortaParou(f"Gravação parada ({quem}, {type(e).__name__}). Nada mais será clicado: "
+                             "confira no site.") from e
+
     def _desbanir(self, pagina, alvo):
         self._ir_para(pagina, f"{GC_BASE}/player/{alvo}")
         btn = pagina.locator("#unBan").first
@@ -2028,14 +2107,27 @@ class GargaEnforcer(threading.Thread):
         _preencher(pagina, "input#pTempoBan", TEMPO_PERMABAN)
         _preencher(pagina, "input#pOBSBan", acao["nota"])
         pagina.evaluate(JS_REMOVER_SOBREPOSICOES)
-        _clicar(pagina.locator("form#formBanir button[type='submit']").first)
-        pagina.wait_for_timeout(2000)
-        _parar(pagina)
+        enviar = pagina.locator("form#formBanir button[type='submit']").first
+        if self.porta is None:
+            _clicar(enviar)
+            pagina.wait_for_timeout(2000)
+            _parar(pagina)
+            return None
+
+        def clicar():
+            _clicar_gravando(enviar)
+            pagina.wait_for_timeout(2000)
+            _parar(pagina)
+
+        self._pela_porta(alvo, lambda: _id_do_perfil_aberto(pagina), clicar,
+                         lambda: self._ir_para(pagina, f"{GC_BASE}/player/{alvo}"))
         return None
 
     def _enviar_mensagem(self, pagina, alvo, acao):
         """Abre a mensagem pelo botão de envelope da página do jogador e envia o alerta."""
         caminho = self._mensagens_enviadas.get(alvo)
+        if self.porta is not None and caminho is not None:
+            raise PortaParou(f"Gravação parada ({alvo}): a mensagem já tinha sido enviada. Confira no site.")
         if caminho is None:     # se o passo for refeito depois do relogin, a mensagem não é enviada de novo
             self._ir_para(pagina, f"{GC_BASE}/player/{alvo}")
             envelope = pagina.locator("a:has(i.fa-envelope)").first
@@ -2051,11 +2143,25 @@ class GargaEnforcer(threading.Thread):
             except ErroCaptura as e:
                 # Não envia sem a prova: o alerta só vale se o print saiu completo
                 raise RuntimeError(f"Alerta NÃO enviado: não foi possível tirar o print ({e}).") from e
-            _clicar(pagina.locator("#enviarMensagem .enviar-mensagem-btn").first)
-            # Só conta como enviado quando o site confirmar
-            pagina.locator(".enviar-success-content").wait_for(state="visible", timeout=10000)
-            _parar(pagina)
-            self._mensagens_enviadas[alvo] = caminho
+            enviar = pagina.locator("#enviarMensagem .enviar-mensagem-btn").first
+
+            def mandar(clique):
+                clique(enviar)
+                # Só conta como enviado quando o site confirmar
+                pagina.locator(".enviar-success-content").wait_for(state="visible", timeout=10000)
+                _parar(pagina)
+                self._mensagens_enviadas[alvo] = caminho
+
+            if self.porta is not None:
+                # a conta grava duas vezes (mensagem e observação com o print): as duas dentro da MESMA passagem
+                def clicar():
+                    mandar(_clicar_gravando)
+                    self._registrar_print(pagina, alvo, acao, caminho)
+
+                self._pela_porta(alvo, lambda: _id_do_perfil_aberto(pagina), clicar,
+                                 lambda: self._ir_para(pagina, f"{GC_BASE}/player/{alvo}"))
+                return None
+            mandar(_clicar)
         self._registrar_print(pagina, alvo, acao, caminho)
         return None
 
@@ -2140,12 +2246,35 @@ class GargaEnforcer(threading.Thread):
             return ("falhou", "Botão Salvar não encontrado. Nada foi salvo")
         if self._esperar_numero_do_report(pagina) != str(report_id):    # a GC pode trocar de página no meio do preenchimento
             return ("falhou", f"A página mudou antes de salvar o report #{report_id}. Nada foi salvo")
-        _clicar(botao.first)
-        pagina.wait_for_timeout(2000)
-        _parar(pagina)
-        self._ir_para(pagina, acao["url"])   # confere o que ficou gravado
-        if not self._resultado_gravado(pagina, report_id, escolha, acao["comentario"]):
-            return ("falhou", "Cliquei em Salvar, mas não consegui confirmar o resultado na página. Confira o report")
+        nao_confirmado = "Cliquei em Salvar, mas não consegui confirmar o resultado na página. Confira o report"
+
+        def salvar(clique):
+            clique(botao.first)
+            pagina.wait_for_timeout(2000)
+            _parar(pagina)
+
+        def conferir():
+            self._ir_para(pagina, acao["url"])   # confere o que ficou gravado
+            return self._resultado_gravado(pagina, report_id, escolha, acao["comentario"])
+
+        if self.porta is None:
+            salvar(_clicar)
+            if not conferir():
+                return ("falhou", nao_confirmado)
+        else:
+            def ler():
+                return self._esperar_numero_do_report(pagina)
+
+            def clicar():
+                if ler() != str(report_id):
+                    raise RuntimeError("A página aberta não é a deste report")
+                salvar(_clicar_gravando)
+
+            def assentar():
+                if not conferir():
+                    raise RuntimeError(nao_confirmado)
+
+            self._pela_porta(None, ler, clicar, assentar)
         log.info("Resultado do report %s: gravado e conferido (%r)", report_id, escolha)
         if self.invisivel:
             _ocultar_janela_sync(pagina)
@@ -2162,7 +2291,13 @@ class GargaEnforcer(threading.Thread):
         _clicar(pagina.locator(SELETOR_OBS_TAB).first)
         pagina.wait_for_timeout(1500)
         _preencher(pagina, SELETOR_OBS_TEXTO, f"{link} - {acao['obs']}")
-        _clicar(pagina.locator(SELETOR_OBS_ENVIAR).first)
+        enviar = pagina.locator(SELETOR_OBS_ENVIAR).first
+        if self.porta is None:
+            _clicar(enviar)
+        else:   # segundo clique da conta: a porta conferiu antes do primeiro, aqui a página é relida
+            if _id_do_perfil_aberto(pagina) != str(alvo):
+                raise RuntimeError("A página aberta não é a do jogador: observação não adicionada")
+            _clicar_gravando(enviar)
         pagina.wait_for_timeout(2000)
         # Só registra como feito se a observação com o link aparecer na lista
         if link not in pagina.locator(SELETOR_OBS_LISTA).inner_text():
@@ -2215,7 +2350,18 @@ class GargaEnforcer(threading.Thread):
             _preencher(pagina, "input#matchId", acao["partida"])
         _preencher(pagina, "input#note", acao["nota"])
         _preencher(pagina, "input#reporters", acao["reporters"])
-        _submeter_punicao(pagina)
+        if self.porta is None:
+            _submeter_punicao(pagina)
+            return None
+        enviar = _preparar_submit(pagina)
+
+        def clicar():
+            _clicar_gravando(enviar)
+            pagina.wait_for_timeout(2000)
+            _parar(pagina)
+
+        self._pela_porta(alvo, lambda: _id_do_perfil_aberto(pagina), clicar,
+                         lambda: self._ir_para(pagina, f"{GC_BASE}/admins/membros/view/{alvo}"))
         return None
 
     # --- navegador ---
