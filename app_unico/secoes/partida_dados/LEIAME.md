@@ -37,7 +37,16 @@ sob OneDrive, dentro do repositório ou da origem; erro em um arquivo pula só e
 (`json_invalido`, `formato`, `arquivo_grande`...).
 
 ## Rotas
-`ROTAS_LER`: `contagens`, `partida`. `ROTAS_AGIR`: `importar` (escreve no banco; token `acao`, 501 até o passo 8).
+`ROTAS_LER`: `contagens`, `partida`, `lista`, `importacao` (banco ausente = vazio). `ROTAS_AGIR`: `importar` (escreve no banco;
+token `acao`, 501 até o passo 8).
+
+`api.importar_ao_abrir()` importa em segundo plano, uma vez por processo; quem chama é o `__main__` do app,
+**só com `config.IMPORTAR_REPLAY_AO_ABRIR = True`. Vem desligado [CELSO DECIDE]**: falta o sim para copiar os dados, o prazo de retenção e o que fazer com o que for apagado no Clássico.
+
+## Convivência com o Replay Clássico
+Arquivo da origem aberto para leitura faz o `os.replace` do Clássico falhar no Windows. O importador só abre arquivo parado há 1 s
+e sem `.tmp` recente, lê de uma vez e fecha antes de interpretar; o que não parar em 3 s é pulado (`em_uso`) e entra na próxima.
+Sobra uma gravação que comece durante a própria leitura (milissegundos); só se fecha repetindo o `os.replace` no Replay.
 
 ## Dados em claro e retenção (PROPOSTA; **[CELSO DECIDE]**, nada disto apaga hoje)
 O banco guarda em claro, só neste PC: `id_gc`, `nick`, `id_reporter`, `nick_reporter`, `url_demo`, texto das frases, link de prova e nome

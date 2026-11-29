@@ -2,15 +2,73 @@
 
 Nenhuma é ação real na GC/EMAC. `ROTAS_LER` só lê o banco; `importar` ESCREVE no banco do app, então fica em `ROTAS_AGIR`
 (token `acao`; até o passo 8 o servidor responde 501 e não chama a função, que continua testada direto).
+
+`importar_ao_abrir()` não é rota: é o `__main__` do app que chama, uma vez. Importar este módulo não importa nada.
 """
 
+import logging
 import os
+import threading
 
 from . import importador, leitura
+
+log = logging.getLogger("app_unico.partida_dados")
+
+_trava = threading.Lock()
+_estado = {"situacao": "nunca", "erro": None, "tipos": {}, "avisos": []}
+_thread = None
 
 
 def _banco():
     return os.environ.get("APP_UNICO_PARTIDA_DADOS_DB") or None
+
+
+def _importa_em_segundo_plano():
+    try:
+        rel = importador.importar(banco=_banco())
+        with _trava:
+            _estado.update(situacao="concluida", tipos=rel["tipos"], avisos=rel["avisos"])
+    except Exception as e:      # E2: código curto ou só o tipo; o app segue
+        codigo = str(e) if isinstance(e, importador.DestinoInvalido) else type(e).__name__
+        with _trava:
+            _estado.update(situacao="falhou", erro=codigo)
+        log.warning("importação ao abrir falhou (%s)", codigo)
+
+
+def importar_ao_abrir():
+    """Importa os dados do Replay em segundo plano, uma vez por processo. Volta na hora e nunca levanta.
+    Devolve a thread criada, ou None (já tinha sido chamada, ou a thread não pôde nascer)."""
+    global _thread
+    with _trava:
+        if _thread is not None:
+            return None
+        _estado.update(situacao="importando", erro=None)
+        # daemon: fechar o app não espera; a importação é uma transação só, interrompida não deixa nada pela metade
+        _thread = threading.Thread(target=_importa_em_segundo_plano, name="importa-replay", daemon=True)
+        try:
+            _thread.start()
+        except Exception as e:
+            _estado.update(situacao="falhou", erro=type(e).__name__)
+            log.warning("importação ao abrir não começou (%s)", type(e).__name__)
+            return None
+        return _thread
+
+
+def rota_lista(params):
+    try:
+        return {"ok": True, "partidas": leitura.partidas(_banco())}
+    except Exception as e:
+        return {"ok": False, "erro": type(e).__name__}
+
+
+def rota_importacao(params):
+    with _trava:
+        estado = dict(_estado)
+    try:
+        ultima = leitura.ultima_importacao(_banco())
+        return {"ok": True, **estado, "tem_dados": ultima is not None, "ultima_importacao": ultima}
+    except Exception as e:
+        return {"ok": False, "erro": type(e).__name__}
 
 
 def rota_importar(params):
@@ -41,5 +99,5 @@ def rota_partida(params):
         return {"ok": False, "erro": type(e).__name__}
 
 
-ROTAS_LER = {"contagens": rota_contagens, "partida": rota_partida}
+ROTAS_LER = {"contagens": rota_contagens, "partida": rota_partida, "lista": rota_lista, "importacao": rota_importacao}
 ROTAS_AGIR = {"importar": rota_importar}

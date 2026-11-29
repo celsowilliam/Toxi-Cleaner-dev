@@ -14,6 +14,7 @@ Regras (REGRAS_SEGURANCA_APP.md e CLAUDE.md do Replay):
 import csv
 import glob
 import hashlib
+import io
 import json
 import logging
 import os
@@ -26,6 +27,11 @@ from app_unico import config
 log = logging.getLogger("app_unico.partida_dados")
 
 LIMITE_ARQUIVO = 50 * 1024 * 1024
+QUIETO_S = 1.0               # só se abre arquivo que não muda há este tempo
+TMP_RECENTE_S = 5.0          # `.tmp` mais velho que isto é sobra de uma queda
+PRAZO_S = 3.0                # quanto se espera cada arquivo parar antes de pular (`em_uso`)
+PAUSA_S = 0.15
+TENTATIVAS = 6
 RAIZ_REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 ESQUEMA = """
@@ -108,17 +114,76 @@ def _hash(obj):
     return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
 
 
+def _bytes(caminho):
+    """Abre, lê tudo e FECHA. É a única abertura de arquivo da origem."""
+    with open(caminho, "rb") as f:
+        return f.read(LIMITE_ARQUIVO + 1)
+
+
+def _gravando(caminho):
+    """O Clássico está no meio de uma troca: há um `.tmp` recente ao lado."""
+    try:
+        return time.time() - os.stat(caminho + ".tmp").st_mtime <= TMP_RECENTE_S
+    except OSError:
+        return False
+
+
+def _le_parado(caminho, interpretar, ruim, repetir=False):
+    """(valor, None) ou (None, motivo curto). No Windows, arquivo aberto para leitura faz o `os.replace` do Replay Clássico
+    falhar (acesso negado). Por isso só se abre arquivo PARADO (sem mudar há `QUIETO_S` e sem `.tmp` recente), lê-se de uma vez
+    e interpreta-se com ele fechado. `repetir`: arquivo gravado por cima que cortado ainda parece inteiro (a planilha) só vale
+    se duas leituras saírem iguais. Sobra a gravação que cair durante a própria leitura (milissegundos)."""
+    fim, falhas, motivo = time.monotonic() + PRAZO_S, 0, "em_uso"
+    while falhas < TENTATIVAS:
+        try:
+            st = os.stat(caminho)
+            if st.st_size > LIMITE_ARQUIVO:
+                return None, "arquivo_grande"
+            if abs(time.time() - st.st_mtime) < QUIETO_S or _gravando(caminho):
+                if time.monotonic() >= fim:          # não parou a tempo: pula, sem abrir
+                    return None, "em_uso"
+                time.sleep(PAUSA_S)
+                continue
+            dados = _bytes(caminho)
+            if repetir:
+                time.sleep(PAUSA_S)
+                if _gravando(caminho) or _bytes(caminho) != dados:
+                    falhas, motivo = falhas + 1, "em_uso"
+                    continue
+            depois = os.stat(caminho)
+        except FileNotFoundError:
+            return None, "ausente"
+        except OSError:
+            falhas, motivo = falhas + 1, ruim
+            time.sleep(PAUSA_S)
+            continue
+        if (depois.st_mtime_ns, depois.st_size) != (st.st_mtime_ns, st.st_size):
+            falhas, motivo = falhas + 1, "em_uso"
+            continue
+        if len(dados) > LIMITE_ARQUIVO:
+            return None, "arquivo_grande"
+        try:                                         # parado e ruim é ruim de verdade: não reabre
+            return interpretar(dados), None
+        except (ValueError, csv.Error, RecursionError):
+            return None, ruim
+    return None, motivo
+
+
 def _le_json(caminho):
     """Lê só para leitura. Devolve (dados, motivo); motivo é um código curto, nunca o conteúdo."""
-    try:
-        if os.path.getsize(caminho) > LIMITE_ARQUIVO:
-            return None, "arquivo_grande"
-        with open(caminho, "rb") as f:
-            return json.loads(f.read().decode("utf-8-sig")), None
-    except FileNotFoundError:
-        return None, "ausente"
-    except (OSError, ValueError):
-        return None, "json_invalido"
+    return _le_parado(caminho, lambda b: json.loads(b.decode("utf-8-sig")), "json_invalido")
+
+
+def _planilha(dados):
+    """(cabeçalho, linhas). Planilha cortada (sem fim de linha ou com linha incompleta) não vale."""
+    texto = dados.decode("utf-8-sig")
+    if texto and not texto.endswith(("\n", "\r")):
+        raise ValueError("planilha cortada")
+    linhas = list(csv.reader(io.StringIO(texto, newline=""), delimiter=";", strict=True))
+    cabecalho = linhas[0] if linhas else []
+    if any(l and len(l) != len(cabecalho) for l in linhas[1:]):
+        raise ValueError("linha incompleta")
+    return cabecalho, [dict(zip(cabecalho, l)) for l in linhas[1:] if l]
 
 
 class Relatorio:
@@ -216,22 +281,16 @@ def _importa_banidos(con, dados, rel):
 def _importa_csv(con, caminho, rel):
     """partidas_report_toxi.csv: ';' e BOM. Linhas idênticas viram chaves distintas (hash + ordem)."""
     vistos = {}
-    try:
-        if os.path.getsize(caminho) > LIMITE_ARQUIVO:
-            rel.pula("reports", "arquivo_grande")
-            return
-        with open(caminho, "rb") as f:
-            texto = f.read().decode("utf-8-sig")
-    except FileNotFoundError:
+    lido, motivo = _le_parado(caminho, _planilha, "ilegivel", repetir=True)
+    if motivo:
+        if motivo != "ausente":
+            rel.pula("reports", motivo)
         return
-    except (OSError, UnicodeDecodeError):
-        rel.pula("reports", "ilegivel")
-        return
-    leitor = csv.DictReader(texto.splitlines(), delimiter=";")
-    if not leitor.fieldnames or "idPartida" not in leitor.fieldnames:
+    cabecalho, linhas = lido
+    if "idPartida" not in cabecalho:
         rel.pula("reports", "cabecalho")
         return
-    for linha in leitor:
+    for linha in linhas:
         valores = {dest: _txt(linha.get(orig)).strip() for orig, dest in COLUNAS_CSV.items()}
         valores["url_demo"], tirou = limpa_url(valores["url_demo"])
         if tirou:
