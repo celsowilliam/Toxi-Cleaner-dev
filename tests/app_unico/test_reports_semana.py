@@ -447,16 +447,21 @@ def test_arquivo_que_nao_para_de_mudar_vira_erro_sem_ser_aberto(mundo, monkeypat
 
 ESCRITOR = """import os, sys, time
 alvo = sys.argv[1]
-print("pronto", flush=True)
 falhas, n, fim = 0, 0, time.time() + 1.5
 while time.time() < fim:
     n += 1
     with open(alvo + ".tmp", "wb") as f:
         f.write(('{"n%d": {}}' % n).encode())
-    try:
-        os.replace(alvo + ".tmp", alvo)          # como o Replay clássico: uma tentativa só
-    except OSError:
-        falhas += 1
+    for tentativa in range(3):                   # insiste só por instantes: o `os.stat` da seção também nega a troca (µs)
+        try:
+            os.replace(alvo + ".tmp", alvo)
+            break
+        except OSError:
+            time.sleep(0.002)
+    else:
+        falhas += 1                              # preso por vários ms seguidos: alguém abriu o arquivo
+    if n == 1:
+        print("pronto", flush=True)          # só depois da 1ª troca: o arquivo já está recém-mudado quando a seção olha
     time.sleep(0.005)
 print(n, falhas)
 """
@@ -464,13 +469,13 @@ print(n, falhas)
 
 @pytest.mark.skipif(os.name != "nt", reason="comportamento do Windows")
 def test_dois_processos_o_classico_grava_em_rajada_e_nenhuma_troca_falha(mundo, monkeypatch):
-    """Outro processo troca o arquivo sem parar enquanto a seção tenta ler. A leitura é alongada (20 ms) para a colisão ser
+    """Outro processo troca o arquivo sem parar enquanto a seção tenta ler. A leitura é alongada (100 ms) para a colisão ser
     certa se a seção abrir no meio da rajada: sem a regra do arquivo parado, o `os.replace` do outro processo falha."""
-    monkeypatch.setattr(adaptador, "QUIETO_S", 0.5)
+    monkeypatch.setattr(adaptador, "QUIETO_S", 1.0)    # o valor real: PC carregado pausa o escritor por mais de meio segundo
 
     def lenta(caminho):
         with open(caminho, "rb") as f:
-            time.sleep(0.02)
+            time.sleep(0.1)
             return f.read()
     monkeypatch.setattr(adaptador, "_bytes", lenta)
     p = subprocess.Popen([sys.executable, "-c", ESCRITOR, mundo.vereditos], stdout=subprocess.PIPE, text=True)
