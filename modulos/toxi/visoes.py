@@ -22,7 +22,7 @@ from toxigarga_core.acoes import classico
 from toxigarga_core.history import conexao
 from toxigarga_core.seguranca import mascarar
 from modulos.toxi import reports_equipe
-from modulos.toxi import aplicar_punicoes, execucoes_equipe, leitor_nick, caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
+from modulos.toxi import aplicar_punicoes, execucoes_equipe, leitor_nick, caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, punicoes_aplicadas, rp_visoes
 from modulos.toxi import toxi_flet as _tf
 from modulos.toxi.bot import rp
 from modulos.toxi.bot.runlog import ultima_limpeza_completa
@@ -1056,36 +1056,76 @@ def construir(page: ft.Page, ctx=None):
     def _resolver_incertas(p, pendentes):
         """Trava G3: há ação deste report sem resultado confirmado (uma aplicação parou no meio). O staff confere no site e
         diz se foi aplicada; só depois disso o Concluir volta a aplicar. Pede confirmação antes de gravar a decisão."""
+        nomes = p.get("nomes") or {}
+
+        def _rotulo(conta):
+            """Quem é a ação, para o staff: o nick do jogador; sem nick, o ID. Só para a TELA: nunca vai para log."""
+            if conta == classico.CONTA_REPORT:
+                return "Resultado do report"
+            nick = str((nomes.get(str(conta)) or {}).get("nick") or "").strip()
+            return nick or f"ID {conta}"
+
         def _fechar(e=None):
             dlg.open = False
             page.update()
 
-        def _confirmar(aplicada):
+        def _reabrir():
+            """Depois de cada decisão, o diálogo mostra só o que ainda está pendente."""
+            try:
+                restantes = classico.incertas(p["report_id"])
+            except classico.Recusado as exc:
+                add_log(f"❌ Report #{p['report_id']}: {exc}")
+                return
+            if restantes:
+                _resolver_incertas(p, restantes)
+            else:
+                add_log(f"✅ Report #{p['report_id']}: nenhuma ação pendente. Clique em Concluir de novo.")
+
+        def _decidir(pend, aplicada):
+            """Uma ação, uma decisão, com confirmação. Nunca libera outra junto."""
+            texto = "foi aplicada" if aplicada else "não foi aplicada"
+
             def _gravar(e=None):
                 conf.open = False
                 try:
-                    n = classico.resolver(p["report_id"], aplicada)
-                    add_log(f"✅ Report #{p['report_id']}: {n} ação(ões) resolvida(s) pelo staff. Clique em Concluir de novo.")
-                    _fechar()
+                    classico.resolver(p["report_id"], pend["id"], aplicada)
+                    if aplicada and pend["conta"] != classico.CONTA_REPORT:
+                        # já aplicada: o Concluir não pode puni-la de novo (quem já recebeu neste report não repete)
+                        acao = next((j.get("acao") for j in p.get("jogadores", [])
+                                     if str(j.get("id")) == str(pend["conta"])), None)
+                        punicoes_aplicadas.registrar(p["report_id"], str(pend["conta"]),
+                                                     aplicar_punicoes._rotulo_acao(acao) if acao is not None else "Aplicada",
+                                                     quem=(val_nome.value or "").strip())
+                    add_log(f"✅ Report #{p['report_id']}: uma ação resolvida pelo staff.")
                 except classico.Recusado as exc:
-                    cabeca.value, cabeca.color = str(exc), COLOR_DANGER
-                    page.update()
+                    add_log(f"❌ Report #{p['report_id']}: {exc}")
+                _fechar()
+                _reabrir()
+
             conf = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
                                   title=ft.Text("Confirma?", weight=ft.FontWeight.BOLD),
-                                  content=ft.Text("Você conferiu no site a ação deste report? Isso libera o report para aplicar.",
+                                  content=ft.Text(f"{_rotulo(pend['conta'])}: você conferiu no site que {texto}?",
                                                   size=13, color=TEXT_MAIN),
                                   actions=[ft.TextButton("Voltar", on_click=lambda e: (setattr(conf, "open", False), page.update())),
                                            ft.FilledButton("Confirmar", on_click=_gravar)])
             page.open(conf)
 
-        cabeca = ft.Text(f"Report #{p['report_id']}: {len(pendentes)} ação(ões) sem resultado confirmado. Uma aplicação anterior "
-                         "parou no meio. Confira no site e diga o que aconteceu. Nada será aplicado antes disso.",
-                         size=13, color=TEXT_MAIN)
+        linhas = []
+        for pend in pendentes:
+            if pend.get("do_classico"):
+                linhas.append(ft.Row([
+                    ft.Text(f"{_rotulo(pend['conta'])}: sem resultado confirmado", size=13, color=TEXT_MAIN, expand=True),
+                    ft.TextButton("foi aplicada", on_click=lambda e, x=pend: _decidir(x, True)),
+                    ft.TextButton("não foi", on_click=lambda e, x=pend: _decidir(x, False)),
+                ], spacing=4))
+            else:   # feita pelo app novo: este Clássico não decide; o staff resolve lá
+                linhas.append(ft.Text(f"{_rotulo(pend['conta'])}: resolva no app novo", size=13, color=COLOR_DANGER))
         dlg = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
-                             title=ft.Text("Conferir no site", weight=ft.FontWeight.BOLD), content=cabeca,
-                             actions=[ft.TextButton("Conferi no site: foi aplicada", on_click=lambda e: _confirmar(True)),
-                                      ft.TextButton("Conferi no site: não foi", on_click=lambda e: _confirmar(False)),
-                                      ft.TextButton("Fechar", on_click=_fechar)])
+                             title=ft.Text("Conferir no site", weight=ft.FontWeight.BOLD),
+                             content=ft.Column([ft.Text("Uma aplicação anterior parou no meio. Confira cada ação no site. "
+                                                        "Nada será aplicado antes disso.", size=13, color=TEXT_MAIN)]
+                                               + linhas, spacing=8, tight=True, width=520),
+                             actions=[ft.TextButton("Fechar", on_click=_fechar)])
         page.open(dlg)
 
     def concluir_analise(p):

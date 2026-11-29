@@ -18,7 +18,7 @@ def _pagina_confere(monkeypatch):
 
 
 def estado():
-    return RegistroAcoes().estado_de("toxi.punir", REPORT, ["0"])
+    return RegistroAcoes().estado_de(classico.TIPO_RESULTADO, REPORT, ["0"])
 
 
 def invalidar(driver, modo_automatico=True, **k):
@@ -68,7 +68,7 @@ def test_erro_antes_de_qualquer_clique_nao_aplicada(monkeypatch):
 
 def test_app_novo_ja_fez_o_resultado_e_o_clássico_nao_clica_em_nada():
     reg = RegistroAcoes()
-    r = reg.reservar("toxi.punir", REPORT, ["0"], espaco="gc", origem="novo")
+    r = reg.reservar(classico.TIPO_RESULTADO, REPORT, ["0"], espaco="gc", origem="novo")
     reg.concluir(r, True)
     d = _Driver(grava_no_clique=1)
     with pytest.raises(classico.Recusado, match="app novo"):

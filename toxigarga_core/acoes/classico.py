@@ -21,6 +21,7 @@ from .registro import RegistroAcoes, RegistroIndisponivel, Reserva
 log = logging.getLogger("toxigarga_core.acoes")
 
 TIPO_TOXI = "toxi.punir"
+TIPO_RESULTADO = "toxi.resultado"        # Limpeza: só grava o Resultado; mesmo grupo de contas, dono próprio
 CONTA_REPORT = "0"                       # ID da GC nunca é zero
 ESPACO = "gc"
 
@@ -96,20 +97,21 @@ class Trava:
 
 
 def incertas(report, registro: Callable[[], RegistroAcoes] = RegistroAcoes) -> list:
-    """ids das ações incertas do report. Registro ilegível: Recusado."""
+    """[{id, conta, do_classico}] das ações incertas do report, uma por vez. `conta` é o ID da GC (`CONTA_REPORT` é o
+    Resultado do report). Só a tela usa a conta, para mostrar o nick: nunca vai para log. Registro ilegível: Recusado."""
     try:
-        return [i for i, _ in registro().incertas_do_report(str(report))]
+        achadas = registro().incertas_do_report(str(report))
     except RegistroIndisponivel:
         raise Recusado(MENSAGENS["registro"]) from None
+    return [{"id": i, "conta": contas, "do_classico": origem == "classico"} for i, _, contas, origem in achadas]
 
 
-def resolver(report, aplicada: bool, registro: Callable[[], RegistroAcoes] = RegistroAcoes) -> int:
-    """O staff conferiu no site e resolve TODAS as incertas do report. Devolve quantas. Chamar só depois da confirmação."""
+def resolver(report, id_: int, aplicada: bool, registro: Callable[[], RegistroAcoes] = RegistroAcoes) -> None:
+    """O staff conferiu no site UMA ação e diz se foi aplicada. Só ação incerta, deste report e feita pelo Clássico.
+    Chamar só depois da confirmação."""
+    if id_ not in [x["id"] for x in incertas(report, registro) if x["do_classico"]]:
+        raise Recusado("Esta ação não está mais pendente neste report. Nada mudou.")
     try:
-        r = registro()
-        ids = [i for i, _ in r.incertas_do_report(str(report))]
-        for i in ids:
-            r.resolver_incerto(i, aplicada)
-        return len(ids)
+        registro().resolver_incerto(id_, aplicada)
     except RegistroIndisponivel:
         raise Recusado(MENSAGENS["registro"]) from None

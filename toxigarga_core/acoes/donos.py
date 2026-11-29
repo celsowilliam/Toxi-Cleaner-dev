@@ -9,6 +9,7 @@ CLASSICO, NOVO = "classico", "novo"
 
 DONOS = MappingProxyType({
     "toxi.punir": CLASSICO,
+    "toxi.resultado": CLASSICO,        # a Limpeza (Inválido automático) tem dono próprio
     "toxi.devolver_rp": CLASSICO,
     "garga.punir": CLASSICO,
     "smurf.punir": CLASSICO,

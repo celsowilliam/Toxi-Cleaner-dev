@@ -135,8 +135,8 @@ def _chave(tipo, report, steams, chave_alternativa=None) -> Tuple[str, str, str]
 
 
 def _grupo(tipo: str) -> str:
-    """Todos os `*.punir` disputam as mesmas contas do report; os outros tipos, só entre si."""
-    return "punir" if tipo.endswith(".punir") else tipo
+    """Todos os `*.punir` e o Resultado do report disputam as mesmas contas do report; os outros tipos, só entre si."""
+    return "punir" if tipo.endswith(".punir") or tipo == "toxi.resultado" else tipo
 
 
 def _hash(sal: str, steams: str) -> str:
@@ -342,12 +342,14 @@ class RegistroAcoes:
         self._executar(lambda con: con.execute("INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)",
                                                ("dono:" + str(tipo), dono)))
 
-    def incertas_do_report(self, report) -> List[Tuple[int, str]]:
-        """(id, tipo) das ações "incertas" de um report, para o staff resolver depois de conferir no site."""
+    def incertas_do_report(self, report) -> List[Tuple[int, str, str, str]]:
+        """(id, tipo, contas, origem) das ações "incertas" de um report, para o staff resolver UMA A UMA no site."""
         def trabalho(con):
             self._marcar_incertos(con)
-            return list(con.execute("SELECT id, tipo FROM acoes WHERE estado='incerto' AND report=? ORDER BY id",
-                                    (str(report),)))
+            return list(con.execute(
+                "SELECT a.id, a.tipo, COALESCE(a.steams, ''), COALESCE((SELECT MIN(c.origem) FROM contas c "
+                "WHERE c.acao_id = a.id), 'novo') FROM acoes a WHERE a.estado='incerto' AND a.report=? ORDER BY a.id",
+                (str(report),)))
 
         return self._executar(trabalho)
 

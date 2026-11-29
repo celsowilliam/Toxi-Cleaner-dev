@@ -375,7 +375,8 @@ def test_o_que_o_motor_concluiu_fica_registrado_e_o_que_falhou_nao():
     # falhou = dúvida (G3): a repetição só passa depois que o staff conferiu no site
     with pytest.raises(ap.ErroAplicacao, match="sem resultado confirmado"):
         _rodar(_payload(nome="Celso"))
-    classico.resolver(10, False)                             # conferido: não foi aplicada
+    for pendente in classico.incertas(10):                  # conferido, uma a uma: não foi aplicada
+        classico.resolver(10, pendente["id"], False)
     _rodar(_payload(nome="Celso"))
     assert pa.consultar(10)["111"]["acao"] == "C3" and pa.consultar(10)["222"]["acao"] == "Ban"
 

@@ -100,7 +100,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
     if not report_id:
         return _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual,
                                      eh_duplicado, eh_hack, motivo, report_id)
-    trava = classico.Trava(report_id, [classico.CONTA_REPORT]).reservar()
+    trava = classico.Trava(report_id, [classico.CONTA_REPORT], tipo=classico.TIPO_RESULTADO).reservar()
     clicou = []
     try:
         resultado = _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual,

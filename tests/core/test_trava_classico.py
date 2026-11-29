@@ -4,7 +4,7 @@ from types import MappingProxyType
 import pytest
 
 from toxigarga_core.acoes import donos
-from toxigarga_core.acoes.classico import CONTA_REPORT, Recusado, Trava, incertas, resolver
+from toxigarga_core.acoes.classico import CONTA_REPORT, TIPO_RESULTADO, Recusado, Trava, incertas, resolver
 from toxigarga_core.acoes.registro import RegistroAcoes, RegistroIndisponivel
 
 TIPO = "toxi.punir"
@@ -85,7 +85,7 @@ def test_registro_ilegivel_nao_pune(tmp_path):
     with pytest.raises(Recusado):
         incertas("100", quebrado)
     with pytest.raises(Recusado):
-        resolver("100", True, quebrado)
+        resolver("100", 1, True, quebrado)
 
 
 @pytest.mark.parametrize("report,contas", [("", ("11",)), ("abc", ("11",)), ("100", ("nick",))])
@@ -100,13 +100,45 @@ def test_encerrar_separa_tocadas_das_nao_tocadas(reg):
 
 
 @pytest.mark.parametrize("aplicada,fica", [(True, "feito"), (False, "falhou")])
-def test_staff_resolve_as_incertas_do_report(reg, aplicada, fica):
+def test_staff_resolve_uma_conta_de_cada_vez(reg, aplicada, fica):
     trava(reg).reservar().encerrar({"11", "22"})
     trava(reg, ("11",), "200").reservar().incerta("11")
-    assert len(incertas("100", reg)) == 2
-    assert resolver("100", aplicada, reg) == 2
-    assert estado(reg, "11") == fica and estado(reg, "11", "200") == "incerto"
-    trava(reg).reservar()                                    # destravou
+    achadas = incertas("100", reg)
+    assert [(x["conta"], x["do_classico"]) for x in achadas] == [("11", True), ("22", True)]
+    resolver("100", achadas[0]["id"], aplicada, reg)
+    assert (estado(reg, "11"), estado(reg, "22"), estado(reg, "11", "200")) == (fica, "incerto", "incerto")
+    with pytest.raises(Recusado):
+        trava(reg).reservar()                                # a outra continua pendente
+    with pytest.raises(Recusado):
+        resolver("100", achadas[0]["id"], not aplicada, reg)       # já resolvida
+    outro = incertas("200", reg)[0]["id"]
+    with pytest.raises(Recusado):
+        resolver("100", outro, True, reg)                    # de outro report
+    assert estado(reg, "11", "200") == "incerto"
+
+
+def test_classico_nao_resolve_acao_do_app_novo(reg):
+    r = reg().reservar(TIPO, "100", ["11"], espaco="gc")
+    reg().marcar_incerta(r)
+    achada = incertas("100", reg)[0]
+    assert achada["do_classico"] is False
+    with pytest.raises(Recusado):
+        resolver("100", achada["id"], False, reg)
+    assert estado(reg, "11") == "incerto"
+
+
+def test_resultado_da_limpeza_tem_dono_proprio_e_disputa_a_mesma_conta(reg):
+    reg().definir_dono(TIPO, donos.NOVO)                      # punir virou do app novo: a Limpeza continua
+    Trava("100", [CONTA_REPORT], tipo=TIPO_RESULTADO, registro=reg).reservar().feita(CONTA_REPORT)
+    assert not reg().reservar(TIPO, "100", ["11", CONTA_REPORT], espaco="gc").ok      # mesmo report: barrado
+    reg().definir_dono(TIPO_RESULTADO, donos.NOVO)
+    with pytest.raises(Recusado, match="app novo"):
+        Trava("101", [CONTA_REPORT], tipo=TIPO_RESULTADO, registro=reg).reservar()
+    r = reg().reservar(TIPO, "102", [CONTA_REPORT], espaco="gc")
+    assert r.ok
+    reg().definir_dono(TIPO_RESULTADO, donos.CLASSICO)
+    with pytest.raises(Recusado):
+        Trava("102", [CONTA_REPORT], tipo=TIPO_RESULTADO, registro=reg).reservar()
 
 
 def test_dono_so_aceita_valores_conhecidos(reg):
