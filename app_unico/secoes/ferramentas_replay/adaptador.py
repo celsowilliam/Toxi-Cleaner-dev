@@ -1,7 +1,7 @@
 """Ponte para os módulos do Replay GC que limpam arquivos e diagnosticam partidas. Nenhuma regra do Replay é reescrita.
 
 Carrega por nome (`pastas`, `analise_voz_chat`, `banidos`, `report_dados`, `limpeza`, `diagnostico_partida`), na pasta do Replay
-(`APP_UNICO_REPLAY_DIR`; padrão: ao lado do worktree), do mesmo jeito da seção smurf_voz (sem trocar o `subprocess` do app).
+(dada por `app_unico.replay_exe`; no executável, a embutida), do mesmo jeito da seção smurf_voz (sem trocar o `subprocess` do app).
 Por cima deles, SÓ por atribuição de atributo (o Replay não é alterado), este adaptador impõe quatro travas do app único:
 
 1. Nada de notas externas: a lista de cofres do `report_dados` é esvaziada, então as decisões vêm só dos vereditos do Replay.
@@ -29,6 +29,7 @@ import types
 import urllib.error
 import urllib.request
 
+from app_unico import replay_exe
 from app_unico.secoes.smurf_voz import adaptador as base
 
 MODULOS = ("pastas", "analise_voz_chat", "banidos", "report_dados", "limpeza", "diagnostico_partida")
@@ -79,7 +80,7 @@ def _carregar():
 
 def _redirecionar(m):
     """Aponta os módulos do Replay para outra pasta de dados/demos (só testes e desenvolvimento)."""
-    dados, demos = os.environ.get("APP_UNICO_REPLAY_DADOS"), os.environ.get("APP_UNICO_REPLAY_DEMOS")
+    dados, demos = replay_exe.variavel("APP_UNICO_REPLAY_DADOS"), replay_exe.variavel("APP_UNICO_REPLAY_DEMOS")
     if dados:
         m.pastas.DADOS = dados
         csv_path = os.path.join(dados, "partidas_report_toxi.csv")
@@ -147,7 +148,7 @@ def _alguem_escuta(porta):
 def ocupadas_do_classico():
     """(situação, {ids}). "fechado" = ninguém escuta na porta (sondagem); "aberto" = respondeu com a fila; levanta ClassicoIlegivel se
     respondeu algo que não dá para entender (quem apaga não segue às cegas)."""
-    porta = int(os.environ.get("APP_UNICO_REPLAY_PORTA") or PORTA_PADRAO_CLASSICO)
+    porta = int(replay_exe.variavel("APP_UNICO_REPLAY_PORTA") or PORTA_PADRAO_CLASSICO)
     if not _alguem_escuta(porta):
         return "fechado", set()
     url = f"http://127.0.0.1:{porta}/api/estado"

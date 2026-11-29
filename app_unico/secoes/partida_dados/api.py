@@ -7,8 +7,9 @@ Nenhuma é ação real na GC/EMAC. `ROTAS_LER` só lê o banco; `importar` ESCRE
 """
 
 import logging
-import os
 import threading
+
+from app_unico import replay_exe
 
 from . import importador, leitura
 
@@ -20,7 +21,7 @@ _thread = None
 
 
 def _banco():
-    return os.environ.get("APP_UNICO_PARTIDA_DADOS_DB") or None
+    return replay_exe.variavel("APP_UNICO_PARTIDA_DADOS_DB")
 
 
 def _importa_em_segundo_plano():

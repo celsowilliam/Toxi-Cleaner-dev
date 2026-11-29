@@ -1,7 +1,6 @@
 """Ponte entre o app único e o `smurf.py` do Replay GC. Nenhuma regra do Replay é reescrita aqui.
 
-- Carrega o `smurf.py` do Replay por arquivo (pasta em `APP_UNICO_REPLAY_DIR`; padrão: a pasta `Replay GC` ao lado do
-  worktree), só quando uma rota precisa, e redireciona a `PASTA` dele para dentro da pasta de arquivos do app
+- Carrega o `smurf.py` do Replay por arquivo (pasta dada por `app_unico.replay_exe`; no executável, a embutida), só quando uma rota precisa, e redireciona a `PASTA` dele para dentro da pasta de arquivos do app
   (`%LOCALAPPDATA%\\ToxiGarga\\arquivos\\smurf_voz`), de onde a rota de arquivos (regra B) pode servir os áudios.
 - Os Steams/IDs da GC saem da FICHA do Smurf (`estado_par`), por letra (A, B, C...). A tela nunca manda ID.
 - Nos testes entra um falso por `definir_replay()` e `definir_ficha()`: nada de rede, navegador ou demo real.
@@ -21,7 +20,7 @@ import sys
 import threading
 import types
 
-from app_unico import config
+from app_unico import config, replay_exe
 
 LETRAS = "ABCDEF"                       # as mesmas do Painel (leitor_par.LETRAS)
 GC_VALIDO = re.compile(r"^\d{3,12}$")
@@ -33,11 +32,11 @@ _ficha = None
 
 
 def pasta_replay_padrao() -> str:
-    return os.path.realpath(os.path.join(config.RAIZ_REPOSITORIO, "..", "Replay GC"))
+    return replay_exe.pasta_replay_padrao()
 
 
 def pasta_replay() -> str:
-    return os.path.realpath(os.environ.get("APP_UNICO_REPLAY_DIR") or pasta_replay_padrao())
+    return replay_exe.pasta_replay()
 
 
 def pasta_trabalho() -> str:
@@ -131,7 +130,15 @@ def _importar_replay():
         except BaseException:
             sys.modules.pop("replay_smurf", None)
             raise
-    return redirecionar(modulo)
+    return redirecionar(travar_no_exe(modulo))
+
+
+def travar_no_exe(modulo):
+    """No executável, o `_rodar_python` do Replay abriria outra cópia do app (`sys.executable`) e a fila ficaria esperando.
+    Vira um erro na hora, sem processo nenhum."""
+    if replay_exe.congelado():
+        modulo._rodar_python = lambda argumentos, cmp: {"erro": replay_exe.AVISO_VOZ}
+    return modulo
 
 
 def redirecionar(modulo):

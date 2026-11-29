@@ -16,7 +16,7 @@ import threading
 import time
 from collections import OrderedDict
 
-from app_unico import config
+from app_unico import replay_exe
 from app_unico.arquivos import _eh_link_ou_juncao
 
 QUIETO_S = 1.0
@@ -42,12 +42,11 @@ class Falha(Exception):
 
 
 def pasta_dados():
-    return os.environ.get("APP_UNICO_REPLAY_DADOS") or os.path.join(os.path.expanduser("~"), "ReplayGC", "dados")
+    return replay_exe.variavel("APP_UNICO_REPLAY_DADOS") or os.path.join(os.path.expanduser("~"), "ReplayGC", "dados")
 
 
 def pasta_replay():
-    return os.path.realpath(os.environ.get("APP_UNICO_REPLAY_DIR")
-                            or os.path.join(config.RAIZ_REPOSITORIO, "..", "Replay GC"))
+    return replay_exe.pasta_replay()
 
 
 def sem_ip(texto):

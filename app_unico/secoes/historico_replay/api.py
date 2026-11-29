@@ -5,10 +5,10 @@ Lê o banco do importador (`partida_dados`). Sem banco ainda, responde 404 `banc
 a tela do caso mostra os dois (como o historico.html); não há rota que escreva, aja na GC/EMAC ou abra arquivo.
 """
 import logging
-import os
 import re
 import sqlite3
 
+from app_unico import replay_exe
 from app_unico.contrato import ErroDeRota
 
 from . import consulta
@@ -19,7 +19,7 @@ MIN_BUSCA, MAX_BUSCA = 2, 60
 
 
 def _banco():
-    return os.environ.get("APP_UNICO_PARTIDA_DADOS_DB") or None
+    return replay_exe.variavel("APP_UNICO_PARTIDA_DADOS_DB")
 
 
 def _dict(params):

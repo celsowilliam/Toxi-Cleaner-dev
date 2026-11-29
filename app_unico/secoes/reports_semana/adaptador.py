@@ -26,6 +26,7 @@ import threading
 import time
 import types
 
+from app_unico import replay_exe
 from app_unico.secoes.smurf_voz import adaptador as base
 
 NOME_PRIVADO = "replay_semana_report_dados"
@@ -62,16 +63,16 @@ class Ilegivel(Exception):
 
 # ---------------------------------------------------------------- pastas (as do Replay; testes apontam para falsas)
 def pasta_dados():
-    return os.environ.get("APP_UNICO_REPLAY_DADOS") or os.path.join(os.path.expanduser("~"), "ReplayGC", "dados")
+    return replay_exe.variavel("APP_UNICO_REPLAY_DADOS") or os.path.join(os.path.expanduser("~"), "ReplayGC", "dados")
 
 
 def pasta_demos():
-    return os.environ.get("APP_UNICO_REPLAY_DEMOS") or os.path.join(os.path.expanduser("~"), "Demos_GC")
+    return replay_exe.variavel("APP_UNICO_REPLAY_DEMOS") or os.path.join(os.path.expanduser("~"), "Demos_GC")
 
 
 def pasta_semanas():
     """Onde o `extrair_semana.py` guarda a situação de cada semana (mesma conta de lá)."""
-    return os.environ.get("APP_UNICO_REPLAY_SEMANAS") or os.path.join(
+    return replay_exe.variavel("APP_UNICO_REPLAY_SEMANAS") or os.path.join(
         os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "ReplayGC", "semanas")
 
 

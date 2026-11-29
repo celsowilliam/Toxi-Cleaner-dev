@@ -32,6 +32,7 @@ import time
 from datetime import datetime
 from importlib.util import find_spec
 
+from app_unico import replay_exe
 from app_unico.contrato import ErroDeRota
 
 from . import adaptador
@@ -213,6 +214,8 @@ def _visao_partida(backend, x, agora):
         saida.update(codigo="vencida_7_dias", msg=backend.VENCIDA)
     elif estado == "erro":
         saida.update(codigo="erro", msg="Falhou. Veja o registro do Replay.")      # o texto do erro pode ter caminho ou página
+        if x.get("msg") == replay_exe.AVISO_VOZ:  # texto fixo nosso: pode aparecer
+            saida.update(codigo="indisponivel_no_exe", msg=replay_exe.AVISO_VOZ)
     else:
         saida["msg"] = _texto_seguro(x.get("msg"))
     quando = _data(x.get("data"))
@@ -266,8 +269,10 @@ def rota_ambiente(params):
     faltam = [m for m in ("websocket", "demoparser2", "faster_whisper", "numpy") if find_spec(m) is None]
     achados = {"replay": os.path.isfile(os.path.join(adaptador.pasta_replay(), "smurf.py")),
                "ffmpeg": shutil.which("ffmpeg") is not None}
+    exe = replay_exe.congelado()
     return {"ok": True, "modulos_faltando": faltam, "replay_encontrado": achados["replay"], "ffmpeg": achados["ffmpeg"],
-            "voz_pronta": not faltam and achados["replay"] and achados["ffmpeg"]}
+            "voz_pronta": not exe and not faltam and achados["replay"] and achados["ffmpeg"],
+            "aviso": replay_exe.AVISO_VOZ if exe else ""}
 
 
 def rota_audio(params):
@@ -295,8 +300,15 @@ ROTAS_LER = {"regras": rota_regras, "estado": rota_estado, "ambiente": rota_ambi
 
 
 # ---------------------------------------------------------------- funções de ação (ROTAS_AGIR: 501 até o passo 8)
+def _recusar_no_exe():
+    """Nada que baixe demo ou enfileire voz começa no executável: a voz não sairia."""
+    if replay_exe.congelado():
+        raise ErroDeRota(503, "voz_indisponivel_no_exe")
+
+
 def rota_preparar(params):
     """Cria a comparação a partir das LETRAS da ficha. Só enfileira: nada baixa enquanto `iniciar` não rodar."""
+    _recusar_no_exe()
     params = _dict(params)
     extra = set(params) - PEDIDO_PERMITIDO
     if extra:
@@ -338,6 +350,7 @@ def _mudar(params, funcao):
 
 
 def rota_mais_uma(params):
+    _recusar_no_exe()
     def fazer(b, cmp, dados):
         letra = params.get("letra")
         return b.mais_uma(cmp, _gc_da_letra(b, cmp, letra, dados, params) if letra else "")
@@ -345,10 +358,12 @@ def rota_mais_uma(params):
 
 
 def rota_tentar_de_novo(params):
+    _recusar_no_exe()
     return _mudar(params, lambda b, cmp, d: b.tentar_de_novo(cmp, _gc_da_letra(b, cmp, params.get("letra"), d, params), _lobby(params.get("lobby"))))
 
 
 def rota_ler_de_novo(params):
+    _recusar_no_exe()
     return _mudar(params, lambda b, cmp, d: b.ler_de_novo(cmp, _gc_da_letra(b, cmp, params.get("letra"), d, params)))
 
 
@@ -383,6 +398,7 @@ def rota_limpar(params):
 
 def rota_iniciar(params):
     """Liga o trabalho do Replay (listar no admin, baixar demo, tirar a voz). Precisa do Celso logado no Chrome do Replay."""
+    _recusar_no_exe()
     b = _backend()
     if _iniciado.is_set():
         return {"ok": True, "ja_estava": True}
