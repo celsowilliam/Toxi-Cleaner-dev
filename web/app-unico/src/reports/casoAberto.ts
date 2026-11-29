@@ -38,7 +38,7 @@ export function casoValido(c: Obj): boolean {
 }
 
 /** Linha da lista certa em tudo, menos no número do report (texto não numérico): sai sozinha, sem derrubar as outras. */
-function soNumeroRuim(c: Obj): boolean {
+export function soNumeroRuim(c: Obj): boolean {
   return typeof c.numero === "string" && !casoValido(c) && casoValido({ ...c, numero: "0" });
 }
 

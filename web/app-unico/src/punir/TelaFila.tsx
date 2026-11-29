@@ -36,25 +36,31 @@ function Toxicidade({ cliente }: { cliente: ClienteApi }) {
   const lida = useLeituraDaChave(() => api.fila(), "fila", mensagemToxi);
   if (lida.carregando) return <Lendo />;
   if (lida.erro || !lida.dados) return <Erro texto={lida.erro ?? "Não consegui ler."} />;
-  if (!lida.dados.length) return <p className="texto-2" role="status">Nenhum caso em revisão manual.</p>;
+  const { casos, semNumero } = lida.dados;
+  // o texto que veio no lugar do número não é mostrado: só a contagem
+  const foraDaLista = semNumero > 0 && <Erro texto={`${semNumero === 1 ? "1 caso ficou" : `${semNumero} casos ficaram`} fora da lista: não li o número do report. Confira no Clássico.`} />;
+  if (!casos.length) return foraDaLista || <p className="texto-2" role="status">Nenhum caso em revisão manual.</p>;
   const abrir = (c: CasoDaFila) => {
     casosPedidos.set(cliente, { caso: c.caso, numero: c.numero });
     window.location.hash = "#/toxi/revisao";
   };
   return (
-    <table className="tabela">
-      <thead><tr><th>Report</th><th>Data</th><th>Jogadores</th><th></th></tr></thead>
-      <tbody>
-        {lida.dados.map((c) => (
-          <tr key={c.caso}>
-            <td className="mono">#{c.numero}</td>
-            <td>{c.data.slice(0, 10) || "Sem data"}</td>
-            <td>{c.estado === "ok" ? c.letras.join(", ") : "Não consegui ler os jogadores"}</td>
-            <td><button type="button" className="botao" aria-label={`Abrir o caso ${c.numero}`} onClick={() => abrir(c)}>Abrir caso</button></td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      {foraDaLista}
+      <table className="tabela">
+        <thead><tr><th>Report</th><th>Data</th><th>Jogadores</th><th></th></tr></thead>
+        <tbody>
+          {casos.map((c) => (
+            <tr key={c.caso}>
+              <td className="mono">#{c.numero}</td>
+              <td>{c.data.slice(0, 10) || "Sem data"}</td>
+              <td>{c.estado === "ok" ? c.letras.join(", ") : "Não consegui ler os jogadores"}</td>
+              <td><button type="button" className="botao" aria-label={`Abrir o caso ${c.numero}`} onClick={() => abrir(c)}>Abrir caso</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 

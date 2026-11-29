@@ -176,7 +176,10 @@ describe("Limpar Toxi", () => {
     ["Steam no motivo", ruim({ motivo: "conta 76561190000000001" })],
     ["IP no motivo", ruim({ motivo: "ip 10.0.0.1" })],
     ["e-mail no resultado", ruim({ resultado: "x@exemplo.test" })],
-    ["número que não é número", ruim({ numero: "NickInventado" })],
+    ["número que não é texto", ruim({ numero: 9100001 })],
+    ["número ruim e jogador no report", ruim({ numero: "x", jogadores: ["NickInventado"] })],
+    ["número ruim e link no motivo", ruim({ numero: "x", motivo: "https://exemplo.invalid/x" })],
+    ["número ruim e total que não fecha", { ...ruim({ numero: "x" }), contagens: { ...base.contagens, total: 9 } }],
     ["situação desconhecida", ruim({ situacao: "Banido" }, 1)],
     ["categoria que não é a da situação", ruim({ categoria: "hack" }, 1)],
     ["revisão sem caso", ruim({ caso: null })],
@@ -309,5 +312,63 @@ describe("Punir > Fila", () => {
     for (const t of Object.values(fontes)) {
       expect(t).not.toMatch(/\.agir\b|\/api\/acao|innerHTML|dangerouslySetInnerHTML|\beval\(|localStorage|sessionStorage|indexedDB|\bfetch\(/);
     }
+  });
+});
+
+describe("Linha sem número legível sai sozinha", () => {
+  const ruins = ["NickInventado", "", "9100001 ", "1234567890123"];
+  const aviso = async (frase: RegExp) => expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+
+  it.each(ruins)("Limpar Toxi, número %j: o resto aparece, sem atalho para a linha ruim", async (numero) => {
+    const reports = REPORTS.map((r, n) => (n === 0 ? { ...r, numero } : r));
+    abrir("#/toxi/toxicidade", { "toxicidade_dia/dia": () => doDia("21/11/2026", reports) });
+    await aviso(/^1 report ficou fora da lista/);
+    expect(cards().map((c) => c.querySelector("b")!.textContent)).toEqual(["#9100002", "#9100003", "#9100004"]);
+    expect(screen.queryByRole("button", { name: /na Revisão manual/ })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Todos 4" })).toBeTruthy();
+    expect(document.body.textContent).not.toContain("NickInventado");
+    fireEvent.click(screen.getByRole("tab", { name: "Revisão 1" }));
+    expect(cards()).toHaveLength(0);
+    expect(principal().textContent).not.toContain("Nenhum report");
+  });
+
+  it("Limpar Toxi com duas linhas ruins de mesmo texto: as duas saem", async () => {
+    const reports = REPORTS.map((r, n) => (n < 2 ? { ...r, numero: "" } : r));
+    abrir("#/toxi/toxicidade", { "toxicidade_dia/dia": () => doDia("21/11/2026", reports) });
+    await aviso(/^2 reports ficaram fora da lista/);
+    expect(cards()).toHaveLength(2);
+  });
+
+  it.each(ruins)("Fila, número %j: o resto aparece, sem atalho para a linha ruim", async (numero) => {
+    const f = abrir("#/punir/fila", { "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, numero)] }) });
+    await aviso(/^1 caso ficou fora da lista/);
+    expect(screen.getAllByRole("button", { name: /^Abrir o caso/ }).map((b) => b.getAttribute("aria-label")))
+      .toEqual(["Abrir o caso 9100001"]);
+    expect(document.body.textContent).not.toContain("NickInventado");
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("Fila só com linhas ruins não vira 'Nenhum caso'", async () => {
+    abrir("#/punir/fila", { "toxicidade_dia/fila": () => ({ casos: [naFila(C1, ""), naFila(C2, "")] }) });
+    await aviso(/^2 casos ficaram fora da lista/);
+    expect(principal().textContent).not.toContain("Nenhum caso em revisão");
+    expect(screen.queryByRole("button", { name: /^Abrir o caso/ })).toBeNull();
+  });
+
+  it.each<[string, unknown]>([
+    ["nick junto", naFila(C2, "x", { nick: "NickInventado" })],
+    ["texto na data", naFila(C2, "x", { data: "NickInventado" })],
+    ["id repetido", naFila(C1, "x")],
+    ["número que não é texto", naFila(C2, "x", { numero: 1 })],
+  ])("Fila: outro defeito (%s) continua recusando tudo", async (_n, linha) => {
+    abrir("#/punir/fila", { "toxicidade_dia/fila": () => ({ casos: [naFila(), linha] }) });
+    await naoLeu();
+    expect(screen.queryByRole("button", { name: /^Abrir o caso/ })).toBeNull();
+  });
+
+  it("Início conta o caso sem número: ele continua em revisão", async () => {
+    abrir("#/inicio", { "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, "x")] }) });
+    const cartao = await screen.findByRole("link", { name: "Reports em revisão manual" });
+    expect(await within(cartao).findByText("2")).toBeTruthy();
   });
 });

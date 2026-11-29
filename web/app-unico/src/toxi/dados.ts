@@ -1,5 +1,5 @@
 import { ErroApi, type ClienteApi } from "../api";
-import { casoValido, type Caso } from "../reports/casoAberto";
+import { casoValido, soNumeroRuim, type Caso } from "../reports/casoAberto";
 import { RespostaEstranha, mensagemErro } from "../reports/dados";
 
 // Toxicidade do dia, SÓ LEITURA: app_unico/secoes/toxicidade_dia (contrato no LEIAME.md de lá). Resposta com campo a
@@ -27,8 +27,12 @@ export type Report = {
   numero: string; resultado: string; grupo: string; categoria: Categoria; situacao: string; motivo: string; hora: string;
   em_revisao: boolean; caso: string | null;
 };
-export type DoDia = { data: string; total: number; revisao: number; porCategoria: Partial<Record<Categoria, number>>; reports: Report[] };
+/** `reports` só tem linha com número legível; as contagens são do dia inteiro e `semNumero` diz quantas ficaram fora. */
+export type DoDia = {
+  data: string; total: number; revisao: number; porCategoria: Partial<Record<Categoria, number>>; reports: Report[]; semNumero: number;
+};
 export type CasoDaFila = Caso & { data: string };
+export type Fila = { casos: CasoDaFila[]; semNumero: number };
 
 type Obj = Record<string, unknown>;
 function exato(v: unknown, chaves: string[]): v is Obj {
@@ -39,9 +43,12 @@ function exato(v: unknown, chaves: string[]): v is Obj {
 const unicos = (l: unknown[]) => new Set(l).size === l.length;
 const tem = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
+const numeroLegivel = (n: string) => /^\d{1,12}$/.test(n);
+
+/** Confere a linha toda; do número, só que é texto (número ilegível tira a linha da lista, sem recusar o resto). */
 function reportValido(r: unknown): r is Report {
   if (!exato(r, ["numero", "resultado", "grupo", "categoria", "situacao", "motivo", "hora", "em_revisao", "caso"])) return false;
-  return typeof r.numero === "string" && /^\d{1,12}$/.test(r.numero)
+  return typeof r.numero === "string"
     && typeof r.resultado === "string" && !SENSIVEL.test(r.resultado)
     && typeof r.motivo === "string" && !SENSIVEL.test(r.motivo)
     && typeof r.grupo === "string" && GRUPOS.includes(r.grupo)
@@ -65,7 +72,7 @@ export function toxicidade(cliente: ClienteApi) {
     dia: async (data: string): Promise<DoDia> => {
       const r = await ler("dia", { data });
       if (!exato(r, ["data", "contagens", "reports"]) || r.data !== data || !Array.isArray(r.reports)
-          || !r.reports.every(reportValido) || !unicos(r.reports.map((x) => (x as Report).numero))
+          || !r.reports.every(reportValido) || !unicos(r.reports.map((x) => (x as Report).numero).filter(numeroLegivel))
           || !exato(r.contagens, ["total", "revisao", "por_categoria"])) throw new RespostaEstranha();
       const reports = r.reports as Report[];
       const conta: Partial<Record<Categoria, number>> = {};
@@ -75,17 +82,23 @@ export function toxicidade(cliente: ClienteApi) {
           || !exato(por, Object.keys(conta)) || !Object.entries(conta).every(([k, n]) => por[k] === n)) {
         throw new RespostaEstranha();
       }
-      return { data, total: reports.length, revisao: conta.revisao ?? 0, porCategoria: conta, reports };
+      const legiveis = reports.filter((x) => numeroLegivel(x.numero));
+      return {
+        data, total: reports.length, revisao: conta.revisao ?? 0, porCategoria: conta,
+        reports: legiveis, semNumero: reports.length - legiveis.length,
+      };
     },
     /** Casos em revisão manual de todos os dias. */
-    fila: async (): Promise<CasoDaFila[]> => {
+    fila: async (): Promise<Fila> => {
       const r = await ler("fila");
       if (!exato(r, ["casos"]) || !Array.isArray(r.casos) || !r.casos.every((c) =>
-          exato(c, ["caso", "numero", "data", "estado", "letras"]) && casoValido(c)
+          exato(c, ["caso", "numero", "data", "estado", "letras"]) && (casoValido(c) || soNumeroRuim(c))
           && typeof c.data === "string" && /^(\d{2}\/\d{2}\/\d{4}.{0,20})?$/.test(c.data))
           || !unicos(r.casos.map((c) => (c as CasoDaFila).caso))
-          || !unicos(r.casos.map((c) => (c as CasoDaFila).numero))) throw new RespostaEstranha();
-      return r.casos as CasoDaFila[];
+          || !unicos(r.casos.map((c) => (c as CasoDaFila).numero).filter(numeroLegivel))) throw new RespostaEstranha();
+      const todos = r.casos as CasoDaFila[];
+      const casos = todos.filter((c) => casoValido(c));
+      return { casos, semNumero: todos.length - casos.length };
     },
   };
 }

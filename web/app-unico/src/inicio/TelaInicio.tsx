@@ -14,7 +14,8 @@ const CONTADORES: Contador[] = [
   {
     titulo: "Reports em revisão manual", href: "#/toxi/revisao",
     // toxicidade_dia/fila responde 503 sem o CSV; caso_aberto/casos responderia lista vazia (um zero falso)
-    ler: async (c) => (await toxicidade(c).fila()).length,
+    // caso sem número legível continua em revisão: entra na contagem
+    ler: async (c) => { const f = await toxicidade(c).fila(); return f.casos.length + f.semNumero; },
   },
   {
     titulo: "Pares de smurf na lista", href: "#/smurf/pares", semLeitura: "Sem busca pronta: busque em Pares do EMAC.",

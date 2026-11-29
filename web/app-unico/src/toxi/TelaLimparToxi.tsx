@@ -71,7 +71,8 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
                   onClick={() => setFiltro(c)}>{t} {q}</button>
         ))}
       </div>
-      {mostrar.length === 0 ? <p className="texto-3">Nenhum report nesta categoria.</p> : (
+      {d.semNumero > 0 && <Erro texto={`${d.semNumero === 1 ? "1 report ficou" : `${d.semNumero} reports ficaram`} fora da lista (as contagens incluem): não li o número. Confira no Clássico.`} />}
+      {mostrar.length === 0 ? (filtro === "todos" ? d.total : n(filtro)) === 0 && <p className="texto-3">Nenhum report nesta categoria.</p> : (
         <ul className="cards-report">
           {mostrar.map((r) => <Cartao key={r.numero} r={r} cliente={cliente} />)}
         </ul>
