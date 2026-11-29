@@ -40,7 +40,8 @@ function Casos({ api, cliente }: { api: Api; cliente: ClienteApi }) {
   useEffect(() => { casosPedidos.delete(cliente); }, [cliente]);
   const [aberto, setAberto] = useState(() => pedido?.caso ?? "");
   const lista = useLeituraDaChave(() => api.casos(), `casos|${vez}`, mensagemCaso);
-  const casos = lista.dados ?? [];
+  const casos = lista.dados?.casos ?? [];
+  const semNumero = lista.dados?.semNumero ?? 0;
   // o atalho só abre o caso se o id E o número forem os pedidos (Lei do 186184: nunca outro report)
   const caso = casos.find((c) => c.caso === aberto && (pedido?.caso !== c.caso || pedido.numero === c.numero));
   const sumiu = pedido && aberto === pedido.caso && !caso;
@@ -52,12 +53,17 @@ function Casos({ api, cliente }: { api: Api; cliente: ClienteApi }) {
   if (lista.carregando) return <Lendo />;
   if (lista.erro) return <><Erro texto={lista.erro} />{atualizar}</>;
   const naoAchei = sumiu && <Erro texto={`Não achei o report ${pedido.numero} na revisão manual. Ele pode ter saído da lista: use Atualizar.`} />;
-  if (!casos.length) return <>{naoAchei}<p className="aviso-fonte" role="status">Nenhum caso em revisão manual.</p>{atualizar}</>;
+  // o texto que veio no lugar do número não é mostrado: só a contagem
+  const foraDaLista = semNumero > 0 && <Erro texto={`${semNumero === 1 ? "1 caso ficou" : `${semNumero} casos ficaram`} fora da lista: não li o número do report. Confira no Clássico.`} />;
+  if (!casos.length) {
+    return <>{naoAchei}{foraDaLista || <p className="aviso-fonte" role="status">Nenhum caso em revisão manual.</p>}{atualizar}</>;
+  }
 
   return (
     <>
       {atualizar}
       {naoAchei}
+      {foraDaLista}
       <div className="lista-detalhe largo">
         <div className="lista pares" role="listbox" aria-label="Casos">
           {casos.map((c) => (

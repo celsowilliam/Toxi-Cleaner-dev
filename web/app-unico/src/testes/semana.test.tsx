@@ -73,6 +73,8 @@ describe("Replay GC > Semana: o que aparece", () => {
     expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("Semana 98");
     expect(screen.getByText(/Só leitura: Extrair, Extrair o resto, preparar, planilha, veredito e finalizar/)).toBeTruthy();
     expect(screen.getByText(/3 de cheat e smurf fora/)).toBeTruthy();
+    // "Falta gravar" só depende de `semanas`; linhas e vereditos são pedidos num efeito depois desse desenho
+    await screen.findByRole("option", { name: /Nº 1/ });
     expect(chamadas.map((c) => c[0]).sort()).toEqual(["linhas", "semanas", "vereditos"]);
   });
 

@@ -37,6 +37,11 @@ export function casoValido(c: Obj): boolean {
   return c.estado === "ok" ? n >= 1 : c.estado === "nao_consegui_ler" && n === 0;
 }
 
+/** Linha da lista certa em tudo, menos no número do report (texto não numérico): sai sozinha, sem derrubar as outras. */
+function soNumeroRuim(c: Obj): boolean {
+  return typeof c.numero === "string" && !casoValido(c) && casoValido({ ...c, numero: "0" });
+}
+
 /** O que cada decisão tem de dizer, para a simulação nunca mostrar outra coisa. */
 function itemValido(i: unknown, letra: string, valor: string, rotulo: string): boolean {
   if (!exato(i, ["letra", "decidir", "punir", "devolver_rp", "recebe_devolucao"])) return false;
@@ -50,13 +55,15 @@ function itemValido(i: unknown, letra: string, valor: string, rotulo: string): b
 export function casoAberto(cliente: ClienteApi) {
   const ler = (rota: "casos" | "caso" | "simular", p: Obj) => cliente.ler<unknown>(`/api/caso_aberto/${rota}`, p);
   return {
-    casos: async (): Promise<Caso[]> => {
+    /** `semNumero`: quantas linhas ficaram de fora pelo número. Qualquer outro defeito recusa a lista inteira. */
+    casos: async (): Promise<{ casos: Caso[]; semNumero: number }> => {
       const r = await ler("casos", {});
       if (!exato(r, ["casos"]) || !Array.isArray(r.casos)
-          || !r.casos.every((c) => exato(c, CHAVES_CASO) && casoValido(c))) throw new RespostaEstranha();
-      const casos = r.casos as Caso[];
-      if (new Set(casos.map((c) => c.caso)).size !== casos.length) throw new RespostaEstranha();
-      return casos;
+          || !r.casos.every((c) => exato(c, CHAVES_CASO) && (casoValido(c) || soNumeroRuim(c)))) throw new RespostaEstranha();
+      const todos = r.casos as Caso[];
+      if (new Set(todos.map((c) => c.caso)).size !== todos.length) throw new RespostaEstranha();
+      const casos = todos.filter((c) => casoValido(c));
+      return { casos, semNumero: todos.length - casos.length };
     },
     /** Detalhe do caso escolhido: tem de ser o mesmo número, estado e letras da lista. */
     caso: async (pedido: Caso): Promise<Caso> => {

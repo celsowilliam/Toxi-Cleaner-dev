@@ -230,7 +230,6 @@ describe("Caso aberto: só lê e simula", () => {
     ["lista que não é lista", { casos: null }],
     ["campo a mais na resposta", { casos: [c1], extra: 1 }],
     ["nick junto do caso", { casos: [{ ...c1, nick: "Jogador Falso" }] }],
-    ["número que não é número", { casos: [{ ...c1, numero: "Jogador Falso" }] }],
     ["id que não é opaco", { casos: [{ ...c1, caso: "9100001" }] }],
     ["letra que é um nome", { casos: [{ ...c1, letras: ["Jogador Falso"] }] }],
     ["ok sem letras", { casos: [{ ...c1, letras: [] }] }],
@@ -388,5 +387,42 @@ describe("Caso aberto: a decisão em botões", () => {
     await escolher();
     await simularNoCaso(valor);
     expect(f.chamadas[f.chamadas.length - 1]).toEqual(["/api/caso_aberto/simular", { caso: ID1, decisao: valor, letras: ["A"] }]);
+  });
+});
+
+describe("Caso aberto: número de report não numérico", () => {
+  const ruim = (numero: string) => ({ ...c2, numero });
+
+  it.each(["abc-123", "Jogador Falso", "", "9100002 ", "1234567890123"])("a linha com número %j sai sozinha; as outras abrem", async (numero) => {
+    const f = falso({ casos: () => ({ casos: [c1, ruim(numero), c3] }) });
+    abrirTela(f.cliente);
+    await screen.findByRole("option", { name: /9100001/ });
+    expect(screen.getAllByRole("option").map((o) => o.querySelector(".item-titulo")!.textContent))
+      .toEqual(["Caso 9100001", "Caso 9100003"]);
+    expect(screen.getByRole("alert").textContent).toMatch(/^1 caso ficou fora da lista: não li o número do report/);
+    expect(document.body.textContent).not.toMatch(/abc-123|Jogador Falso/);
+    await escolher();
+    await screen.findByRole("radiogroup", { name: "Decisão" });
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("só linhas ruins não vira 'Nenhum caso'", async () => {
+    abrirTela(falso({ casos: () => ({ casos: [{ ...c1, numero: "x" }, ruim("y")] }) }).cliente);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^2 casos ficaram fora da lista/);
+    expect(screen.queryByText(/Nenhum caso/)).toBeNull();
+    expect(screen.queryByRole("option")).toBeNull();
+  });
+
+  it.each([
+    ["campo a mais", { ...c2, numero: "x", nick: "Inventado" }],
+    ["id que não é opaco", { ...c2, numero: "x", caso: "9100002" }],
+    ["letras fora da ordem", { ...c2, numero: "x", letras: ["B"] }],
+    ["número que não é texto", { ...c2, numero: 9100002 }],
+    ["id repetido", { ...c2, numero: "x", caso: ID1 }],
+  ])("outro defeito (%s) continua recusando a lista inteira", async (_n, linha) => {
+    abrirTela(falso({ casos: () => ({ casos: [c1, linha] }) }).cliente);
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(screen.queryByText(/fora da lista/)).toBeNull();
   });
 });
