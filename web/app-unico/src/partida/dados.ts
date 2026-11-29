@@ -18,7 +18,9 @@ export type Quadro = {
   tipo: string; ident: string; pessoa: string; fonte: string; estado: string; semana: string; quando: string;
   analisados: string; vereditos: string;      // JSON em texto
 };
-export type Detalhe = { vereditos: Veredito[]; rascunhos: Rascunho[]; quadro: Quadro[] };
+/** `fora`: saiu dos dados importados (as listas vêm vazias e não querem dizer "sem veredito"). */
+export type Fora = "apagada" | "expirada";
+export type Detalhe = { vereditos: Veredito[]; rascunhos: Rascunho[]; quadro: Quadro[]; fora?: Fora };
 
 type Obj = Record<string, unknown>;
 const objeto = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -47,6 +49,7 @@ export function partidaDados(cliente: ClienteApi) {
       Array.isArray(r.avisos) && r.avisos.every((a) => typeof a === "string") &&
       typeof r.tem_dados === "boolean" && textoOuNulo(r.ultima_importacao)),
     partida: async (id: string) => conferir<Detalhe>(await ler("partida", { partida: id }), (r) =>
+      (r.fora === undefined || r.fora === "apagada" || r.fora === "expirada") &&
       lista(r.vereditos) && r.vereditos.every((v) => v.partida === id &&
         textos(v, ["semana", "jogador", "decisao", "texto", "prova", "quando"])) &&
       lista(r.rascunhos) && r.rascunhos.every((v) => v.partida === id && textos(v, ["jogador", "texto", "prova", "nome"])) &&
@@ -88,7 +91,23 @@ export function pulados(tipos: Importacao["tipos"]): string[] {
     .map(([motivo, n]) => `${TIPOS[tipo] ?? tipo}: ${n} (${motivo === "em_uso" ? "em uso" : motivo})`));
 }
 
+const NAO_APAGOU: Record<string, string> = {
+  origem_ausente: "não achei a pasta do Replay GC",
+  pasta_dados_ausente: "não achei a pasta de dados do Replay",
+  planilha_ausente: "não achei a planilha do Replay",
+  arquivo_sumiu: "um arquivo já importado sumiu do Replay",
+  leitura_pulada: "algum item não pôde ser lido",
+  pasta_vazia: "a pasta de dados do Replay está sem partidas",
+  teto: "partidas demais sumiram do Replay de uma vez",
+};
+
 export function textoAviso(codigo: string): string {
+  const motivo = /^nada_apagado_(.+)$/.exec(codigo)?.[1];
+  if (motivo) return `Nada foi apagado dos dados importados: ${NAO_APAGOU[motivo] ?? `motivo ${motivo}`}.`;
+  // vem depois de gravar: o apagamento pode ter acontecido, só o arquivo temporário do banco ficou por esvaziar
+  if (codigo === "wal_nao_truncado") {
+    return "O banco estava em uso: o arquivo temporário não foi esvaziado e ainda pode guardar o que saiu. A próxima importação tenta de novo.";
+  }
   if (codigo === "origem_ausente") return "Não achei a pasta do Replay GC neste PC.";
   if (codigo === "copias_dpapi_nao_lidas") return "As cópias de segurança cifradas não são lidas.";
   return `Aviso da importação: ${codigo}`;

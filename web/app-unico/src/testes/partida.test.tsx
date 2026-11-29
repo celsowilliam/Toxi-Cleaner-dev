@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
 import { TELAS } from "../Pagina";
-import { INTERVALO_MS } from "../partida/dados";
+import { INTERVALO_MS, textoAviso } from "../partida/dados";
 import { ORIGEM_PAGINAS, urlDaPagina } from "../partida/paginas";
 import fonteTela from "../partida/TelaPartidas.tsx?raw";
 import fontePaginas from "../partida/paginas.ts?raw";
@@ -426,5 +426,55 @@ describe("Partida: páginas no iframe", () => {
     abrir(comReplay({}, { replay_lista: () => { throw new ErroApi(502, "dados_ilegiveis"); } }));
     expect((await screen.findByRole("alert")).textContent).toContain("Não consegui ler os dados do Replay");
     expect(screen.queryByText("Nenhuma partida no Replay deste PC.")).toBeNull();
+  });
+});
+
+// ------------------------------------------------------------------ retenção: partida que saiu dos dados importados
+describe("Partida: fora dos dados importados", () => {
+  const fora = (motivo: unknown) => () => ({ ok: true, vereditos: [], rascunhos: [], quadro: [], fora: motivo });
+  // como no servidor: a partida fora some da lista importada, mas continua na do Replay enquanto a pasta existir
+  const abrirFora = async (motivo: unknown) => {
+    const t = abrir(comReplay({}, { importacao: () => imp(), partida: fora(motivo) }));
+    await abrirPartida();
+    await vi.waitFor(() => aba("Dados importados"));
+    fireEvent.click(aba("Dados importados"));
+    return t;
+  };
+
+  for (const [motivo, frase] of [["apagada", "apagada no Replay"], ["expirada", "mais de 40 dias"]]) {
+    it(`${motivo}: diz por que saiu e nunca "Sem veredito"`, async () => {
+      await abrirFora(motivo);
+      await vi.waitFor(() => expect(aberta().textContent).toContain(`Fora dos dados importados (${frase}); veja o Histórico.`));
+      expect(aberta().textContent).not.toMatch(/Sem veredito|Sem rascunho|Ninguém no quadro/);
+    });
+  }
+
+  for (const motivo of ["outro", "", null, 1]) {
+    it(`fora desconhecido (${JSON.stringify(motivo)}) é erro`, async () => {
+      await abrirFora(motivo);
+      expect((await screen.findByRole("alert")).textContent).toContain("não é a que a tela pediu");
+      expect(aberta().textContent).not.toMatch(/Sem veredito|Fora dos dados/);
+    });
+  }
+});
+
+describe("Partida: avisos da retenção", () => {
+  it("cada motivo diz que nada foi apagado e por quê, sem mostrar o código", () => {
+    const motivos = ["origem_ausente", "pasta_dados_ausente", "planilha_ausente", "arquivo_sumiu", "leitura_pulada",
+      "pasta_vazia", "teto"];
+    const frases = motivos.map((m) => textoAviso(`nada_apagado_${m}`));
+    for (const f of frases) {
+      expect(f).toMatch(/^Nada foi apagado dos dados importados: /);
+      expect(f).not.toMatch(/_|motivo /);
+    }
+    expect(new Set(frases).size).toBe(motivos.length);
+    expect(textoAviso("nada_apagado_novo_motivo")).toBe("Nada foi apagado dos dados importados: motivo novo_motivo.");
+  });
+
+  it("wal_nao_truncado tem texto próprio e não afirma que nada foi apagado", async () => {
+    abrir(padrao({ importacao: () => imp({ avisos: ["wal_nao_truncado", "nada_apagado_teto"] }) }));
+    expect(await screen.findByText(/arquivo temporário não foi esvaziado/)).toBeTruthy();
+    expect(screen.getByText(/partidas demais sumiram/)).toBeTruthy();
+    expect(textoAviso("wal_nao_truncado")).not.toMatch(/Nada foi apagado|wal_/);
   });
 });

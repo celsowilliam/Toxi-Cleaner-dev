@@ -93,7 +93,7 @@ function Partidas({ api, paginas }: { api: Api; paginas: ApiPaginas }) {
           </div>
           {partida || importada ? (
             <DetalhePartida key={`${vez}|${aberta}`} api={api} paginas={paginas} id={aberta!} doReplay={partida}
-                            importada={importada} chaveImportada={`${chave}|${aberta}`} />
+                            importada={importada} temDados={!!estado?.tem_dados} chaveImportada={`${chave}|${aberta}`} />
           ) : <article className="detalhe" aria-label="Partida aberta"><p className="texto-3">Escolha uma partida.</p></article>}
         </div>
       )}
@@ -144,10 +144,11 @@ function AvisosImportacao({ d }: { d: Importacao }) {
 }
 
 type PropsDetalhe = {
-  api: Api; paginas: ApiPaginas; id: string; doReplay?: PartidaReplay; importada?: PartidaLista; chaveImportada: string;
+  api: Api; paginas: ApiPaginas; id: string; doReplay?: PartidaReplay; importada?: PartidaLista; temDados: boolean;
+  chaveImportada: string;
 };
 
-function DetalhePartida({ api, paginas, id, doReplay, importada, chaveImportada }: PropsDetalhe) {
+function DetalhePartida({ api, paginas, id, doReplay, importada, temDados, chaveImportada }: PropsDetalhe) {
   // cada clique numa aba é um `abrir` novo (o endereço vence): `vez` faz a chave nunca se repetir
   const [escolha, setEscolha] = useState<{ aba: Aba | "dados"; vez: number }>(() => ({
     aba: !doReplay ? "dados" : !doReplay.tem.replay && doReplay.tem.chat ? "chat" : "replay", vez: 0,
@@ -158,6 +159,8 @@ function DetalhePartida({ api, paginas, id, doReplay, importada, chaveImportada 
   const r = useDoReplay(() => paginas.abrir(id, aba as Aba), aba === "dados" ? null : `${id}|${aba}|${escolha.vez}`);
   const aberta = r.dados;                                          // na aba "dados" a chave é null: não há o que mostrar
   const info = aberta?.partida ?? doReplay;
+  // com importação feita a aba existe mesmo fora da lista importada: é nela que se lê que a partida saiu (apagada/vencida)
+  const comDados = !!importada || temDados;
 
   return (
     <article className="detalhe semana-detalhe" aria-label="Partida aberta">
@@ -176,13 +179,13 @@ function DetalhePartida({ api, paginas, id, doReplay, importada, chaveImportada 
       {info?.demo.vencida && <p className="semana-aviso">Passou dos 7 dias: a GC pode já ter apagado a demo.</p>}
       {doReplay && (
         <nav className="abas" aria-label="Abas da partida">
-          {[...ABAS, ...(importada ? [{ id: "dados", titulo: "Dados importados" } as const] : [])].map((a) => (
+          {[...ABAS, ...(comDados ? [{ id: "dados", titulo: "Dados importados" } as const] : [])].map((a) => (
             <button key={a.id} className={a.id === aba ? "aba atual" : "aba"} aria-current={a.id === aba ? "true" : undefined}
                     onClick={() => { if (a.id !== aba) abrir(a.id); }}>{a.titulo}</button>
           ))}
         </nav>
       )}
-      {aba === "dados" ? (importada ? <DadosImportados key={chaveImportada} api={api} id={id} /> : <Lendo />)
+      {aba === "dados" ? (comDados ? <DadosImportados key={chaveImportada} api={api} id={id} /> : <Lendo />)
         : r.carregando ? <Lendo />
         : !aberta ? (
           <>
@@ -244,6 +247,13 @@ function DadosImportados({ api, id }: { api: Api; id: string }) {
   const r = useLeituraDaChave(() => api.partida(id), id);
   if (r.carregando) return <Lendo />;
   if (r.erro || !r.dados) return <Erro texto={r.erro ?? "Erro de leitura."} />;
+  if (r.dados.fora) {
+    return (
+      <p className="aviso-fonte">
+        Fora dos dados importados ({r.dados.fora === "apagada" ? "apagada no Replay" : "mais de 40 dias"}); veja o Histórico.
+      </p>
+    );
+  }
   return (
     <>
       <Bloco titulo="Vereditos" total={r.dados.vereditos.length} vazio="Sem veredito.">
