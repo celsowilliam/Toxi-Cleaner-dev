@@ -38,6 +38,9 @@ class PaginaFalsa:
     def open(self, controle):
         self.abertos.append(controle)
 
+    def close(self, controle):
+        controle.open = False
+
     def set_clipboard(self, *_):
         pass
 
@@ -74,7 +77,7 @@ def test_criar_visoes_contrato_e_ordem(app_stub):
 def test_painel_de_smurf_e_item_de_acao_que_abre_o_navegador_e_fecha_com_o_app(app_stub, monkeypatch):
     from modulos.garga.painel_smurf import servidor
     chamadas = []
-    monkeypatch.setattr(servidor, "abrir_no_navegador", lambda invisivel, punir=None: chamadas.append(("abrir", invisivel(), punir is not None)))
+    monkeypatch.setattr(servidor, "abrir_no_navegador", lambda invisivel, punir=None: chamadas.append(("abrir", invisivel(), punir)))
     monkeypatch.setattr(servidor, "encerrar", lambda: chamadas.append(("fechar",)))
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
     painel = vs["garga.painel_smurf"]
@@ -82,7 +85,7 @@ def test_painel_de_smurf_e_item_de_acao_que_abre_o_navegador_e_fecha_com_o_app(a
     CRIADOS[-1].chk_invisivel.value = False
     painel.acao()
     painel.ao_fechar()
-    assert chamadas == [("abrir", False, True), ("fechar",)]     # recebe a ponte de punição do app
+    assert chamadas == [("abrir", False, None), ("fechar",)]     # sem a ponte de punição: as rotas de punir dão 501
 
 
 def test_punicao_e_uma_tela_so_com_todos_os_modos_no_dropdown(app_stub):
@@ -746,11 +749,11 @@ def test_toxicidade_sem_partida_e_aceita_e_partida_errada_nao(app_stub):
     assert app._ler_config_banimento() is None
 
 
-# ------------------------------------------------------------------ Banir: duplo clique não inicia dois robôs
+# ------------------------------------------------------------------ Banir: confirmação extra e um robô só
 def _app_banir(app_stub, monkeypatch):
     app = gmain.GargaApp(app_stub)
     iniciados, avisos = [], []
-    monkeypatch.setattr(app, "_ler_config_banimento", lambda: ({"modo": "smurf"}, ["resumo"]))
+    monkeypatch.setattr(app, "_ler_config_banimento", lambda: ({"modo": MODO_SMURF, "prova": ""}, ["resumo"]))
     monkeypatch.setattr(app, "_toast", lambda msg, tipo="info": avisos.append(msg))
 
     def iniciar(cfg):
@@ -760,38 +763,110 @@ def _app_banir(app_stub, monkeypatch):
     return app, iniciados, avisos
 
 
-def test_banir_com_punicao_rodando_nao_inicia_outra(app_stub, monkeypatch):
+def _abrir_confirmacao(app):
+    """Clica em Banir e devolve (diálogo, caixa "Entendo", botão Executar)."""
+    app._on_banir()
+    dlg = app.page.abertos[-1]
+    return dlg, dlg.content.controls[-1], dlg.actions[1]
+
+
+def _confirmar(ciente, botao):
+    ciente.value = True
+    ciente.on_change(None)
+    botao.on_click(None)
+
+
+def test_banir_so_abre_a_confirmacao_e_executa_depois_do_aceite(app_stub, monkeypatch):
+    app, iniciados, _ = _app_banir(app_stub, monkeypatch)
+    _, ciente, botao = _abrir_confirmacao(app)
+    assert iniciados == [] and botao.text == "Executar" and botao.disabled is True and ciente.value is False
+    ciente.value = True
+    ciente.on_change(None)
+    assert botao.disabled is False and iniciados == []          # marcar a caixa ainda não executa
+    botao.on_click(None)
+    assert len(iniciados) == 1
+
+
+def test_cancelar_a_confirmacao_nao_executa(app_stub, monkeypatch):
+    app, iniciados, _ = _app_banir(app_stub, monkeypatch)
+    dlg, _, _ = _abrir_confirmacao(app)
+    dlg.actions[0].on_click(None)
+    assert iniciados == []
+
+
+def test_banir_com_punicao_rodando_nao_abre_confirmacao(app_stub, monkeypatch):
     app, iniciados, avisos = _app_banir(app_stub, monkeypatch)
     app._enforcer = SimpleNamespace(is_alive=lambda: True)
     app._on_banir()
-    assert iniciados == [] and avisos and "rodando" in avisos[-1]
+    assert iniciados == [] and app.page.abertos == [] and "rodando" in avisos[-1]
 
 
-def test_banir_duas_vezes_seguidas_inicia_um_robo_so(app_stub, monkeypatch):
+def test_confirmar_com_punicao_que_comecou_depois_nao_inicia_outra(app_stub, monkeypatch):
+    app, iniciados, avisos = _app_banir(app_stub, monkeypatch)
+    _, ciente, botao = _abrir_confirmacao(app)
+    app._enforcer = SimpleNamespace(is_alive=lambda: True)
+    _confirmar(ciente, botao)
+    assert iniciados == [] and "rodando" in avisos[-1]
+
+
+def test_executar_duas_vezes_nao_repete_nem_depois_de_o_robo_terminar(app_stub, monkeypatch):
     app, iniciados, _ = _app_banir(app_stub, monkeypatch)
-    app._on_banir()
-    app._on_banir()
+    _, ciente, botao = _abrir_confirmacao(app)
+    _confirmar(ciente, botao)
+    app._enforcer = None                                        # o robô já terminou: só o uso único segura
+    botao.on_click(None)
+    assert len(iniciados) == 1
+
+
+def test_confirmacao_antiga_empilhada_nao_executa(app_stub, monkeypatch):
+    """Duplo clique em Banir abre dois diálogos: só o mais novo vale, e o de baixo não pune de novo."""
+    app, iniciados, _ = _app_banir(app_stub, monkeypatch)
+    _, ciente1, botao1 = _abrir_confirmacao(app)
+    _, ciente2, botao2 = _abrir_confirmacao(app)
+    _confirmar(ciente2, botao2)
+    app._enforcer = None
+    _confirmar(ciente1, botao1)
     assert len(iniciados) == 1
 
 
 def test_duplo_clique_no_meio_da_partida_do_robo_nao_inicia_outro(app_stub, monkeypatch):
-    """O segundo clique chega enquanto o primeiro ainda está montando o robô (o `_enforcer` ainda não existe): só a trava segura."""
+    """O segundo clique chega enquanto o primeiro ainda está montando o robô (o `_enforcer` ainda não existe)."""
     app, iniciados, _ = _app_banir(app_stub, monkeypatch)
     inicio = app._iniciar_enforcement
+    _, ciente, botao = _abrir_confirmacao(app)
 
     def iniciar_com_segundo_clique(cfg):
-        app._on_banir()                  # o outro clique, no meio
+        monkeypatch.setattr(app, "_iniciar_enforcement", inicio)
+        _, c2, b2 = _abrir_confirmacao(app)                     # até uma confirmação nova, no meio, não passa
+        _confirmar(c2, b2)
         inicio(cfg)
     monkeypatch.setattr(app, "_iniciar_enforcement", iniciar_com_segundo_clique)
-    app._on_banir()
+    _confirmar(ciente, botao)
     assert len(iniciados) == 1
 
 
-def test_banir_libera_a_trava_se_a_leitura_falhar(app_stub, monkeypatch):
+def test_formulario_invalido_nao_abre_confirmacao_e_o_clique_seguinte_funciona(app_stub, monkeypatch):
     app, iniciados, _ = _app_banir(app_stub, monkeypatch)
-    monkeypatch.setattr(app, "_ler_config_banimento", lambda: None)       # formulário inválido: nada inicia
+    monkeypatch.setattr(app, "_ler_config_banimento", lambda: None)
     app._on_banir()
-    assert iniciados == []
-    monkeypatch.setattr(app, "_ler_config_banimento", lambda: ({"modo": "smurf"}, []))
-    app._on_banir()                                                       # a trava foi solta: o clique seguinte funciona
+    assert iniciados == [] and app.page.abertos == []
+    monkeypatch.setattr(app, "_ler_config_banimento", lambda: ({"modo": MODO_SMURF, "prova": ""}, []))
+    _, ciente, botao = _abrir_confirmacao(app)
+    _confirmar(ciente, botao)
+    assert len(iniciados) == 1
+
+
+def test_a_trava_e_solta_se_o_inicio_do_robo_falhar(app_stub, monkeypatch):
+    app, iniciados, _ = _app_banir(app_stub, monkeypatch)
+    inicio = app._iniciar_enforcement
+
+    def falhar(cfg):
+        raise RuntimeError("falhou")
+    monkeypatch.setattr(app, "_iniciar_enforcement", falhar)
+    _, ciente, botao = _abrir_confirmacao(app)
+    with pytest.raises(RuntimeError):
+        _confirmar(ciente, botao)
+    monkeypatch.setattr(app, "_iniciar_enforcement", inicio)
+    _, ciente, botao = _abrir_confirmacao(app)
+    _confirmar(ciente, botao)
     assert len(iniciados) == 1
