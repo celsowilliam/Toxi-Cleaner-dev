@@ -7,16 +7,22 @@ import {
   lerQuadro, mapaImportado, partidaDados, pulados, textoAviso, useImportacao,
   type Api, type Importacao, type PartidaLista, type Quadro, type Rascunho, type Veredito,
 } from "./dados";
+import {
+  ABAS, mensagemPartida, partidaPaginas, type Aba, type ApiPaginas, type PartidaReplay, type Vereditos,
+} from "./paginas";
 
-// Partida (passo 5): partidas importadas do Replay GC, SÓ LEITURA. Nick e ID de jogador só no detalhe da partida
-// aberta. Tudo o que vem do banco é texto: sem HTML e sem link. No passo 7 o replay e as abas entram no detalhe.
+// Partida, SÓ LEITURA. A lista vem das pastas do Replay GC (`partida/lista`, passo 7) e não depende da importação; as
+// páginas antigas (replay, voz, chat, log, alertas, provas) abrem num iframe de outra origem. Os dados importados
+// (passo 5) são uma aba a mais, e as partidas que só existem neles vão no fim da lista.
+// Nick e ID de jogador só no detalhe da partida aberta. Tudo o que vem do banco é texto: sem HTML e sem link.
 
 export default function TelaPartidas() {
   const cliente = useCliente();
-  const api = useMemo(() => (cliente ? partidaDados(cliente) : null), [cliente]);
+  const apis = useMemo(() => (cliente ? { imp: partidaDados(cliente), pag: partidaPaginas(cliente) } : null), [cliente]);
   return (
-    <div className="tela-hist tela-semana">
-      {api ? <Partidas api={api} /> : <p className="aviso-fonte" role="status">Abra pelo app para ver as partidas.</p>}
+    <div className="tela-hist tela-semana tela-partida">
+      {apis ? <Partidas api={apis.imp} paginas={apis.pag} />
+        : <p className="aviso-fonte" role="status">Abra pelo app para ver as partidas.</p>}
     </div>
   );
 }
@@ -29,16 +35,30 @@ function Erro({ texto }: { texto: string }) {
   return <p className="faixa-erro" role="alert">{texto}</p>;
 }
 
-function Partidas({ api }: { api: Api }) {
+/** Como `useLeituraDaChave`, com as frases de erro das rotas de `partida`. */
+function useDoReplay<T>(ler: () => Promise<T>, chave: string | null): { carregando: boolean; dados?: T; erro?: string } {
+  const r = useLeituraDaChave(
+    () => ler().then((dados) => ({ dados, erro: undefined }), (e) => ({ dados: undefined, erro: mensagemPartida(e) })), chave);
+  return { carregando: r.carregando, dados: r.dados?.dados, erro: r.dados?.erro ?? r.erro };
+}
+
+function Partidas({ api, paginas }: { api: Api; paginas: ApiPaginas }) {
   const [vez, setVez] = useState(0);
   const [aberta, setAberta] = useState<string | null>(null);
+  const doReplay = useDoReplay(() => paginas.lista(), String(vez));
   const importacao = useImportacao(api, vez);
   const estado = importacao?.dados;
-  // a lista só é pedida depois de saber o estado, e de novo quando ele muda: assim o fim da importação não passa batido
+  // a lista importada só é pedida depois de saber o estado, e de novo quando ele muda: o fim da importação não passa batido
   const chave = importacao ? `${vez}|${estado?.situacao}|${estado?.ultima_importacao}` : null;
-  const leitura = useLeituraDaChave(() => api.lista(), chave);
-  const partidas = leitura.dados?.partidas ?? [];
+  const importadas = useLeituraDaChave(() => api.lista(), chave);
+  const partidas = doReplay.dados?.partidas ?? [];
+  const soImportadas = (importadas.dados?.partidas ?? []).filter((i) => !partidas.some((p) => p.id === i.id));
   const partida = partidas.find((p) => p.id === aberta);
+  const importada = importadas.dados?.partidas.find((p) => p.id === aberta);
+  const item = (id: string) => ({
+    role: "option", "aria-selected": id === aberta, className: id === aberta ? "item atual" : "item",
+    onClick: () => setAberta(id),
+  });
 
   return (
     <>
@@ -48,32 +68,54 @@ function Partidas({ api }: { api: Api }) {
       </div>
       {importacao?.erro && <Erro texto={`Estado da importação: ${importacao.erro}`} />}
       {estado && <AvisosImportacao d={estado} />}
-      {!importacao ? null : leitura.carregando ? <Lendo /> : leitura.erro ? <Erro texto={leitura.erro} /> : (
+      {importadas.erro && <Erro texto={`Dados importados: ${importadas.erro}`} />}
+      {doReplay.dados?.erro_vereditos && (
+        <p className="semana-aviso" role="alert">Não deu para ler os vereditos do Replay ({doReplay.dados.erro_vereditos}).</p>
+      )}
+      {doReplay.carregando ? <Lendo /> : doReplay.erro ? <Erro texto={doReplay.erro} /> : (
         <div className="lista-detalhe largo">
           <div className="lista pares" role="listbox" aria-label="Partidas">
-            {partidas.length === 0 ? (
-              <p className="lista-vazia texto-3">
-                {estado?.situacao === "importando" ? "Ainda sem partidas: a importação está em andamento." : "Nenhuma partida importada."}
-              </p>
-            ) : partidas.map((p) => (
-              <button key={p.id} role="option" aria-selected={p.id === aberta} className={p.id === aberta ? "item atual" : "item"}
-                      onClick={() => setAberta(p.id)}>
+            {partidas.length + soImportadas.length === 0 && (
+              <p className="lista-vazia texto-3">Nenhuma partida no Replay deste PC.</p>
+            )}
+            {partidas.map((p) => (
+              <button key={p.id} {...item(p.id)}>
+                <span className="item-titulo">Partida {p.id}<Etiquetas conferir={p.conferir} /></span>
+                <span className="item-passo">{resumoDoReplay(p)}</span>
+              </button>
+            ))}
+            {soImportadas.map((p) => (
+              <button key={p.id} {...item(p.id)}>
                 <span className="item-titulo">Partida {p.id}</span>
-                <span className="item-passo">{resumoDaLinha(p)}</span>
+                <span className="item-passo">só nos dados importados · {resumoDaLinha(p)}</span>
               </button>
             ))}
           </div>
-          {partida ? <DetalhePartida key={`${chave}|${partida.id}`} api={api} partida={partida} />
-            : <article className="detalhe" aria-label="Partida aberta"><p className="texto-3">Escolha uma partida.</p></article>}
+          {partida || importada ? (
+            <DetalhePartida key={`${vez}|${aberta}`} api={api} paginas={paginas} id={aberta!} doReplay={partida}
+                            importada={importada} chaveImportada={`${chave}|${aberta}`} />
+          ) : <article className="detalhe" aria-label="Partida aberta"><p className="texto-3">Escolha uma partida.</p></article>}
         </div>
       )}
     </>
   );
 }
 
+function resumoDoReplay(p: PartidaReplay): string {
+  const v = p.veredito;
+  return [mapaImportado(p.mapa), p.pronta ? "" : p.limpa ? "limpa: ficou só o resumo" : "sem replay",
+    v === null ? "veredito: não deu para ler" : v.vereditos.map((x) => x.decisao).join(", "),
+    v?.pendentes ? `${v.pendentes} sem veredito` : ""].filter(Boolean).join(" · ");
+}
+
 function resumoDaLinha(p: PartidaLista): string {
   return [p.data || "sem data", mapaImportado(p.mapa), `${p.vereditos} ${p.vereditos === 1 ? "veredito" : "vereditos"}`,
     p.tem_resumo ? "com resumo" : ""].filter(Boolean).join(" · ");
+}
+
+function Etiquetas({ conferir }: { conferir: boolean | null }) {
+  if (conferir === false) return null;
+  return <span className="etiqueta-aviso">{conferir ? "Conferir ID e demo" : "Não li o info: confira ID e demo"}</span>;
 }
 
 function EstadoImportacao({ d }: { d: Importacao }) {
@@ -101,28 +143,119 @@ function AvisosImportacao({ d }: { d: Importacao }) {
   );
 }
 
-function DetalhePartida({ api, partida: p }: { api: Api; partida: PartidaLista }) {
-  const r = useLeituraDaChave(() => api.partida(p.id), p.id);
+type PropsDetalhe = {
+  api: Api; paginas: ApiPaginas; id: string; doReplay?: PartidaReplay; importada?: PartidaLista; chaveImportada: string;
+};
+
+function DetalhePartida({ api, paginas, id, doReplay, importada, chaveImportada }: PropsDetalhe) {
+  // cada clique numa aba é um `abrir` novo (o endereço vence): `vez` faz a chave nunca se repetir
+  const [escolha, setEscolha] = useState<{ aba: Aba | "dados"; vez: number }>(() => ({
+    aba: !doReplay ? "dados" : !doReplay.tem.replay && doReplay.tem.chat ? "chat" : "replay", vez: 0,
+  }));
+  const [revelada, setRevelada] = useState(false);
+  const aba = doReplay ? escolha.aba : "dados";
+  const abrir = (nova: Aba | "dados") => setEscolha((e) => ({ aba: nova, vez: e.vez + 1 }));
+  const r = useDoReplay(() => paginas.abrir(id, aba as Aba), aba === "dados" ? null : `${id}|${aba}|${escolha.vez}`);
+  const aberta = r.dados;                                          // na aba "dados" a chave é null: não há o que mostrar
+  const info = aberta?.partida ?? doReplay;
+
   return (
     <article className="detalhe semana-detalhe" aria-label="Partida aberta">
       <div>
-        <div className="detalhe-topo"><h2>Partida <span className="mono">{p.id}</span></h2></div>
-        <p className="texto-3 pequeno">{p.data || "sem data"} · {mapaImportado(p.mapa)}</p>
+        <div className="detalhe-topo">
+          <h2>Partida <span className="mono">{id}</span>{info && <Etiquetas conferir={info.conferir} />}</h2>
+          {aberta && (
+            <button className="botao" onClick={() => abrir(aba)}><RefreshCw size={14} aria-hidden="true" />Abrir de novo</button>
+          )}
+        </div>
+        <p className="texto-3 pequeno">
+          {info ? `${info.demo.data ? `Demo de ${info.demo.data} · ` : ""}${mapaImportado(info.mapa)}`
+            : `${importada?.data || "sem data"} · ${mapaImportado(importada?.mapa ?? null)}`}
+        </p>
       </div>
-      {r.carregando ? <Lendo /> : r.erro || !r.dados ? <Erro texto={r.erro ?? "Erro de leitura."} /> : (
-        <>
-          <Bloco titulo="Vereditos" total={r.dados.vereditos.length} vazio="Sem veredito.">
-            {r.dados.vereditos.map((v) => <CartaoVeredito key={`${v.semana}|${v.jogador}`} v={v} />)}
-          </Bloco>
-          <Bloco titulo="Rascunhos" total={r.dados.rascunhos.length} vazio="Sem rascunho.">
-            {r.dados.rascunhos.map((x) => <CartaoRascunho key={x.jogador} x={x} />)}
-          </Bloco>
-          <Bloco titulo="Quadro do time" total={r.dados.quadro.length} vazio="Ninguém no quadro.">
-            <TabelaQuadro linhas={r.dados.quadro} />
-          </Bloco>
-        </>
+      {info?.demo.vencida && <p className="semana-aviso">Passou dos 7 dias: a GC pode já ter apagado a demo.</p>}
+      {doReplay && (
+        <nav className="abas" aria-label="Abas da partida">
+          {[...ABAS, ...(importada ? [{ id: "dados", titulo: "Dados importados" } as const] : [])].map((a) => (
+            <button key={a.id} className={a.id === aba ? "aba atual" : "aba"} aria-current={a.id === aba ? "true" : undefined}
+                    onClick={() => { if (a.id !== aba) abrir(a.id); }}>{a.titulo}</button>
+          ))}
+        </nav>
       )}
+      {aba === "dados" ? (importada ? <DadosImportados key={chaveImportada} api={api} id={id} /> : <Lendo />)
+        : r.carregando ? <Lendo />
+        : !aberta ? (
+          <>
+            <Erro texto={r.erro ?? "Erro de leitura."} />
+            <button className="botao" onClick={() => abrir(aba)}>Tentar de novo</button>
+          </>
+        ) : (
+          <>
+            {aberta.partida.veredito === null && (
+              <p className="semana-aviso" role="alert">
+                Não deu para ler o veredito{aberta.erro_vereditos ? ` (${aberta.erro_vereditos})` : ""}: não sei se esta partida já foi julgada.
+              </p>
+            )}
+            <PaginaAntiga key={aberta.url} url={aberta.url} aba={aba} veredito={aberta.partida.veredito}
+                          revelada={revelada} aoRevelar={() => setRevelada(true)} />
+          </>
+        )}
     </article>
+  );
+}
+
+const TONS: Record<string, string> = { nada: "nada", cartao: "cartao", alerta: "alerta", forte: "forte", grave: "ban" };
+
+type PropsPagina = { url: string; aba: string; veredito: Vereditos | null; revelada: boolean; aoRevelar: () => void };
+
+/** A página antiga no iframe. Julgada (`desfocar`): desfocada e inerte como no Clássico, com o veredito por cima. */
+function PaginaAntiga({ url, aba, veredito, revelada, aoRevelar }: PropsPagina) {
+  const coberta = !!veredito?.desfocar && !revelada;
+  return (
+    <>
+      {veredito && !coberta && veredito.vereditos.length > 0 && <Decisoes v={veredito} />}
+      <div className="palco">
+        <div className={coberta ? "palco-pagina julgada" : "palco-pagina"} {...(coberta ? { inert: "" } : {})}>
+          <iframe src={url} title={`${ABAS.find((a) => a.id === aba)?.titulo} da partida`}
+                  sandbox="allow-scripts allow-same-origin" allow="autoplay; clipboard-write" referrerPolicy="no-referrer" />
+        </div>
+        {coberta && veredito && (
+          <div className="caixa-veredito" role="group" aria-label="Veredito salvo">
+            <p><b>Partida já julgada</b></p>
+            <Decisoes v={veredito} />
+            <button className="botao primario" onClick={aoRevelar}>Assistir</button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Decisoes({ v }: { v: Vereditos }) {
+  return (
+    <p>
+      {v.vereditos.map((x, i) => <span key={i} className={`decisao ${TONS[x.tom] ?? ""}`}>{x.decisao}</span>)}
+      {v.pendentes > 0 && <span className="texto-3 pequeno"> {v.pendentes} sem veredito</span>}
+    </p>
+  );
+}
+
+function DadosImportados({ api, id }: { api: Api; id: string }) {
+  const r = useLeituraDaChave(() => api.partida(id), id);
+  if (r.carregando) return <Lendo />;
+  if (r.erro || !r.dados) return <Erro texto={r.erro ?? "Erro de leitura."} />;
+  return (
+    <>
+      <Bloco titulo="Vereditos" total={r.dados.vereditos.length} vazio="Sem veredito.">
+        {r.dados.vereditos.map((v) => <CartaoVeredito key={`${v.semana}|${v.jogador}`} v={v} />)}
+      </Bloco>
+      <Bloco titulo="Rascunhos" total={r.dados.rascunhos.length} vazio="Sem rascunho.">
+        {r.dados.rascunhos.map((x) => <CartaoRascunho key={x.jogador} x={x} />)}
+      </Bloco>
+      <Bloco titulo="Quadro do time" total={r.dados.quadro.length} vazio="Ninguém no quadro.">
+        <TabelaQuadro linhas={r.dados.quadro} />
+      </Bloco>
+    </>
   );
 }
 

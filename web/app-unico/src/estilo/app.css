@@ -229,7 +229,7 @@ kbd {
 
 @media (max-width: 1100px) {
   .faixas { grid-template-columns: 1fr; }
-  .lista-detalhe.largo { grid-template-columns: 1fr; }
+  .lista-detalhe.largo, .tela-partida .lista-detalhe.largo { grid-template-columns: 1fr; }
 }
 
 /* ------------------------------------------------------------------ Smurf > Caso de smurf e Comparar contas */
@@ -328,6 +328,14 @@ kbd {
 /* ------------------------------------------------------------------ Reports > Semana */
 .barra-busca select.campo { width: 180px; }
 .semana-detalhe { min-width: 0; }
+.tela-partida .lista-detalhe.largo { grid-template-columns: minmax(220px, 270px) minmax(0, 1fr); }
+.tela-partida .semana-detalhe .abas { align-self: flex-start; flex-wrap: wrap; }
+.palco { position: relative; flex-shrink: 0; height: calc(100vh - 80px); min-height: 520px; border: 1px solid var(--borda); border-radius: var(--raio); overflow: hidden; }
+.palco-pagina { height: 100%; }
+.palco-pagina iframe { display: block; width: 100%; height: 100%; border: 0; }
+.palco-pagina.julgada { filter: blur(6px); opacity: .05; pointer-events: none; user-select: none; }
+.caixa-veredito { position: absolute; z-index: 1; top: var(--e4); left: var(--e4); right: var(--e4); display: flex; flex-direction: column; align-items: flex-start;
+  gap: var(--e3); padding: var(--e4); background: var(--sup-2); border: 1px solid var(--borda-forte); border-radius: var(--raio); }
 .semana-detalhe .faixa-erro { margin-bottom: 0; }
 .partida { border: 1px solid var(--borda); border-radius: var(--raio); padding: var(--e3) var(--e4); display: flex; flex-direction: column; gap: var(--e2); overflow-x: auto; }
 .partida h3 { margin: 0; font-size: var(--t-corpo); font-weight: 600; }

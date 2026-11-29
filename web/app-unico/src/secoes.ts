@@ -47,14 +47,9 @@ export const SECOES: Secao[] = [
     id: "partida", titulo: "Partida", icone: Clapperboard,
     resumo: "Tudo de uma partida numa tela: replay 2D, voz, chat, log, alertas e provas.",
     subs: [
-      { id: "replay", titulo: "Replay", passo: "Passo 7", apelidos: ["Replay GC", "Mapa 2D"],
-        resumo: "Mapa 2D com jogadores, granadas, bomba, kills e TK. A conferência ID x demo continua." },
-      { id: "voz", titulo: "Voz", passo: "Passo 7", apelidos: ["Falas", "Voz inteira", "Enviar áudio"],
-        resumo: "Falas transcritas por jogador, volume, Voz inteira e o envio de um áudio que você já tem." },
-      { id: "chat", titulo: "Chat e log", passo: "Passo 7", apelidos: ["Chat da partida", "Log"],
-        resumo: "Chat da partida e log do admin organizados por round." },
-      { id: "provas", titulo: "Provas", passo: "Passo 7", apelidos: ["Prova pronta"],
-        resumo: "A prova pronta e o link, num lugar só (hoje aparece em duas telas)." },
+      { id: "replay", titulo: "Partidas", passo: "Passo 7",
+        apelidos: ["Replay GC", "Replay", "Mapa 2D", "Voz", "Falas", "Chat da partida", "Log", "Alertas", "Provas", "Prova pronta"],
+        resumo: "Abra a partida e escolha a aba: replay 2D, voz, chat, log, alertas ou provas." },
     ],
   },
   {
