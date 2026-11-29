@@ -43,6 +43,7 @@ from modulos.toxi.caminhos import raiz_dados, recurso
 from modulos.toxi.bot.duplicados import ordenar_crescente
 from modulos.toxi.bot.runlog import FilaComRegistro, LogExecucao
 from modulos.toxi.resumo import texto_parada
+from toxigarga_core.acoes import classico
 
 VERSAO_ATUAL = "2.0"
 
@@ -479,6 +480,9 @@ class BotWorker(threading.Thread):
                     except scraper.ReportTrocado as e:
                         self.log(f"❌ Report #{numero} não foi gravado: {_motivo_leitura(e)}.")
                         self.emitir_resultado(numero, "Erro de leitura ❌", texto_provas_bruto, f"Erro ao gravar: {_motivo_leitura(e)}", id_partida, nick_reportado, None, categoria="Erro de leitura")
+                    except classico.Recusado as e:   # trava G3: o próprio registro barrou; nada foi clicado
+                        self.log(f"⚠️ Report #{numero} não foi marcado: {e}")
+                        self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria="Cancelado")
                     except Exception as e:
                         self.log("⚠️ Ação cancelada pelo usuário ou falhou.")
                         self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria="Cancelado")

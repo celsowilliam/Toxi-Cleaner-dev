@@ -10,6 +10,7 @@ import pytest
 
 from modulos.garga import core
 from modulos.toxi import aplicar_punicoes as ap, visoes
+from toxigarga_core.acoes import classico
 from modulos.toxi.toxi_flet import BotWorker  # noqa: F401  (garante o import do módulo da tela)
 from tests.toxi.test_analisar_ui import DADOS, _achar, _esperar
 from tests.toxi.test_nome_obrigatorio import PaginaFalsa, WorkerFalso
@@ -371,6 +372,10 @@ def test_o_que_o_motor_concluiu_fica_registrado_e_o_que_falhou_nao():
     feitos = pa.consultar(10)
     assert "111" not in feitos and "222" not in feitos      # a punição falhou: nada registrado
     assert feitos["444"]["acao"] == "Alerta"                # o alerta concluiu
+    # falhou = dúvida (G3): a repetição só passa depois que o staff conferiu no site
+    with pytest.raises(ap.ErroAplicacao, match="sem resultado confirmado"):
+        _rodar(_payload(nome="Celso"))
+    classico.resolver(10, False)                             # conferido: não foi aplicada
     _rodar(_payload(nome="Celso"))
     assert pa.consultar(10)["111"]["acao"] == "C3" and pa.consultar(10)["222"]["acao"] == "Ban"
 

@@ -18,6 +18,7 @@ import flet as ft
 
 from app.contexto import Visao
 from app.tema import COLOR_ACCENT
+from toxigarga_core.acoes import classico
 from toxigarga_core.history import conexao
 from toxigarga_core.seguranca import mascarar
 from modulos.toxi import reports_equipe
@@ -1052,6 +1053,41 @@ def construir(page: ft.Page, ctx=None):
     aplicando = set()                   # sem confirmação antes, é isto que impede o duplo clique de punir duas vezes
     trava_aplicando = threading.Lock()
 
+    def _resolver_incertas(p, pendentes):
+        """Trava G3: há ação deste report sem resultado confirmado (uma aplicação parou no meio). O staff confere no site e
+        diz se foi aplicada; só depois disso o Concluir volta a aplicar. Pede confirmação antes de gravar a decisão."""
+        def _fechar(e=None):
+            dlg.open = False
+            page.update()
+
+        def _confirmar(aplicada):
+            def _gravar(e=None):
+                conf.open = False
+                try:
+                    n = classico.resolver(p["report_id"], aplicada)
+                    add_log(f"✅ Report #{p['report_id']}: {n} ação(ões) resolvida(s) pelo staff. Clique em Concluir de novo.")
+                    _fechar()
+                except classico.Recusado as exc:
+                    cabeca.value, cabeca.color = str(exc), COLOR_DANGER
+                    page.update()
+            conf = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
+                                  title=ft.Text("Confirma?", weight=ft.FontWeight.BOLD),
+                                  content=ft.Text("Você conferiu no site a ação deste report? Isso libera o report para aplicar.",
+                                                  size=13, color=TEXT_MAIN),
+                                  actions=[ft.TextButton("Voltar", on_click=lambda e: (setattr(conf, "open", False), page.update())),
+                                           ft.FilledButton("Confirmar", on_click=_gravar)])
+            page.open(conf)
+
+        cabeca = ft.Text(f"Report #{p['report_id']}: {len(pendentes)} ação(ões) sem resultado confirmado. Uma aplicação anterior "
+                         "parou no meio. Confira no site e diga o que aconteceu. Nada será aplicado antes disso.",
+                         size=13, color=TEXT_MAIN)
+        dlg = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
+                             title=ft.Text("Conferir no site", weight=ft.FontWeight.BOLD), content=cabeca,
+                             actions=[ft.TextButton("Conferi no site: foi aplicada", on_click=lambda e: _confirmar(True)),
+                                      ft.TextButton("Conferi no site: não foi", on_click=lambda e: _confirmar(False)),
+                                      ft.TextButton("Fechar", on_click=_fechar)])
+        page.open(dlg)
+
     def concluir_analise(p):
         """Concluir: aplica direto, sem perguntar, e mostra só o andamento. Quem já recebeu neste report não é punido de
         novo e, se a etapa anterior falhou, concluir outra vez grava só o que faltou. Sem nada a aplicar, só marca analisado."""
@@ -1076,6 +1112,13 @@ def construir(page: ft.Page, ctx=None):
         if not aplicavel or (not aplicar_punicoes.alvos_da_aplicacao(p) and not p.get("resultado_sem_punicao")):
             add_log(f"✅ Report #{p['report_id']} concluído: nada a aplicar.")
             _marcar_analisado()
+            return
+        try:
+            pendentes = classico.incertas(p["report_id"])
+        except classico.Recusado:
+            pendentes = []   # registro ilegível: a própria aplicação recusa logo abaixo, com a mesma mensagem
+        if pendentes:
+            _resolver_incertas(p, pendentes)
             return
         with trava_aplicando:
             if id_report in aplicando:

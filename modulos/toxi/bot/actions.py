@@ -1,4 +1,5 @@
 import time
+from toxigarga_core.acoes import classico
 from toxigarga_core.seguranca import checar_elemento
 from modulos.toxi.bot.scraper import ReportTrocado, exigir_report, numero_do_report_aberto
 from selenium.webdriver.common.by import By
@@ -94,6 +95,25 @@ def _preencher_de_novo(driver, config, comentario):
 
 
 def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None):
+    """Trava do Clássico (G3): com `report_id`, o resultado do report (conta '0') entra no registro antes do 1º clique que
+    grava. Recusado sobe sem clicar em nada. Erro depois do 1º clique deixa a ação "incerta"; antes, "não aplicada"."""
+    if not report_id:
+        return _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual,
+                                     eh_duplicado, eh_hack, motivo, report_id)
+    trava = classico.Trava(report_id, [classico.CONTA_REPORT]).reservar()
+    clicou = []
+    try:
+        resultado = _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual,
+                                          eh_duplicado, eh_hack, motivo, report_id,
+                                          _ao_clicar=lambda: clicou.append(True))
+    except BaseException:
+        (trava.incerta if clicou else trava.nao_aplicada)(classico.CONTA_REPORT)
+        raise
+    trava.feita(classico.CONTA_REPORT)
+    return resultado
+
+
+def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None, _ao_clicar=lambda: None):
     """Com `report_id`, confere a página antes de preencher, de notificar e de cada Salvar (ReportTrocado se for outra)."""
     _conferir_alvo(driver, report_id)
     
@@ -147,6 +167,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
                     )
                     driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", botao_notificar)
                     checar_elemento(botao_notificar)  # trava: nunca "Remover Última Punição"
+                    _ao_clicar()
                     driver.execute_script("arguments[0].click();", botao_notificar)
                     
                     sucesso_notificar = True
@@ -166,6 +187,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
             driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", botao_salvar)
             checar_elemento(botao_salvar)  # trava: nunca "Remover Última Punição"
             _conferir_alvo(driver, report_id)
+            _ao_clicar()
             driver.execute_script("arguments[0].click();", botao_salvar)
             time.sleep(1)
         except ReportTrocado:
@@ -182,6 +204,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
                     EC.presence_of_element_located((By.XPATH, "//button[contains(normalize-space(), 'Salvar')]")))
                 checar_elemento(botao_salvar)
                 _conferir_alvo(driver, report_id)
+                _ao_clicar()
                 driver.execute_script("arguments[0].click();", botao_salvar)
             except ReportTrocado:
                 raise
@@ -192,5 +215,6 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
             
     else:
         # Se a staff cancelar no modal, a invalidação para aqui (o robô registra como cancelado).
+        _ao_clicar()   # no manual a staff é quem grava: a partir daqui, se der erro, a ação fica incerta
         if callback_aguardar_manual and not callback_aguardar_manual():
             raise RuntimeError("Validação manual cancelada pela staff")

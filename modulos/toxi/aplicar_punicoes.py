@@ -25,6 +25,7 @@ import unicodedata
 from urllib.parse import urlparse
 
 from modulos.toxi import punicoes_aplicadas
+from toxigarga_core.acoes import classico
 
 log = logging.getLogger("toxi.aplicar")
 
@@ -372,17 +373,51 @@ def executar(payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True,
     report, as etapas rodam uma depois da outra e `fim_ban` só chega ao final da última (um erro encerra tudo).
     Devolve um objeto com `.thread`, `.evento_login`, `.fila` e `.config`. Levanta `ErroAplicacao` ANTES de abrir qualquer coisa."""
     etapas = montar_configs(payload, admin_id, invisivel, staff)
-    # o navegador oculto que lê os nicks usa o mesmo perfil/lock do Garga: solta antes de abrir o das punições
-    from modulos.toxi import leitor_nick
-    leitor_nick.servico.encerrar(esperar=6)
-    if enforcer_cls is None:
-        from modulos.garga.core import GargaEnforcer as enforcer_cls
     from modulos.garga.core import MODO_RESULTADO
+    report_id = str(payload.get("report_id") or "")
+    alvos_ids = [jid for jid, _ in alvos_da_aplicacao(payload)]
+    grava_resultado = any(c["modo"] == MODO_RESULTADO or c.get("resultado_final") for c in etapas)
+    if grava_resultado and report_id in alvos_ids:
+        # o motor identifica o resultado do report pelo número dele: um jogador com o mesmo número seria confundido
+        raise ErroAplicacao("O número do report é igual ao ID de um jogador. Nada foi aplicado.")
+    # Trava do Clássico (G3): antes de qualquer navegador, as contas e o resultado do report entram no registro compartilhado
+    trava = classico.Trava(report_id, alvos_ids + ([classico.CONTA_REPORT] if grava_resultado else []))
+    try:
+        trava.reservar()
+    except classico.Recusado as e:
+        raise ErroAplicacao(str(e)) from None
+    tocadas = set()        # contas em que o motor já começou a agir: daqui em diante, na dúvida, é "incerta"
+    try:
+        # o navegador oculto que lê os nicks usa o mesmo perfil/lock do Garga: solta antes de abrir o das punições
+        from modulos.toxi import leitor_nick
+        leitor_nick.servico.encerrar(esperar=6)
+        if enforcer_cls is None:
+            from modulos.garga.core import GargaEnforcer as enforcer_cls
+    except BaseException:
+        trava.encerrar(())   # nada foi tocado ainda
+        raise
     evento_login = threading.Event()
     fila = queue.Queue()   # fila da etapa em andamento (a da última, quando termina)
     falhas = []            # jogadores em que a punição/alerta falhou: com falha, o resultado NÃO é gravado no report
     rotulos = {jid: _rotulo_acao(nivel) for jid, nivel in alvos_da_aplicacao(payload)}
-    report_id = str(payload.get("report_id") or "")
+
+    def _conta(id_):
+        """ID do evento -> conta do registro. O resultado do report sai com o número do report."""
+        return classico.CONTA_REPORT if grava_resultado and str(id_) == report_id else str(id_)
+
+    def _no_registro(ev):
+        """Espelha no registro o que o motor fez com cada conta. Só o que é certo vira "feito" ou "não aplicada"."""
+        if ev[0] != "alvo" or len(ev) < 3:
+            return
+        conta, estado = _conta(ev[1]), ev[2]
+        if estado == "executando":
+            tocadas.add(conta)
+        elif estado == "concluido":
+            trava.feita(conta)
+        elif estado in ("falhou", "interrompido"):
+            trava.incerta(conta)
+        elif estado == "ignorado":
+            (trava.incerta if conta in tocadas else trava.nao_aplicada)(conta)
 
     def _etapa(cfg, ultima):
         """Roda uma etapa até o fim. Devolve False se a aplicação deve parar (erro ou motor que sumiu)."""
@@ -398,6 +433,7 @@ def executar(payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True,
                     continue
                 ev = ("erro", "A aplicação terminou sem avisar. Confira no site antes de repetir.")
             log.info("aplicação do report %s: %s", report_id, ev[:3])
+            _no_registro(ev)
             if ev[0] == "alvo" and len(ev) > 2 and ev[2] == "falhou":
                 falhas.append(ev[1])
             if ev[0] == "alvo" and len(ev) > 2 and ev[2] == "concluido" and ev[1] in rotulos:
@@ -423,6 +459,8 @@ def executar(payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True,
                 ao_evento(("erro", f"A aplicação parou ({type(e).__name__}). Confira no site antes de repetir."))
             except Exception:
                 pass
+        finally:
+            trava.encerrar(tocadas)   # o que sobrou: tocada vira "incerta" (o staff confere); o resto é liberado
 
     def _rodar_etapas():
         for n, cfg in enumerate(etapas):
@@ -443,6 +481,10 @@ def executar(payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True,
                 return
 
     orquestrador = threading.Thread(target=_rodar, daemon=True)
-    orquestrador.start()
+    try:
+        orquestrador.start()
+    except BaseException:
+        trava.encerrar(())
+        raise
     return type("Aplicacao", (), {"thread": orquestrador, "evento_login": evento_login, "fila": fila,
                                   "config": etapas[0], "etapas": etapas})()

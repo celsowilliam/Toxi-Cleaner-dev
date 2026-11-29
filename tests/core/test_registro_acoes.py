@@ -319,3 +319,81 @@ def test_sal_ausente_com_tabela_vazia_e_criado(tmp_path):
     con.commit(); con.close()
     r = RegistroAcoes(caminho)                                 # nenhuma ação: pode criar
     assert r.reservar("punicao", "1", [S1]).ok
+
+
+# ------------------------------------------------------------------ G4: por conta no mesmo report
+def test_conta_ja_usada_no_report_barra_outro_conjunto_e_outro_tipo_de_punicao(banco):
+    r = RegistroAcoes(banco)
+    r.concluir(r.reservar("toxi.punir", "7", [S1]), True)
+    depois = RegistroAcoes(banco)                                  # outra tela ou app reaberto
+    for tipo, contas in (("toxi.punir", [S1, S2]), ("garga.punir", [S1]), ("smurf.punir", [S2, S1])):
+        barrada = depois.reservar(tipo, "7", contas)
+        assert (barrada.ok, barrada.estado) == (False, "feito")
+    assert depois.reservar("garga.punir", "7", [S2]).ok            # outra conta: livre
+    assert depois.reservar("toxi.punir", "8", [S1]).ok             # outro report: livre
+    assert depois.reservar("toxi.devolver_rp", "7", [S1]).ok       # devolver RP é outro grupo...
+    assert not depois.reservar("toxi.devolver_rp", "7", [S1, S2]).ok      # ...e também é por conta
+
+
+@pytest.mark.parametrize("estado", ["em_andamento", "incerto", "feito"])
+def test_so_falhou_libera_a_conta(banco, estado):
+    r = RegistroAcoes(banco)
+    a = r.reservar("toxi.punir", "7", [S1])
+    if estado == "incerto":
+        r.marcar_incerta(a)
+    if estado == "feito":
+        r.concluir(a, True)
+    assert r.reservar("toxi.punir", "7", [S1, S2]).estado == estado
+
+
+def test_falha_declarada_libera_e_a_nova_reserva_volta_a_barrar(banco):
+    r = RegistroAcoes(banco)
+    r.concluir(r.reservar("toxi.punir", "7", [S1]), False)
+    b = r.reservar("toxi.punir", "7", [S1, S2])
+    assert b.ok
+    assert not r.reservar("toxi.punir", "7", [S1]).ok              # a antiga "falhou" não volta com a conta ocupada
+    r.concluir(b, False)
+    assert r.reservar("toxi.punir", "7", [S1]).ok
+    assert not r.reservar("toxi.punir", "7", [S1, S2]).ok
+
+
+def test_identificador_de_outro_espaco_no_report_nao_se_compara_e_barra(banco):
+    r = RegistroAcoes(banco)
+    r.reservar("toxi.punir", "7", ["11"], espaco="gc")
+    assert not r.reservar("smurf.punir", "7", [S1], espaco="steam").ok
+    assert r.reservar("smurf.punir", "8", [S1], espaco="steam").ok
+
+
+def test_corrida_de_conjuntos_diferentes_com_conta_em_comum(banco):
+    import threading
+    RegistroAcoes(banco)
+    for n in range(15):
+        largada, saida = threading.Barrier(2), []
+
+        def tentar(contas):
+            r = RegistroAcoes(banco)
+            largada.wait()
+            saida.append(r.reservar("toxi.punir", str(100 + n), contas).ok)
+
+        ts = [threading.Thread(target=tentar, args=(c,)) for c in ([S1], [S1, S2])]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(10)
+        assert sorted(saida) == [False, True]
+
+
+def test_tabela_de_contas_nao_guarda_steam_e_limpar_apaga_as_orfas(banco):
+    hora = [1000.0]
+    r = RegistroAcoes(banco, retencao_dias=1, agora=lambda: hora[0])
+    r.concluir(r.reservar("toxi.punir", "7", [S1], letras={S1: "A"}), False)
+    r.concluir(r.reservar("toxi.punir", "8", [S2]), True)
+    con = sqlite3.connect(banco)
+    assert all(S1 not in str(x) and S2 not in str(x) for x in con.execute("SELECT * FROM contas"))
+    con.close()
+    hora[0] += 3 * 86400
+    r.limpar()
+    con = sqlite3.connect(banco)
+    assert [x[0] for x in con.execute("SELECT report FROM contas")] == ["8"]
+    con.close()
+    assert not r.reservar("toxi.punir", "8", [S2, S1]).ok          # anonimizada continua barrando

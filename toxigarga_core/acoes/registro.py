@@ -2,6 +2,8 @@
 
 Regras (REGRAS_SEGURANCA_APP.md, seção c):
 - UNIQUE (tipo, report, hash dos steams): vale para qualquer tela ou processo que use o mesmo arquivo.
+- Por conta (G4): nenhuma conta entra em duas ações do mesmo report e grupo (todos os `*.punir` são um grupo só), mesmo
+  com outro conjunto de contas, outro tipo de punição ou depois de reabrir o app.
 - Reserva ANTES de agir: um INSERT atômico em "em_andamento". Nunca "consulta e depois grava".
 - Conclusão: "feito" ou "falhou". SÓ a exceção declarada `NadaAplicado` ("nada foi aplicado") vira "falhou" e libera nova
   reserva (também atômica). QUALQUER outra exceção vira "incerto": a ação pode ter sido aplicada pela metade.
@@ -28,12 +30,13 @@ from __future__ import annotations
 
 import hashlib
 import os
+import pathlib
 import re
 import secrets
 import sqlite3
 import time
 from dataclasses import dataclass
-from typing import Callable, Iterable, List, Optional, Tuple
+from typing import Callable, Iterable, List, Mapping, Optional, Tuple
 
 ESTADOS = ("em_andamento", "feito", "falhou", "incerto")
 RETENCAO_DIAS_PADRAO = 90
@@ -54,6 +57,18 @@ CREATE TABLE IF NOT EXISTS acoes (
     concluido_em REAL,
     UNIQUE (tipo, report, hash_steams)
 )"""
+# uma linha por conta de cada ação (G4): só o hash e a letra da tela. Vale enquanto a ação não for "falhou"
+_SQL_CONTAS = """
+CREATE TABLE IF NOT EXISTS contas (
+    acao_id INTEGER NOT NULL,
+    grupo TEXT NOT NULL,
+    report TEXT NOT NULL,
+    espaco TEXT NOT NULL,
+    hash_conta TEXT NOT NULL,
+    letra TEXT NOT NULL,
+    origem TEXT NOT NULL,
+    UNIQUE (acao_id, hash_conta)
+)"""
 _SQL_META = "CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)"
 
 
@@ -73,6 +88,7 @@ class Reserva:
     id: int = 0
     token: str = ""
     desde: float = 0.0       # quando a ação existente foi reservada (epoch)
+    repetida: bool = False   # o Clássico repetindo uma ação "feito" que é dele: o histórico "feito" nunca se perde
 
 
 def _sem_onedrive(caminho: str) -> None:
@@ -118,6 +134,11 @@ def _chave(tipo, report, steams, chave_alternativa=None) -> Tuple[str, str, str]
     return t, r, normalizar_steams(steams)
 
 
+def _grupo(tipo: str) -> str:
+    """Todos os `*.punir` disputam as mesmas contas do report; os outros tipos, só entre si."""
+    return "punir" if tipo.endswith(".punir") else tipo
+
+
 def _hash(sal: str, steams: str) -> str:
     return hashlib.sha256((sal + "|" + steams).encode("ascii")).hexdigest()
 
@@ -146,6 +167,7 @@ class RegistroAcoes:
                     raise sqlite3.OperationalError("WAL indisponível")
                 con.execute(_SQL)
                 con.execute(_SQL_META)
+                con.execute(_SQL_CONTAS)
                 if con.execute("SELECT 1 FROM meta WHERE chave='sal'").fetchone() is None:
                     # o sal só nasce com a tabela VAZIA. Com ações já gravadas e o sal perdido, um sal novo faria todos os
                     # hashes antigos deixarem de bater e a repetição passaria: falha fechada.
@@ -180,31 +202,75 @@ class RegistroAcoes:
                     (self._agora() - self.incerto_apos_s,))
 
     # -- uso --------------------------------------------------------------------------------------
-    def reservar(self, tipo, report, steams, chave_alternativa=None) -> Reserva:
+    def reservar(self, tipo, report, steams, chave_alternativa=None, espaco: str = "steam",
+                 letras: Optional[Mapping[str, str]] = None, origem: str = "novo") -> Reserva:
         """Tenta reservar a ação. `ok=True` só para UM chamador (processo ou thread); os outros recebem o estado atual.
-        Sem número de report, passe `report=None` e a `chave_alternativa` explícita."""
+        Sem número de report, passe `report=None` e a `chave_alternativa` explícita.
+
+        Por conta (G4): se QUALQUER conta já está em ação não "falhou" do mesmo grupo e report, recusa. `espaco` diz que
+        identificador é esse ("steam", "gc"...): com ação de outro espaço no report não dá para comparar, então recusa.
+        `letras` (conta -> letra) serve para a revisão do staff mostrar a letra, nunca a conta.
+
+        `origem="classico"`: o Clássico pode repetir o que ELE já fez ("feito"), como hoje; nunca passa por cima de ação
+        do app novo, nem de "em_andamento" ou "incerto" de qualquer origem."""
         t, r, s = _chave(tipo, report, steams, chave_alternativa)
+        contas = s.split(",") if s else []
+        grupo, esp = _grupo(t), str(espaco or "").strip().lower()
+        if not esp:
+            raise ValueError("espaço de identificador inválido")
+        if origem not in ("novo", "classico"):
+            raise ValueError("origem inválida")
+        # o que o Clássico pode repetir: ação "feito" cujas contas são todas dele
+        propria = " AND NOT (c.origem='classico' AND a.estado='feito')" if origem == "classico" else ""
         token, agora = secrets.token_hex(8), self._agora()
 
-        def trabalho(con):
+        def na_transacao(con):
             self._marcar_incertos(con)
-            h = _hash(self._sal(con), s)
+            sal = self._sal(con)
+            h = _hash(sal, s)
+            hashes = [_hash(sal, c) for c in contas]
+            marcas = ",".join("?" * len(hashes)) or "NULL"
+            ocupada = con.execute(
+                "SELECT a.estado, a.id, a.criado_em FROM contas c JOIN acoes a ON a.id = c.acao_id "
+                "WHERE c.grupo=? AND c.report=? AND a.estado<>'falhou' "
+                "AND (c.espaco<>? OR c.hash_conta IN (%s))%s ORDER BY a.id LIMIT 1" % (marcas, propria),
+                (grupo, r, esp, *hashes)).fetchone()
+            if ocupada is not None:
+                return Reserva(False, ocupada[0], ocupada[1], "", ocupada[2])
             try:
-                cur = con.execute("INSERT INTO acoes (tipo, report, hash_steams, steams, estado, token, criado_em) "
-                                  "VALUES (?,?,?,?,'em_andamento',?,?)", (t, r, h, s, token, agora))
-                return Reserva(True, "reservada", cur.lastrowid, token, agora)
+                id_ = con.execute("INSERT INTO acoes (tipo, report, hash_steams, steams, estado, token, criado_em) "
+                                  "VALUES (?,?,?,?,'em_andamento',?,?)", (t, r, h, s, token, agora)).lastrowid
             except sqlite3.IntegrityError:
-                pass
-            # já existe: só uma ação que FALHOU de forma declarada pode ser reservada de novo, e de forma atômica
-            cur = con.execute("UPDATE acoes SET estado='em_andamento', token=?, criado_em=?, concluido_em=NULL, steams=? "
-                              "WHERE tipo=? AND report=? AND hash_steams=? AND estado='falhou'", (token, agora, s, t, r, h))
-            linha = con.execute("SELECT id, estado, criado_em, token FROM acoes WHERE tipo=? AND report=? AND hash_steams=?",
-                                (t, r, h)).fetchone()
-            if linha is None:
-                raise sqlite3.OperationalError("registro sumiu")
-            if cur.rowcount == 1 and linha[3] == token:
-                return Reserva(True, "reservada", linha[0], token, agora)
-            return Reserva(False, linha[1], linha[0], "", linha[2])
+                # já existe: só uma ação que FALHOU de forma declarada pode ser reservada de novo, e de forma atômica
+                cur = con.execute("UPDATE acoes SET estado='em_andamento', token=?, criado_em=?, concluido_em=NULL, "
+                                  "steams=? WHERE tipo=? AND report=? AND hash_steams=? AND estado='falhou'",
+                                  (token, agora, s, t, r, h))
+                linha = con.execute("SELECT id, estado, criado_em, token FROM acoes WHERE tipo=? AND report=? "
+                                    "AND hash_steams=?", (t, r, h)).fetchone()
+                if linha is None:
+                    raise sqlite3.OperationalError("registro sumiu")
+                if cur.rowcount != 1 or linha[3] != token:
+                    if origem == "classico" and linha[1] == "feito" and con.execute(
+                            "SELECT 1 FROM contas WHERE acao_id=? AND origem='classico'", (linha[0],)).fetchone():
+                        return Reserva(True, "reservada", linha[0], linha[3], agora, True)     # nada muda no registro
+                    return Reserva(False, linha[1], linha[0], "", linha[2])
+                id_ = linha[0]
+            con.execute("DELETE FROM contas WHERE acao_id=?", (id_,))
+            for conta, hc in zip(contas, hashes):
+                con.execute("INSERT INTO contas (acao_id, grupo, report, espaco, hash_conta, letra, origem) "
+                            "VALUES (?,?,?,?,?,?,?)", (id_, grupo, r, esp, hc, str((letras or {}).get(conta, "")), origem))
+            return Reserva(True, "reservada", id_, token, agora)
+
+        def trabalho(con):
+            con.execute("BEGIN IMMEDIATE")        # conferir e gravar numa transação só: dois processos não passam juntos
+            try:
+                resultado = na_transacao(con)
+                con.execute("COMMIT")
+                return resultado
+            except BaseException:
+                if con.in_transaction:
+                    con.execute("ROLLBACK")
+                raise
 
         return self._executar(trabalho)
 
@@ -212,6 +278,8 @@ class RegistroAcoes:
         """Grava "feito" ou "falhou". Vale só para quem tem a reserva; se virou "incerto" no meio, o resultado real é gravado."""
         if not reserva.ok:
             raise ValueError("só quem reservou conclui")
+        if reserva.repetida:
+            return                          # já estava "feito" e continua, com ou sem sucesso na repetição
         estado = "feito" if ok else "falhou"
 
         def trabalho(con):
@@ -227,18 +295,21 @@ class RegistroAcoes:
         if not reserva.ok:
             raise ValueError("só quem reservou marca")
 
+        estados = "('feito')" if reserva.repetida else "('em_andamento')"
+
         def trabalho(con):
-            con.execute("UPDATE acoes SET estado='incerto' WHERE id=? AND token=? AND estado='em_andamento'",
+            con.execute("UPDATE acoes SET estado='incerto' WHERE id=? AND token=? AND estado IN " + estados,
                         (reserva.id, reserva.token))
 
         self._executar(trabalho)
 
     def executar_uma_vez(self, tipo, report, steams, acao: Callable[[], object],
-                         chave_alternativa=None) -> Tuple[bool, Reserva, object]:
+                         chave_alternativa=None, espaco: str = "steam",
+                         letras: Optional[Mapping[str, str]] = None) -> Tuple[bool, Reserva, object]:
         """Reserva, executa e conclui. Devolve (executou, reserva, resultado). Sem reserva a ação nem começa.
         `NadaAplicado` grava "falhou" (libera nova tentativa); QUALQUER outra exceção grava "incerto"; as duas são repetidas
         para quem chamou. Se o processo cair, a reserva fica sem conclusão e vira "incerto"."""
-        reserva = self.reservar(tipo, report, steams, chave_alternativa)
+        reserva = self.reservar(tipo, report, steams, chave_alternativa, espaco, letras)
         if not reserva.ok:
             return False, reserva, None
         try:
@@ -254,6 +325,31 @@ class RegistroAcoes:
             raise
         self.concluir(reserva, True)
         return True, reserva, resultado
+
+    # -- quem aplica cada tipo (fonte única entre o Clássico instalado e o app novo) ------------------
+    def dono(self, tipo: str) -> str:
+        """"novo" só se foi gravado assim aqui; sem registro do tipo, "classico"."""
+        def trabalho(con):
+            linha = con.execute("SELECT valor FROM meta WHERE chave=?", ("dono:" + str(tipo),)).fetchone()
+            return "novo" if linha and linha[0] == "novo" else "classico"
+
+        return self._executar(trabalho)
+
+    def definir_dono(self, tipo: str, dono: str) -> None:
+        """Virar a chave (só depois do roteiro manual e da ordem do Celso). Nenhuma tela chama isto."""
+        if dono not in ("novo", "classico"):
+            raise ValueError("dono inválido")
+        self._executar(lambda con: con.execute("INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)",
+                                               ("dono:" + str(tipo), dono)))
+
+    def incertas_do_report(self, report) -> List[Tuple[int, str]]:
+        """(id, tipo) das ações "incertas" de um report, para o staff resolver depois de conferir no site."""
+        def trabalho(con):
+            self._marcar_incertos(con)
+            return list(con.execute("SELECT id, tipo FROM acoes WHERE estado='incerto' AND report=? ORDER BY id",
+                                    (str(report),)))
+
+        return self._executar(trabalho)
 
     def estado_de(self, tipo, report, steams, chave_alternativa=None) -> Optional[str]:
         t, r, s = _chave(tipo, report, steams, chave_alternativa)
@@ -294,6 +390,33 @@ class RegistroAcoes:
                                    "AND concluido_em < ?", (corte,)).rowcount
             anonimizadas = con.execute("UPDATE acoes SET steams=NULL WHERE estado='feito' AND steams IS NOT NULL "
                                        "AND concluido_em IS NOT NULL AND concluido_em < ?", (corte,)).rowcount
+            con.execute("DELETE FROM contas WHERE acao_id NOT IN (SELECT id FROM acoes)")
             return apagadas, anonimizadas
 
         return self._executar(trabalho)
+
+
+def pendencias(caminho: Optional[str] = None, incerto_apos_s: float = INCERTO_APOS_S_PADRAO,
+               agora: Callable[[], float] = time.time) -> List[dict]:
+    """Ações que precisam de revisão do staff, SEM conta nem Steam (M1). Só lê: abre em modo só leitura, não cria o
+    arquivo nem muda estado. Sem registro ainda: lista vazia. Qualquer falha de leitura: RegistroIndisponivel."""
+    caminho = os.path.abspath(caminho or caminho_padrao())
+    _sem_onedrive(caminho)
+    if not os.path.exists(caminho):
+        return []
+    try:
+        con = sqlite3.connect(pathlib.Path(caminho).as_uri() + "?mode=ro", uri=True, timeout=_ESPERA_BANCO_S)
+        try:
+            tem_contas = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='contas'").fetchone()
+            saida = []
+            for id_, tipo, report, criado in con.execute(
+                    "SELECT id, tipo, report, criado_em FROM acoes WHERE estado='incerto' "
+                    "OR (estado='em_andamento' AND criado_em <= ?) ORDER BY id", (agora() - incerto_apos_s,)).fetchall():
+                letras = [] if not tem_contas else [x[0] for x in con.execute(
+                    "SELECT letra FROM contas WHERE acao_id=? AND letra<>'' ORDER BY letra", (id_,))]
+                saida.append({"id": id_, "tipo": tipo, "report": report, "letras": letras, "desde": criado})
+            return saida
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError, ValueError) as e:
+        raise RegistroIndisponivel(type(e).__name__) from None
