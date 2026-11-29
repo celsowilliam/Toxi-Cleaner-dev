@@ -29,7 +29,8 @@ from .tokens import Tokens
 log = logging.getLogger("app_unico.servidor")
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; "
-       "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+       "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
+       f"frame-src http://{config.HOST}:{config.PORTA_PAGINAS}")      # só as páginas do Replay (passo 7) entram em iframe
 CSP_ARQUIVO = "default-src 'none'; sandbox"
 _TIPOS_ESTATICOS = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",

@@ -14,6 +14,7 @@ cd ToxiBot-app-unico
 
 - Precisa de `pywebview` (instalado no venv do ToxiBot: pywebview 6.2.1, que traz pythonnet, clr_loader, bottle e proxy_tools). Falta acrescentar em `requirements.txt`.
 - Porta **8770** fixa. Ocupada, usa a reserva **8772** e avisa quem ocupa (o Painel de Smurf antigo também usa a 8770). Nunca sorteia porta.
+- Porta **8773** fixa, sem reserva: páginas antigas do Replay (replay 2D, voz, chat, log, alertas, provas), só leitura, em origem separada para o JS delas não alcançar o token do app. Sobe no primeiro `partida/abrir`; é o único endereço aceito em `frame-src`.
 - Sem build em `app_unico/estatico/index.html`, serve a página provisória de `app_unico/placeholder/`. O build do Front (`web/app-unico`) deve sair em `app_unico/estatico/`.
 - Dados do app em `%LOCALAPPDATA%\ToxiGarga` (logs, arquivos, armazenamento da janela). Nunca no OneDrive nem no repositório.
 - Segunda abertura: o mutex nomeado impede um segundo servidor; ela traz a janela para a frente e a primeira gera chave nova.
