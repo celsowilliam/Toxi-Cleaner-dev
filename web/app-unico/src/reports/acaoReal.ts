@@ -1,0 +1,175 @@
+import { AcaoIndisponivel, ErroApi, SemSessao, type ClienteApi } from "../api";
+import { RespostaEstranha } from "./dados";
+import type { Caso } from "./casoAberto";
+
+// Ação real de toxi.punir em dois passos (app_unico/CONTRATO_8C.md), hoje DESLIGADA no servidor (501).
+// O corpo leva o id opaco do caso e letras; a resposta é conferida por inteiro; e, na dúvida sobre ter gravado, a tela
+// trava o caso e manda conferir no site (nunca repete sozinha).
+
+export const CONFIRMACAO = "Entendo que não pode ser desfeita";
+export const LIMITE_DADO = 2000;
+
+export const PUNICOES: readonly (readonly [string, string])[] = [
+  ["alerta", "Alerta"], ["1", "C1"], ["2", "C2"], ["3", "C3"], ["4", "C4"], ["5", "C5"], ["ban", "Ban"],
+];
+export const RESULTADOS: readonly (readonly [string, string])[] = [["invalido", "Inválido"], ["insuficiente", "Insuficiente"]];
+
+// ids do site: modulos/garga/core.MOTIVOS_PUNICAO. Mudou lá, muda aqui.
+export const MOTIVOS: readonly (readonly [string, string])[] = [
+  ["2", "Discurso de ódio"], ["3", "Conduta de má fé"], ["4", "Antijogo"], ["5", "Mau uso do chat"],
+  ["7", "Apelido inapropriado"], ["8", "Texto ou imagens ofensivas no perfil Gamers Club"], ["9", "Ofensa suporte"],
+  ["10", "Entrar em contato com a administração"], ["11", "Mau uso do chat site (lobby/vetos)"],
+  ["12", "Mau uso do chat (4fun)"], ["22", "Antijogo(4fun)"], ["23", "Mau uso do chat (voice)"], ["24", "Tag Ofensiva"],
+  ["25", "Mau uso de chat (campeonato)"], ["26", "Permaneceu como espectador sendo coach"], ["27", "Avatar Inapropriado"],
+  ["28", "Antijogo + Mau uso de chat"], ["29", "Compartilhamento de conta"], ["30", "Denúncia falsa"],
+  ["32", "Uso de contas secundárias (smurf)"],
+];
+// chaves de modulos/garga/alertas.ALERTAS. Vazio = o padrão do motivo.
+export const ALERTAS: readonly (readonly [string, string])[] = [
+  ["denuncia_ok", "Denúncia bem-sucedida"], ["denuncia_ok_smurfs", "Denúncia bem-sucedida (smurfs)"], ["padrao", "Alerta padrão"],
+  ["toxicidade_reportante", "Toxicidade por parte do reportante"], ["toxicidade_antijogo", "Toxicidade por antijogo"],
+  ["falta_comunicacao", "Falta de comunicação"], ["votekick", "Votekick indevido"], ["complete_votekick", "Complete após votekick"],
+  ["fuga_round_faca", "Fuga do combate no round faca"], ["avatar_nick", "Avatar/nick inapropriado"],
+  ["denuncia_falsa", "Denúncia falsa"], ["canais_atendimento", "Uso indevido dos canais de atendimento"],
+  ["chat_partida", "Uso indevido do chat da partida"],
+];
+
+export type Dados = { motivo_id: string; prova: string; descricao: string; staff: string; alerta: string };
+export type Corpo = { tipo: "toxi.punir"; caso: string; decisao: string | Record<string, string>; letras: string[]; dados: Dados };
+export type Conta = { id: string; nick: string };
+export type Linha = { letra: string; salvo: Conta; pagina: Conta; bate: boolean };
+export type Resumo = { numero: string; numero_na_pagina: string; letras: Linha[]; dados: Dados };
+export type Preparado = { corpo: Corpo; resumo: Resumo; token: string | null };   // token null = bloqueado
+
+/** O formulário vira o corpo do pedido; null enquanto falta algo obrigatório. `resultado` vazio = punir por letra. */
+export function montarCorpo(caso: Caso, resultado: string, porLetra: Record<string, string>, dados: Dados): Corpo | null {
+  if (!dados.staff.trim()) return null;
+  const base = { tipo: "toxi.punir" as const, caso: caso.caso };
+  if (resultado) {
+    return { ...base, decisao: resultado, letras: [...caso.letras], dados: { ...dados, alerta: "" } };
+  }
+  const letras = caso.letras.filter((l) => porLetra[l]);
+  if (!letras.length) return null;
+  const valores = letras.map((l) => porLetra[l]);
+  const links = dados.prova.trim().split(/\s+/);
+  if (!links.every((u) => /^https?:\/\/\S+$/.test(u))) return null;
+  if (valores.some((v) => v !== "ban") && !dados.motivo_id) return null;
+  return {
+    ...base, decisao: Object.fromEntries(letras.map((l) => [l, porLetra[l]])), letras,
+    dados: { ...dados, alerta: valores.includes("alerta") ? dados.alerta : "" },
+  };
+}
+
+type Obj = Record<string, unknown>;
+function exato(v: unknown, chaves: string[]): v is Obj {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
+  const k = Object.keys(v);
+  return k.length === chaves.length && chaves.every((c) => k.includes(c));
+}
+const conta = (v: unknown): v is Conta => exato(v, ["id", "nick"])
+  && typeof v.id === "string" && /^\d{0,12}$/.test(v.id) && typeof v.nick === "string" && v.nick.length <= 200;
+// parecido com o casefold do servidor; na dúvida, recusa
+const nick = (n: string) => n.trim().split(/\s+/).join(" ").toUpperCase().toLowerCase();
+
+function resumoValido(r: unknown, caso: Caso, corpo: Corpo): r is Resumo {
+  if (!exato(r, ["numero", "numero_na_pagina", "letras", "dados"])) return false;
+  const d = r.dados;
+  const chaves = Object.keys(corpo.dados) as (keyof Dados)[];
+  return r.numero === caso.numero
+    && typeof r.numero_na_pagina === "string" && /^\d{0,12}$/.test(r.numero_na_pagina)
+    && exato(d, chaves) && chaves.every((c) => d[c] === corpo.dados[c])
+    && Array.isArray(r.letras) && r.letras.length === corpo.letras.length
+    && r.letras.every((l, n) => exato(l, ["letra", "salvo", "pagina", "bate"]) && l.letra === corpo.letras[n]
+      && conta(l.salvo) && conta(l.pagina) && typeof l.bate === "boolean");
+}
+
+/** Linha que confere de verdade: o servidor diz que bate E os dois lados mostram o mesmo ID e o mesmo nick. */
+export const confere = (l: Linha) => l.bate && l.salvo.id !== "" && l.salvo.id === l.pagina.id && nick(l.salvo.nick) === nick(l.pagina.nick);
+
+export async function preparar(cliente: ClienteApi, caso: Caso, corpo: Corpo): Promise<Preparado> {
+  const r = await cliente.ler<unknown>("/api/acao/preparar", corpo);
+  if (exato(r, ["bloqueado", "resumo"]) && r.bloqueado === true && resumoValido(r.resumo, caso, corpo)) {
+    const x = r.resumo;
+    // bloqueio sem nenhuma diferença para mostrar é resposta estranha
+    if (x.numero_na_pagina !== x.numero || !x.letras.every((l) => l.bate)) return { corpo, resumo: x, token: null };
+  }
+  if (exato(r, ["token", "expira_em", "resumo"]) && typeof r.token === "string" && r.token
+      && typeof r.expira_em === "number" && resumoValido(r.resumo, caso, corpo)
+      && r.resumo.numero_na_pagina === r.resumo.numero && r.resumo.letras.every(confere)) {
+    return { corpo, resumo: r.resumo, token: r.token };
+  }
+  throw new RespostaEstranha();
+}
+
+/** `trava`: o caso não pode ser oferecido de novo nesta tela. */
+export type Desfecho = { texto: string; erro: boolean; trava: boolean; desligada?: boolean };
+
+export const DESLIGADA = "Ainda não está ligado, use o Clássico.";
+export const INCERTO = "Resultado incerto: confira no site, não repita.";
+
+// códigos em que o servidor garante que nada foi gravado
+const NADA_FEITO: Record<string, string> = {
+  campos_invalidos: "O pedido foi recusado.",
+  caso_invalido: "O pedido foi recusado: caso inválido. Use Atualizar.",
+  letras_invalidas: "O pedido foi recusado: letras inválidas.",
+  letra_invalida: "Este caso não tem uma das letras. Use Atualizar.",
+  decisao_invalida: "O pedido foi recusado: decisão inválida.",
+  dados_invalidos: "O pedido foi recusado: confira os campos.",
+  confirmacao_ausente: "O pedido foi recusado: faltou a confirmação.",
+  pedido_vencido: "O pedido venceu. Prepare de novo.",
+  nao_autenticado: "O pedido venceu ou a sessão terminou. Prepare de novo.",
+  pedido_diferente: "O pedido mudou. Prepare de novo.",
+  token_ja_usado: "Este pedido já foi usado. Confira no site antes de preparar de novo.",
+  escopo_invalido: "O pedido foi recusado.",
+  caso_nao_encontrado: "O caso saiu da revisão. Use Atualizar.",
+  caso_nao_consegui_ler: "Não consegui ler os jogadores deste caso.",
+  aguarde_15s: "Outra ação acabou de ser aceita. Aguarde 15 segundos e prepare de novo.",
+  outra_acao_em_andamento: "Há outra ação em andamento. Aguarde e prepare de novo.",
+  conta_punida_ha_pouco: "Uma das contas foi punida há pouco. Não repita.",
+  conta_ja_punida_neste_report: "Uma das contas já foi punida neste report. Não repita.",
+  ficha_velha: "A leitura do site ficou velha. Prepare de novo e confira.",
+  ficha_mudou: "O site ou a ficha mudou. Prepare de novo e confira.",
+  alvo_nao_conferido: "A página não bate com o alvo. Confira no site.",
+  nada_aplicado: "Nada foi gravado. Pode preparar de novo.",
+  sem_ficha: "Ficha incompleta: não há ação para este caso.",
+  sem_report: "Ficha sem número de report: não há ação para este caso.",
+  conta_sem_identificador: "Jogador sem identificador: não há ação para este caso.",
+  jogador_sem_id: "Jogador sem identificador: não há ação para este caso.",
+  jogador_repetido: "Jogador repetido na ficha: não há ação para este caso.",
+  leitura_indisponivel: "Não consegui ler a página (navegador, login ou perfil em uso). Tente mais tarde.",
+  registro_indisponivel: "Não consegui ler o registro de ações. Tente mais tarde.",
+};
+
+/** Erro do passo 1: nada é gravado ao preparar. */
+export function erroAoPreparar(e: unknown): Desfecho {
+  const d = (texto: string): Desfecho => ({ texto, erro: true, trava: false });
+  if (e instanceof AcaoIndisponivel) return { ...d(DESLIGADA), desligada: true };
+  if (e instanceof SemSessao) return d("A sessão terminou. Abra o app de novo pelo atalho.");
+  if (e instanceof RespostaEstranha) return d("Erro de leitura: a resposta não é a que a tela pediu. Nada a confirmar.");
+  if (e instanceof ErroApi) return d(NADA_FEITO[e.codigo] ?? "Não consegui preparar. Nada a confirmar.");
+  return d("Não consegui falar com o app. Nada a confirmar.");
+}
+
+/** Passo 2, uma vez só. Nunca levanta: o que não é certeza de "nada foi feito" vira incerto. */
+export async function confirmar(cliente: ClienteApi, p: Preparado & { token: string }): Promise<Desfecho> {
+  const incerto: Desfecho = { texto: INCERTO, erro: true, trava: true };
+  try {
+    const r = await cliente.agir<unknown>("/api/acao/confirmar", { ...p.corpo, confirmacao: CONFIRMACAO }, p.token);
+    if (exato(r, ["executada", "estado"]) && r.executada === true && r.estado === "feito") {
+      return { texto: "Ação gravada.", erro: false, trava: true };
+    }
+    if (exato(r, ["executada", "estado", "hora"]) && r.executada === false && typeof r.hora === "string" && /^\d{2}:\d{2}$/.test(r.hora)) {
+      if (r.estado === "feito") return { texto: `Nada foi feito agora: já estava gravada desde ${r.hora}. Não repita.`, erro: true, trava: true };
+      if (r.estado === "incerto" || r.estado === "em_andamento") return incerto;
+    }
+    return incerto;
+  } catch (e) {
+    if (e instanceof AcaoIndisponivel) return { texto: DESLIGADA, erro: true, trava: false, desligada: true };
+    // 500, 502 e qualquer código desconhecido: incerto
+    if (e instanceof ErroApi && (e.status < 500 || e.status === 503)
+        && Object.prototype.hasOwnProperty.call(NADA_FEITO, e.codigo)) {
+      return { texto: NADA_FEITO[e.codigo], erro: true, trava: false };
+    }
+    return incerto;
+  }
+}

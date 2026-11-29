@@ -1,0 +1,267 @@
+"""Passo 8c: o Caminho real de `toxi.punir` para o `app_unico/acoes_fluxo.Fluxo`.
+
+NADA aqui está ligado. `montar_fluxo(tokens)` não é chamada pelo app: a função do app (`__main__`/servidor) segue sem fluxo,
+e `config.ACOES_REAIS_LIGADAS` continua False. `donos.quem_aplica("toxi.punir")` continua CLASSICO.
+
+- `montar(caso, decisao, letras)`: a ficha salva do caso + leitura AO VIVO da página do report (só leitura, com o perfil
+  do navegador e o login do staff). Por letra, sai o nick e o ID salvos e os da página, lado a lado. Qualquer diferença
+  (número do report, ID ou nick) deixa `divergente`. Conta já punida neste report: recusa.
+- `ler_alvo(pedido)`: cabeçalho e ID de cada letra na página AGORA. Nunca devolve o que foi salvo.
+- `ler_conta(pedido, letra)`: o ID que o MOTOR lê na página do jogador (a página da sessão de punição, não outra).
+- `executar(pedido, guarda)`: monta a configuração com `aplicar_punicoes.montar_configs` e roda o `GargaEnforcer` com a
+  porta, na mesma thread. Cada gravação passa pela `Guarda` (`gravar` por conta, `gravar_report` no fim).
+  Parada antes de qualquer clique = `NadaAplicado`. Parada depois de um clique = erro (vira incerto no registro).
+
+Log: só tipo de exceção e código. Nunca report, ID, nick, Steam ou prova.
+"""
+from __future__ import annotations
+
+import contextlib
+import logging
+import queue
+import re
+import threading
+import time
+from typing import Callable, Dict, List, Optional, Tuple
+
+from app_unico import acoes_caso
+from app_unico import acoes_fluxo as af
+from app_unico.contrato import ErroDeRota
+from app_unico.secoes.caso_aberto import api as casos
+from modulos.toxi import aplicar_punicoes as ap
+from modulos.toxi import punicoes_aplicadas
+from toxigarga_core.acoes.registro import NadaAplicado, RegistroAcoes
+
+log = logging.getLogger("app_unico.caminho_novo")
+
+TIPO = "toxi.punir"
+ESPACO = "gc"
+DECISOES = ("alerta", "1", "2", "3", "4", "5", "ban")               # o que a Análise sabe punir (por letra ou todas)
+DECISOES_REPORT = ("invalido", "insuficiente")                       # só gravam o Resultado do report
+CAMPOS = ("motivo_id", "prova", "descricao", "staff", "alerta")      # o mínimo que o motor exige; "alerta" só para alerta
+_ACAO = {"alerta": "alerta", "ban": "ban", "1": 1, "2": 2, "3": 3, "4": 4, "5": 5}
+_RESULTADO = {"invalido": "Inválido", "insuficiente": "Insuficiente"}
+_RE_JOGADOR = re.compile(r"Jogador:\s*(\d+)\s*-\s*([^\n]+)")
+_RE_ID = re.compile(r"[0-9]{1,12}")
+ESPERA_CABECALHO_S = 15
+ESPERA_LOGIN_S = 10 * 60
+
+_atual = threading.local()        # o `ler` da porta em curso, nesta thread (quem lê a página do jogador agora)
+_motor_cls: Optional[Callable] = None       # teste troca; None = `modulos.garga.core.GargaEnforcer`
+_ler_vivo: Optional[Callable] = None        # teste troca; None = leitura real (navegador)
+_admin: Optional[Callable[[], str]] = None  # teste troca; None = prefs locais do Garga
+_agora: Callable[[], float] = time.time
+
+
+class LeituraIndisponivel(RuntimeError):
+    """A página não pôde ser lida agora (navegador, perfil em uso, login não feito). Nada foi gravado."""
+
+
+def _norm(nick) -> str:
+    return " ".join(str(nick or "").split()).casefold()
+
+
+# ----------------------------------------------------------------- leitura ao vivo (só leitura)
+@contextlib.contextmanager
+def _sessao_leitura():
+    """Navegador do perfil do app, com o mesmo perfil e a mesma trava do motor. Só lê; nunca clica."""
+    from playwright.sync_api import sync_playwright
+    from modulos.garga import core
+    from toxigarga_core.seguranca.perfil_lock import PerfilOcupado, usar_perfil
+    try:
+        with usar_perfil(core.SESSAO_PATH, lock_local=core._lock_navegador):
+            with sync_playwright() as p:
+                ctx = p.chromium.launch_persistent_context(user_data_dir=core.SESSAO_PATH, channel="msedge", headless=False,
+                                                           no_viewport=True, args=core._args_navegador(False))
+                try:
+                    yield ctx
+                finally:
+                    core._fechar(ctx)
+    except PerfilOcupado:
+        raise LeituraIndisponivel("perfil em uso") from None
+
+
+def _ler_report_real(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]]]:
+    """(número do cabeçalho, [(ID, nick)] dos jogadores do report, na ordem da página)."""
+    from modulos.garga import core
+    from toxigarga_core.seguranca.login import LoginNaoFeito, esperar_login
+    url = ap.URL_REPORT_PADRAO.format(id=numero)
+    with _sessao_leitura() as ctx:
+        pagina = ctx.pages[0] if ctx.pages else ctx.new_page()
+        try:
+            pagina.goto(url, wait_until="domcontentloaded", timeout=15000)
+            if core._pagina_em_login(pagina):
+                # o staff faz o login na janela; o robô só observa (F3). Sem login em 10 min: nada é lido
+                esperar_login(lambda: not core._pagina_em_login(pagina), espera_max_s=ESPERA_LOGIN_S, passo_s=2.0,
+                              dormir=lambda s: pagina.wait_for_timeout(int(s * 1000)))
+                pagina.goto(url, wait_until="domcontentloaded", timeout=15000)
+            fim = time.monotonic() + ESPERA_CABECALHO_S
+            texto = ""
+            while True:
+                texto = pagina.inner_text("body", timeout=5000)
+                if core.numero_do_report(texto) is not None or time.monotonic() >= fim:
+                    break
+                pagina.wait_for_timeout(300)
+        except LoginNaoFeito:
+            raise LeituraIndisponivel("login não feito") from None
+        except Exception as erro:
+            log.warning("leitura da página falhou (%s)", type(erro).__name__)
+            raise LeituraIndisponivel("página indisponível") from None
+    jogadores = [(m.group(1), m.group(2).strip()) for m in _RE_JOGADOR.finditer(texto)]
+    return core.numero_do_report(texto), jogadores
+
+
+def _lendo(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]]]:
+    leitor = _ler_vivo or _ler_report_real
+    try:
+        return leitor(numero)
+    except LeituraIndisponivel:
+        raise ErroDeRota(503, "leitura_indisponivel") from None
+
+
+# ----------------------------------------------------------------- montagem (1)
+def montar(caso: str, decisao: str, letras: Tuple[str, ...]) -> af.Pedido:
+    base = acoes_caso.montar_do_caso(caso, decisao, letras)          # recusas da ficha salva (400/409)
+    numero = base.report
+    salvos = casos._jogadores(casos._achar(caso))                   # mesma ordem de montar_do_caso (letra = posição)
+    numero_pagina, pagina = _lendo(numero)
+
+    divergente = numero_pagina != numero
+    linhas = []
+    for letra in sorted(letras):
+        pos = casos.LETRAS.index(letra)
+        s_id = str(salvos[pos].get("id") or "").strip()
+        s_nick = str(salvos[pos].get("nick") or "")
+        p_id, p_nick = pagina[pos] if pos < len(pagina) else ("", "")
+        bate = bool(p_id) and p_id == s_id and _norm(p_nick) == _norm(s_nick)
+        divergente = divergente or not bate
+        linhas.append({"letra": letra, "salvo": {"id": s_id, "nick": s_nick}, "pagina": {"id": p_id, "nick": p_nick},
+                       "bate": bate})
+
+    ja = punicoes_aplicadas.consultar(numero)
+    if any(base.contas[x] in ja for x in letras):
+        raise ErroDeRota(409, "conta_ja_punida_neste_report")
+    resumo = {"numero": numero, "numero_na_pagina": numero_pagina or "", "letras": linhas}
+    return af.Pedido(numero, dict(base.contas), resumo, _agora(), divergente)
+
+
+# ----------------------------------------------------------------- leitura do alvo (2) e do jogador (3)
+def ler_alvo(pedido: af.Pedido) -> af.Prova:
+    numero_pagina, pagina = _lendo(pedido.report)
+    contas = {}
+    for letra in pedido.contas:
+        pos = casos.LETRAS.index(letra)
+        if pos < len(pagina):
+            contas[letra] = pagina[pos][0]
+    return af.Prova(numero_pagina or "", contas)
+
+
+def ler_conta(pedido: af.Pedido, letra: str) -> str:
+    """Quem chama é a Guarda, dentro da porta: o ID que o motor lê na página que ele tem aberta AGORA."""
+    ler = getattr(_atual, "ler", None)
+    if ler is None:
+        raise LeituraIndisponivel("sem página do motor nesta thread")
+    return str(ler() or "")
+
+
+# ----------------------------------------------------------------- execução (4)
+def _payload(pedido: af.Pedido, decisao, dados: dict) -> dict:
+    if isinstance(decisao, str) and decisao in _RESULTADO:
+        jogadores, sem_punicao = [], _RESULTADO[decisao]
+    else:
+        escolha = decisao if isinstance(decisao, dict) else {x: decisao for x in pedido.contas}
+        jogadores = [{"id": pedido.contas[x], "acao": _ACAO[v], "alerta": dados["alerta"] if v == "alerta" else ""}
+                     for x, v in sorted(escolha.items())]
+        sem_punicao = ""
+    return {"report_id": pedido.report, "aplicavel": True, "nome": dados["staff"], "motivo_id": dados["motivo_id"],
+            "motivo": "", "prova": dados["prova"], "descricao": dados["descricao"], "partida": "", "reportante_id": "",
+            "alertar_reportante": False, "reportante_ja_alertado": False, "resultado_sem_punicao": sem_punicao,
+            "obs_resultado": "", "jogadores": jogadores}
+
+
+def _admin_id() -> str:
+    if _admin is not None:
+        return _admin()
+    try:
+        from modulos.garga import core
+        return str((core.load_local_prefs() or {}).get("admin_id", ""))
+    except Exception:
+        return ""
+
+
+def _configs(pedido: af.Pedido, decisao, dados: dict) -> list:
+    """Configurações do motor, validadas ANTES de qualquer navegador. Qualquer recusa é `NadaAplicado`."""
+    from modulos.garga import core
+    try:
+        etapas = ap.montar_configs(_payload(pedido, decisao, dados), admin_id=_admin_id(), invisivel=False,
+                                   staff=dados["staff"])
+    except ap.ErroAplicacao:
+        raise NadaAplicado("configuração recusada") from None
+    tem_resultado = any(c["modo"] == core.MODO_RESULTADO or c.get("resultado_final") for c in etapas)
+    if not etapas or not tem_resultado:              # o Resultado é sempre gravado: sem ele, a Guarda nunca fecha
+        raise NadaAplicado("sem resultado para gravar")
+    return etapas
+
+
+class _Porta:
+    """A porta do motor, ligada à Guarda. Cada `conta` vira uma letra; o `report` vira o Resultado."""
+
+    def __init__(self, guarda: af.Guarda, pedido: af.Pedido):
+        self._guarda = guarda
+        self._letra = {v: k for k, v in pedido.contas.items()}
+
+    def conta(self, alvo_id, ler, clicar, assentar):
+        letra = self._letra.get(str(alvo_id))
+        if letra is None:
+            raise RuntimeError("conta fora do pedido")
+        _atual.ler = ler                             # ler_conta (dentro da Guarda) relê a página deste motor
+        return self._guarda.gravar(letra, clicar, assentar)
+
+    def report(self, ler_numero, clicar, assentar):
+        return self._guarda.gravar_report(clicar, assentar, ler_numero)
+
+
+def _parou(guarda: af.Guarda, motivo: str):
+    """Antes de qualquer clique: nada foi aplicado. Depois de um: incerto (o registro guarda como incerto)."""
+    if not guarda.tocou:
+        raise NadaAplicado(motivo)
+    raise RuntimeError(motivo)
+
+
+def executar(pedido: af.Pedido, guarda: af.Guarda):
+    etapas = _configs(pedido, guarda.decisao, guarda.dados)
+    if _motor_cls is None:
+        from modulos.garga import core
+        classe = core.GargaEnforcer
+    else:
+        classe = _motor_cls
+    porta = _Porta(guarda, pedido)
+    fila: queue.Queue = queue.Queue()
+    for cfg in etapas:
+        try:
+            classe(fila_eventos=fila, evento_login=threading.Event(), porta=porta, **cfg).run()
+        except Exception as erro:
+            log.warning("motor parou (%s)", type(erro).__name__)
+            _parou(guarda, "motor parou")
+        erro = None
+        while not fila.empty():
+            if fila.get()[0] == "erro":
+                erro = True
+        if erro:                                     # o motor não levanta: o erro chega pela fila
+            _parou(guarda, "gravação parada")
+    if not guarda.completa:
+        _parou(guarda, "execução incompleta")
+    return {"etapas": len(etapas)}
+
+
+# ----------------------------------------------------------------- montagem do fluxo (ninguém chama no app)
+CAMINHO = af.Caminho(
+    decisoes=DECISOES, espaco=ESPACO, montar=montar, ler_alvo=ler_alvo, executar=executar,
+    por_letra=True, decisoes_report=DECISOES_REPORT, grava_report=True, ler_conta=ler_conta, campos=CAMPOS,
+)
+
+
+def montar_fluxo(tokens, registro: Callable[[], RegistroAcoes] = RegistroAcoes):
+    """O Fluxo com o caminho real. NINGUÉM chama isto ainda: ligar é decisão do Celso (dono + chave + Cyber).
+    Usa o mesmo relógio de `ficha_lida_em` (`_agora`): sem isso a validade da ficha não bateria."""
+    return af.Fluxo(tokens, {TIPO: CAMINHO}, registro, agora=_agora)

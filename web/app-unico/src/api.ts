@@ -9,7 +9,7 @@
 // - a chave do "#k=" some da URL antes do pedido e é trocada uma vez só;
 // - o localStorage guarda SÓ o token de sessão (nada de jogador);
 // - o token de ação (uso único) vai só no pedido que o usa, no lugar do token `ler`, e nunca é guardado;
-// - corpo de até 64 KB; 401 apaga a sessão; 501 vira AcaoIndisponivel.
+// - corpo de até 64 KB; 401 da leitura apaga a sessão (o do token de ação vira ErroApi); 501 vira AcaoIndisponivel.
 
 export const CONTRATO = {
   rotaSessao: "/api/sessao",
@@ -83,13 +83,13 @@ export function criarCliente(op: Opcoes = {}): ClienteApi {
     } catch { /* sem localStorage: vale só nesta aba */ }
   };
 
-  const postar = async <T>(rota: string, corpo: string, credencial: string): Promise<T> => {
+  const postar = async <T>(rota: string, corpo: string, credencial: string, deAcao = false): Promise<T> => {
     const r = await buscar(rota, {
       method: "POST", body: corpo, cache: "no-store", credentials: "same-origin",
       headers: { "Content-Type": "application/json", ...(credencial ? { Authorization: `Bearer ${credencial}` } : {}) },
     });
     const dados = await lerJson(r);
-    if (r.status === 401) { guardar(""); throw new SemSessao(); }
+    if (r.status === 401 && !deAcao) { guardar(""); throw new SemSessao(); }
     if (r.status === 501) throw new AcaoIndisponivel();
     if (!r.ok) throw new ErroApi(r.status, typeof dados.erro === "string" ? dados.erro : "erro");
     return dados as T;
@@ -123,7 +123,7 @@ export function criarCliente(op: Opcoes = {}): ClienteApi {
     ler: async <T>(rota: string, params?: Record<string, unknown>) => postar<T>(rotaSegura(rota), corpoJson(params), token),
     agir: async <T>(rota: string, params: Record<string, unknown>, tokenAcao: string) => {
       if (typeof tokenAcao !== "string" || !tokenAcao) throw new Error("sem_token_acao");
-      return postar<T>(rotaSegura(rota), corpoJson(params), tokenAcao);
+      return postar<T>(rotaSegura(rota), corpoJson(params), tokenAcao, true);
     },
     sair: () => { abrindo = null; guardar(""); },
   };

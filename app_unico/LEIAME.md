@@ -74,6 +74,13 @@ Corpo: `preparar` `{tipo, caso, decisao, letras}`; `confirmar` os mesmos mais `c
 - o sal do registro não é recriado com ações gravadas (falha fechada, `registro_indisponivel`);
 - seções de leitura já importam `modulos.garga.core` (Scanner) e `painel_smurf.servidor` (Smurf); o teste estático proíbe os executores nos imports diretos, não nos indiretos.
 
+## Passo 8c: caminho real de `toxi.punir`, DESLIGADO
+
+- Contrato da tela em `CONTRATO_8C.md`; porta do motor em `modulos/garga/PORTA_8C.md`; adaptador em `caminho_novo.py` (única exceção do teste de executores; outro teste garante que nada do app o importa).
+- Dono: só é "novo" com `donos.py` E `meta` do `registro.db` virados (`RegistroAcoes.definir_dono`, nenhuma tela chama).
+- Trava G3 no Clássico: commit `41ceb60` do repositório `ToxiBot` (outra branch). O `toxigarga_core/acoes` tem de ser IGUAL nos dois: mudou aqui, copiar lá. Os `modulos/` das duas branches divergiram: juntar antes de gerar executável.
+- Ligar: roteiro manual, revisão do Cyber, ordem do Celso, Clássico com a trava instalado em todos os PCs; então `config.ACOES_REAIS_LIGADAS`, `donos.py`, `definir_dono` e registrar `montar_fluxo` no `__main__`.
+
 ## Passo 8b: Caso aberto, só leitura e simulação
 
 Reports > Caso aberto (`secoes/caso_aberto/`, formato das respostas no `LEIAME.md` de lá). `ROTAS_AGIR` vazio: a "simulação" só calcula o que aconteceria, sem token, registro, fluxo do 8a, navegador, GC ou EMAC. Caso aberto = report salvo em "Revisão manual" (**escolha provisória**: a Análise roda ao vivo na GC e não deixa casos em andamento salvos). A tela recusa resposta fora do formato: mudou `modulos/toxi/decisao.py` ou a seção, muda `web/app-unico/src/reports/casoAberto.ts` junto. Rodando do worktree, os dados lidos são os do worktree, não os da pasta `ToxiBot`.

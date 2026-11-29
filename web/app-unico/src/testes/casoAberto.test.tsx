@@ -136,17 +136,16 @@ describe("Caso aberto: só lê e simula", () => {
     expect(guarda.setItem).not.toHaveBeenCalled();
   });
 
-  it("Punir e Devolver RP estão desligados, com o aviso do Clássico, e clicar não pede nada", async () => {
+  it("Devolver RP está desligado, com o aviso do Clássico, e clicar não pede nada", async () => {
     const f = falso();
     abrirTela(f.cliente);
     for (const numero of ["9100001", "9100003"]) {
       await escolher(numero);
-      const punir = (await screen.findByRole("button", { name: "Punir" })) as HTMLButtonElement;
-      const rp = screen.getByRole("button", { name: "Devolver RP" }) as HTMLButtonElement;
-      expect(punir.disabled && rp.disabled).toBe(true);
+      const rp = (await screen.findByRole("button", { name: "Devolver RP" })) as HTMLButtonElement;
+      expect(rp.disabled).toBe(true);
       expect(screen.getByText(/Use o Clássico/)).toBeTruthy();
       const antes = f.chamadas.length;
-      fireEvent.click(punir); fireEvent.click(rp);
+      fireEvent.click(rp);
       expect(f.chamadas).toHaveLength(antes);
     }
     expect(f.agir).not.toHaveBeenCalled();

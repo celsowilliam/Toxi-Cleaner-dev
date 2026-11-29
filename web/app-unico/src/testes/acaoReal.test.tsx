@@ -1,0 +1,512 @@
+/// <reference types="vite/client" />
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "../App";
+import { AcaoIndisponivel, ErroApi, SemSessao, criarCliente, type ClienteApi } from "../api";
+import { ClienteContexto } from "../contexto";
+import Pagina from "../Pagina";
+import { ALERTAS, MOTIVOS, type Corpo } from "../reports/acaoReal";
+import { DECISOES } from "../reports/casoAberto";
+import TelaCasoAberto from "../reports/TelaCasoAberto";
+import { acharSecao, acharSub } from "../secoes";
+
+// Servidor falso no formato de app_unico/CONTRATO_8C.md. Só dados inventados.
+type P = Record<string, unknown>;
+const ID1 = "c_" + "a".repeat(22);
+const ID2 = "c_" + "b".repeat(22);
+const casos = [
+  { caso: ID1, numero: "9100001", estado: "ok", letras: ["A", "B"] },
+  { caso: ID2, numero: "9100002", estado: "ok", letras: ["A"] },
+];
+const quem = "Quem decide é o staff.";
+const contas: Record<string, { id: string; nick: string }> = {
+  A: { id: "7000001", nick: "Falso Alfa" }, B: { id: "7000002", nick: "Falso Beta" },
+};
+const linha = (letra: string, extra: P = {}) => ({ letra, salvo: contas[letra], pagina: { ...contas[letra] }, bate: true, ...extra });
+const resumo = (p: Corpo, extra: P = {}) => {
+  const numero = casos.find((c) => c.caso === p.caso)!.numero;
+  return { numero, numero_na_pagina: numero, letras: p.letras.map((l) => linha(l)), dados: { ...p.dados }, ...extra };
+};
+const preparado = (p: Corpo, extra: P = {}) => ({ token: "t-acao", expira_em: 1234567890, resumo: resumo(p), ...extra });
+const feito = { executada: true, estado: "feito" };
+
+type Opcoes = { preparar?: (p: Corpo) => unknown; confirmar?: () => unknown };
+
+function falso(o: Opcoes = {}) {
+  const chamadas: [string, P][] = [];
+  const agir = vi.fn(async (_rota: string, _p: P, _t: string) => (o.confirmar ?? (() => feito))());
+  const cliente: ClienteApi = {
+    abrirSessao: async () => true, temSessao: () => true, sair: () => {},
+    ler: vi.fn(async (rota: string, p: P = {}) => {
+      chamadas.push([rota, p]);
+      if (rota === "/api/caso_aberto/casos") return { casos };
+      if (rota === "/api/caso_aberto/caso") {
+        return { ...casos.find((c) => c.caso === p.caso)!, decisoes: DECISOES.map(([valor, texto]) => ({ valor, texto })), quem_decide: quem };
+      }
+      if (rota === "/api/acao/preparar") return (o.preparar ?? preparado)(p as unknown as Corpo);
+      throw new ErroApi(404, "nao_encontrado");
+    }) as ClienteApi["ler"],
+    agir: agir as unknown as ClienteApi["agir"],
+  };
+  return { cliente, chamadas, agir, preparos: () => chamadas.filter(([r]) => r === "/api/acao/preparar") };
+}
+
+const abrir = (c: ClienteApi) => render(<ClienteContexto.Provider value={c}><TelaCasoAberto /></ClienteContexto.Provider>);
+const escolher = async (numero = "9100001") => {
+  fireEvent.click(await screen.findByRole("option", { name: new RegExp(numero) }));
+  await screen.findByRole("region", { name: "Ação real" });
+};
+const secao = () => screen.getByRole("region", { name: "Ação real" });
+const lista = (nome: string) => within(secao()).getByRole("combobox", { name: new RegExp(`^${nome}`) }) as HTMLSelectElement;
+const texto = (nome: string) => within(secao()).getByRole("textbox", { name: nome }) as HTMLInputElement;
+const mudar = (el: Element, value: string) => fireEvent.change(el, { target: { value } });
+const botao = (nome: string) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
+const entendo = () => screen.getByRole("checkbox", { name: "Entendo que não pode ser desfeita" }) as HTMLInputElement;
+const conferencia = () => screen.queryByRole("region", { name: "Conferência" });
+
+function preencher(acoes: Record<string, string> = { A: "2" }) {
+  Object.entries(acoes).forEach(([l, v]) => mudar(lista(`Ação do jogador ${l}`), v));
+  mudar(lista("Motivo"), "5");
+  mudar(texto("Prova"), "https://exemplo.invalid/prova");
+  mudar(texto("Staff"), "Staff Falso");
+}
+async function atePreparar(f: ReturnType<typeof falso>, acoes?: Record<string, string>) {
+  abrir(f.cliente);
+  await escolher();
+  preencher(acoes);
+  fireEvent.click(botao("Preparar")!);
+}
+async function ateConfirmar(f: ReturnType<typeof falso>) {
+  await atePreparar(f);
+  await screen.findByRole("region", { name: "Conferência" });
+  fireEvent.click(entendo());
+  fireEvent.click(botao("Confirmar")!);
+}
+const pausa = () => new Promise((r) => setTimeout(r, 20));
+const corpoEsperado = {
+  tipo: "toxi.punir", caso: ID1, decisao: { A: "2", B: "ban" }, letras: ["A", "B"],
+  dados: { motivo_id: "5", prova: "https://exemplo.invalid/prova", descricao: "", staff: "Staff Falso", alerta: "" },
+};
+
+beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("Ação real: passo 1, preparar", () => {
+  it("abrir e preencher não pede nada à ação", async () => {
+    const f = falso();
+    abrir(f.cliente);
+    await escolher();
+    preencher();
+    expect(f.preparos()).toHaveLength(0);
+    expect(f.agir).not.toHaveBeenCalled();
+    expect(botao("Confirmar")).toBeNull();
+    expect(secao().textContent).not.toMatch(/Falso Alfa|7000001/);
+  });
+
+  it("manda só o contrato: letras, decisão por letra e os 5 campos", async () => {
+    const f = falso();
+    await atePreparar(f, { B: "ban", A: "2" });
+    await screen.findByRole("region", { name: "Conferência" });
+    expect(f.preparos()).toEqual([["/api/acao/preparar", corpoEsperado]]);
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it.each(["invalido", "insuficiente"])("%s manda a decisão do report, com todas as letras", async (valor) => {
+    const f = falso();
+    abrir(f.cliente);
+    await escolher();
+    mudar(lista("Tipo de alerta"), "padrao");
+    mudar(texto("Staff"), "Staff Falso");
+    mudar(lista("Report"), valor);
+    expect(within(secao()).queryByRole("combobox", { name: "Ação do jogador A" })).toBeNull();
+    fireEvent.click(botao("Preparar")!);
+    await screen.findByRole("region", { name: "Conferência" });
+    expect(f.preparos()[0][1]).toMatchObject({ decisao: valor, letras: ["A", "B"], dados: { alerta: "" } });
+  });
+
+  it("o tipo de alerta só vai quando há letra em alerta", async () => {
+    const f = falso();
+    abrir(f.cliente);
+    await escolher();
+    preencher({ A: "2" });
+    mudar(lista("Tipo de alerta"), "padrao");
+    fireEvent.click(botao("Preparar")!);
+    mudar(lista("Ação do jogador A"), "alerta");
+    fireEvent.click(botao("Preparar")!);
+    expect(f.preparos().map(([, p]) => (p.dados as P).alerta)).toEqual(["", "padrao"]);
+  });
+
+  it("Preparar só liga com letra, staff, prova em link e motivo", async () => {
+    const f = falso();
+    abrir(f.cliente);
+    await escolher();
+    const ligado = () => !botao("Preparar")!.disabled;
+    expect(ligado()).toBe(false);
+    preencher();
+    expect(ligado()).toBe(true);
+    for (const [campo, ruim] of [[texto("Staff"), "  "], [texto("Prova"), ""], [texto("Prova"), "https://exemplo.invalid/a solto"],
+                                 [lista("Motivo"), ""], [lista("Ação do jogador A"), ""]] as const) {
+      const antes = campo.value;
+      mudar(campo, ruim);
+      expect(ligado()).toBe(false);
+      mudar(campo, antes);
+      expect(ligado()).toBe(true);
+    }
+    mudar(lista("Ação do jogador A"), "ban");              // o ban não usa motivo
+    mudar(lista("Motivo"), "");
+    expect(ligado()).toBe(true);
+  });
+
+  it("dois cliques em Preparar pedem uma vez", async () => {
+    const f = falso({ preparar: () => new Promise(() => {}) });
+    await atePreparar(f);
+    fireEvent.click(botao("Preparar")!);
+    expect(f.preparos()).toHaveLength(1);
+  });
+
+  it("mostra por letra o salvo e a página ao vivo lado a lado", async () => {
+    const f = falso();
+    await atePreparar(f, { A: "2", B: "ban" });
+    const c = await screen.findByRole("region", { name: "Conferência" });
+    const linhas = within(c).getAllByRole("row").slice(1).map((l) => [...l.querySelectorAll("td")].map((x) => x.textContent));
+    expect(linhas).toEqual([
+      ["A", "C2", "Falso Alfa ID 7000001", "Falso Alfa ID 7000001", "Sim"],
+      ["B", "Ban", "Falso Beta ID 7000002", "Falso Beta ID 7000002", "Sim"],
+    ]);
+    expect(c.textContent).toContain("Report salvo 9100001 · página ao vivo 9100001");
+    expect(c.textContent).toContain("Staff: Staff Falso");
+  });
+
+  it.each([
+    ["conta diferente", { letras: [linha("A", { pagina: { id: "7999999", nick: "Outro Falso" }, bate: false })] }],
+    ["letra que a página não mostrou", { letras: [linha("A", { pagina: { id: "", nick: "" }, bate: false })] }],
+    ["número diferente", { numero_na_pagina: "9199999" }],
+    ["página sem número", { numero_na_pagina: "" }],
+  ])("bloqueado mostra a diferença e não tem o que confirmar: %s", async (_n, extra) => {
+    const f = falso({ preparar: (p) => ({ bloqueado: true, resumo: resumo(p, extra) }) });
+    await atePreparar(f);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Bloqueado/);
+    expect(conferencia()).toBeTruthy();
+    expect(botao("Confirmar")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Entendo que não pode ser desfeita" })).toBeNull();
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("a linha diferente mostra o que a página mostrou e é marcada", async () => {
+    const pagina = { id: "7999999", nick: "Outro Falso" };
+    await atePreparar(falso({ preparar: (p) => ({ bloqueado: true, resumo: resumo(p, { letras: [linha("A", { pagina, bate: false })] }) }) }));
+    const c = await screen.findByRole("region", { name: "Conferência" });
+    expect([...within(c).getAllByRole("row")[1].querySelectorAll("td")].map((x) => x.textContent))
+      .toEqual(["A", "C2", "Falso Alfa ID 7000001", "Outro Falso ID 7999999", "Diferente"]);
+  });
+
+  const com = (extraLinha: P) => (p: Corpo) => preparado(p, { resumo: resumo(p, { letras: [linha("A", extraLinha)] }) });
+  const noResumo = (extra: P) => (p: Corpo) => preparado(p, { resumo: resumo(p, extra) });
+  it.each<[string, (p: Corpo) => unknown]>([
+    ["vazio", () => ({})],
+    ["sem token", (p) => ({ resumo: resumo(p) })],
+    ["token vazio", (p) => preparado(p, { token: "" })],
+    ["campo a mais", (p) => preparado(p, { extra: 1 })],
+    ["sem validade", (p) => preparado(p, { expira_em: "já" })],
+    ["bloqueado com token", (p) => preparado(p, { bloqueado: true })],
+    ["bloqueado sem diferença", (p) => ({ bloqueado: true, resumo: resumo(p) })],
+    ["bloqueado com campo a mais", (p) => ({ bloqueado: true, resumo: resumo(p, { numero_na_pagina: "" }), extra: 1 })],
+    ["número da página que não é número", (p) => ({ bloqueado: true, resumo: resumo(p, { numero_na_pagina: "Falso Alfa" }) })],
+    ["bloqueado falso", (p) => ({ bloqueado: false, resumo: resumo(p, { numero_na_pagina: "" }) })],
+    ["campo a mais no resumo", noResumo({ steam: "x" })],
+    ["outro report", noResumo({ numero: "9199999", numero_na_pagina: "9199999" })],
+    ["token com outro número na página", noResumo({ numero_na_pagina: "9199999" })],
+    ["campo trocado nos dados", (p) => preparado(p, { resumo: resumo(p, { dados: { ...p.dados, staff: "Outro" } }) })],
+    ["campo a mais nos dados", (p) => preparado(p, { resumo: resumo(p, { dados: { ...p.dados, extra: "" } }) })],
+    ["letra a mais", noResumo({ letras: [linha("A"), linha("B")] })],
+    ["sem letras", noResumo({ letras: [] })],
+    ["outra letra", noResumo({ letras: [linha("B")] })],
+    ["campo a mais na linha", com({ steam: "x" })],
+    ["campo a mais na conta", com({ pagina: { ...contas.A, steam: "x" } })],
+    ["ID que não é número", com({ salvo: { id: "abc", nick: "Falso Alfa" }, pagina: { id: "abc", nick: "Falso Alfa" } })],
+    ["token com bate falso", com({ bate: false })],
+    ["token com bate que não é booleano", com({ bate: "sim" })],
+    ["token com ID diferente", com({ pagina: { id: "7999999", nick: "Falso Alfa" } })],
+    ["token com nick diferente", com({ pagina: { id: "7000001", nick: "Outro Falso" } })],
+    ["token sem ID", com({ salvo: { id: "", nick: "Falso Alfa" }, pagina: { id: "", nick: "Falso Alfa" } })],
+  ])("resposta estranha é erro, sem confirmar: %s", async (_n, responder) => {
+    const f = falso({ preparar: responder });
+    await atePreparar(f);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    expect(conferencia()).toBeNull();
+    expect(botao("Confirmar")).toBeNull();
+    expect(secao().textContent).not.toMatch(/Falso Alfa|7000001/);
+  });
+
+  it("nick que difere só em maiúscula e espaço confere, como no servidor", async () => {
+    const f = falso({ preparar: com({ pagina: { id: "7000001", nick: "  falso   ALFA " } }) });
+    await atePreparar(f);
+    expect(await screen.findByRole("button", { name: "Confirmar" })).toBeTruthy();
+  });
+
+  it("501 diz só que não está ligado: sem campos, sem botão, sem conferência", async () => {
+    const f = falso({ preparar: () => { throw new AcaoIndisponivel(); } });
+    await atePreparar(f);
+    await screen.findByText("Ainda não está ligado, use o Clássico.");
+    expect(secao().textContent).toBe("Ação realAinda não está ligado, use o Clássico.");
+    expect(secao().querySelector("button, input, select")).toBeNull();
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new ErroApi(503, "leitura_indisponivel"), /Não consegui ler a página/],
+    [new ErroApi(409, "conta_ja_punida_neste_report"), /já foi punida neste report/],
+    [new ErroApi(500, "erro_interno"), /Não consegui preparar/],
+    [new SemSessao(), /A sessão terminou/],
+    [new TypeError("rede"), /Não consegui falar com o app/],
+  ])("erro ao preparar aparece e não há o que confirmar", async (e, frase) => {
+    const f = falso({ preparar: () => { throw e; } });
+    await atePreparar(f);
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(botao("Confirmar")).toBeNull();
+  });
+});
+
+describe("Ação real: passo 2, confirmar", () => {
+  it("só depois de marcar, com o mesmo corpo, o texto exato e o token de ação", async () => {
+    const f = falso();
+    await atePreparar(f, { A: "2", B: "ban" });
+    await screen.findByRole("region", { name: "Conferência" });
+    expect(entendo().checked).toBe(false);
+    expect(botao("Confirmar")!.disabled).toBe(true);
+    fireEvent.click(botao("Confirmar")!);
+    expect(f.agir).not.toHaveBeenCalled();
+    fireEvent.click(entendo());
+    fireEvent.click(botao("Confirmar")!);
+    expect(await screen.findByText("Ação gravada.")).toBeTruthy();
+    expect(f.agir.mock.calls).toEqual([["/api/acao/confirmar",
+      { ...corpoEsperado, confirmacao: "Entendo que não pode ser desfeita" }, "t-acao"]]);
+    expect(botao("Preparar")).toBeNull();
+    expect(secao().textContent).not.toMatch(/Falso Alfa|7000001/);
+  });
+
+  it("cliques repetidos confirmam uma vez", async () => {
+    const f = falso({ confirmar: () => new Promise(() => {}) });
+    await atePreparar(f);
+    await screen.findByRole("region", { name: "Conferência" });
+    fireEvent.click(entendo());
+    const b = botao("Confirmar")!;
+    fireEvent.click(b); fireEvent.click(b); fireEvent.click(b);
+    await pausa();
+    expect(f.agir).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Confirmação enviada.*não repita/)).toBeTruthy();
+    expect(botao("Preparar")).toBeNull();
+  });
+
+  it("dois cliques antes do próximo desenho confirmam uma vez", async () => {
+    const f = falso({ confirmar: () => new Promise(() => {}) });
+    await atePreparar(f);
+    await screen.findByRole("region", { name: "Conferência" });
+    fireEvent.click(entendo());
+    const b = botao("Confirmar")!;
+    act(() => { b.click(); b.click(); });
+    expect(f.agir).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, () => void]>([
+    ["ação da letra", () => mudar(lista("Ação do jogador A"), "3")],
+    ["outra letra", () => mudar(lista("Ação do jogador B"), "ban")],
+    ["Report", () => mudar(lista("Report"), "invalido")],
+    ["motivo", () => mudar(lista("Motivo"), "4")],
+    ["prova", () => mudar(texto("Prova"), "https://exemplo.invalid/outra")],
+    ["descrição", () => mudar(texto("Descrição"), "x")],
+    ["staff", () => mudar(texto("Staff"), "Outro Staff")],
+    ["alerta", () => mudar(lista("Tipo de alerta"), "padrao")],
+  ])("mudar %s descarta o preparado e a marcação", async (_n, alterar) => {
+    const f = falso();
+    await atePreparar(f);
+    await screen.findByRole("region", { name: "Conferência" });
+    fireEvent.click(entendo());
+    alterar();
+    expect(conferencia()).toBeNull();
+    expect(botao("Confirmar")).toBeNull();
+    if (!botao("Preparar")!.disabled) {
+      fireEvent.click(botao("Preparar")!);
+      await screen.findByRole("region", { name: "Conferência" });
+      expect(entendo().checked).toBe(false);
+    }
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("preparar que responde depois de um campo mudar é descartado", async () => {
+    let soltar = () => {};
+    const f = falso({ preparar: (p) => new Promise((ok) => { soltar = () => ok(preparado(p)); }) });
+    await atePreparar(f);
+    mudar(texto("Staff"), "Outro Staff");
+    soltar();
+    await pausa();
+    expect(conferencia()).toBeNull();
+    expect(botao("Preparar")!.disabled).toBe(false);
+  });
+
+  it("trocar de caso descarta o preparado e os campos", async () => {
+    const f = falso();
+    await atePreparar(f);
+    await screen.findByRole("region", { name: "Conferência" });
+    await escolher("9100002");
+    await waitFor(() => expect(texto("Staff").value).toBe(""));
+    expect(conferencia()).toBeNull();
+    await escolher("9100001");
+    expect(conferencia()).toBeNull();
+  });
+
+  it.each<[string, () => unknown]>([
+    ["502", () => { throw new ErroApi(502, "resultado_incerto"); }],
+    ["500", () => { throw new ErroApi(500, "erro_interno"); }],
+    ["código desconhecido", () => { throw new ErroApi(409, "novidade"); }],
+    ["500 com código conhecido", () => { throw new ErroApi(500, "nada_aplicado"); }],
+    ["queda de rede", () => { throw new TypeError("rede"); }],
+    ["resposta vazia", () => ({})],
+    ["feito com campo a mais", () => ({ ...feito, extra: 1 })],
+    ["executada sem feito", () => ({ executada: true, estado: "incerto" })],
+    ["já em andamento", () => ({ executada: false, estado: "em_andamento", hora: "10:00" })],
+    ["já incerta", () => ({ executada: false, estado: "incerto", hora: "10:00" })],
+    ["estado desconhecido", () => ({ executada: false, estado: "?", hora: "10:00" })],
+  ])("na dúvida (%s): confira no site, não repete e não oferece de novo", async (_n, responder) => {
+    const f = falso({ confirmar: responder });
+    await ateConfirmar(f);
+    expect((await screen.findByRole("alert")).textContent).toBe("Resultado incerto: confira no site, não repita.");
+    const semNada = () => {
+      expect(botao("Preparar")).toBeNull();
+      expect(botao("Confirmar")).toBeNull();
+    };
+    semNada();
+    await escolher("9100002");
+    await waitFor(() => expect(botao("Preparar")).toBeTruthy());      // o outro caso não é travado
+    await escolher("9100001");
+    await screen.findByText(/confira no site/);
+    semNada();
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await escolher("9100001");
+    semNada();
+    await pausa();
+    expect(f.agir).toHaveBeenCalledTimes(1);
+    expect(f.preparos()).toHaveLength(1);
+  });
+
+  it("já gravada em outro clique: diz que nada foi feito agora e não oferece de novo", async () => {
+    await ateConfirmar(falso({ confirmar: () => ({ executada: false, estado: "feito", hora: "10:05" }) }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/já estava gravada desde 10:05/);
+    expect(botao("Preparar")).toBeNull();
+  });
+
+  it.each([
+    [409, "nada_aplicado", /Nada foi gravado/],
+    [409, "ficha_mudou", /mudou/],
+    [401, "pedido_vencido", /venceu/],
+    [403, "pedido_diferente", /Prepare de novo/],
+    [503, "leitura_indisponivel", /Não consegui ler a página/],
+    [503, "registro_indisponivel", /registro de ações/],
+  ])("erro %i %s: descarta o preparado, não repete e deixa preparar de novo", async (status, codigo, frase) => {
+    const f = falso({ confirmar: () => { throw new ErroApi(status, codigo); } });
+    await ateConfirmar(f);
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(conferencia()).toBeNull();
+    expect(botao("Confirmar")).toBeNull();
+    await pausa();
+    expect(f.agir).toHaveBeenCalledTimes(1);
+    expect(f.preparos()).toHaveLength(1);
+    fireEvent.click(botao("Preparar")!);
+    await screen.findByRole("region", { name: "Conferência" });
+    fireEvent.click(entendo());
+    fireEvent.click(botao("Confirmar")!);
+    await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(2));    // o segundo pedido preparado também pode ser confirmado
+  });
+
+  it("501 no confirmar: só a frase do Clássico", async () => {
+    await ateConfirmar(falso({ confirmar: () => { throw new AcaoIndisponivel(); } }));
+    await screen.findByText("Ainda não está ligado, use o Clássico.");
+    expect(secao().querySelector("button, input, select")).toBeNull();
+  });
+});
+
+describe("Ação real: o que nunca dispara e o que não vaza", () => {
+  it("Enter, Ctrl+Enter e Ctrl+K não preparam nem confirmam", async () => {
+    const f = falso();
+    window.location.hash = "#/reports/caso";
+    render(<App cliente={f.cliente} />);
+    await escolher();
+    preencher();
+    const teclar = () => {
+      for (const el of [window, texto("Staff"), texto("Prova"), lista("Motivo")]) {
+        fireEvent.keyDown(el, { key: "Enter" }); fireEvent.keyDown(el, { key: "Enter", ctrlKey: true });
+        fireEvent.keyUp(el, { key: "Enter" });
+      }
+      fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+      const busca = screen.getByRole("textbox", { name: "Ir para uma tela" });
+      fireEvent.change(busca, { target: { value: "caso aberto" } });
+      fireEvent.keyDown(busca, { key: "Enter" });
+    };
+    teclar();
+    expect(f.preparos()).toHaveLength(0);
+    fireEvent.click(botao("Preparar")!);
+    await screen.findByRole("region", { name: "Conferência" });
+    fireEvent.click(entendo());
+    teclar();
+    expect(f.preparos()).toHaveLength(1);
+    expect(f.agir).not.toHaveBeenCalled();
+    expect(secao().querySelector("form")).toBeNull();
+    for (const b of secao().querySelectorAll("button")) expect(b.getAttribute("type")).toBe("button");
+  });
+
+  it("a tela do caso não se diz só leitura; as outras continuam dizendo", () => {
+    const pagina = (s: string, sub: string) => render(<Pagina secao={acharSecao(s)} sub={acharSub(acharSecao(s), sub)} aoEscolher={() => {}} />);
+    pagina("reports", "caso");
+    expect(screen.queryByText("Só leitura")).toBeNull();
+    cleanup();
+    pagina("reports", "semana");
+    expect(screen.getByText("Só leitura")).toBeTruthy();
+  });
+
+  it("nick e ID não vão para o localStorage nem para o console", async () => {
+    const grava = vi.spyOn(Storage.prototype, "setItem");
+    const logs = (["log", "info", "warn", "error", "debug"] as const).map((n) => vi.spyOn(console, n).mockImplementation(() => {}));
+    await ateConfirmar(falso());
+    await screen.findByText("Ação gravada.");
+    expect(grava).not.toHaveBeenCalled();
+    const dito = logs.flatMap((l) => l.mock.calls).map((c) => c.join(" ")).join(" ");
+    expect(dito).not.toMatch(/Falso Alfa|7000001/);
+  });
+
+  it("com o cliente real: rotas certas, token de ação só no confirmar e 401 dele não derruba a sessão", async () => {
+    const pedidos: [string, string][] = [];
+    const rede = vi.fn(async (url: RequestInfo | URL, op?: RequestInit) => {
+      pedidos.push([String(url), (op!.headers as Record<string, string>).Authorization]);
+      const p = JSON.parse(String(op!.body));
+      const ok = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
+      if (String(url).endsWith("/casos")) return ok({ casos });
+      if (String(url).endsWith("/caso")) return ok({ ...casos[0], decisoes: DECISOES.map(([valor, texto]) => ({ valor, texto })), quem_decide: quem });
+      if (String(url).endsWith("/preparar")) return ok(preparado(p));
+      return ok({ erro: "pedido_vencido" }, 401);
+    });
+    const guarda = { getItem: () => "t-ler", setItem: vi.fn(), removeItem: vi.fn() };
+    const cliente = criarCliente({ fetch: rede as unknown as typeof fetch, armazenamento: guarda });
+    abrir(cliente);
+    await escolher();
+    preencher();
+    fireEvent.click(botao("Preparar")!);
+    await screen.findByRole("region", { name: "Conferência" });
+    fireEvent.click(entendo());
+    fireEvent.click(botao("Confirmar")!);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/venceu/);
+    expect(pedidos.slice(2)).toEqual([["/api/acao/preparar", "Bearer t-ler"], ["/api/acao/confirmar", "Bearer t-acao"]]);
+    expect(cliente.temSessao()).toBe(true);
+    expect(guarda.removeItem).not.toHaveBeenCalled();
+  });
+
+  it("o código não guarda, não registra, não usa atalho nem HTML cru", () => {
+    const fontes = import.meta.glob(["../reports/acaoReal.ts", "../reports/PassosReais.tsx"],
+      { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    expect(Object.keys(fontes)).toHaveLength(2);
+    for (const t of Object.values(fontes)) {
+      expect(t).not.toMatch(/localStorage|sessionStorage|indexedDB|console\.|innerHTML|dangerouslySetInnerHTML|\beval\(|onKey|addEventListener|accessKey|autoFocus|<form|setInterval|setTimeout|https?:\/\/[a-z]|\bfetch\(/i);
+    }
+    expect(MOTIVOS).toHaveLength(20);
+    expect(ALERTAS).toHaveLength(13);
+  });
+});

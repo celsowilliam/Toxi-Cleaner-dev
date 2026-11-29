@@ -20,6 +20,8 @@ export const TELAS: Record<string, ComponentType> = { "punir/incertas": TelaInce
   "historico/limpezas": TelaLimpezas, "historico/replay": TelaReplay,
   "ferramentas/scanner": TelaScanner, "ferramentas/arquivos": TelaArquivos, "ferramentas/demos": TelaDemos, "ferramentas/diagnostico": TelaDiagnostico };
 
+const COM_ACAO = new Set(["reports/caso"]);
+
 // Página de uma seção no padrão lista + detalhe: à esquerda as telas da seção, à direita o que vai na escolhida.
 // No passo 0 é só o mapa (o que vem e em que passo); cada tela nova entra no lugar do "detalhe".
 type Props = { secao: Secao; sub: Subsecao; aoEscolher: (id: string) => void };
@@ -40,7 +42,7 @@ export default function Pagina({ secao, sub, aoEscolher }: Props) {
             ))}
           </nav>
           <span className="selo">{sub.passo}</span>
-          <span className="selo selo-neutro">Só leitura</span>
+          {!COM_ACAO.has(`${secao.id}/${sub.id}`) && <span className="selo selo-neutro">Só leitura</span>}
         </header>
         <h2 id="titulo-sub" className="so-leitor">{sub.titulo}</h2>
         <Tela />

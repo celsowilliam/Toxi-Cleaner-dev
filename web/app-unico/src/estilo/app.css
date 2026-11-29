@@ -376,3 +376,7 @@ kbd {
 .caso-decidir input[type="checkbox"] { accent-color: var(--acento); width: 15px; height: 15px; margin: 0; }
 .caso-decidir select { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; }
 .caso-real { border-top: 1px solid var(--borda); padding-top: var(--e3); }
+.caso-acao { display: flex; flex-direction: column; gap: var(--e3); overflow-x: auto; }
+.caso-acao .hist-titulo { margin: 0; }
+.caso-campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; width: 140px; }
+.caso-campo.largo { width: 260px; }

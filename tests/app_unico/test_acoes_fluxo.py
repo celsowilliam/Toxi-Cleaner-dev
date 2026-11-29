@@ -144,6 +144,10 @@ def test_servidor_e_secoes_nao_importam_executor_real():
                 proibido = any(p in m for p in sempre)
                 # o Scanner (só leitura, passo 4) é o único que usa o motor do Garga
                 proibido |= m.endswith("garga.core") and "ferramentas_scanner" not in caminho
+                # 8c: o adaptador do Caminho de toxi.punir é o ÚNICO que importa o executor, desligado (ninguém chama
+                # montar_fluxo). Ligar só depois da revisão do Cyber, que tira esta exceção junto com a ligação.
+                if caminho.endswith(os.path.join("app_unico", "caminho_novo.py")):
+                    proibido = False
                 if proibido:
                     achados.append((os.path.relpath(caminho, RAIZ), m))
     assert achados == []
@@ -971,3 +975,14 @@ def test_resultado_conferido_pelo_numero_na_pagina_do_executor(mundo, lidas, ok)
     else:
         recusa("resultado_incerto", lambda: _ir(mundo, f, "invalido"))
         assert len(mundo.cliques) == (1 if lidas[0] == "100" else 0)
+
+
+def test_ninguem_no_app_importa_o_caminho_real():
+    """A exceção de `caminho_novo.py` no teste de executores só vale enquanto NADA do app o importar."""
+    achados = [os.path.relpath(os.path.join(base, n), RAIZ)
+               for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
+               if n.endswith(".py") and n != "caminho_novo.py"
+               and any("caminho_novo" in m for m in _importados(os.path.join(base, n)))]
+    assert achados == []
+    codigo = "import sys, app_unico.__main__ as m; m.montar(8779); assert 'app_unico.caminho_novo' not in sys.modules"
+    assert subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, timeout=120).returncode == 0

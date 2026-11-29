@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useCliente } from "../contexto";
+import type { ClienteApi } from "../api";
+import PassosReais from "./PassosReais";
 import { useLeituraDaChave } from "./dados";
 import { DECISOES, QUEM_DECIDE, casoAberto, mensagemCaso, type Caso, type Item } from "./casoAberto";
 
-// Reports > Caso aberto (passo 8b): SÓ LEITURA e SIMULAÇÃO. "Decidir" só pergunta ao app o que aconteceria. Punir e
-// Devolver RP ficam desligados (sem onClick) até o passo 8c. Na tela, o caso é o número e os jogadores são letras.
+// Reports > Caso aberto: leitura e simulação ("Decidir" só pergunta ao app o que aconteceria) e, separada embaixo, a ação
+// real em dois passos (PassosReais). Devolver RP segue desligado. O caso é o número e os jogadores são letras.
 
 type Api = ReturnType<typeof casoAberto>;
 
@@ -16,8 +18,8 @@ export default function TelaCasoAberto() {
   const api = useMemo(() => (cliente ? casoAberto(cliente) : null), [cliente]);
   return (
     <div className="tela-hist">
-      <p className="texto-2 pequeno">Simulação: nada é gravado, punido nem devolvido nesta tela.</p>
-      {api ? <Casos api={api} /> : <p className="aviso-fonte" role="status">Abra pelo app para ver os casos.</p>}
+      <p className="texto-2 pequeno">A simulação não grava nada. A ação real é separada, em dois passos.</p>
+      {api && cliente ? <Casos api={api} cliente={cliente} /> : <p className="aviso-fonte" role="status">Abra pelo app para ver os casos.</p>}
     </div>
   );
 }
@@ -30,7 +32,7 @@ function Erro({ texto }: { texto: string }) {
   return <p className="faixa-erro" role="alert">{texto}</p>;
 }
 
-function Casos({ api }: { api: Api }) {
+function Casos({ api, cliente }: { api: Api; cliente: ClienteApi }) {
   const [vez, setVez] = useState(0);                       // "Atualizar" lê tudo de novo e fecha o caso aberto
   const [aberto, setAberto] = useState("");
   const lista = useLeituraDaChave(() => api.casos(), `casos|${vez}`, mensagemCaso);
@@ -59,14 +61,14 @@ function Casos({ api }: { api: Api }) {
           ))}
         </div>
         {/* trocar de caso passa por "Lendo...", que desmonta o formulário: nada passa de um caso para outro */}
-        {caso ? <Detalhe api={api} pedido={caso} />
+        {caso ? <Detalhe api={api} cliente={cliente} pedido={caso} />
           : <article className="detalhe" aria-label="Caso aberto"><p className="texto-3">Escolha um caso.</p></article>}
       </div>
     </>
   );
 }
 
-function Detalhe({ api, pedido }: { api: Api; pedido: Caso }) {
+function Detalhe({ api, cliente, pedido }: { api: Api; cliente: ClienteApi; pedido: Caso }) {
   const lido = useLeituraDaChave(() => api.caso(pedido), pedido.caso, mensagemCaso);
   return (
     <article className="detalhe" aria-label="Caso aberto">
@@ -77,6 +79,7 @@ function Detalhe({ api, pedido }: { api: Api; pedido: Caso }) {
             <div className="detalhe-topo"><h2>Caso {lido.dados.numero}</h2><span className="selo selo-neutro">Revisão manual</span></div>
             {lido.dados.estado === "ok" ? <Decidir api={api} caso={lido.dados} />
               : <p className="aviso-fonte" role="status">{NAO_LI} deste caso. Não dá para simular: confira no Clássico.</p>}
+            {lido.dados.estado === "ok" && <PassosReais cliente={cliente} caso={lido.dados} />}
             <Reais />
           </>
         )}
@@ -150,9 +153,8 @@ function Reais() {
   return (
     <div className="caso-real">
       <div className="caso-decidir">
-        <button className="botao perigo" disabled>Punir</button>
         <button className="botao" disabled>Devolver RP</button>
-        <span className="texto-3">Desligados no app novo. Use o Clássico.</span>
+        <span className="texto-3">Desligado no app novo. Use o Clássico.</span>
       </div>
     </div>
   );

@@ -1,0 +1,168 @@
+import { useRef, useState, type ReactNode } from "react";
+import { LoaderCircle } from "lucide-react";
+import type { ClienteApi } from "../api";
+import type { Caso } from "./casoAberto";
+import {
+  ALERTAS, CONFIRMACAO, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confere, confirmar, erroAoPreparar,
+  montarCorpo, preparar, type Conta, type Dados, type Desfecho, type Preparado,
+} from "./acaoReal";
+
+// Ação real em dois passos (passo 8c, desligada no servidor). Sem atalho nem formulário: só os dois botões pedem algo.
+// Nick e ID da GC aparecem só na conferência, e somem quando o preparado é descartado.
+
+// casos que não podem ser oferecidos de novo (enviado, incerto ou gravado). Só em memória: dura enquanto o app estiver
+// aberto, e vale ao trocar de caso, de aba ou no "Atualizar".
+const travas = new WeakMap<ClienteApi, Map<string, Desfecho>>();
+const ENVIADA: Desfecho = { texto: "Confirmação enviada. Sem resposta, confira no site, não repita.", erro: false, trava: true };
+const VAZIOS: Dados = { motivo_id: "", prova: "", descricao: "", staff: "", alerta: "" };
+
+export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; caso: Caso }) {
+  const [resultado, setResultado] = useState("");
+  const [porLetra, setPorLetra] = useState<Record<string, string>>({});
+  const [dados, setDados] = useState<Dados>(VAZIOS);
+  const [preparando, setPreparando] = useState(false);
+  const [preparado, setPreparado] = useState<Preparado | null>(null);
+  const [entendi, setEntendi] = useState(false);
+  const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
+  const vez = useRef(0);                                   // mudou um campo: o que foi (ou está sendo) preparado não vale
+  const enviou = useRef(false);
+
+  let minhas = travas.get(cliente);
+  if (!minhas) travas.set(cliente, (minhas = new Map()));
+  const trava = minhas.get(caso.caso);
+
+  if (desfecho?.desligada) return <Secao><p className="texto-2" role="status">{DESLIGADA}</p></Secao>;
+  if (trava) return <Secao><p className={trava.erro ? "faixa-erro" : "texto-2"} role={trava.erro ? "alert" : "status"}>{trava.texto}</p></Secao>;
+
+  const descartar = () => {
+    vez.current += 1;
+    setPreparando(false); setPreparado(null); setEntendi(false); setDesfecho(null);
+  };
+  const campo = (nome: keyof Dados) => ({
+    value: dados[nome],
+    onChange: (e: { target: { value: string } }) => { descartar(); setDados((d) => ({ ...d, [nome]: e.target.value })); },
+  });
+  const corpo = montarCorpo(caso, resultado, porLetra, dados);
+
+  const pedir = () => {
+    if (!corpo) return;
+    descartar();
+    const n = vez.current;
+    setPreparando(true);
+    preparar(cliente, caso, corpo).then(
+      (p) => { if (n === vez.current) { enviou.current = false; setPreparando(false); setPreparado(p); } },
+      (e) => { if (n === vez.current) { setPreparando(false); setDesfecho(erroAoPreparar(e)); } });
+  };
+
+  const gravar = () => {
+    const p = preparado;
+    if (!p?.token || enviou.current) return;
+    enviou.current = true;                                 // um clique só, mesmo antes do próximo desenho
+    minhas!.set(caso.caso, ENVIADA);
+    setPreparado(null); setEntendi(false);
+    confirmar(cliente, { ...p, token: p.token }).then((d) => {
+      if (d.trava) minhas!.set(caso.caso, d); else minhas!.delete(caso.caso);
+      setDesfecho({ ...d });
+    });
+  };
+
+  return (
+    <Secao>
+      <div className="caso-decidir">
+        <label>Report
+          <select value={resultado} onChange={(e) => { descartar(); setResultado(e.target.value); }}>
+            <option value="">Punir por letra</option>
+            {RESULTADOS.map(([v, t]) => <option key={v} value={v}>{t} (não pune)</option>)}
+          </select>
+        </label>
+        {!resultado && caso.letras.map((l) => (
+          <label key={l}>Jogador {l}:
+            <select aria-label={`Ação do jogador ${l}`} value={porLetra[l] ?? ""}
+                    onChange={(e) => { descartar(); setPorLetra((p) => ({ ...p, [l]: e.target.value })); }}>
+              <option value="">Fora</option>
+              {PUNICOES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+            </select>
+          </label>
+        ))}
+      </div>
+      <div className="caso-decidir">
+        <label>Motivo
+          <select {...campo("motivo_id")}>
+            <option value="">Escolha</option>
+            {MOTIVOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </select>
+        </label>
+        <label>Prova<input className="caso-campo largo" maxLength={LIMITE_DADO} placeholder="https://..." autoComplete="off" {...campo("prova")} /></label>
+        <label>Descrição<input className="caso-campo largo" maxLength={LIMITE_DADO} autoComplete="off" {...campo("descricao")} /></label>
+        <label>Staff<input className="caso-campo" maxLength={LIMITE_DADO} autoComplete="off" {...campo("staff")} /></label>
+        <label>Tipo de alerta
+          <select {...campo("alerta")}>
+            <option value="">Padrão do motivo</option>
+            {ALERTAS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </select>
+        </label>
+        <button type="button" className="botao" disabled={!corpo || preparando} onClick={pedir}>Preparar</button>
+      </div>
+      {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo o site...</p>}
+      {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto}</p>}
+      {preparado && (
+        <div role="region" aria-label="Conferência">
+          <Conferencia p={preparado} />
+          {preparado.token === null
+            ? <p className="faixa-erro" role="alert">Bloqueado: o site não bate com o report salvo. Nada a confirmar.</p>
+            : (
+              <div className="caso-decidir">
+                <label><input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />{CONFIRMACAO}</label>
+                <button type="button" className="botao perigo-cheio" disabled={!entendi} onClick={gravar}>Confirmar</button>
+              </div>
+            )}
+        </div>
+      )}
+    </Secao>
+  );
+}
+
+function Secao({ children }: { children: ReactNode }) {
+  return (
+    <section className="caso-real caso-acao" aria-label="Ação real">
+      <h3 className="hist-titulo">Ação real</h3>
+      {children}
+    </section>
+  );
+}
+
+const rotulo = (lista: readonly (readonly [string, string])[], v: string) => lista.find(([x]) => x === v)?.[1] ?? v;
+
+function Quem({ c }: { c: Conta }) {
+  return <>{c.nick || "Nick não lido"} <span className="mono">{c.id ? `ID ${c.id}` : "ID não lido"}</span></>;
+}
+
+function Conferencia({ p }: { p: Preparado }) {
+  const { resumo, corpo } = p;
+  const d = resumo.dados;
+  const decisao = (l: string) => typeof corpo.decisao === "string" ? rotulo(RESULTADOS, corpo.decisao) : rotulo(PUNICOES, corpo.decisao[l]);
+  const outroNumero = resumo.numero_na_pagina !== resumo.numero;
+  return (
+    <>
+      <p className={outroNumero ? "faixa-erro" : "texto-2"}>
+        Report salvo {resumo.numero} · página ao vivo {resumo.numero_na_pagina || "(não consegui ler o número)"}
+      </p>
+      <table className="tabela">
+        <thead><tr><th>Letra</th><th>Decisão</th><th>Report salvo</th><th>Página ao vivo</th><th>Confere</th></tr></thead>
+        <tbody>
+          {resumo.letras.map((l) => (
+            <tr key={l.letra}>
+              <td>{l.letra}</td><td>{decisao(l.letra)}</td><td><Quem c={l.salvo} /></td><td><Quem c={l.pagina} /></td>
+              <td>{confere(l) ? "Sim" : <span className="selo selo-perigo">Diferente</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="texto-2 pequeno texto-cru">
+        Motivo: {d.motivo_id ? rotulo(MOTIVOS, d.motivo_id) : "nenhum"} · Prova: {d.prova || "nenhuma"} · Descrição: {d.descricao || "Toxicidade (padrão)"}
+        {" · "}Staff: {d.staff}{typeof corpo.decisao !== "string" && Object.values(corpo.decisao).includes("alerta")
+          ? ` · Alerta: ${d.alerta ? rotulo(ALERTAS, d.alerta) : "padrão do motivo"}` : ""}
+      </p>
+    </>
+  );
+}
