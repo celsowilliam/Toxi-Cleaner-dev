@@ -1,5 +1,6 @@
 """Localização do Replay no executável (`app_unico.replay_exe`). Só pastas falsas; o executável é simulado por `sys.frozen`."""
 import ast
+import importlib.util
 import os
 import sys
 
@@ -167,3 +168,39 @@ def test_no_exe_nada_enfileira_nem_baixa(exe, monkeypatch):
         with pytest.raises(ErroDeRota) as e:
             voz_api.ROTAS_AGIR[nome]({"letras": ["A", "B"]})
         assert (e.value.status, e.value.codigo) == (503, "voz_indisponivel_no_exe"), nome
+
+
+# ---------------------------------------------------------------- download de demo: só da GC (revisão do Cyber)
+def _url_pedida(monkeypatch, tmp_path, nome):
+    """A URL que o `baixar_demo` embutido pediria. Sem rede: o `urlopen` é falso e para ali."""
+    spec = importlib.util.spec_from_file_location("replay_exe_admin_gc", os.path.join(REPLAY, "admin_gc.py"))
+    admin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(admin)
+    pedidas = []
+
+    def falso(req, **_):
+        pedidas.append(req.full_url)
+        raise LookupError("sem rede")
+
+    monkeypatch.setattr(admin.urllib.request, "urlopen", falso)
+    with pytest.raises(LookupError):
+        admin.baixar_demo(nome, str(tmp_path / "d" / "x.dem"))
+    return pedidas[0]
+
+
+@precisa_do_replay
+@pytest.mark.parametrize("link", [
+    "https://xgamersclub.com.br/x.dem", "https://evil-gamersclub.com.br/x.dem", "https://a.xgamersclub.com.br/x.dem",
+    "https://gamersclub.com.br.evil.com/x.dem", "https://evil.com/gamersclub.com.br/x.dem",
+    "https://gamersclub.com.br@evil.com/x.dem", "https://.gamersclub.com.br/x.dem", "http://gamersclub.com.br/x.dem",
+])
+def test_link_de_outro_dominio_nao_e_baixado(monkeypatch, tmp_path, link):
+    assert _url_pedida(monkeypatch, tmp_path, link) == "https://demos.gamersclub.com.br/x.dem"
+
+
+@precisa_do_replay
+@pytest.mark.parametrize("link", [
+    "https://gamersclub.com.br/x.dem", "https://demos.gamersclub.com.br/a/x.dem", "https://a.b-c.gamersclub.com.br/x.dem?t=1",
+])
+def test_link_da_gc_e_usado_como_veio(monkeypatch, tmp_path, link):
+    assert _url_pedida(monkeypatch, tmp_path, link) == link
