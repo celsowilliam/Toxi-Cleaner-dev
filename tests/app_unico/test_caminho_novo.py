@@ -19,7 +19,9 @@ from toxigarga_core.acoes.registro import RegistroAcoes
 TIPO = "toxi.punir"
 REPORT = "100"
 CASO = api._caso_id(REPORT)
-DADOS = {"motivo_id": "4", "prova": "https://youtu.be/x", "descricao": "xingou", "staff": "Celso", "alerta": ""}
+DADOS = {"motivo_id": "4", "prova": "https://youtu.be/x", "descricao": "xingou", "staff": "Celso", "alerta": "",
+         "avisar_denunciante": ""}
+DENUNCIANTE = "555"                     # o reportante salvo no registro (só o ID)
 CLIQUES = []
 
 
@@ -68,11 +70,11 @@ class Motor:
 def mundo(monkeypatch):
     monkeypatch.setattr(donos, "DONOS", MappingProxyType({**donos.DONOS, TIPO: donos.NOVO}))
     RegistroAcoes().definir_dono(TIPO, donos.NOVO)
-    itens = [{"id": REPORT, "grupo": "revisao", "registro": {"jogadores": [
+    itens = [{"id": REPORT, "grupo": "revisao", "registro": {"reportante": DENUNCIANTE, "jogadores": [
         {"id": "111", "nick": "Ana"}, {"id": "222", "nick": "Bia"}]}}]
     monkeypatch.setitem(api._fontes, "itens", lambda: itens)
-    pagina = {"numero": REPORT, "jogadores": [("111", "Ana"), ("222", "Bia")]}
-    monkeypatch.setattr(cn, "_ler_vivo", lambda numero: (pagina["numero"], list(pagina["jogadores"])))
+    pagina = {"numero": REPORT, "jogadores": [("111", "Ana"), ("222", "Bia")], "reportante": (DENUNCIANTE, "Carla")}
+    monkeypatch.setattr(cn, "_ler_vivo", lambda numero: (pagina["numero"], list(pagina["jogadores"]), pagina["reportante"]))
     monkeypatch.setattr(cn, "_admin", lambda: "")
     monkeypatch.setattr(cn, "_motor_cls", Motor)
     Motor.roteiro, Motor.criados = roteiro_ok, []
@@ -296,3 +298,108 @@ def test_pagina_que_muda_entre_preparar_e_confirmar_nao_executa(mundo):
         f.confirmar({**c, "confirmacao": af.TEXTO_CONFIRMACAO}, dados_token["pedido"])
     assert (e.value.status, e.value.codigo) == (409, "ficha_mudou")
     assert mundo.cliques == [] and Motor.criados == []
+
+
+# ------------------------------------------------------------------ alerta ao denunciante (conta R, desligado por padrão)
+SIM = {**DADOS, "avisar_denunciante": "sim"}
+
+
+def test_avisar_com_valor_fora_do_contrato_e_recusado(mundo):
+    with pytest.raises(ErroDeRota) as e:
+        cn.montar(CASO, "1", ("A",), dados={**DADOS, "avisar_denunciante": "talvez"})
+    assert (e.value.status, e.value.codigo) == (400, "dados_invalidos")
+
+
+def test_sem_avisar_nao_entra_conta_r_nem_linha_r(mundo):
+    p = cn.montar(CASO, "1", ("A", "B"), dados=DADOS)
+    assert set(p.contas) == {"A", "B"} and [x["letra"] for x in p.resumo["letras"]] == ["A", "B"]
+
+
+def test_avisar_acrescenta_r_com_o_denunciante_salvo_e_confere_na_linha(mundo):
+    p = cn.montar(CASO, "1", ("A",), dados=SIM)
+    assert p.contas == {"A": "111", "R": DENUNCIANTE} and p.divergente is False
+    assert p.resumo["letras"][-1] == {"letra": "R", "salvo": {"id": DENUNCIANTE, "nick": ""},
+                                      "pagina": {"id": DENUNCIANTE, "nick": "Carla"}, "bate": True}
+
+
+def test_avisar_feliz_clica_o_denunciante_depois_das_letras_e_avisa_com_o_payload_da_analise(mundo):
+    assert executa({"A": "2", "B": "ban"}, dados=SIM)["executada"] is True
+    assert mundo.cliques.index(DENUNCIANTE) > mundo.cliques.index("222")          # ele entra depois das letras
+    assert mundo.cliques[-1] == "report"
+    alerta = [c for c in mundo.motor.criados if c["modo"] == core.MODO_ALERTA and DENUNCIANTE in c["smurfs_ids"]]
+    assert len(alerta) == 1 and alerta[0]["toxicidade"]["nome"]
+
+
+@pytest.mark.parametrize("mudar", [
+    lambda m: m.pagina.update(reportante=("999", "Carla")),       # o site mostra outro denunciante
+    lambda m: m.pagina.update(reportante=("", "")),               # página sem denunciante: não lido
+    lambda m: m.pagina.update(reportante=(DENUNCIANTE, "Outra")),  # nick diferente não muda o ID: continua bate
+])
+def test_denunciante_que_nao_bate_bloqueia_e_nick_sozinho_nao_bloqueia(mundo, mudar):
+    mudar(mundo)
+    p = cn.montar(CASO, "1", ("A",), dados=SIM)
+    assert p.divergente is (mundo.pagina["reportante"][0] != DENUNCIANTE)
+
+
+def test_denunciante_que_nao_bate_nao_ganha_token_e_nao_clica(mundo):
+    mundo.pagina["reportante"] = ("999", "Carla")
+    r = cn.montar_fluxo(Tokens()).preparar(corpo("1", dados=SIM))
+    assert r["bloqueado"] is True and "token" not in r
+    assert [x for x in r["resumo"]["letras"] if x["letra"] == "R"][0]["bate"] is False
+    assert mundo.cliques == [] and Motor.criados == []
+
+
+def test_denunciante_salvo_vazio_e_divergente_nunca_avisa_na_duvida(mundo):
+    api._fontes["itens"] = lambda: [{"id": REPORT, "grupo": "revisao", "registro": {"reportante": "", "jogadores": [
+        {"id": "111", "nick": "Ana"}, {"id": "222", "nick": "Bia"}]}}]
+    assert cn.montar(CASO, "1", ("A",), dados=SIM).divergente is True
+
+
+def test_avisar_com_invalido_ou_insuficiente_e_recusado_sem_clique(mundo):
+    for decisao in ("invalido", "insuficiente"):
+        with pytest.raises(ErroDeRota) as e:
+            cn.montar(CASO, decisao, ("A", "B"), dados=SIM)
+        assert (e.value.status, e.value.codigo) == (409, "denunciante_sem_punicao")
+    assert mundo.cliques == []
+
+
+def test_denunciante_tambem_reportado_e_recusado(mundo):
+    mundo.pagina["reportante"] = ("222", "Bia")                  # o denunciante é o jogador B do report
+    with pytest.raises(ErroDeRota) as e:
+        cn.montar(CASO, "1", ("A",), dados=SIM)
+    assert (e.value.status, e.value.codigo) == (409, "denunciante_reportado")
+
+
+def test_denunciante_ja_avisado_neste_report_e_recusado(mundo):
+    punicoes_aplicadas.registrar(REPORT, DENUNCIANTE, "Alerta", quem="Celso")
+    with pytest.raises(ErroDeRota) as e:
+        cn.montar(CASO, "1", ("A",), dados=SIM)
+    assert (e.value.status, e.value.codigo) == (409, "denunciante_ja_avisado")
+
+
+def test_ler_alvo_le_o_denunciante_no_perfil_da_pagina_e_nao_a_ficha(mundo):
+    mundo.pagina["reportante"] = ("999", "Carla")
+    prova = cn.ler_alvo(af.Pedido(REPORT, {"A": "111", "R": DENUNCIANTE}, {}, 0.0))
+    assert prova.contas == {"A": "111", "R": "999"}
+
+
+def test_ler_conta_cobre_r_pela_pagina_do_motor(mundo, monkeypatch):
+    monkeypatch.setattr(cn._atual, "ler", lambda: DENUNCIANTE, raising=False)
+    assert cn.ler_conta(af.Pedido(REPORT, {"R": DENUNCIANTE}, {}, 0.0), "R") == DENUNCIANTE
+
+
+def test_payload_do_motor_so_avisa_com_r_e_nunca_pune_o_denunciante(mundo):
+    p = af.Pedido(REPORT, {"A": "111", "R": DENUNCIANTE}, {}, 0.0)
+    d = cn._payload(p, "2", DADOS)
+    assert d["alertar_reportante"] is True and d["reportante_id"] == DENUNCIANTE
+    assert [j["id"] for j in d["jogadores"]] == ["111"]
+    sem = cn._payload(af.Pedido(REPORT, {"A": "111"}, {}, 0.0), "2", DADOS)
+    assert sem["alertar_reportante"] is False and sem["reportante_id"] == ""
+
+
+def test_denunciante_nao_lido_nem_salvo_nem_na_pagina_e_divergente(mundo):
+    api._fontes["itens"] = lambda: [{"id": REPORT, "grupo": "revisao", "registro": {"reportante": "", "jogadores": [
+        {"id": "111", "nick": "Ana"}, {"id": "222", "nick": "Bia"}]}}]
+    mundo.pagina["reportante"] = ("", "")
+    p = cn.montar(CASO, "1", ("A",), dados=SIM)
+    assert p.divergente is True and p.resumo["letras"][-1]["bate"] is False

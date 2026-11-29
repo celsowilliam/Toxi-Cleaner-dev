@@ -3,7 +3,7 @@ import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import type { Caso } from "./casoAberto";
 import {
-  ALERTAS, CONFIRMACAO, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confere, confirmar, erroAoPreparar,
+  ALERTAS, CONFIRMACAO, DENUNCIANTE, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confere, confirmar, erroAoPreparar,
   montarCorpo, preparar, type Conta, type Dados, type Desfecho, type Preparado,
 } from "./acaoReal";
 
@@ -14,7 +14,7 @@ import {
 // aberto, e vale ao trocar de caso, de aba ou no "Atualizar".
 const travas = new WeakMap<ClienteApi, Map<string, Desfecho>>();
 const ENVIADA: Desfecho = { texto: "Confirmação enviada. Sem resposta, confira no site, não repita.", erro: false, trava: true };
-const VAZIOS: Dados = { motivo_id: "", prova: "", descricao: "", staff: "", alerta: "" };
+const VAZIOS: Dados = { motivo_id: "", prova: "", descricao: "", staff: "", alerta: "", avisar_denunciante: "" };
 
 export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; caso: Caso }) {
   const [resultado, setResultado] = useState("");
@@ -70,7 +70,10 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
     <Secao>
       <div className="caso-decidir">
         <label>Report
-          <select value={resultado} onChange={(e) => { descartar(); setResultado(e.target.value); }}>
+          <select value={resultado} onChange={(e) => {
+            descartar(); setResultado(e.target.value);
+            setDados((d) => ({ ...d, avisar_denunciante: "" }));           // o aviso só acompanha punição
+          }}>
             <option value="">Punir por letra</option>
             {RESULTADOS.map(([v, t]) => <option key={v} value={v}>{t} (não pune)</option>)}
           </select>
@@ -101,6 +104,15 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
             {ALERTAS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
           </select>
         </label>
+        {!resultado && (
+          <label>
+            <input type="checkbox" checked={dados.avisar_denunciante === "sim"} onChange={(e) => {
+              const v = e.target.checked ? "sim" as const : "" as const;
+              descartar(); setDados((d) => ({ ...d, avisar_denunciante: v }));
+            }} />
+            Avisar o denunciante
+          </label>
+        )}
         <button type="button" className="botao" disabled={!corpo || preparando} onClick={pedir}>Preparar</button>
       </div>
       {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo o site...</p>}
@@ -133,14 +145,14 @@ function Secao({ children }: { children: ReactNode }) {
 
 const rotulo = (lista: readonly (readonly [string, string])[], v: string) => lista.find(([x]) => x === v)?.[1] ?? v;
 
-function Quem({ c }: { c: Conta }) {
-  return <>{c.nick || "Nick não lido"} <span className="mono">{c.id ? `ID ${c.id}` : "ID não lido"}</span></>;
+function Quem({ c, semNick = "Nick não lido" }: { c: Conta; semNick?: string }) {
+  return <>{c.nick || semNick} <span className="mono">{c.id ? `ID ${c.id}` : "ID não lido"}</span></>;
 }
 
 function Conferencia({ p }: { p: Preparado }) {
   const { resumo, corpo } = p;
   const d = resumo.dados;
-  const decisao = (l: string) => typeof corpo.decisao === "string" ? rotulo(RESULTADOS, corpo.decisao) : rotulo(PUNICOES, corpo.decisao[l]);
+  const decisao = (l: string) => l === DENUNCIANTE ? "Avisar" : typeof corpo.decisao === "string" ? rotulo(RESULTADOS, corpo.decisao) : rotulo(PUNICOES, corpo.decisao[l]);
   const outroNumero = resumo.numero_na_pagina !== resumo.numero;
   return (
     <>
@@ -152,7 +164,7 @@ function Conferencia({ p }: { p: Preparado }) {
         <tbody>
           {resumo.letras.map((l) => (
             <tr key={l.letra}>
-              <td>{l.letra}</td><td>{decisao(l.letra)}</td><td><Quem c={l.salvo} /></td><td><Quem c={l.pagina} /></td>
+              <td>{l.letra === DENUNCIANTE ? "Denunciante" : l.letra}</td><td>{decisao(l.letra)}</td><td><Quem c={l.salvo} semNick={l.letra === DENUNCIANTE ? "Nick não salvo" : undefined} /></td><td><Quem c={l.pagina} /></td>
               <td>{confere(l) ? "Sim" : <span className="selo selo-perigo">Diferente</span>}</td>
             </tr>
           ))}

@@ -6,6 +6,7 @@ e `config.ACOES_REAIS_LIGADAS` continua False. `donos.quem_aplica("toxi.punir")`
 - `montar(caso, decisao, letras)`: a ficha salva do caso + leitura AO VIVO da página do report (só leitura, com o perfil
   do navegador e o login do staff). Por letra, sai o nick e o ID salvos e os da página, lado a lado. Qualquer diferença
   (número do report, ID ou nick) deixa `divergente`. Conta já punida neste report: recusa.
+  Com `avisar_denunciante` = "sim", o denunciante entra como conta "R" (ID salvo x ID do "Perfil do Reportante" da página).
 - `ler_alvo(pedido)`: cabeçalho e ID de cada letra na página AGORA. Nunca devolve o que foi salvo.
 - `ler_conta(pedido, letra)`: o ID que o MOTOR lê na página do jogador (a página da sessão de punição, não outra).
 - `executar(pedido, guarda)`: monta a configuração com `aplicar_punicoes.montar_configs` e roda o `GargaEnforcer` com a
@@ -28,6 +29,7 @@ from app_unico import acoes_caso
 from app_unico import acoes_fluxo as af
 from app_unico.contrato import ErroDeRota
 from app_unico.secoes.caso_aberto import api as casos
+from modulos.toxi import analise_report as ar
 from modulos.toxi import aplicar_punicoes as ap
 from modulos.toxi import punicoes_aplicadas
 from toxigarga_core.acoes.registro import NadaAplicado, RegistroAcoes
@@ -38,7 +40,8 @@ TIPO = "toxi.punir"
 ESPACO = "gc"
 DECISOES = ("alerta", "1", "2", "3", "4", "5", "ban")               # o que a Análise sabe punir (por letra ou todas)
 DECISOES_REPORT = ("invalido", "insuficiente")                       # só gravam o Resultado do report
-CAMPOS = ("motivo_id", "prova", "descricao", "staff", "alerta")      # o mínimo que o motor exige; "alerta" só para alerta
+CAMPOS = ("motivo_id", "prova", "descricao", "staff", "alerta", "avisar_denunciante")  # "alerta" só para alerta; "avisar_denunciante": "sim" ou ""
+LETRA_DENUNCIANTE = "R"                                              # conta extra: o denunciante (só com avisar_denunciante = sim)
 _ACAO = {"alerta": "alerta", "ban": "ban", "1": 1, "2": 2, "3": 3, "4": 4, "5": 5}
 _RESULTADO = {"invalido": "Inválido", "insuficiente": "Insuficiente"}
 _RE_JOGADOR = re.compile(r"Jogador:\s*(\d+)\s*-\s*([^\n]+)")
@@ -81,8 +84,8 @@ def _sessao_leitura():
         raise LeituraIndisponivel("perfil em uso") from None
 
 
-def _ler_report_real(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]]]:
-    """(número do cabeçalho, [(ID, nick)] dos jogadores do report, na ordem da página)."""
+def _ler_report_real(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]], Tuple[str, str]]:
+    """(número do cabeçalho, [(ID, nick)] dos jogadores do report, na ordem da página, (ID, nick) do denunciante)."""
     from modulos.garga import core
     from toxigarga_core.seguranca.login import LoginNaoFeito, esperar_login
     url = ap.URL_REPORT_PADRAO.format(id=numero)
@@ -108,10 +111,12 @@ def _ler_report_real(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]]]
             log.warning("leitura da página falhou (%s)", type(erro).__name__)
             raise LeituraIndisponivel("página indisponível") from None
     jogadores = [(m.group(1), m.group(2).strip()) for m in _RE_JOGADOR.finditer(texto)]
-    return core.numero_do_report(texto), jogadores
+    # "Perfil do Reportante": o ID (e o nick, se a página mostrar). Mesma leitura que a Análise usa.
+    rep = ar.extrair_dados_report(texto)
+    return core.numero_do_report(texto), jogadores, (rep["perfil_reportante"], rep["nick_reportante"])
 
 
-def _lendo(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]]]:
+def _lendo(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]], Tuple[str, str]]:
     leitor = _ler_vivo or _ler_report_real
     try:
         return leitor(numero)
@@ -120,11 +125,19 @@ def _lendo(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]]]:
 
 
 # ----------------------------------------------------------------- montagem (1)
-def montar(caso: str, decisao: str, letras: Tuple[str, ...]) -> af.Pedido:
+def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dict] = None) -> af.Pedido:
+    dados = dados or {}
+    avisar = dados.get("avisar_denunciante", "")
+    if avisar not in ("", "sim"):
+        raise ErroDeRota(400, "dados_invalidos")
     base = acoes_caso.montar_do_caso(caso, decisao, letras)          # recusas da ficha salva (400/409)
     numero = base.report
-    salvos = casos._jogadores(casos._achar(caso))                   # mesma ordem de montar_do_caso (letra = posição)
-    numero_pagina, pagina = _lendo(numero)
+    item = casos._achar(caso)
+    salvos = casos._jogadores(item)                                  # mesma ordem de montar_do_caso (letra = posição)
+    rep_salvo = str(((item.get("registro") or {}).get("reportante")) or "").strip()
+    if avisar and decisao in DECISOES_REPORT:                       # Inválido/Insuficiente não tem punição a avisar
+        raise ErroDeRota(409, "denunciante_sem_punicao")
+    numero_pagina, pagina, (rep_pagina, rep_nick) = _lendo(numero)
 
     divergente = numero_pagina != numero
     linhas = []
@@ -139,17 +152,34 @@ def montar(caso: str, decisao: str, letras: Tuple[str, ...]) -> af.Pedido:
                        "bate": bate})
 
     ja = punicoes_aplicadas.consultar(numero)
+    contas = dict(base.contas)
+    if avisar:
+        # o denunciante: o ID salvo tem de bater com o da página. O nick não é salvo no registro: não entra na conta.
+        reportados = {str(j.get("id") or "").strip() for j in salvos} | {p[0] for p in pagina}
+        if (rep_salvo and rep_salvo in reportados) or (rep_pagina and rep_pagina in reportados):
+            raise ErroDeRota(409, "denunciante_reportado")
+        if rep_salvo in ja:
+            raise ErroDeRota(409, "denunciante_ja_avisado")
+        bate = bool(rep_pagina) and rep_pagina == rep_salvo
+        divergente = divergente or not bate
+        linhas.append({"letra": LETRA_DENUNCIANTE, "salvo": {"id": rep_salvo, "nick": ""},
+                       "pagina": {"id": rep_pagina, "nick": rep_nick}, "bate": bate})
+        contas[LETRA_DENUNCIANTE] = rep_salvo
+
     if any(base.contas[x] in ja for x in letras):
         raise ErroDeRota(409, "conta_ja_punida_neste_report")
     resumo = {"numero": numero, "numero_na_pagina": numero_pagina or "", "letras": linhas}
-    return af.Pedido(numero, dict(base.contas), resumo, _agora(), divergente)
+    return af.Pedido(numero, contas, resumo, _agora(), divergente)
 
 
 # ----------------------------------------------------------------- leitura do alvo (2) e do jogador (3)
 def ler_alvo(pedido: af.Pedido) -> af.Prova:
-    numero_pagina, pagina = _lendo(pedido.report)
+    numero_pagina, pagina, (rep_pagina, _) = _lendo(pedido.report)
     contas = {}
     for letra in pedido.contas:
+        if letra == LETRA_DENUNCIANTE:                              # o denunciante é lido no "Perfil do Reportante"
+            contas[letra] = rep_pagina
+            continue
         pos = casos.LETRAS.index(letra)
         if pos < len(pagina):
             contas[letra] = pagina[pos][0]
@@ -169,13 +199,16 @@ def _payload(pedido: af.Pedido, decisao, dados: dict) -> dict:
     if isinstance(decisao, str) and decisao in _RESULTADO:
         jogadores, sem_punicao = [], _RESULTADO[decisao]
     else:
-        escolha = decisao if isinstance(decisao, dict) else {x: decisao for x in pedido.contas}
+        letras_caso = [x for x in pedido.contas if x != LETRA_DENUNCIANTE]
+        escolha = decisao if isinstance(decisao, dict) else {x: decisao for x in letras_caso}
         jogadores = [{"id": pedido.contas[x], "acao": _ACAO[v], "alerta": dados["alerta"] if v == "alerta" else ""}
                      for x, v in sorted(escolha.items())]
         sem_punicao = ""
+    # o denunciante (conta R) só existe com "sim": então é ele que o motor avisa, com o mesmo payload da Análise
+    reportante = pedido.contas.get(LETRA_DENUNCIANTE, "")
     return {"report_id": pedido.report, "aplicavel": True, "nome": dados["staff"], "motivo_id": dados["motivo_id"],
-            "motivo": "", "prova": dados["prova"], "descricao": dados["descricao"], "partida": "", "reportante_id": "",
-            "alertar_reportante": False, "reportante_ja_alertado": False, "resultado_sem_punicao": sem_punicao,
+            "motivo": "", "prova": dados["prova"], "descricao": dados["descricao"], "partida": "", "reportante_id": reportante,
+            "alertar_reportante": bool(reportante), "reportante_ja_alertado": False, "resultado_sem_punicao": sem_punicao,
             "obs_resultado": "", "jogadores": jogadores}
 
 
@@ -258,6 +291,7 @@ def executar(pedido: af.Pedido, guarda: af.Guarda):
 CAMINHO = af.Caminho(
     decisoes=DECISOES, espaco=ESPACO, montar=montar, ler_alvo=ler_alvo, executar=executar,
     por_letra=True, decisoes_report=DECISOES_REPORT, grava_report=True, ler_conta=ler_conta, campos=CAMPOS,
+    letra_extra=LETRA_DENUNCIANTE, montar_com_dados=True,
 )
 
 

@@ -89,6 +89,7 @@ class Caminho:
     ler_conta: Optional[Callable[[Pedido, str], str]] = None
     campos: Tuple[str, ...] = ()
     letra_extra: str = ""
+    montar_com_dados: bool = False     # `montar` recebe `dados=` (a tela manda campos que mudam a montagem, ex.: o denunciante)
 
 
 class AlvoMudou(RuntimeError):
@@ -239,7 +240,10 @@ class Fluxo:
 
     def _montar(self, e: dict, caminho: Caminho) -> Pedido:
         try:
-            p = caminho.montar(e["caso"], e["decisao"], e["letras"])
+            if caminho.montar_com_dados:
+                p = caminho.montar(e["caso"], e["decisao"], e["letras"], dados=e["dados"])
+            else:
+                p = caminho.montar(e["caso"], e["decisao"], e["letras"])
             if not isinstance(p, Pedido) or not isinstance(p.resumo, dict):
                 raise ValueError
             # M2: ação sem número de report (chave alternativa) não existe aqui até haver validade decidida

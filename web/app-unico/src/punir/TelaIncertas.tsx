@@ -27,7 +27,7 @@ function valida(p: unknown): boolean {
   return Number.isInteger(id)
     && typeof tipo === "string" && Object.prototype.hasOwnProperty.call(TIPOS, tipo)
     && typeof numero === "string" && /^\d{0,12}$/.test(numero)
-    && Array.isArray(letras) && letras.every((l, n) => typeof l === "string" && /^[A-F]$/.test(l) && (n === 0 || letras[n - 1] < l))
+    && Array.isArray(letras) && letras.every((l, n) => typeof l === "string" && /^[A-FR]$/.test(l) && (n === 0 || letras[n - 1] < l))
     && typeof desde === "string" && /^\d{2}\/\d{2} \d{2}:\d{2}$/.test(desde);
 }
 
@@ -68,7 +68,7 @@ function Lista({ cliente }: { cliente: ClienteApi }) {
             {lida.dados.map((p) => (
               <tr key={p.id}>
                 <td>{p.numero || "Sem número"}</td>
-                <td>{p.letras.join(", ") || "Não registradas"}</td>
+                <td>{p.letras.map((l) => l === "R" ? "Denunciante" : l).join(", ") || "Não registradas"}</td>
                 <td>{TIPOS[p.tipo]}</td>
                 <td>{p.desde}</td>
                 <td><button className="botao" disabled>Foi aplicada</button>{" "}<button className="botao" disabled>Não foi aplicada</button></td>

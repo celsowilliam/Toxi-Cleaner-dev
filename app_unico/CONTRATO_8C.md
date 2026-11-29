@@ -35,14 +35,31 @@ Nenhum campo a mais é aceito. Campo desconhecido (ex.: `report`, `steam`, `alvo
   - Valores de punição: `"alerta"`, `"1"` a `"5"` (C1 a C5), `"ban"`. **`"nada"` não entra em decisão**: a letra que fica
     de fora simplesmente não vai em `letras`.
 - `letras`: lista sem repetição, só letras do caso (`A` a `F`).
-- `dados`: obrigatório, exatamente estes cinco campos, todos texto (até 2000 caracteres):
+- `dados`: obrigatório, exatamente estes seis campos, todos texto (até 2000 caracteres):
   - `motivo_id`: motivo da punição (id do site). Obrigatório para cartão ou alerta; o ban não usa.
   - `prova`: um ou mais links `http(s)://` separados por espaço. Obrigatório para punição; não é usado no Inválido.
   - `descricao`: texto da punição. Pode ir vazio (vira "Toxicidade").
   - `staff`: nome de quem decide. **Obrigatório**: sem ele o Resultado não sai e nada é aplicado.
   - `alerta`: tipo da mensagem de alerta (chave de `alertas.ALERTAS`). Só para letra em `alerta`. Vazio = o padrão do motivo.
+  - `avisar_denunciante`: `"sim"` ou `""` (vazio = não avisar). Com `"sim"`, o denunciante entra como conta extra `R`
+    (ver "Alerta ao denunciante" abaixo). Qualquer outro valor é `400 dados_invalidos`.
 
-Não há alerta ao denunciante neste caminho.
+## Alerta ao denunciante (`avisar_denunciante` = "sim")
+
+- Entra como conta **`R`** do pedido, além das letras do caso. Nunca aparece em `letras` nem em `decisao`.
+- O denunciante é o `reportante` salvo no registro do report (só o ID; o arquivo não guarda o nick). A página ao vivo é
+  lida pelo "Perfil do Reportante" (ID e nick, se a página mostrar).
+- `resumo.letras` ganha a linha `{"letra": "R", "salvo": {"id", "nick"}, "pagina": {"id", "nick"}, "bate": ...}`.
+  - `bate` da letra R é `true` só se o ID salvo e o ID da página são iguais e não vazios. **O nick não entra** (o salvo
+    não tem nick): ele aparece só para conferência do staff.
+  - Denunciante salvo vazio, página sem denunciante ou ID diferente = `bate: false` = `bloqueado: true` (nunca avisar na dúvida).
+- Recusa (409, sem token, sem alerta e sem punição):
+  - `denunciante_sem_punicao`: decisão `"invalido"` ou `"insuficiente"` com `"sim"`.
+  - `denunciante_reportado`: o denunciante também é um dos reportados (ID salvo ou da página).
+  - `denunciante_ja_avisado`: o denunciante já foi avisado neste report.
+- O alerta do denunciante usa a mesma mensagem da Análise ("Denúncia bem-sucedida"). O `payload` do motor é o da
+  Análise: `alertar_reportante` true e `reportante_id` = ID do R. Sem `"sim"`, `reportante_id` vai vazio.
+- Ler a conta R na página (`ler_alvo`, `ler_conta`) é conferido e gravado como as letras; falha antes do clique = nada gravado.
 
 ## Passo 1: `preparar`
 
@@ -112,6 +129,9 @@ Todos com corpo `{"erro": "<codigo>"}`. Nenhum traz nick, ID, Steam, report ou p
 | 409 | `ficha_mudou` | o site ou a ficha mudou entre preparar e confirmar | preparar de novo e reconferir |
 | 409 | `alvo_nao_conferido` | a página não bate com o alvo na hora de executar | reconferir no site |
 | 409 | `nada_aplicado` | nada foi gravado (ex.: sem staff, perfil em uso antes do 1º clique) | pode tentar de novo |
+| 409 | `denunciante_sem_punicao` | `avisar_denunciante` = sim com Inválido/Insuficiente | desmarcar o aviso |
+| 409 | `denunciante_reportado` | o denunciante também é reportado | desmarcar o aviso e conferir o report |
+| 409 | `denunciante_ja_avisado` | o denunciante já foi avisado neste report | desmarcar o aviso |
 | 409 | `sem_ficha` / `sem_report` / `conta_sem_identificador` | ficha incompleta ou inválida | não tem ação; ver o caso |
 | 502 | `resultado_incerto` | algo pode ter sido gravado | **não repetir**: conferir no site; o registro guarda como incerto |
 | 503 | `leitura_indisponivel` | não foi possível ler a página (navegador, login, perfil em uso) | tentar mais tarde |
@@ -132,4 +152,5 @@ Todos com corpo `{"erro": "<codigo>"}`. Nenhum traz nick, ID, Steam, report ou p
   navegador do app só foram simulados (`tests/app_unico/test_caminho_novo.py`, com motor e página falsos).
 - A leitura ao vivo abre o perfil do app (mesma trava do motor). Se o staff não estiver logado, a leitura espera o login
   até 10 min e depois responde `leitura_indisponivel`.
-- O alerta com tipo escolhido e o alerta do reportante seguem como estão no motor; aqui o reportante nunca é alertado.
+- O alerta com tipo escolhido segue como está no motor. O alerta ao denunciante (`avisar_denunciante`) só foi simulado
+  (testes com motor falso); a página real do denunciante e o nick dele ainda não foram lidos na GC.

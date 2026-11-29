@@ -34,7 +34,7 @@ export const ALERTAS: readonly (readonly [string, string])[] = [
   ["chat_partida", "Uso indevido do chat da partida"],
 ];
 
-export type Dados = { motivo_id: string; prova: string; descricao: string; staff: string; alerta: string };
+export type Dados = { motivo_id: string; prova: string; descricao: string; staff: string; alerta: string; avisar_denunciante: "" | "sim" };
 export type Corpo = { tipo: "toxi.punir"; caso: string; decisao: string | Record<string, string>; letras: string[]; dados: Dados };
 export type Conta = { id: string; nick: string };
 export type Linha = { letra: string; salvo: Conta; pagina: Conta; bate: boolean };
@@ -46,7 +46,7 @@ export function montarCorpo(caso: Caso, resultado: string, porLetra: Record<stri
   if (!dados.staff.trim()) return null;
   const base = { tipo: "toxi.punir" as const, caso: caso.caso };
   if (resultado) {
-    return { ...base, decisao: resultado, letras: [...caso.letras], dados: { ...dados, alerta: "" } };
+    return { ...base, decisao: resultado, letras: [...caso.letras], dados: { ...dados, alerta: "", avisar_denunciante: "" } };
   }
   const letras = caso.letras.filter((l) => porLetra[l]);
   if (!letras.length) return null;
@@ -71,20 +71,26 @@ const conta = (v: unknown): v is Conta => exato(v, ["id", "nick"])
 // parecido com o casefold do servidor; na dúvida, recusa
 const nick = (n: string) => n.trim().split(/\s+/).join(" ").toUpperCase().toLowerCase();
 
+/** A letra extra do resumo: a conta do denunciante, só quando o aviso foi pedido (CONTRATO_8C.md). */
+export const DENUNCIANTE = "R";
+
 function resumoValido(r: unknown, caso: Caso, corpo: Corpo): r is Resumo {
   if (!exato(r, ["numero", "numero_na_pagina", "letras", "dados"])) return false;
   const d = r.dados;
   const chaves = Object.keys(corpo.dados) as (keyof Dados)[];
+  const letras = corpo.dados.avisar_denunciante === "sim" ? [...corpo.letras, DENUNCIANTE] : corpo.letras;
   return r.numero === caso.numero
     && typeof r.numero_na_pagina === "string" && /^\d{0,12}$/.test(r.numero_na_pagina)
     && exato(d, chaves) && chaves.every((c) => d[c] === corpo.dados[c])
-    && Array.isArray(r.letras) && r.letras.length === corpo.letras.length
-    && r.letras.every((l, n) => exato(l, ["letra", "salvo", "pagina", "bate"]) && l.letra === corpo.letras[n]
+    && Array.isArray(r.letras) && r.letras.length === letras.length
+    && r.letras.every((l, n) => exato(l, ["letra", "salvo", "pagina", "bate"]) && l.letra === letras[n]
       && conta(l.salvo) && conta(l.pagina) && typeof l.bate === "boolean");
 }
 
 /** Linha que confere de verdade: o servidor diz que bate E os dois lados mostram o mesmo ID e o mesmo nick. */
-export const confere = (l: Linha) => l.bate && l.salvo.id !== "" && l.salvo.id === l.pagina.id && nick(l.salvo.nick) === nick(l.pagina.nick);
+/** Na letra R (denunciante) só o ID vale: o report salvo não guarda o nick dele. */
+export const confere = (l: Linha) => l.bate && l.salvo.id !== "" && l.salvo.id === l.pagina.id
+  && (l.letra === DENUNCIANTE || nick(l.salvo.nick) === nick(l.pagina.nick));
 
 export async function preparar(cliente: ClienteApi, caso: Caso, corpo: Corpo): Promise<Preparado> {
   const r = await cliente.ler<unknown>("/api/acao/preparar", corpo);
@@ -138,6 +144,9 @@ const NADA_FEITO: Record<string, string> = {
   jogador_repetido: "Jogador repetido na ficha: não há ação para este caso.",
   leitura_indisponivel: "Não consegui ler a página (navegador, login ou perfil em uso). Tente mais tarde.",
   registro_indisponivel: "Não consegui ler o registro de ações. Tente mais tarde.",
+  denunciante_sem_punicao: "Inválido e Insuficiente não avisam o denunciante. Desmarque o aviso.",
+  denunciante_reportado: "O denunciante também é um dos reportados. Desmarque o aviso e confira o report.",
+  denunciante_ja_avisado: "O denunciante já foi avisado neste report. Desmarque o aviso.",
 };
 
 /** Erro do passo 1: nada é gravado ao preparar. */

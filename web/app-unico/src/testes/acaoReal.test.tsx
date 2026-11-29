@@ -5,8 +5,8 @@ import App from "../App";
 import { AcaoIndisponivel, ErroApi, SemSessao, criarCliente, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
 import Pagina from "../Pagina";
-import { ALERTAS, MOTIVOS, type Corpo } from "../reports/acaoReal";
-import { DECISOES } from "../reports/casoAberto";
+import { ALERTAS, MOTIVOS, montarCorpo, type Corpo } from "../reports/acaoReal";
+import { DECISOES, type Caso } from "../reports/casoAberto";
 import TelaCasoAberto from "../reports/TelaCasoAberto";
 import { acharSecao, acharSub } from "../secoes";
 
@@ -85,7 +85,7 @@ async function ateConfirmar(f: ReturnType<typeof falso>) {
 const pausa = () => new Promise((r) => setTimeout(r, 20));
 const corpoEsperado = {
   tipo: "toxi.punir", caso: ID1, decisao: { A: "2", B: "ban" }, letras: ["A", "B"],
-  dados: { motivo_id: "5", prova: "https://exemplo.invalid/prova", descricao: "", staff: "Staff Falso", alerta: "" },
+  dados: { motivo_id: "5", prova: "https://exemplo.invalid/prova", descricao: "", staff: "Staff Falso", alerta: "", avisar_denunciante: "" },
 };
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
@@ -103,7 +103,7 @@ describe("Ação real: passo 1, preparar", () => {
     expect(secao().textContent).not.toMatch(/Falso Alfa|7000001/);
   });
 
-  it("manda só o contrato: letras, decisão por letra e os 5 campos", async () => {
+  it("manda só o contrato: letras, decisão por letra e os 6 campos", async () => {
     const f = falso();
     await atePreparar(f, { B: "ban", A: "2" });
     await screen.findByRole("region", { name: "Conferência" });
@@ -422,6 +422,125 @@ describe("Ação real: passo 2, confirmar", () => {
     await ateConfirmar(falso({ confirmar: () => { throw new AcaoIndisponivel(); } }));
     await screen.findByText("Ainda não está ligado, use o Clássico.");
     expect(secao().querySelector("button, input, select")).toBeNull();
+  });
+});
+
+describe("Ação real: avisar o denunciante", () => {
+  const caixa = () => within(secao()).queryByRole("checkbox", { name: "Avisar o denunciante" }) as HTMLInputElement | null;
+  const R = { letra: "R", salvo: { id: "7000009", nick: "" }, pagina: { id: "7000009", nick: "Falso Relator" }, bate: true };
+  const comR = (extra: P = {}) => (p: Corpo) => preparado(p, { resumo: resumo(p, { letras: [linha("A"), { ...R, ...extra }] }) });
+  async function pedindo(f: ReturnType<typeof falso>) {
+    abrir(f.cliente);
+    await escolher();
+    preencher();
+    fireEvent.click(caixa()!);
+    fireEvent.click(botao("Preparar")!);
+  }
+  const avisos = (f: ReturnType<typeof falso>) => f.preparos().map(([, p]) => (p.dados as P).avisar_denunciante);
+
+  it("vem desmarcada; marcada manda 'sim', mostra o Denunciante e confirma com o mesmo corpo", async () => {
+    const f = falso({ preparar: comR() });
+    abrir(f.cliente);
+    await escolher();
+    expect(caixa()!.checked).toBe(false);
+    preencher();
+    fireEvent.click(caixa()!);
+    fireEvent.click(botao("Preparar")!);
+    const c = await screen.findByRole("region", { name: "Conferência" });
+    expect(avisos(f)).toEqual(["sim"]);
+    expect(f.preparos()[0][1].letras).toEqual(["A"]);
+    expect([...within(c).getAllByRole("row")[2].querySelectorAll("td")].map((x) => x.textContent))
+      .toEqual(["Denunciante", "Avisar", "Nick não salvo ID 7000009", "Falso Relator ID 7000009", "Sim"]);
+    fireEvent.click(entendo());
+    fireEvent.click(botao("Confirmar")!);
+    await screen.findByText("Ação gravada.");
+    expect(f.agir.mock.calls[0][1]).toMatchObject({ letras: ["A"], dados: { avisar_denunciante: "sim" } });
+  });
+
+  it.each(["invalido", "insuficiente"])("%s: sem a caixa, manda vazio, e voltar a punir começa desmarcada", async (valor) => {
+    const f = falso();
+    abrir(f.cliente);
+    await escolher();
+    preencher();
+    fireEvent.click(caixa()!);
+    mudar(lista("Report"), valor);
+    expect(caixa()).toBeNull();
+    fireEvent.click(botao("Preparar")!);
+    await screen.findByRole("region", { name: "Conferência" });
+    expect(avisos(f)).toEqual([""]);
+    mudar(lista("Report"), "");
+    expect(caixa()!.checked).toBe(false);
+  });
+
+  it("o corpo do Inválido nunca leva o aviso, mesmo que os dados o tragam", () => {
+    const d = { motivo_id: "", prova: "", descricao: "", staff: "Staff Falso", alerta: "", avisar_denunciante: "sim" as const };
+    expect(montarCorpo(casos[0] as Caso, "invalido", {}, d)!.dados.avisar_denunciante).toBe("");
+  });
+
+  it("sem nenhuma letra punida, marcar o aviso não libera o Preparar", async () => {
+    abrir(falso().cliente);
+    await escolher();
+    preencher({});
+    fireEvent.click(caixa()!);
+    expect(botao("Preparar")!.disabled).toBe(true);
+  });
+
+  it("marcar ou desmarcar descarta o preparado", async () => {
+    const f = falso();
+    await atePreparar(f);
+    await screen.findByRole("region", { name: "Conferência" });
+    fireEvent.click(entendo());
+    fireEvent.click(caixa()!);
+    expect(conferencia()).toBeNull();
+    expect(botao("Confirmar")).toBeNull();
+  });
+
+  it("Denunciante diferente na página: bloqueado, sem confirmar", async () => {
+    const pagina = { id: "7999999", nick: "Outro Falso" };
+    await pedindo(falso({ preparar: (p) => ({ bloqueado: true, resumo: comR({ pagina, bate: false })(p).resumo }) }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Bloqueado/);
+    expect(botao("Confirmar")).toBeNull();
+  });
+
+  it.each<[string, (p: Corpo) => unknown]>([
+    ["pediu e não veio", (p) => preparado(p)],
+    ["R antes das letras", (p) => preparado(p, { resumo: resumo(p, { letras: [R, linha("A")] }) })],
+    ["R no lugar da letra", (p) => preparado(p, { resumo: resumo(p, { letras: [R] }) })],
+    ["R duas vezes", (p) => preparado(p, { resumo: resumo(p, { letras: [linha("A"), R, R] }) })],
+    ["token com R que não confere", comR({ pagina: { id: "7999999", nick: "Falso Relator" } })],
+    ["token com R sem ID", comR({ salvo: { id: "", nick: "" }, pagina: { id: "", nick: "" } })],
+    ["token com R de bate falso", comR({ bate: false })],
+    ["R com campo a mais", comR({ steam: "x" })],
+  ])("pedindo o aviso, resposta estranha é erro: %s", async (_n, responder) => {
+    await pedindo(falso({ preparar: responder }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    expect(botao("Confirmar")).toBeNull();
+  });
+
+  it.each([
+    ["denunciante_sem_punicao", /Desmarque o aviso/],
+    ["denunciante_reportado", /também é um dos reportados/],
+    ["denunciante_ja_avisado", /já foi avisado/],
+  ])("409 %s: diz o que fazer, no preparar e no confirmar, sem travar o caso", async (codigo, frase) => {
+    const falha = () => { throw new ErroApi(409, codigo); };
+    await pedindo(falso({ preparar: falha }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(botao("Confirmar")).toBeNull();
+    cleanup();
+    const f = falso({ preparar: comR(), confirmar: falha });
+    await pedindo(f);
+    await screen.findByRole("region", { name: "Conferência" });
+    fireEvent.click(entendo());
+    fireEvent.click(botao("Confirmar")!);
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(botao("Preparar")).toBeTruthy();
+    expect(f.agir).toHaveBeenCalledTimes(1);
+  });
+
+  it("R sem ter pedido é erro", async () => {
+    await atePreparar(falso({ preparar: comR() }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    expect(botao("Confirmar")).toBeNull();
   });
 });
 

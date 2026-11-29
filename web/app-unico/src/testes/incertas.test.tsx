@@ -51,6 +51,13 @@ describe("Punir > Ações incertas", () => {
     ]);
   });
 
+  it("a letra R aparece como Denunciante, junto das letras e sozinha", async () => {
+    abrir(falso(() => ({ pendentes: [{ ...p1, letras: ["A", "R"] }, { ...p2, letras: ["R"] }] })).cliente);
+    await screen.findByText("9100001");
+    expect(screen.getAllByRole("row").slice(1).map((l) => l.querySelectorAll("td")[1].textContent))
+      .toEqual(["A, Denunciante", "Denunciante"]);
+  });
+
   it("os botões de resolver estão desligados, com o aviso, e clicar não pede nada", async () => {
     const f = falso();
     abrir(f.cliente);
@@ -97,6 +104,10 @@ describe("Punir > Ações incertas", () => {
     ["nome no número", com({ numero: "Jogador Falso" })],
     ["nome nas letras", com({ letras: ["Jogador Falso"] })],
     ["letra repetida", com({ letras: ["A", "A"] })],
+    ["R repetida", com({ letras: ["R", "R"] })],
+    ["R fora de ordem", com({ letras: ["R", "A"] })],
+    ["letra entre F e R", com({ letras: ["G"] })],
+    ["letra depois de R", com({ letras: ["S"] })],
     ["letras que não são lista", com({ letras: "AB" })],
     ["hora estranha", com({ desde: "Jogador Falso" })],
     ["id repetido", { pendentes: [p1, p1] }],
