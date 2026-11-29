@@ -61,7 +61,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("Scanner: entrada e rotas", () => {
   it("está no menu e não tem campo de login", async () => {
-    expect(TELAS["ferramentas/scanner"]).toBe(TelaScanner);
+    expect(TELAS["smurf/scanner"]).toBe(TelaScanner);
     const { container } = abrir();
     await parado();
     expect(container.querySelector('input[type="password"], input[type="email"]')).toBeNull();

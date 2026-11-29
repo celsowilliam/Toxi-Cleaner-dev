@@ -24,6 +24,8 @@
   --aviso: #d29922;
   --ok: #3fb950;
   --visto: #b39ddb;
+  --nada: #4b5261;     /* decisão "Nada" marcada */
+  --ban: #a8322c;      /* decisão "Ban" marcada: mais grave que cartão */
 
   /* tipografia */
   --fonte: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;

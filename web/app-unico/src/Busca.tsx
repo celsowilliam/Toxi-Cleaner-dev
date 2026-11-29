@@ -6,7 +6,8 @@ import { SECOES, type Secao, type Subsecao } from "./secoes";
 // histórico (nem localStorage, nem memória entre aberturas) e não mostra dado de jogador. Número de caso, Steam ou
 // ID digitado não vira busca: a tela certa é que lê, com a conferência de alvo.
 
-export type Resultado = { secao: Secao; sub: Subsecao; destaque: string };
+export type Aba = NonNullable<Subsecao["abas"]>[number];
+export type Resultado = { secao: Secao; sub: Subsecao; aba?: Aba; destaque: string };
 
 export function normalizar(t: string): string {
   return t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
@@ -25,18 +26,23 @@ export function buscarTelas(texto: string): Resultado[] {
       const nomes = [sub.titulo, `${secao.titulo} ${sub.titulo}`, secao.titulo, ...(sub.apelidos ?? [])];
       const achado = q === "" ? sub.titulo : nomes.find((n) => normalizar(n).includes(q));
       if (achado) todos.push({ secao, sub, destaque: achado === sub.titulo || achado.startsWith(secao.titulo) ? "" : achado });
+      for (const aba of q === "" ? [] : sub.abas ?? []) {
+        const dela = [aba.titulo, ...(aba.apelidos ?? [])].find((n) => normalizar(n).includes(q));
+        if (dela) todos.push({ secao, sub, aba, destaque: dela === aba.titulo ? "" : dela });
+      }
     }
   }
   // nome exato (título ou nome antigo) primeiro, depois título que começa com o texto; o Clássico vai por último
   const nota = (r: Resultado) => {
-    const nomes = [r.sub.titulo, ...(r.sub.apelidos ?? [])].map(normalizar);
-    const base = nomes.includes(q) ? 0 : normalizar(r.sub.titulo).startsWith(q) ? 1 : 2;
+    const tela = r.aba ?? r.sub;
+    const nomes = [tela.titulo, ...(tela.apelidos ?? [])].map(normalizar);
+    const base = nomes.includes(q) ? 0 : normalizar(tela.titulo).startsWith(q) ? 1 : 2;
     return base + (r.secao.id === "classico" ? 3 : 0);
   };
   return todos.map((r, i) => ({ r, i, n: nota(r) })).sort((a, b) => a.n - b.n || a.i - b.i).map((x) => x.r);
 }
 
-type Props = { aberta: boolean; aoFechar: () => void; aoIr: (secao: string, sub: string) => void };
+type Props = { aberta: boolean; aoFechar: () => void; aoIr: (secao: string, sub: string, aba?: string) => void };
 
 export default function Busca({ aberta, aoFechar, aoIr }: Props) {
   const [texto, setTexto] = useState("");
@@ -55,7 +61,7 @@ export default function Busca({ aberta, aoFechar, aoIr }: Props) {
 
   const ir = (r?: Resultado) => {
     if (!r) return;
-    aoIr(r.secao.id, r.sub.id);
+    aoIr(r.secao.id, r.sub.id, r.aba?.id);
     aoFechar();
   };
 
@@ -85,11 +91,11 @@ export default function Busca({ aberta, aoFechar, aoIr }: Props) {
             {resultados.map((r, i) => {
               const Icone = r.secao.icone;
               return (
-                <li key={`${r.secao.id}/${r.sub.id}`} role="option" aria-selected={i === ativo}
+                <li key={`${r.secao.id}/${r.sub.id}/${r.aba?.id ?? ""}`} role="option" aria-selected={i === ativo}
                     className={i === ativo ? "ativo" : ""} onMouseEnter={() => setAtivo(i)} onMouseDown={(e) => { e.preventDefault(); ir(r); }}>
                   <Icone size={16} aria-hidden="true" />
-                  <span className="busca-titulo">{r.sub.titulo}</span>
-                  <span className="busca-onde">{r.secao.titulo}{r.destaque ? ` · antes "${r.destaque}"` : ""}</span>
+                  <span className="busca-titulo">{(r.aba ?? r.sub).titulo}</span>
+                  <span className="busca-onde">{r.secao.titulo}{r.aba ? ` · ${r.sub.titulo}` : ""}{r.destaque ? ` · antes "${r.destaque}"` : ""}</span>
                   {i === ativo && <CornerDownLeft size={14} aria-hidden="true" className="busca-enter" />}
                 </li>
               );

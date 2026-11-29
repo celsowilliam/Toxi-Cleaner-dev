@@ -3,6 +3,7 @@ import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useCliente } from "../contexto";
 import type { ClienteApi } from "../api";
 import PassosReais from "./PassosReais";
+import Escolha from "./Escolha";
 import { useLeituraDaChave } from "./dados";
 import { DECISOES, QUEM_DECIDE, casoAberto, mensagemCaso, type Caso, type Item } from "./casoAberto";
 
@@ -116,12 +117,8 @@ function Decidir({ api, caso }: { api: Api; caso: Caso }) {
         {caso.letras.map((l) => (
           <label key={l}><input type="checkbox" checked={letras.includes(l)} onChange={() => marcar(l)} />Jogador {l}</label>
         ))}
-        <label>Decisão
-          <select value={decisao} onChange={(e) => { mudar(); setDecisao(e.target.value); }}>
-            <option value="" disabled>Escolha</option>
-            {DECISOES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-          </select>
-        </label>
+        <Escolha rotulo="Decisão" nome="Decisão" valor={decisao} opcoes={DECISOES}
+                 aoMudar={(v) => { mudar(); setDecisao(v); }} />
         <button className="botao primario" disabled={!decisao || !letras.length || sim.lendo} onClick={simular}>Decidir (simular)</button>
       </fieldset>
       {sim.lendo && <Lendo />}

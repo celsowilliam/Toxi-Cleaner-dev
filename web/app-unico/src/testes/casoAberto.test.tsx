@@ -63,11 +63,14 @@ const erro = (status: number, codigo: string) => () => { throw new ErroApi(statu
 const escolher = async (numero = "9100001") => fireEvent.click(await screen.findByRole("option", { name: new RegExp(numero) }));
 const botaoDecidir = () => screen.getByRole("button", { name: "Decidir (simular)" }) as HTMLButtonElement;
 const letra = (l: string) => screen.getByRole("checkbox", { name: `Jogador ${l}` }) as HTMLInputElement;
-const decisao = () => screen.getByRole("combobox", { name: "Decisão" }) as HTMLSelectElement;
+const grupo = () => screen.getByRole("radiogroup", { name: "Decisão" });
+const radios = () => within(grupo()).getAllByRole("radio") as HTMLInputElement[];
+const marcada = () => radios().find((r) => r.checked)?.value ?? "";
+const decidir = (v: string) => fireEvent.click(radios().find((r) => r.value === v)!);
 async function simularNoCaso(valor = "alerta", letras = ["A"]) {
-  await screen.findByRole("combobox", { name: "Decisão" });
+  await screen.findByRole("radiogroup", { name: "Decisão" });
   letras.forEach((l) => fireEvent.click(letra(l)));
-  fireEvent.change(decisao(), { target: { value: valor } });
+  decidir(valor);
   fireEvent.click(botaoDecidir());
 }
 
@@ -75,8 +78,8 @@ beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Caso aberto: só lê e simula", () => {
-  it("está no menu em Reports > Caso aberto", () => {
-    expect(TELAS["reports/caso"]).toBe(TelaCasoAberto);
+  it("está no menu em ToxiCleaner > Revisão manual", () => {
+    expect(TELAS["toxi/revisao"]).toBe(TelaCasoAberto);
   });
 
   it("abrir lê só a lista e escolher um caso lê só o detalhe", async () => {
@@ -84,9 +87,9 @@ describe("Caso aberto: só lê e simula", () => {
     abrirTela(f.cliente);
     await screen.findByRole("option", { name: /9100001/ });
     expect(f.chamadas).toEqual([["/api/caso_aberto/casos", {}]]);
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     await escolher();
-    await screen.findByRole("combobox", { name: "Decisão" });
+    await screen.findByRole("radiogroup", { name: "Decisão" });
     expect(f.chamadas.slice(1)).toEqual([["/api/caso_aberto/caso", { caso: ID1 }]]);
     expect(f.agir).not.toHaveBeenCalled();
   });
@@ -100,7 +103,7 @@ describe("Caso aberto: só lê e simula", () => {
     expect(f.chamadas).toEqual([]);
     fireEvent.keyDown(campo, { key: "Enter" });
     await screen.findByRole("option", { name: /9100001/ });
-    expect(window.location.hash).toBe("#/reports/caso");
+    expect(window.location.hash).toBe("#/toxi/revisao");
     expect(f.rotas()).toEqual(["/api/caso_aberto/casos"]);
     expect(f.agir).not.toHaveBeenCalled();
   });
@@ -155,14 +158,14 @@ describe("Caso aberto: só lê e simula", () => {
     const f = falso();
     abrirTela(f.cliente);
     await escolher();
-    await screen.findByRole("combobox", { name: "Decisão" });
-    expect(decisao().value).toBe("");
+    await screen.findByRole("radiogroup", { name: "Decisão" });
+    expect(marcada()).toBe("");
     expect(letra("A").checked || letra("B").checked).toBe(false);
     expect(botaoDecidir().disabled).toBe(true);
     fireEvent.click(letra("A"));
     expect(botaoDecidir().disabled).toBe(true);
     fireEvent.click(letra("A"));
-    fireEvent.change(decisao(), { target: { value: "ban" } });
+    decidir("ban");
     expect(botaoDecidir().disabled).toBe(true);
     expect(f.rotas()).not.toContain("/api/caso_aberto/simular");
   });
@@ -199,7 +202,7 @@ describe("Caso aberto: só lê e simula", () => {
     expect(opcao.textContent).toContain("Não consegui ler os jogadores");
     fireEvent.click(opcao);
     expect(await screen.findByText(/Não consegui ler os jogadores deste caso/)).toBeTruthy();
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.queryByRole("button", { name: "Decidir (simular)" })).toBeNull();
   });
 
@@ -255,7 +258,7 @@ describe("Caso aberto: só lê e simula", () => {
     abrirTela(falso({ caso: (p) => detalhe(p, extra) }).cliente);
     await escolher();
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Jogador Falso|IA sugere/);
   });
 
@@ -300,7 +303,7 @@ describe("Caso aberto: só lê e simula", () => {
     await escolher();
     await simularNoCaso();
     await screen.findByRole("region", { name: "Simulação" });
-    fireEvent.change(decisao(), { target: { value: "ban" } });
+    decidir("ban");
     expect(screen.queryByRole("region", { name: "Simulação" })).toBeNull();
     fireEvent.click(botaoDecidir());
     await screen.findByRole("region", { name: "Simulação" });
@@ -314,7 +317,7 @@ describe("Caso aberto: só lê e simula", () => {
     abrirTela(f.cliente);
     await escolher();
     await simularNoCaso("ban");
-    fireEvent.change(decisao(), { target: { value: "nada" } });
+    decidir("nada");
     soltar();
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole("region", { name: "Simulação" })).toBeNull();
@@ -329,7 +332,7 @@ describe("Caso aberto: só lê e simula", () => {
     await escolher("9100002");
     await screen.findByRole("checkbox", { name: "Jogador C" });
     expect(screen.queryByRole("region", { name: "Simulação" })).toBeNull();
-    expect(decisao().value).toBe("");
+    expect(marcada()).toBe("");
     expect(letra("A").checked).toBe(false);
   });
 
@@ -337,11 +340,11 @@ describe("Caso aberto: só lê e simula", () => {
     const f = falso();
     abrirTela(f.cliente);
     await escolher();
-    await screen.findByRole("combobox", { name: "Decisão" });
+    await screen.findByRole("radiogroup", { name: "Decisão" });
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await screen.findByText("Escolha um caso.");
     expect(f.rotas().filter((r) => r.endsWith("/casos"))).toHaveLength(2);
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
   it("nada de caso vai para o localStorage", async () => {
@@ -355,11 +358,34 @@ describe("Caso aberto: só lê e simula", () => {
   });
 
   it("o código da tela não tem ação, HTML cru, eval, armazenamento nem endereço de fora", () => {
-    const fontes = import.meta.glob(["../reports/casoAberto.ts", "../reports/TelaCasoAberto.tsx"],
+    const fontes = import.meta.glob(["../reports/casoAberto.ts", "../reports/TelaCasoAberto.tsx", "../reports/Escolha.tsx"],
       { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    expect(Object.keys(fontes)).toHaveLength(2);
+    expect(Object.keys(fontes)).toHaveLength(3);
     for (const texto of Object.values(fontes)) {
       expect(texto).not.toMatch(/\.agir\b|\/api\/acao|innerHTML|dangerouslySetInnerHTML|\beval\(|new Function|localStorage|sessionStorage|indexedDB|https?:\/\/|\bfetch\(/i);
     }
+  });
+});
+
+describe("Caso aberto: a decisão em botões", () => {
+  it("são os 9 valores de sempre, num grupo só de radios, nenhum marcado, com a cor pela gravidade", async () => {
+    abrirTela(falso().cliente);
+    await escolher();
+    await screen.findByRole("radiogroup", { name: "Decisão" });
+    expect(radios().map((r) => r.value)).toEqual(DECISOES.map(([v]) => v));
+    expect(radios().map((r) => r.closest("label")!.textContent)).toEqual(DECISOES.map(([, t]) => t));
+    expect(new Set(radios().map((r) => r.name)).size).toBe(1);          // um grupo: as setas trocam dentro dele
+    expect(radios().some((r) => r.checked || r.tabIndex < 0 || r.disabled)).toBe(false);
+    expect(radios().map((r) => r.closest("label")!.className.replace("chip ", ""))).toEqual(
+      ["tom-nada", "tom-alerta", "tom-cartao", "tom-cartao", "tom-cartao", "tom-cartao", "tom-cartao", "tom-ban", "tom-neutro"]);
+    expect(screen.queryByRole("combobox", { name: "Decisão" })).toBeNull();
+  });
+
+  it.each(DECISOES.map(([v]) => v))("o botão %s manda esse mesmo valor na simulação", async (valor) => {
+    const f = falso();
+    abrirTela(f.cliente);
+    await escolher();
+    await simularNoCaso(valor);
+    expect(f.chamadas[f.chamadas.length - 1]).toEqual(["/api/caso_aberto/simular", { caso: ID1, decisao: valor, letras: ["A"] }]);
   });
 });

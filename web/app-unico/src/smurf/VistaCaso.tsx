@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { Gavel, KeyRound, Users } from "lucide-react";
 import Faixas, { parDaFaixa } from "./Faixas";
 import Ficha from "./Ficha";
+import Escolha from "../reports/Escolha";
+import { PUNICOES } from "../reports/acaoReal";
 import VozCaso from "./VozCaso";
 import { ehCompartilhamento, hwidForte, LETRAS, type FotoPar, type Voz } from "./dados";
 import type { Faixas3 } from "./leitura";
@@ -40,6 +42,14 @@ export default function VistaCaso({ foto, faixas, voz, compacto = false }: Props
           <span id="punir-aviso" className="texto-3 pequeno">Use a janela Clássica por enquanto.</span>
         </span>
       </div>
+
+      {!compacto && (
+        <section className="caso-punicao" aria-label="Punição">
+          {letras.map((L) => (
+            <Escolha key={L} rotulo={`Conta ${L}`} nome={`Punição da conta ${L}`} valor="" opcoes={PUNICOES} desligado />
+          ))}
+        </section>
+      )}
 
       {pares.length > 1 && (
         <div className="abas pares-escolha" role="tablist" aria-label="Par de contas">

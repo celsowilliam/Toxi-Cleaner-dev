@@ -16,11 +16,11 @@ describe("Ctrl+K só navega", () => {
     const campo = screen.getByRole("textbox", { name: "Ir para uma tela" });
     fireEvent.change(campo, { target: { value: "limpar toxi" } });
     const opcoes = screen.getAllByRole("option");
-    expect(opcoes[0].textContent).toContain("Toxicidade do dia");
+    expect(opcoes[0].textContent).toContain("Limpar Toxi");
     fireEvent.keyDown(campo, { key: "Enter" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(window.location.hash).toBe("#/reports/toxicidade");
-    expect(screen.getByRole("heading", { level: 2, name: "Toxicidade do dia" })).toBeTruthy();
+    expect(window.location.hash).toBe("#/toxi/toxicidade");
+    expect(screen.getByRole("heading", { level: 2, name: "Limpar Toxi" })).toBeTruthy();
   });
 
   it("setas escolhem e Esc fecha sem ir a lugar nenhum", () => {
@@ -65,7 +65,7 @@ describe("Ctrl+K só navega", () => {
   it("os resultados são só telas do menu, sem acento importar", () => {
     const ids = new Set(SECOES.flatMap((s) => s.subs.map((x) => `${s.id}/${x.id}`)));
     for (const r of buscarTelas("")) expect(ids.has(`${r.secao.id}/${r.sub.id}`)).toBe(true);
-    expect(buscarTelas("historico").some((r) => r.secao.id === "historico")).toBe(true);
+    expect(buscarTelas("historico").some((r) => r.sub.id === "historico")).toBe(true);
     expect(buscarTelas("painel de smurf")[0].sub.titulo).toBe("Pares do EMAC");
   });
 });

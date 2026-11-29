@@ -1,10 +1,11 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import type { Caso } from "./casoAberto";
+import Escolha from "./Escolha";
 import {
   ALERTAS, CONFIRMACAO, DENUNCIANTE, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confere, confirmar, erroAoPreparar,
-  montarCorpo, preparar, type Conta, type Dados, type Desfecho, type Preparado,
+  faltaPreparar, montarCorpo, preparar, type Conta, type Dados, type Desfecho, type Preparado,
 } from "./acaoReal";
 
 // Ação real em dois passos (passo 8c, desligada no servidor). Sem atalho nem formulário: só os dois botões pedem algo.
@@ -14,6 +15,7 @@ import {
 // aberto, e vale ao trocar de caso, de aba ou no "Atualizar".
 const travas = new WeakMap<ClienteApi, Map<string, Desfecho>>();
 const ENVIADA: Desfecho = { texto: "Confirmação enviada. Sem resposta, confira no site, não repita.", erro: false, trava: true };
+const OPCOES_LETRA: readonly (readonly [string, string])[] = [["", "Fora"], ...PUNICOES];
 const VAZIOS: Dados = { motivo_id: "", prova: "", descricao: "", staff: "", alerta: "", avisar_denunciante: "" };
 
 export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; caso: Caso }) {
@@ -26,6 +28,7 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
   const vez = useRef(0);                                   // mudou um campo: o que foi (ou está sendo) preparado não vale
   const enviou = useRef(false);
+  const idFalta = useId();
 
   let minhas = travas.get(cliente);
   if (!minhas) travas.set(cliente, (minhas = new Map()));
@@ -43,6 +46,7 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
     onChange: (e: { target: { value: string } }) => { descartar(); setDados((d) => ({ ...d, [nome]: e.target.value })); },
   });
   const corpo = montarCorpo(caso, resultado, porLetra, dados);
+  const falta = faltaPreparar(caso, resultado, porLetra, dados);
 
   const pedir = () => {
     if (!corpo) return;
@@ -78,16 +82,11 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
             {RESULTADOS.map(([v, t]) => <option key={v} value={v}>{t} (não pune)</option>)}
           </select>
         </label>
-        {!resultado && caso.letras.map((l) => (
-          <label key={l}>Jogador {l}:
-            <select aria-label={`Ação do jogador ${l}`} value={porLetra[l] ?? ""}
-                    onChange={(e) => { descartar(); setPorLetra((p) => ({ ...p, [l]: e.target.value })); }}>
-              <option value="">Fora</option>
-              {PUNICOES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-            </select>
-          </label>
-        ))}
       </div>
+      {!resultado && caso.letras.map((l) => (
+        <Escolha key={l} rotulo={`Jogador ${l}`} nome={`Ação do jogador ${l}`} valor={porLetra[l] ?? ""} opcoes={OPCOES_LETRA}
+                 aoMudar={(v) => { descartar(); setPorLetra((p) => ({ ...p, [l]: v })); }} />
+      ))}
       <div className="caso-decidir">
         <label>Motivo
           <select {...campo("motivo_id")}>
@@ -113,7 +112,9 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
             Avisar o denunciante
           </label>
         )}
-        <button type="button" className="botao" disabled={!corpo || preparando} onClick={pedir}>Preparar</button>
+        <button type="button" className="botao" disabled={!corpo || preparando} onClick={pedir}
+                aria-describedby={falta.length ? idFalta : undefined}>Preparar</button>
+        {falta.length > 0 && <span id={idFalta} className="texto-2">Falta: {falta.join(", ")}.</span>}
       </div>
       {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo o site...</p>}
       {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto}</p>}

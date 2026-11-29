@@ -1,4 +1,4 @@
-# Front do app único (passo 0)
+# Front do app único
 
 React 18 + Vite 5 + TypeScript. O build vai para `app_unico/estatico/` e é servido pelo backend do Atlas
 (`app_unico/servidor.py`) com CSP `'self'`. Fontes (Inter e JetBrains Mono, só latim) e ícones (Lucide) vão
@@ -16,10 +16,12 @@ Nunca `npm run dev`: a página só funciona aberta pelo app (chave de uso único
 
 | Arquivo | O que faz |
 |---|---|
-| `src/secoes.ts` | As 9 seções e as telas de cada uma, com o passo da migração e os nomes antigos |
-| `src/App.tsx` | Casca: menu fixo, rota no fragmento (`#/secao/tela`), Ctrl+K, estado da conexão |
+| `src/secoes.ts` | O menu (ordem do uso), as telas e abas, os nomes antigos do Ctrl+K e os redirecionamentos (`ROTAS_ANTIGAS`). Tela que mudar de lugar entra lá |
+| `src/App.tsx` | Casca: menu fixo, rota no fragmento (`#/secao/tela/aba`), abre no ToxiCleaner, Ctrl+K, estado da conexão |
 | `src/Pagina.tsx` | Página de cada seção no padrão lista + detalhe |
 | `src/Busca.tsx` | Ctrl+K: só abre telas, sem histórico, sem API e sem dado de jogador |
+| `src/inicio/` | Início: três contagens; o que não foi lido aparece como "Não consegui ler", nunca zero |
+| `src/reports/Escolha.tsx` | Botões de decisão (radios) com a cor da gravidade; desligado no Caso de smurf |
 | `src/api.ts` | Cliente no contrato do Atlas: `/api/sessao`, `POST /api/<secao>/<rota>`, `Authorization: Bearer` |
 | `src/estilo/tokens.css` | Tokens da seção 7 da proposta (cores, tipografia, espaço, raio, movimento) |
 
@@ -29,4 +31,4 @@ Nunca `npm run dev`: a página só funciona aberta pelo app (chave de uso único
 - A chave do `#k=` sai da URL antes do pedido e é trocada uma vez só.
 - O `localStorage` guarda só o token de sessão.
 - O token de ação vai só no pedido que o usa e nunca é guardado.
-- Ação real (501) vira `AcaoIndisponivel`. No passo 0 não existe nenhum botão de ação.
+- Ação real (501) vira `AcaoIndisponivel`. 

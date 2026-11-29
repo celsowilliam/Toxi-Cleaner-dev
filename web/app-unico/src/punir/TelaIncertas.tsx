@@ -31,7 +31,7 @@ function valida(p: unknown): boolean {
     && typeof desde === "string" && /^\d{2}\/\d{2} \d{2}:\d{2}$/.test(desde);
 }
 
-async function lerPendentes(cliente: ClienteApi): Promise<Pendente[]> {
+export async function lerPendentes(cliente: ClienteApi): Promise<Pendente[]> {
   const r = await cliente.ler<unknown>("/api/acoes_pendentes/lista", {});
   if (!exato(r, ["pendentes"]) || !Array.isArray(r.pendentes) || !r.pendentes.every(valida)) throw new RespostaEstranha();
   const lista = r.pendentes as Pendente[];

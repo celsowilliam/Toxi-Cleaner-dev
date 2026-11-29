@@ -63,11 +63,11 @@ const escrever = vi.fn(async (_t: string) => {});
 beforeEach(() => { localStorage.clear(); escrever.mockClear(); Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: escrever } }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-describe("Reports > Semana: o que aparece", () => {
-  it("é a tela de reports/semana, abre na última semana da planilha e diz em uma linha o que fica no Clássico", async () => {
-    expect(TELAS["reports/semana"]).toBe(TelaSemana);
+describe("Replay GC > Semana: o que aparece", () => {
+  it("é a tela de replay/semana, abre na última semana da planilha e diz em uma linha o que fica no Clássico", async () => {
+    expect(TELAS["replay/semana"]).toBe(TelaSemana);
     const { cliente, chamadas } = falso(rotas());
-    const s = acharSecao("reports");
+    const s = acharSecao("replay");
     render(<ClienteContexto.Provider value={cliente}><Pagina secao={s} sub={acharSub(s, "semana")} aoEscolher={() => {}} /></ClienteContexto.Provider>);
     expect(await screen.findByText("Falta gravar na planilha")).toBeTruthy();
     expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("Semana 98");
@@ -156,7 +156,7 @@ describe("Reports > Semana: o que aparece", () => {
   });
 });
 
-describe("Reports > Semana: erro nunca vira vazio nem dado velho", () => {
+describe("Replay GC > Semana: erro nunca vira vazio nem dado velho", () => {
   const vazio = /não tem nenhuma semana|Nenhum report|Escolha um jogador/;
 
   it.each([
@@ -278,7 +278,7 @@ describe("Reports > Semana: erro nunca vira vazio nem dado velho", () => {
   });
 });
 
-describe("Reports > Semana: Ver resumo", () => {
+describe("Replay GC > Semana: Ver resumo", () => {
   const resumo = (id: string) => ({
     ok: true, partida: id, mapa: "de_mirage", limpo_em: "20/11/2026 10:00",
     reports: [{ por: "ReporterUm", reportado: "NickNovo", motivo: "TOXICIDADE", round: "4", data: "x" }],

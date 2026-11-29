@@ -58,6 +58,10 @@ const escolher = async (numero = "9100001") => {
 };
 const secao = () => screen.getByRole("region", { name: "Ação real" });
 const lista = (nome: string) => within(secao()).getByRole("combobox", { name: new RegExp(`^${nome}`) }) as HTMLSelectElement;
+// ação por letra: botões (radios); "" = Fora
+const grupo = (l: string) => within(secao()).queryByRole("radiogroup", { name: `Ação do jogador ${l}` });
+const marcado = (l: string) => (within(grupo(l)!).getAllByRole("radio") as HTMLInputElement[]).find((r) => r.checked)!.value;
+const acao = (l: string, v: string) => fireEvent.click((within(grupo(l)!).getAllByRole("radio") as HTMLInputElement[]).find((r) => r.value === v)!);
 const texto = (nome: string) => within(secao()).getByRole("textbox", { name: nome }) as HTMLInputElement;
 const mudar = (el: Element, value: string) => fireEvent.change(el, { target: { value } });
 const botao = (nome: string) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
@@ -65,7 +69,7 @@ const entendo = () => screen.getByRole("checkbox", { name: "Entendo que não pod
 const conferencia = () => screen.queryByRole("region", { name: "Conferência" });
 
 function preencher(acoes: Record<string, string> = { A: "2" }) {
-  Object.entries(acoes).forEach(([l, v]) => mudar(lista(`Ação do jogador ${l}`), v));
+  Object.entries(acoes).forEach(([l, v]) => acao(l, v));
   mudar(lista("Motivo"), "5");
   mudar(texto("Prova"), "https://exemplo.invalid/prova");
   mudar(texto("Staff"), "Staff Falso");
@@ -118,7 +122,7 @@ describe("Ação real: passo 1, preparar", () => {
     mudar(lista("Tipo de alerta"), "padrao");
     mudar(texto("Staff"), "Staff Falso");
     mudar(lista("Report"), valor);
-    expect(within(secao()).queryByRole("combobox", { name: "Ação do jogador A" })).toBeNull();
+    expect(grupo("A")).toBeNull();
     fireEvent.click(botao("Preparar")!);
     await screen.findByRole("region", { name: "Conferência" });
     expect(f.preparos()[0][1]).toMatchObject({ decisao: valor, letras: ["A", "B"], dados: { alerta: "" } });
@@ -131,7 +135,7 @@ describe("Ação real: passo 1, preparar", () => {
     preencher({ A: "2" });
     mudar(lista("Tipo de alerta"), "padrao");
     fireEvent.click(botao("Preparar")!);
-    mudar(lista("Ação do jogador A"), "alerta");
+    acao("A", "alerta");
     fireEvent.click(botao("Preparar")!);
     expect(f.preparos().map(([, p]) => (p.dados as P).alerta)).toEqual(["", "padrao"]);
   });
@@ -145,16 +149,62 @@ describe("Ação real: passo 1, preparar", () => {
     preencher();
     expect(ligado()).toBe(true);
     for (const [campo, ruim] of [[texto("Staff"), "  "], [texto("Prova"), ""], [texto("Prova"), "https://exemplo.invalid/a solto"],
-                                 [lista("Motivo"), ""], [lista("Ação do jogador A"), ""]] as const) {
+                                 [lista("Motivo"), ""]] as const) {
       const antes = campo.value;
       mudar(campo, ruim);
       expect(ligado()).toBe(false);
       mudar(campo, antes);
       expect(ligado()).toBe(true);
     }
-    mudar(lista("Ação do jogador A"), "ban");              // o ban não usa motivo
+    acao("A", "");                 // todos "Fora": não há o que preparar
+    expect(ligado()).toBe(false);
+    acao("A", "ban");              // o ban não usa motivo
     mudar(lista("Motivo"), "");
     expect(ligado()).toBe(true);
+  });
+
+  it("desligado, o Preparar diz o que falta e vai tirando da lista", async () => {
+    abrir(falso().cliente);
+    await escolher();
+    const dito = () => {
+      const id = botao("Preparar")!.getAttribute("aria-describedby");
+      return id ? document.getElementById(id)!.textContent : "";
+    };
+    expect(dito()).toBe("Falta: a ação de pelo menos um jogador, a prova (link), o staff.");
+    acao("A", "2");
+    expect(dito()).toBe("Falta: o motivo, a prova (link), o staff.");
+    mudar(texto("Prova"), "solto");
+    expect(dito()).toBe("Falta: o motivo, a prova só com links http:// ou https://, o staff.");
+    acao("A", "ban");              // o ban não pede motivo
+    mudar(texto("Prova"), "https://exemplo.invalid/prova");
+    expect(dito()).toBe("Falta: o staff.");
+    mudar(texto("Staff"), "Staff Falso");
+    expect(dito()).toBe("");
+    expect(secao().textContent).not.toContain("Falta:");
+    mudar(lista("Report"), "invalido");
+    mudar(texto("Staff"), "");
+    mudar(texto("Prova"), "");
+    expect(dito()).toBe("Falta: o staff.");     // sem punição: só o staff
+  });
+
+  it("a ação de cada letra é um grupo próprio de botões, começando em Fora", async () => {
+    abrir(falso().cliente);
+    await escolher();
+    const radios = (l: string) => within(grupo(l)!).getAllByRole("radio") as HTMLInputElement[];
+    for (const l of ["A", "B"]) {
+      expect(radios(l).map((r) => r.value)).toEqual(["", "alerta", "1", "2", "3", "4", "5", "ban"]);
+      expect(radios(l).map((r) => r.closest("label")!.textContent)).toEqual(["Fora", "Alerta", "C1", "C2", "C3", "C4", "C5", "Ban"]);
+      expect(marcado(l)).toBe("");
+    }
+    acao("A", "ban");
+    expect([marcado("A"), marcado("B")]).toEqual(["ban", ""]);       // marcar uma letra não mexe na outra
+    expect(radios("A")[0].name).not.toBe(radios("B")[0].name);
+  });
+
+  it.each(["alerta", "1", "2", "3", "4", "5", "ban"])("o botão %s manda esse mesmo valor ao preparar", async (valor) => {
+    const f = falso({ preparar: () => new Promise(() => {}) });
+    await atePreparar(f, { B: valor });
+    expect(f.preparos()[0][1]).toMatchObject({ decisao: { B: valor }, letras: ["B"] });
   });
 
   it("dois cliques em Preparar pedem uma vez", async () => {
@@ -309,8 +359,8 @@ describe("Ação real: passo 2, confirmar", () => {
   });
 
   it.each<[string, () => void]>([
-    ["ação da letra", () => mudar(lista("Ação do jogador A"), "3")],
-    ["outra letra", () => mudar(lista("Ação do jogador B"), "ban")],
+    ["ação da letra", () => acao("A", "3")],
+    ["outra letra", () => acao("B", "ban")],
     ["Report", () => mudar(lista("Report"), "invalido")],
     ["motivo", () => mudar(lista("Motivo"), "4")],
     ["prova", () => mudar(texto("Prova"), "https://exemplo.invalid/outra")],
@@ -547,12 +597,12 @@ describe("Ação real: avisar o denunciante", () => {
 describe("Ação real: o que nunca dispara e o que não vaza", () => {
   it("Enter, Ctrl+Enter e Ctrl+K não preparam nem confirmam", async () => {
     const f = falso();
-    window.location.hash = "#/reports/caso";
+    window.location.hash = "#/toxi/revisao";
     render(<App cliente={f.cliente} />);
     await escolher();
     preencher();
     const teclar = () => {
-      for (const el of [window, texto("Staff"), texto("Prova"), lista("Motivo")]) {
+      for (const el of [window, texto("Staff"), texto("Prova"), lista("Motivo"), ...within(grupo("A")!).getAllByRole("radio")]) {
         fireEvent.keyDown(el, { key: "Enter" }); fireEvent.keyDown(el, { key: "Enter", ctrlKey: true });
         fireEvent.keyUp(el, { key: "Enter" });
       }
@@ -575,10 +625,10 @@ describe("Ação real: o que nunca dispara e o que não vaza", () => {
 
   it("a tela do caso não se diz só leitura; as outras continuam dizendo", () => {
     const pagina = (s: string, sub: string) => render(<Pagina secao={acharSecao(s)} sub={acharSub(acharSecao(s), sub)} aoEscolher={() => {}} />);
-    pagina("reports", "caso");
+    pagina("toxi", "revisao");
     expect(screen.queryByText("Só leitura")).toBeNull();
     cleanup();
-    pagina("reports", "semana");
+    pagina("replay", "semana");
     expect(screen.getByText("Só leitura")).toBeTruthy();
   });
 
@@ -619,9 +669,9 @@ describe("Ação real: o que nunca dispara e o que não vaza", () => {
   });
 
   it("o código não guarda, não registra, não usa atalho nem HTML cru", () => {
-    const fontes = import.meta.glob(["../reports/acaoReal.ts", "../reports/PassosReais.tsx"],
+    const fontes = import.meta.glob(["../reports/acaoReal.ts", "../reports/PassosReais.tsx", "../reports/Escolha.tsx"],
       { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    expect(Object.keys(fontes)).toHaveLength(2);
+    expect(Object.keys(fontes)).toHaveLength(3);
     for (const t of Object.values(fontes)) {
       expect(t).not.toMatch(/localStorage|sessionStorage|indexedDB|console\.|innerHTML|dangerouslySetInnerHTML|\beval\(|onKey|addEventListener|accessKey|autoFocus|<form|setInterval|setTimeout|https?:\/\/[a-z]|\bfetch\(/i);
     }

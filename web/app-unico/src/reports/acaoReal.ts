@@ -41,19 +41,30 @@ export type Linha = { letra: string; salvo: Conta; pagina: Conta; bate: boolean 
 export type Resumo = { numero: string; numero_na_pagina: string; letras: Linha[]; dados: Dados };
 export type Preparado = { corpo: Corpo; resumo: Resumo; token: string | null };   // token null = bloqueado
 
+/** O que ainda falta para preparar, na ordem da tela. Lista vazia = dá para preparar. */
+export function faltaPreparar(caso: Caso, resultado: string, porLetra: Record<string, string>, dados: Dados): string[] {
+  const falta: string[] = [];
+  if (!resultado) {
+    const valores = caso.letras.map((l) => porLetra[l]).filter(Boolean);
+    if (!valores.length) falta.push("a ação de pelo menos um jogador");
+    if (valores.some((v) => v !== "ban") && !dados.motivo_id) falta.push("o motivo");
+    const links = dados.prova.trim().split(/\s+/);
+    if (!dados.prova.trim()) falta.push("a prova (link)");
+    else if (!links.every((u) => /^https?:\/\/\S+$/.test(u))) falta.push("a prova só com links http:// ou https://");
+  }
+  if (!dados.staff.trim()) falta.push("o staff");
+  return falta;
+}
+
 /** O formulário vira o corpo do pedido; null enquanto falta algo obrigatório. `resultado` vazio = punir por letra. */
 export function montarCorpo(caso: Caso, resultado: string, porLetra: Record<string, string>, dados: Dados): Corpo | null {
-  if (!dados.staff.trim()) return null;
+  if (faltaPreparar(caso, resultado, porLetra, dados).length) return null;
   const base = { tipo: "toxi.punir" as const, caso: caso.caso };
   if (resultado) {
     return { ...base, decisao: resultado, letras: [...caso.letras], dados: { ...dados, alerta: "", avisar_denunciante: "" } };
   }
   const letras = caso.letras.filter((l) => porLetra[l]);
-  if (!letras.length) return null;
   const valores = letras.map((l) => porLetra[l]);
-  const links = dados.prova.trim().split(/\s+/);
-  if (!links.every((u) => /^https?:\/\/\S+$/.test(u))) return null;
-  if (valores.some((v) => v !== "ban") && !dados.motivo_id) return null;
   return {
     ...base, decisao: Object.fromEntries(letras.map((l) => [l, porLetra[l]])), letras,
     dados: { ...dados, alerta: valores.includes("alerta") ? dados.alerta : "" },

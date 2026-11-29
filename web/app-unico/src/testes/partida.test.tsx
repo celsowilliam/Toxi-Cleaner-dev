@@ -55,7 +55,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("Partida: lista e detalhe", () => {
   it("está registrada no menu", () => {
-    expect(TELAS["partida/replay"]).toBe(TelaPartidas);
+    expect(TELAS["replay/partida"]).toBe(TelaPartidas);
   });
 
   it("a lista não mostra nick nem ID de jogador e não lê o detalhe antes do clique", async () => {

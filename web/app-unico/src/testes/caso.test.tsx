@@ -212,3 +212,21 @@ describe("Smurf > Comparar contas", () => {
     expect(grava).not.toHaveBeenCalled();
   });
 });
+
+describe("Caso de smurf: seletor de punição desligado", () => {
+  it("é o mesmo seletor da Revisão manual, por conta, desligado: clicar não marca nem pede nada", async () => {
+    const { cliente, chamadas } = falso();
+    com(cliente, <TelaCaso intervaloMs={5} />);
+    await screen.findByLabelText("Contas do caso");
+    const grupo = screen.getByRole("radiogroup", { name: "Punição da conta A" });
+    expect(screen.getByRole("radiogroup", { name: "Punição da conta B" })).toBeTruthy();
+    const radios = within(grupo).getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map((r) => r.closest("label")!.textContent)).toEqual(["Alerta", "C1", "C2", "C3", "C4", "C5", "Ban"]);
+    expect(radios.every((r) => r.disabled && !r.checked)).toBe(true);
+    const antes = chamadas.length;
+    radios.forEach((r) => r.click());
+    expect(radios.some((r) => r.checked)).toBe(false);
+    expect(chamadas.slice(antes).some(([n]) => /punir|marcar|acao/.test(n))).toBe(false);
+    expect(cliente.agir).not.toHaveBeenCalled();
+  });
+});
