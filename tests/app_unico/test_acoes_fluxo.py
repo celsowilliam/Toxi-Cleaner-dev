@@ -991,3 +991,51 @@ def test_ninguem_no_app_importa_o_caminho_real():
 def test_a_tela_de_incertas_conhece_todos_os_tipos_do_registro():
     tela = open(os.path.join(RAIZ, "web", "app-unico", "src", "punir", "TelaIncertas.tsx"), encoding="utf-8").read()
     assert [t for t in donos.DONOS if f'"{t}":' not in tela] == []
+
+
+# ---------------------------------------------------------------- conta extra: o denunciante ("R")
+DENUNCIANTE = "76561190000000009"
+
+
+def _com_extra(mundo, executar=None, letra_extra="R", extra=DENUNCIANTE, **mais):
+    def montar(c, d, l):
+        contas = {x: mundo.ids[c][x] for x in l}
+        return af.Pedido("100", {**contas, "R": extra}, {}, mundo.t)
+
+    return _toxi(mundo, executar or _completo(mundo), montar=montar, letra_extra=letra_extra, **mais)
+
+
+def test_denunciante_e_conferido_reservado_e_gravado_como_as_letras(mundo):
+    assert _ir(mundo, _com_extra(mundo), {"A": "2"}, letras=("A",))["executada"]
+    assert mundo.cliques == [("100", "A"), ("100", "R"), ("100", "report")]
+    assert mundo.estado(contas=(STEAM, DENUNCIANTE, af.CONTA_REPORT)) == "feito"
+    assert not mundo.registro().reservar(TIPO, "100", [DENUNCIANTE], espaco="gc").ok
+
+
+@pytest.mark.parametrize("troca", [{"letra_extra": ""}, {"letra_extra": "X"}, {"extra": STEAM}, {"extra": "0"},
+                                   {"extra": ""}])
+def test_denunciante_fora_da_regra_nao_monta(mundo, troca):
+    f = _com_extra(mundo, **troca)
+    recusa("conta_sem_identificador",
+           lambda: f.preparar({**mundo.corpo(), "decisao": {"A": "2"}, "letras": ["A"]}))
+
+
+def test_invalido_nunca_avisa_o_denunciante(mundo):
+    f = _com_extra(mundo)
+    recusa("conta_sem_identificador", lambda: f.preparar({**mundo.corpo(), "decisao": "invalido"}))
+
+
+def test_denunciante_diferente_na_pagina_nao_reserva(mundo):
+    mundo.pagina = {"R": "999"}
+    f = _com_extra(mundo)
+    recusa("alvo_nao_conferido", lambda: _ir(mundo, f, {"A": "2"}, letras=("A",)))
+    assert mundo.cliques == [] and mundo.estado(contas=(STEAM, DENUNCIANTE, af.CONTA_REPORT)) is None
+
+
+def test_denunciante_pedido_e_nao_gravado_fica_incerto(mundo):
+    def executar(p, g):
+        g.gravar("A", lambda: mundo.clicar(p, "A"), lambda: None)
+        g.gravar_report(lambda: mundo.clicar(p, "report"), lambda: None)
+
+    recusa("resultado_incerto", lambda: _ir(mundo, _com_extra(mundo, executar), {"A": "2"}, letras=("A",)))
+    assert ("100", "report") not in mundo.cliques

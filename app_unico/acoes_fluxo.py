@@ -75,7 +75,9 @@ class Caminho:
     `por_letra`: a decisão pode ser {letra: decisão}. `decisoes_report`: decisões que só gravam o Resultado do report
     (todas as letras juntas). `grava_report`: a ação termina gravando o Resultado, uma vez (`guarda.gravar_report`).
     `ler_conta(pedido, letra)`: o ID que a PÁGINA DO JOGADOR mostra agora (sem ele, a letra é conferida por `ler_alvo`).
-    `campos`: textos extras que a tela manda em `dados` (entram no resumo e no hash)."""
+    `campos`: textos extras que a tela manda em `dados` (entram no resumo e no hash).
+    `letra_extra`: conta que não é uma letra do caso e que `montar` pode acrescentar (ex.: "R", o denunciante). É
+    provada, reservada e gravada como as letras; nunca existe numa decisão que só grava o Resultado."""
     decisoes: Tuple[str, ...]
     espaco: str
     montar: Callable[[str, str, Tuple[str, ...]], Pedido]
@@ -86,6 +88,7 @@ class Caminho:
     grava_report: bool = False
     ler_conta: Optional[Callable[[Pedido, str], str]] = None
     campos: Tuple[str, ...] = ()
+    letra_extra: str = ""
 
 
 class AlvoMudou(RuntimeError):
@@ -243,7 +246,9 @@ class Fluxo:
             if not isinstance(p.report, str) or not _NUMERO.fullmatch(p.report):
                 raise ErroDeRota(409, "sem_report")
             contas = dict(p.contas)
-            if (set(contas) != set(e["letras"]) or len(set(contas.values())) != len(contas)
+            so_report = isinstance(e["decisao"], str) and e["decisao"] in caminho.decisoes_report
+            aceitas = {caminho.letra_extra} if caminho.letra_extra and not so_report else set()
+            if (set(contas) - aceitas != set(e["letras"]) or len(set(contas.values())) != len(contas)
                     or not all(isinstance(v, str) and _NUMERO.fullmatch(v) and v != CONTA_REPORT
                                for v in contas.values())):
                 raise ErroDeRota(409, "conta_sem_identificador")
@@ -309,7 +314,7 @@ class Fluxo:
         self._punidas = {s: t for s, t in self._punidas.items() if agora - t < JA_PUNIDO_S}
         if any(s in self._punidas for s in p.contas.values()):
             raise ErroDeRota(409, "conta_punida_ha_pouco")
-        if p.divergente or not _provado(caminho, p, e["letras"]):        # cabeçalho e cada letra, contra o site agora (186184)
+        if p.divergente or not _provado(caminho, p, tuple(p.contas)):        # cabeçalho e cada letra, contra o site agora (186184)
             raise ErroDeRota(409, "alvo_nao_conferido")
 
         comecou = []
