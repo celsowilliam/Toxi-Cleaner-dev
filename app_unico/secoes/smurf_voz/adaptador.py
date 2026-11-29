@@ -20,7 +20,7 @@ import sys
 import threading
 import types
 
-from app_unico import config, replay_exe
+from app_unico import config, replay_exe, voz_exe
 
 LETRAS = "ABCDEF"                       # as mesmas do Painel (leitor_par.LETRAS)
 GC_VALIDO = re.compile(r"^\d{3,12}$")
@@ -135,9 +135,13 @@ def _importar_replay():
 
 def travar_no_exe(modulo):
     """No executável, o `_rodar_python` do Replay abriria outra cópia do app (`sys.executable`) e a fila ficaria esperando.
-    Vira um erro na hora, sem processo nenhum."""
+    Com a voz embutida, vai para o modo dedicado do exe e os programas ficam na lista fechada; sem ela, erro na hora."""
     if replay_exe.congelado():
-        modulo._rodar_python = lambda argumentos, cmp: {"erro": replay_exe.AVISO_VOZ}
+        if voz_exe.disponivel():
+            modulo._rodar_python = lambda argumentos, cmp: voz_exe.rodar(modulo, argumentos, cmp)
+            modulo.subprocess = voz_exe.SubprocessFechado()
+        else:
+            modulo._rodar_python = lambda argumentos, cmp: {"erro": replay_exe.AVISO_VOZ}
     return modulo
 
 

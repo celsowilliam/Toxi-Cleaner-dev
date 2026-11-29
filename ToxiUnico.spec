@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Executável do app único. Rode pelo build_unico.bat. Segredos nunca entram: só o que está em `datas`.
-# Variável só de BUILD: TOXI_REPLAY_DIR (pasta do Replay GC; padrão: ao lado deste projeto).
+# Variáveis só de BUILD: TOXI_REPLAY_DIR (pasta do Replay GC; padrão: ao lado deste projeto) e TOXI_FFMPEG (voz do Smurf).
 import os
 import sys
 
@@ -24,8 +24,14 @@ datas = [
 datas += replay_exe.datas(REPLAY)
 binaries = []
 hiddenimports = list(replay_exe.hiddenimports(REPLAY))
+# Voz do Smurf: só com TOXI_FFMPEG=<caminho do ffmpeg.exe> e as dependências no Python do build. Sem a variável, fica fora.
+v_datas, v_bins, v_imports, v_pacotes = replay_exe.voz(REPLAY, os.environ.get(replay_exe.VAR_FFMPEG))
+datas += v_datas
+binaries += v_bins
+hiddenimports += v_imports
+print(f"[spec] voz do Smurf: {'embutida' if v_bins else 'fora'}")
 
-for pacote in ("flet", "flet_desktop", "playwright", "selenium", "webview", "clr_loader", "pythonnet"):
+for pacote in ("flet", "flet_desktop", "playwright", "selenium", "webview", "clr_loader", "pythonnet", *v_pacotes):
     d, b, h = collect_all(pacote)
     datas += d
     binaries += b

@@ -10,7 +10,7 @@ import os
 import sys
 import threading
 
-from . import config, logs
+from . import config, logs, replay_exe, voz_exe
 from .arquivos import IndiceArquivos
 from .casca import Casca, abrir_no_navegador_padrao
 from .contrato import carregar_secoes
@@ -78,6 +78,9 @@ def diagnostico(pasta_saida: str, dados_classico: str) -> int:
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == [voz_exe.OPCAO]:          # modo dedicado do exe: antes de argparse, mutex, log e seções
+        return voz_exe.filho(argv[1:]) if replay_exe.congelado() else 2
     ap = argparse.ArgumentParser(prog="app_unico")
     ap.add_argument("--navegador", action="store_true", help="abre no navegador padrão (desenvolvimento)")
     ap.add_argument("--sem-janela", action="store_true", help="só sobe o servidor")

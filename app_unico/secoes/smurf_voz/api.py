@@ -32,7 +32,7 @@ import time
 from datetime import datetime
 from importlib.util import find_spec
 
-from app_unico import replay_exe
+from app_unico import replay_exe, voz_exe
 from app_unico.contrato import ErroDeRota
 
 from . import adaptador
@@ -216,6 +216,8 @@ def _visao_partida(backend, x, agora):
         saida.update(codigo="erro", msg="Falhou. Veja o registro do Replay.")      # o texto do erro pode ter caminho ou página
         if x.get("msg") == replay_exe.AVISO_VOZ:  # texto fixo nosso: pode aparecer
             saida.update(codigo="indisponivel_no_exe", msg=replay_exe.AVISO_VOZ)
+        elif x.get("msg") == replay_exe.AVISO_DEMO:
+            saida.update(codigo="voz_indisponivel", msg=replay_exe.AVISO_DEMO)
     else:
         saida["msg"] = _texto_seguro(x.get("msg"))
     quando = _data(x.get("data"))
@@ -266,13 +268,15 @@ def rota_estado(params):
 
 def rota_ambiente(params):
     """O que falta no PC para a voz funcionar de verdade. Só olha (`find_spec`), não importa nem executa nada."""
-    faltam = [m for m in ("websocket", "demoparser2", "faster_whisper", "numpy") if find_spec(m) is None]
-    achados = {"replay": os.path.isfile(os.path.join(adaptador.pasta_replay(), "smurf.py")),
-               "ffmpeg": shutil.which("ffmpeg") is not None}
     exe = replay_exe.congelado()
+    precisa = ("websocket", "demoparser2", "numpy") if exe else ("websocket", "demoparser2", "faster_whisper", "numpy")
+    faltam = [m for m in precisa if find_spec(m) is None]        # no exe a transcrição não vai: não conta
+    achados = {"replay": os.path.isfile(os.path.join(adaptador.pasta_replay(), "smurf.py")),
+               "ffmpeg": os.path.isfile(voz_exe.ffmpeg_embutido()) if exe else shutil.which("ffmpeg") is not None}
+    sem_voz = exe and not voz_exe.disponivel()
     return {"ok": True, "modulos_faltando": faltam, "replay_encontrado": achados["replay"], "ffmpeg": achados["ffmpeg"],
-            "voz_pronta": not exe and not faltam and achados["replay"] and achados["ffmpeg"],
-            "aviso": replay_exe.AVISO_VOZ if exe else ""}
+            "voz_pronta": not sem_voz and not faltam and achados["replay"] and achados["ffmpeg"],
+            "aviso": replay_exe.AVISO_VOZ if sem_voz else ""}
 
 
 def rota_audio(params):
@@ -302,7 +306,7 @@ ROTAS_LER = {"regras": rota_regras, "estado": rota_estado, "ambiente": rota_ambi
 # ---------------------------------------------------------------- funções de ação (ROTAS_AGIR: 501 até o passo 8)
 def _recusar_no_exe():
     """Nada que baixe demo ou enfileire voz começa no executável: a voz não sairia."""
-    if replay_exe.congelado():
+    if replay_exe.congelado() and not voz_exe.disponivel():
         raise ErroDeRota(503, "voz_indisponivel_no_exe")
 
 

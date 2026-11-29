@@ -12,13 +12,14 @@ No `.spec`:
 
 Os `.py` do Replay vão como DADOS (carregados por arquivo), então o PyInstaller não vê o que eles importam: daí a lista.
 
-Não funciona no executável (falha com `AVISO_VOZ`): tirar a voz da demo na comparação do Smurf. O `smurf.py` roda um Python à
-parte (no exe, `sys.executable` é o próprio app) e precisa de `replay.py`, `fala.py`, demoparser2, numpy e ffmpeg, que não vão
-embutidos; o whisper (transcrição) também não.
+Tirar a voz da demo na comparação do Smurf só funciona no executável quando o build pediu (`TOXI_FFMPEG`) e embutiu tudo
+(`voz()`); quem roda é o próprio exe num modo dedicado (`app_unico.voz_exe`). Sem isso falha com `AVISO_VOZ`. O whisper
+(transcrição) nunca vai.
 """
 from __future__ import annotations
 
 import ast
+import importlib.util
 import os
 import sys
 
@@ -29,10 +30,16 @@ SUBPASTA = "replay"
 MODULOS = ("pastas", "analise_voz_chat", "banidos", "report_dados", "limpeza", "diagnostico_partida", "log_gc", "smurf",
            "admin_gc")
 PAGINAS = ("index.html", "voz.html", "chat.html")          # as de secoes/partida/paginas.PAGINAS
-# Importados pelo Replay só dentro de funções que o executável não roda.
+# Importados pelo Replay só dentro de funções; no executável, só o modo de voz (`voz_exe`) os carrega.
 MODULOS_FORA = ("replay", "fala", "conferencia")
+# Voz do Smurf (opcional no build): o que vai a mais, o que o modo dedicado carrega (nesta ordem) e as dependências.
+MODULOS_VOZ = MODULOS_FORA
+MODULOS_VOZ_CARGA = ("pastas", "analise_voz_chat", "log_gc", "conferencia", "fala", "replay", "smurf")
+PACOTES_VOZ = ("demoparser2", "numpy", "av", "pandas", "polars", "pyarrow")
+VAR_FFMPEG = "TOXI_FFMPEG"                  # só de BUILD: caminho do ffmpeg.exe a embutir
 PESADOS = ("demoparser2", "faster_whisper", "ctranslate2", "numpy", "pandas", "awpy", "torch", "av")
 AVISO_VOZ = "Tirar voz de demo não funciona no executável. Use o Replay GC clássico."
+AVISO_DEMO = "Voz indisponível: não consegui ler esta demo."
 
 
 def congelado() -> bool:
@@ -59,10 +66,10 @@ def pasta_replay() -> str:
 
 
 # ---------------------------------------------------------------- para o .spec
-def _arquivos(origem: str):
+def _arquivos(origem: str, modulos=MODULOS):
     """[(caminho, destino)] da lista fechada. Falta de arquivo ou arquivo que leva para fora da origem derruba o build."""
     raiz = os.path.realpath(origem)
-    pedidos = [(os.path.join(raiz, f"{m}.py"), SUBPASTA) for m in MODULOS]
+    pedidos = [(os.path.join(raiz, f"{m}.py"), SUBPASTA) for m in modulos]
     pedidos += [(os.path.join(raiz, "replay_modelo", p), os.path.join(SUBPASTA, "replay_modelo")) for p in PAGINAS]
     for caminho, _ in pedidos:
         nome = os.path.basename(caminho)
@@ -78,11 +85,27 @@ def datas(origem: str | None = None):
     return _arquivos(origem or pasta_replay_padrao())
 
 
-def hiddenimports(origem: str | None = None):
+def voz(origem: str | None = None, ffmpeg: str | None = None):
+    """Para o `.spec`: (datas, binaries, hiddenimports, pacotes a coletar) da voz do Smurf. Sem `ffmpeg`, tudo vazio (voz
+    desligada). Com ele, qualquer peça que falte derruba o build: nunca sai um exe com meia voz."""
+    if not ffmpeg:
+        return [], [], [], []
+    if os.path.basename(ffmpeg).lower() != "ffmpeg.exe" or not os.path.isfile(ffmpeg):
+        raise FileNotFoundError(f"{VAR_FFMPEG} tem de apontar para um ffmpeg.exe")
+    faltam = [p for p in PACOTES_VOZ if importlib.util.find_spec(p) is None]
+    if faltam:
+        raise ModuleNotFoundError(f"faltam no Python do build: {', '.join(faltam)}")
+    raiz = os.path.realpath(origem or pasta_replay_padrao())
+    todos = MODULOS + MODULOS_VOZ
+    dados = [i for i in _arquivos(raiz, todos) if os.path.splitext(os.path.basename(i[0]))[0] in MODULOS_VOZ]
+    return dados, [(os.path.realpath(ffmpeg), "ffmpeg")], hiddenimports(raiz, todos), list(PACOTES_VOZ)
+
+
+def hiddenimports(origem: str | None = None, modulos=MODULOS):
     """O que os módulos embutidos importam de fora do Replay (sem os pesados)."""
     raiz = os.path.realpath(origem or pasta_replay_padrao())
     achados = set()
-    for caminho, _ in _arquivos(raiz):
+    for caminho, _ in _arquivos(raiz, modulos):
         if not caminho.endswith(".py"):
             continue
         with open(caminho, encoding="utf-8-sig") as f:
@@ -96,7 +119,7 @@ def hiddenimports(origem: str | None = None):
                 continue
             for nome in nomes:
                 topo = nome.split(".")[0]
-                if topo in MODULOS or topo in PESADOS or topo in MODULOS_FORA:
+                if topo in modulos or topo in PESADOS or topo in MODULOS_FORA:
                     continue
                 if os.path.exists(os.path.join(raiz, f"{topo}.py")):      # módulo novo do Replay: tem de entrar numa lista
                     raise ValueError(f"módulo do Replay fora das listas: {topo}")
