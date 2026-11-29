@@ -93,9 +93,17 @@ def conteudos_da_pasta(pasta):
                     yield os.path.relpath(caminho, pasta), f.read()
 
 
+def _exe_de(alvo):
+    """O .exe do pacote: o próprio alvo, ou ToxiUnico.exe / ToxiCleaner.exe dentro da pasta."""
+    if not os.path.isdir(alvo):
+        return alvo
+    unico = os.path.join(alvo, "ToxiUnico.exe")
+    return unico if os.path.isfile(unico) else os.path.join(alvo, "ToxiCleaner.exe")
+
+
 def varrer_pacote(alvo):
     achados = []
-    exe = os.path.join(alvo, "ToxiCleaner.exe") if os.path.isdir(alvo) else alvo
+    exe = _exe_de(alvo)
     fontes = [conteudos_do_exe(exe)]
     if os.path.isdir(alvo):
         fontes.append(conteudos_da_pasta(alvo))
@@ -128,7 +136,7 @@ def nomes_do_exe(caminho_exe):
 
 def listar(alvo):
     if os.path.isdir(alvo):
-        exe = os.path.join(alvo, "ToxiCleaner.exe")
+        exe = _exe_de(alvo)
         nomes = nomes_do_exe(exe)
         for pasta, _dirs, arquivos in os.walk(alvo):
             for a in arquivos:

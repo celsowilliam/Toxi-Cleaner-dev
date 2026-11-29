@@ -26,3 +26,8 @@ websockets==15.0.1        # compatível com supabase/realtime (<16) e google-gen
 # Testes e empacotamento (desenvolvimento)
 pytest>=8
 pyinstaller==6.22.2
+# janela do app único
+pywebview==6.2.1
+pythonnet==3.2.1
+clr_loader==0.3.1
+bottle==0.13.4

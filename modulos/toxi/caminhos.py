@@ -11,8 +11,19 @@ import sys
 RAIZ_PROJETO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+_pasta_fixa = None
+
+
+def definir_raiz_dados(pasta):
+    """Só o executável do app único usa: os dados ficam na pasta do Clássico, indicada por um arquivo ao lado do .exe."""
+    global _pasta_fixa
+    _pasta_fixa = pasta
+
+
 def raiz_dados():
     """Pasta dos dados: ao lado do .exe (PyInstaller) ou a raiz do projeto (rodando o .py)."""
+    if _pasta_fixa:
+        return _pasta_fixa
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return RAIZ_PROJETO
