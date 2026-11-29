@@ -1,0 +1,103 @@
+import { useEffect, useMemo, useState } from "react";
+import type { ClienteApi } from "../api";
+import { useCliente } from "../contexto";
+import { useLeituraDaChave } from "../reports/dados";
+import { casosPedidos, diasPedidos } from "../reports/pedidos";
+import { Atualizar, BotoesLimpeza, Dias, Erro, Lendo } from "./comum";
+import { CATEGORIAS, mensagemToxi, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
+
+// ToxiCleaner > Limpar Toxi, SÓ LEITURA: o que o robô já salvou, dia a dia, como a lista "Reports da sessão" antiga.
+// Nada aqui limpa, analisa ou abre navegador. O report em revisão tem atalho para a Revisão manual.
+
+type Api = ReturnType<typeof toxicidade>;
+
+export default function TelaLimparToxi() {
+  const cliente = useCliente();
+  const api = useMemo(() => (cliente ? toxicidade(cliente) : null), [cliente]);
+  return (
+    <div className="tela-hist">
+      <BotoesLimpeza />
+      {api && cliente ? <Conteudo api={api} cliente={cliente} />
+        : <p className="aviso-fonte" role="status">Abra pelo app para ver os reports.</p>}
+    </div>
+  );
+}
+
+function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
+  const [vez, setVez] = useState(0);
+  const [escolhido, setEscolhido] = useState(() => diasPedidos.get(cliente) ?? "");
+  useEffect(() => { diasPedidos.delete(cliente); }, [cliente]);
+  const lidos = useLeituraDaChave(() => api.dias(), `dias|${vez}`, mensagemToxi);
+  const atualizar = <Atualizar aoClicar={() => setVez((v) => v + 1)} />;
+
+  if (lidos.carregando) return <Lendo />;
+  if (lidos.erro || !lidos.dados) return <><Erro texto={lidos.erro ?? "Não consegui ler."} /><div>{atualizar}</div></>;
+  if (!lidos.dados.length) return <><p className="aviso-fonte" role="status">Nenhuma limpeza salva ainda.</p><div>{atualizar}</div></>;
+  // sem escolha (ou o dia escolhido saiu da lista): o mais recente
+  const dia = lidos.dados.some((d) => d.data === escolhido) ? escolhido : lidos.dados[0].data;
+  return (
+    <>
+      <div className="linha-dias"><Dias dias={lidos.dados} escolhido={dia} aoEscolher={setEscolhido} />{atualizar}</div>
+      <DoDiaEscolhido key={`${dia}|${vez}`} api={api} cliente={cliente} data={dia} />
+    </>
+  );
+}
+
+function DoDiaEscolhido({ api, cliente, data }: { api: Api; cliente: ClienteApi; data: string }) {
+  const lido = useLeituraDaChave(() => api.dia(data), data, mensagemToxi);
+  if (lido.carregando) return <Lendo />;
+  if (lido.erro || !lido.dados) return <Erro texto={lido.erro ?? "Não consegui ler."} />;
+  return <Reports d={lido.dados} cliente={cliente} />;
+}
+
+function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
+  const [filtro, setFiltro] = useState<Categoria | "todos">("todos");
+  const n = (c: Categoria) => d.porCategoria[c] ?? 0;
+  // placar do antigo: "passou" = válidos + revisão manual (o robô não invalidou)
+  const passou = n("valido") + n("revisao");
+  const invalidos = n("hack") + n("smurf") + n("hacksmurf") + n("invalido");
+  const filtros: [Categoria | "todos", string, number][] = [["todos", "Todos", d.total],
+    ...CATEGORIAS.filter(([c]) => c !== "erro" || n(c)).map(([c, t]): [Categoria, string, number] => [c, t, n(c)])];
+  const mostrar = filtro === "todos" ? d.reports : d.reports.filter((r) => r.categoria === filtro);
+  return (
+    <section className="toxi-dia" aria-label={`Reports de ${d.data}`}>
+      <div className="placar">
+        <div title="Reports que passaram: válidos e revisão manual"><span className="texto-2">Válidos</span><b className="cat-valido">{passou}</b></div>
+        <div title="Todos os reports invalidados pelo robô"><span className="texto-2">Inválidos</span><b className="cat-hack">{invalidos}</b></div>
+      </div>
+      <div className="abas filtros" role="tablist" aria-label="Categoria">
+        {filtros.map(([c, t, q]) => (
+          <button key={c} type="button" role="tab" aria-selected={c === filtro} className={c === filtro ? "aba atual" : "aba"}
+                  onClick={() => setFiltro(c)}>{t} {q}</button>
+        ))}
+      </div>
+      {mostrar.length === 0 ? <p className="texto-3">Nenhum report nesta categoria.</p> : (
+        <ul className="cards-report">
+          {mostrar.map((r) => <Cartao key={r.numero} r={r} cliente={cliente} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Cartao({ r, cliente }: { r: Report; cliente: ClienteApi }) {
+  const abrir = () => {
+    casosPedidos.set(cliente, { caso: r.caso!, numero: r.numero });
+    window.location.hash = "#/toxi/revisao";
+  };
+  return (
+    <li className={`card-report cat-${r.categoria}`}>
+      <span className="ponto" aria-hidden="true" />
+      <div className="card-corpo">
+        <div><b>#{r.numero}</b> <span className="card-situacao">{r.situacao}</span></div>
+        {r.motivo && <p className="texto-2 pequeno texto-cru">{r.motivo}</p>}
+      </div>
+      {r.hora && <span className="texto-3 pequeno mono">{r.hora}</span>}
+      {r.em_revisao && (
+        <button type="button" className="botao" aria-label={`Abrir o report ${r.numero} na Revisão manual`} onClick={abrir}>
+          Revisão manual
+        </button>
+      )}
+    </li>
+  );
+}

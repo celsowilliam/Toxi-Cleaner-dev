@@ -92,6 +92,28 @@ describe("cliente da API", () => {
     expect(g.dados[CONTRATO.chaveLocal]).toBeUndefined();
   });
 
+  it("leitura pedida antes da sessão espera a troca da chave e nunca manda o token velho", async () => {
+    const pedidos: [string, string | undefined][] = [];
+    const g = guarda({ [CONTRATO.chaveLocal]: "velho" });
+    let soltar!: () => void;
+    const troca = new Promise<void>((r) => { soltar = r; });
+    const f = (async (url: string, op: RequestInit) => {
+      pedidos.push([url, (op.headers as Record<string, string>).Authorization]);
+      if (url === CONTRATO.rotaSessao) { await troca; return resposta(200, { token: "novo" }); }
+      return resposta(200, { ok: 1 });
+    }) as unknown as typeof fetch;
+    const c = criarCliente({ fetch: f, armazenamento: g, local: local("#k=chave-de-uso-unico-123"), trocarUrl: () => {} });
+    const lida = c.ler("/api/toxicidade_dia/dias");                 // a tela lê primeiro
+    const sessao = c.abrirSessao();                                 // o App pede a sessão depois
+    await new Promise((r) => setTimeout(r, 10));
+    expect(pedidos).toEqual([[CONTRATO.rotaSessao, undefined]]);
+    soltar();
+    expect(await lida).toEqual({ ok: 1 });
+    expect(await sessao).toBe(true);
+    expect(pedidos).toEqual([[CONTRATO.rotaSessao, undefined], ["/api/toxicidade_dia/dias", "Bearer novo"]]);
+    expect(g.dados[CONTRATO.chaveLocal]).toBe("novo");
+  });
+
   it("corpo acima de 64 KB nem sai", async () => {
     const f = vi.fn(async () => resposta(200));
     const c = criarCliente({ fetch: f as unknown as typeof fetch, armazenamento: guarda(), local: local() });

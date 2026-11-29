@@ -413,6 +413,34 @@ kbd {
 .contador:hover { border-color: var(--borda-forte); }
 .contador b { font-size: 32px; font-weight: 600; line-height: 1.2; }
 .contador-erro { color: var(--aviso); font-weight: 500; }
+.linha-dias { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e3); }
+.pilulas { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.pilula { padding: 5px var(--e3); background: var(--sup-2); border: 1px solid var(--borda); border-radius: 999px; color: var(--txt-2); cursor: pointer; }
+.pilula:hover { border-color: var(--borda-forte); color: var(--txt); }
+.pilula.atual { background: var(--acento-fraco); border-color: var(--acento-medio); color: var(--txt); font-weight: 600; }
+.toxi-dia { display: flex; flex-direction: column; gap: var(--e3); }
+.placar { display: flex; gap: var(--e5); }
+.placar div { display: flex; flex-direction: column; }
+.placar b { font-size: 22px; line-height: 1.2; color: var(--cat); }
+.toxi-dia .filtros { margin-left: 0; flex-wrap: wrap; align-self: flex-start; }
+.cards-report { display: flex; flex-direction: column; gap: var(--e2); max-width: 880px; }
+.card-report { display: flex; align-items: center; gap: var(--e3); padding: 10px var(--e4); background: var(--sup); border: 1px solid var(--borda); border-radius: var(--raio); }
+.card-report .ponto { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--cat); }
+.card-corpo { flex: 1; min-width: 0; }
+.card-situacao { margin-left: var(--e2); color: var(--cat); font-size: var(--t-tabela); font-weight: 600; }
+.cat-valido { --cat: var(--ok); }
+.cat-invalido { --cat: var(--invalido); }
+.cat-hack, .cat-hacksmurf, .cat-erro { --cat: var(--perigo); }
+.cat-smurf { --cat: var(--visto); }
+.cat-revisao { --cat: var(--aviso); }
+.rp-form { display: flex; flex-direction: column; gap: var(--e3); border: 0; margin: 0; padding: 0; }
+.rp-form .detalhe { min-height: 0; }
+.rp-form .detalhe.caso-decidir { flex-direction: row; padding: var(--e4) var(--e5); border: 1px solid var(--borda); }
+.tela-hist > .abas { align-self: flex-start; }
+.rp-form :disabled { cursor: not-allowed; }
+.rp-form input:disabled, .rp-form select:disabled { opacity: 0.5; }
+.rp-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--e3); }
+.tela-hist .detalhe a { color: var(--acento); }
 .caso-real { border-top: 1px solid var(--borda); padding-top: var(--e3); }
 .caso-acao { display: flex; flex-direction: column; gap: var(--e3); overflow-x: auto; }
 .caso-acao .hist-titulo { margin: 0; }

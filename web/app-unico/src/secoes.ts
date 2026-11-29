@@ -39,10 +39,14 @@ export const SECOES: Secao[] = [
     subs: [
       { id: "toxicidade", titulo: "Limpar Toxi", passo: "Passo 8", apelidos: ["Toxicidade do dia", "Triagem", "Análise", "Reports"],
         resumo: "Toxicidade do dia: os reports do dia com análise, antecedentes e nick, como o Limpar Toxi de hoje." },
-      { id: "revisao", titulo: "Revisão manual", passo: "Passo 8", apelidos: ["Caso aberto", "Veredito", "Decidir", "Devolver RP por partida", "Reports"],
+      { id: "revisao", titulo: "Revisão manual", passo: "Passo 8", apelidos: ["Caso aberto", "Veredito", "Decidir", "Reports"],
         resumo: "Analisar, decidir, punir e devolver RP num fluxo só. O alvo é sempre reconferido no app antes de gravar." },
-      { id: "rp", titulo: "Devolver RP", passo: "Passo 8", apelidos: ["Devolver RP por jogador", "RP"],
-        resumo: "Devolver ou retirar RP no perfil de um jogador." },
+      { id: "rp", titulo: "Devolver RP", passo: "Passo 8", apelidos: ["RP"],
+        resumo: "Devolver ou retirar RP, por partida ou por jogador.",
+        abas: [
+          { id: "partida", titulo: "Por partida", apelidos: ["RP partida", "Devolver RP por partida"] },
+          { id: "jogador", titulo: "Por jogador", apelidos: ["RP jogador", "Devolver RP por jogador"] },
+        ] },
       { id: "limpeza", titulo: "Limpeza", passo: "Passo 8", apelidos: ["Limpar reports", "ToxiCleaner"],
         resumo: "A limpeza dos reports, como no ToxiCleaner de hoje." },
       { id: "historico", titulo: "Meu histórico", passo: "Passo 3", apelidos: ["Histórico"],

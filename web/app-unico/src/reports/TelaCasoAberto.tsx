@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useCliente } from "../contexto";
 import type { ClienteApi } from "../api";
 import PassosReais from "./PassosReais";
+import { casosPedidos } from "./pedidos";
 import Escolha from "./Escolha";
 import { useLeituraDaChave } from "./dados";
 import { DECISOES, QUEM_DECIDE, casoAberto, mensagemCaso, type Caso, type Item } from "./casoAberto";
@@ -35,27 +36,33 @@ function Erro({ texto }: { texto: string }) {
 
 function Casos({ api, cliente }: { api: Api; cliente: ClienteApi }) {
   const [vez, setVez] = useState(0);                       // "Atualizar" lê tudo de novo e fecha o caso aberto
-  const [aberto, setAberto] = useState("");
+  const [pedido, setPedido] = useState(() => casosPedidos.get(cliente));    // atalho do Limpar Toxi ou da Fila
+  useEffect(() => { casosPedidos.delete(cliente); }, [cliente]);
+  const [aberto, setAberto] = useState(() => pedido?.caso ?? "");
   const lista = useLeituraDaChave(() => api.casos(), `casos|${vez}`, mensagemCaso);
   const casos = lista.dados ?? [];
-  const caso = casos.find((c) => c.caso === aberto);
+  // o atalho só abre o caso se o id E o número forem os pedidos (Lei do 186184: nunca outro report)
+  const caso = casos.find((c) => c.caso === aberto && (pedido?.caso !== c.caso || pedido.numero === c.numero));
+  const sumiu = pedido && aberto === pedido.caso && !caso;
   const atualizar = (
-    <div><button className="botao" onClick={() => { setAberto(""); setVez((v) => v + 1); }}>
+    <div><button className="botao" onClick={() => { setAberto(""); setPedido(undefined); setVez((v) => v + 1); }}>
       <RefreshCw size={14} aria-hidden="true" />Atualizar</button></div>
   );
 
   if (lista.carregando) return <Lendo />;
   if (lista.erro) return <><Erro texto={lista.erro} />{atualizar}</>;
-  if (!casos.length) return <><p className="aviso-fonte" role="status">Nenhum caso em revisão manual.</p>{atualizar}</>;
+  const naoAchei = sumiu && <Erro texto={`Não achei o report ${pedido.numero} na revisão manual. Ele pode ter saído da lista: use Atualizar.`} />;
+  if (!casos.length) return <>{naoAchei}<p className="aviso-fonte" role="status">Nenhum caso em revisão manual.</p>{atualizar}</>;
 
   return (
     <>
       {atualizar}
+      {naoAchei}
       <div className="lista-detalhe largo">
         <div className="lista pares" role="listbox" aria-label="Casos">
           {casos.map((c) => (
             <button key={c.caso} role="option" aria-selected={c.caso === aberto}
-                    className={c.caso === aberto ? "item atual" : "item"} onClick={() => setAberto(c.caso)}>
+                    className={c.caso === aberto ? "item atual" : "item"} onClick={() => { setPedido(undefined); setAberto(c.caso); }}>
               <span className="item-titulo">Caso {c.numero}</span>
               <span className="item-passo">{c.estado === "ok" ? `Jogadores ${c.letras.join(", ")}` : NAO_LI}</span>
             </button>

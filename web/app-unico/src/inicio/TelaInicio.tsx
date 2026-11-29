@@ -3,6 +3,7 @@ import { useCliente } from "../contexto";
 import { lerPendentes } from "../punir/TelaIncertas";
 import { RespostaEstranha, mensagemErro, useLeituraDaChave } from "../reports/dados";
 import { smurf } from "../smurf/dados";
+import { toxicidade } from "../toxi/dados";
 
 // Início, SÓ LEITURA: três contagens. Número só aparece quando a fonte foi lida por inteiro; qualquer outra coisa é
 // "não consegui ler" (nunca zero no lugar do que não se sabe).
@@ -13,11 +14,7 @@ const CONTADORES: Contador[] = [
   {
     titulo: "Reports em revisão manual", href: "#/toxi/revisao",
     // toxicidade_dia/fila responde 503 sem o CSV; caso_aberto/casos responderia lista vazia (um zero falso)
-    ler: async (c) => {
-      const r = await c.ler<{ casos?: unknown }>("/api/toxicidade_dia/fila", {});
-      if (!r || !Array.isArray(r.casos)) throw new RespostaEstranha();
-      return r.casos.length;
-    },
+    ler: async (c) => (await toxicidade(c).fila()).length,
   },
   {
     titulo: "Pares de smurf na lista", href: "#/smurf/pares", semLeitura: "Sem busca pronta: busque em Pares do EMAC.",

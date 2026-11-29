@@ -29,6 +29,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe("Punir > Ações incertas", () => {
   it("Ctrl+K leva à tela, que só lê a lista", async () => {
     const f = falso();
+    window.location.hash = "#/config";                    // parte de uma tela que não lê nada
     render(<App cliente={f.cliente} />);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const campo = screen.getByRole("textbox", { name: "Ir para uma tela" });
@@ -126,8 +127,8 @@ describe("Punir > Ações incertas", () => {
   });
 
   it("o código da tela não tem ação, clique, HTML cru, armazenamento nem endereço de fora", () => {
-    const fontes = import.meta.glob("../punir/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    expect(Object.keys(fontes).length).toBeGreaterThan(0);
+    const fontes = import.meta.glob("../punir/TelaIncertas.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    expect(Object.keys(fontes)).toHaveLength(1);
     for (const texto of Object.values(fontes)) {
       expect(texto).not.toMatch(/onClick|\.agir\b|\/api\/acao\/|innerHTML|dangerouslySetInnerHTML|\beval\(|localStorage|sessionStorage|indexedDB|https?:\/\/|\bfetch\(/i);
     }

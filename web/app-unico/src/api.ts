@@ -113,14 +113,22 @@ export function criarCliente(op: Opcoes = {}): ClienteApi {
     return false;
   };
 
+  const abrirUmaVez = (): Promise<boolean> => {
+    abrindo = abrindo ?? abrir().catch((e) => { abrindo = null; throw e; });
+    return abrindo;
+  };
+
   return {
-    abrirSessao() {
-      abrindo = abrindo ?? abrir().catch((e) => { abrindo = null; throw e; });
-      return abrindo;
-    },
+    abrirSessao: abrirUmaVez,
     temSessao: () => Boolean(token),
     // async: rota ou corpo inválidos viram promessa rejeitada (quem chama trata igual a um erro do servidor)
-    ler: async <T>(rota: string, params?: Record<string, unknown>) => postar<T>(rotaSegura(rota), corpoJson(params), token),
+    ler: async <T>(rota: string, params?: Record<string, unknown>) => {
+      const destino = rotaSegura(rota), corpo = corpoJson(params);
+      // a tela lê ao montar, ANTES de o App pedir a sessão: sem esperar a troca da chave, a primeira leitura sairia sem
+      // token (ou com o velho) e o 401 diria "a sessão terminou" (e apagaria o token novo)
+      await abrirUmaVez().catch(() => false);
+      return postar<T>(destino, corpo, token);
+    },
     agir: async <T>(rota: string, params: Record<string, unknown>, tokenAcao: string) => {
       if (typeof tokenAcao !== "string" || !tokenAcao) throw new Error("sem_token_acao");
       return postar<T>(rotaSegura(rota), corpoJson(params), tokenAcao, true);

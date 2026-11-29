@@ -96,6 +96,7 @@ describe("Caso aberto: só lê e simula", () => {
 
   it("Ctrl+K leva à tela e só lê a lista", async () => {
     const f = falso();
+    window.location.hash = "#/config";                    // parte de uma tela que não lê nada
     render(<App cliente={f.cliente} />);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const campo = screen.getByRole("textbox", { name: "Ir para uma tela" });

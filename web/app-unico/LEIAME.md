@@ -22,6 +22,8 @@ Nunca `npm run dev`: a página só funciona aberta pelo app (chave de uso único
 | `src/Busca.tsx` | Ctrl+K: só abre telas, sem histórico, sem API e sem dado de jogador |
 | `src/inicio/` | Início: três contagens; o que não foi lido aparece como "Não consegui ler", nunca zero |
 | `src/reports/Escolha.tsx` | Botões de decisão (radios) com a cor da gravidade; desligado no Caso de smurf |
+| `src/toxi/` | Limpar Toxi e Limpeza (só leitura de `toxicidade_dia`, resposta conferida por inteiro) e Devolver RP (formulário desligado, não usa a API) |
+| `src/punir/TelaFila.tsx` | Fila: casos em revisão e o caso de smurf aberto, só com atalhos. Atalhos entre telas em `reports/pedidos.ts` (memória, nunca URL) |
 | `src/api.ts` | Cliente no contrato do Atlas: `/api/sessao`, `POST /api/<secao>/<rota>`, `Authorization: Bearer` |
 | `src/estilo/tokens.css` | Tokens da seção 7 da proposta (cores, tipografia, espaço, raio, movimento) |
 

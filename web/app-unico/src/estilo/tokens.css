@@ -24,6 +24,7 @@
   --aviso: #d29922;
   --ok: #3fb950;
   --visto: #b39ddb;
+  --invalido: #f0a0a0;  /* report "inválido" (outros motivos), como no ToxiCleaner antigo */
   --nada: #4b5261;     /* decisão "Nada" marcada */
   --ban: #a8322c;      /* decisão "Ban" marcada: mais grave que cartão */
 

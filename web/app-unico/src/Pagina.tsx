@@ -13,14 +13,19 @@ import TelaScanner from "./ferramentas/TelaScanner";
 import { TelaReplay } from "./historico/Telas";
 import TelaMeuHistorico from "./historico/MeuHistorico";
 import TelaInicio from "./inicio/TelaInicio";
+import TelaLimparToxi from "./toxi/TelaLimparToxi";
+import TelaLimpeza from "./toxi/TelaLimpeza";
+import TelaDevolverRp from "./toxi/TelaDevolverRp";
+import TelaFila from "./punir/TelaFila";
 
 // Telas que já existem (o resto mostra o que vem e em que passo). Tela pronta: as outras telas da seção viram abas.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const TELAS: Record<string, ComponentType<any>> = {
   "inicio/painel": TelaInicio,
-  "toxi/revisao": TelaCasoAberto, "toxi/historico": TelaMeuHistorico,
+  "toxi/toxicidade": TelaLimparToxi, "toxi/revisao": TelaCasoAberto, "toxi/rp": TelaDevolverRp, "toxi/limpeza": TelaLimpeza,
+  "toxi/historico": TelaMeuHistorico,
   "smurf/pares": TelaPares, "smurf/caso": TelaCaso, "smurf/comparar": TelaComparar, "smurf/scanner": TelaScanner,
-  "punir/incertas": TelaIncertas,
+  "punir/fila": TelaFila, "punir/incertas": TelaIncertas,
   "replay/semana": TelaSemana, "replay/partida": TelaPartidas, "replay/arquivos": TelaArquivos, "replay/demos": TelaDemos,
   "replay/diagnostico": TelaDiagnostico, "replay/historico": TelaReplay,
 };

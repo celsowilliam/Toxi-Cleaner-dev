@@ -17,6 +17,10 @@ import TelaScanner from "../ferramentas/TelaScanner";
 import { TelaReplay } from "../historico/Telas";
 import TelaMeuHistorico from "../historico/MeuHistorico";
 import TelaInicio from "../inicio/TelaInicio";
+import TelaLimparToxi from "../toxi/TelaLimparToxi";
+import TelaLimpeza from "../toxi/TelaLimpeza";
+import TelaDevolverRp from "../toxi/TelaDevolverRp";
+import TelaFila from "../punir/TelaFila";
 
 const ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Replay GC", "Configurações", "Clássico"];
 
@@ -70,7 +74,8 @@ describe("menu do app único", () => {
 
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
     expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaCaso, TelaComparar, TelaScanner,
-      TelaIncertas, TelaCasoAberto, TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico]));
+      TelaIncertas, TelaCasoAberto, TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
+      TelaLimparToxi, TelaLimpeza, TelaDevolverRp, TelaFila]));
     for (const chave of Object.keys(TELAS)) {
       const [s, x] = chave.split("/");
       const sec = SECOES.find((y) => y.id === s)!;
@@ -137,16 +142,18 @@ describe("menu do app único", () => {
     }
   });
 
-  it("as telas por construir não têm botão de ação", () => {
-    for (const h of ["#/toxi/toxicidade", "#/toxi/rp", "#/toxi/limpeza", "#/punir/fila"]) {
-      window.location.hash = h;
-      render(<App />);
-      const pagina = screen.getByRole("main");
-      expect(within(pagina).getByText(/ainda está sendo construída/), h).toBeTruthy();
-      const sec = SECOES.find((s) => s.id === lerRota(h).secao)!;
-      expect(within(pagina).getAllByRole("button")).toHaveLength(sec.subs.length);          // só a lista de telas
-      cleanup();
+  it("nenhuma tela do ToxiCleaner nem do Punir está em construção", () => {
+    for (const s of SECOES.filter((x) => x.id === "toxi" || x.id === "punir")) {
+      for (const x of s.subs) expect(TELAS[`${s.id}/${x.id}`], `${s.id}/${x.id}`).toBeTruthy();
     }
+  });
+
+  it("as telas por construir não têm botão de ação", () => {
+    window.location.hash = "#/config";
+    render(<App />);
+    const pagina = screen.getByRole("main");
+    expect(within(pagina).getByText(/ainda está sendo construída/)).toBeTruthy();
+    expect(within(pagina).getAllByRole("button")).toHaveLength(subs("config").length);     // só a lista de telas
   });
 });
 
@@ -209,7 +216,7 @@ describe("o Ctrl+K acha pelos nomes antigos", () => {
   it.each<[string, string]>([
     ["Limpar Toxi", "toxi/toxicidade"], ["Toxicidade do dia", "toxi/toxicidade"], ["Reports", "toxi/toxicidade"],
     ["Caso aberto", "toxi/revisao"], ["Veredito", "toxi/revisao"], ["Revisão manual", "toxi/revisao"], ["Devolver RP", "toxi/rp"],
-    ["Devolver RP por jogador", "toxi/rp"], ["Limpeza", "toxi/limpeza"], ["Histórico", "toxi/historico"],
+    ["Devolver RP por jogador", "toxi/rp/jogador"], ["RP partida", "toxi/rp/partida"], ["Limpeza", "toxi/limpeza"], ["Histórico", "toxi/historico"],
     ["Meu trabalho", "toxi/historico/meu"], ["Reports GC", "toxi/historico/meu"], ["Equipe", "toxi/historico/equipe"],
     ["Placar", "toxi/historico/placar"], ["Limpezas por dia", "toxi/historico/limpezas"], ["Histórico GC", "toxi/historico/limpezas"],
     ["Início", "inicio/painel"], ["Painel de Smurf", "smurf/pares"], ["OSINT", "smurf/scanner"], ["Ferramentas", "smurf/scanner"],
@@ -250,7 +257,8 @@ describe("Início: contagens", () => {
   const NOMES = ["Reports em revisão manual", "Pares de smurf na lista", "Ações incertas"];
   const pend = (id: number) => ({ id, tipo: "toxi.punir", numero: "9100001", letras: ["A"], desde: "01/01 10:00" });
   const bom: Rotas = {
-    "toxicidade_dia/fila": () => ({ casos: [{}, {}, {}] }),
+    "toxicidade_dia/fila": () => ({ casos: [1, 2, 3].map((n) => (
+      { caso: `c_${"A".repeat(15)}${n}`, numero: `910000${n}`, data: "20/11/2026", estado: "ok", letras: ["A"] })) }),
     "smurf/pares_estado": () => ({ estado: "pronto", pares: [{}, {}] }),
     "acoes_pendentes/lista": () => ({ pendentes: [pend(1)] }),
   };

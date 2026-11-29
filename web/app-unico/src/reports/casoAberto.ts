@@ -28,7 +28,7 @@ function exato(v: unknown, chaves: string[]): v is Obj {
 const CHAVES_CASO = ["caso", "numero", "estado", "letras"];
 const iguais = (a: unknown, b: string[]) => Array.isArray(a) && a.length === b.length && b.every((x, i) => a[i] === x);
 
-function casoValido(c: Obj): boolean {
+export function casoValido(c: Obj): boolean {
   if (typeof c.caso !== "string" || !/^c_[A-Za-z0-9_-]{16,64}$/.test(c.caso)) return false;
   if (typeof c.numero !== "string" || !/^\d{1,12}$/.test(c.numero)) return false;
   if (!Array.isArray(c.letras)) return false;
