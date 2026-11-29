@@ -68,8 +68,8 @@ class Mundo:
         for letra in sorted(p.contas):
             guarda.gravar(letra, lambda letra=letra: self.clicar(p, letra), lambda: None)
 
-    def caminho(self, ler_alvo=None, executar=None, decisoes=("punir", "advertir"), espaco="gc", montar=None):
-        return af.Caminho(decisoes, espaco, montar or self.montar, ler_alvo or self.ler_alvo, executar or self.executar)
+    def caminho(self, ler_alvo=None, executar=None, decisoes=("punir", "advertir"), espaco="gc", montar=None, **mais):
+        return af.Caminho(decisoes, espaco, montar or self.montar, ler_alvo or self.ler_alvo, executar or self.executar, **mais)
 
     def novo(self, ler_alvo=None, executar=None, registro=None, tipo=TIPO, **extra):
         return af.Fluxo(self.tokens, {tipo: self.caminho(ler_alvo, executar, **extra)}, registro or self.registro,
@@ -93,7 +93,9 @@ class Mundo:
 @pytest.fixture
 def mundo(tmp_path, monkeypatch):
     monkeypatch.setattr(donos, "DONOS", MappingProxyType({**donos.DONOS, TIPO: donos.NOVO}))
-    return Mundo(tmp_path)
+    m = Mundo(tmp_path)
+    m.registro().definir_dono(TIPO, donos.NOVO)
+    return m
 
 
 def recusa(codigo, funcao):
@@ -350,6 +352,7 @@ def test_processo_morto_no_meio_vira_incerto_e_recusa(mundo):
 # ------------------------------------------------------------------ 8: falha fechada
 @pytest.mark.parametrize("estrago", ["pasta", "lixo"])
 def test_registro_indisponivel_nao_executa(mundo, estrago):
+    os.remove(mundo.banco)
     if estrago == "pasta":
         os.mkdir(mundo.banco)
     else:
@@ -597,6 +600,7 @@ def test_punir_a_reabrir_o_app_e_punir_a_mais_b_e_recusado(mundo):
 def test_outro_tipo_de_punicao_no_mesmo_report_e_conta_e_recusado(mundo, monkeypatch):
     mundo.confirmar(mundo.preparar())
     monkeypatch.setattr(donos, "DONOS", MappingProxyType({**donos.DONOS, "garga.punir": donos.NOVO}))
+    mundo.registro().definir_dono("garga.punir", donos.NOVO)
     outra = mundo.novo(tipo="garga.punir")
     corpo = {**mundo.corpo(), "tipo": "garga.punir"}
     ident = mundo.tokens.validar(outra.preparar(corpo)["token"], "acao")[1]["pedido"]
@@ -629,6 +633,8 @@ def test_decisao_que_nao_age_nao_entra_em_caminho(mundo, decisao):
         mundo.novo(decisoes=("punir", decisao))
     f = mundo.novo()
     f.caminhos[TIPO] = mundo.caminho(decisoes=(decisao,))     # posto depois de construir
+    recusa("decisao_invalida", lambda: f.preparar({**mundo.corpo(), "decisao": decisao}))
+    f.caminhos[TIPO] = mundo.caminho(decisoes=(), decisoes_report=(decisao,))
     recusa("decisao_invalida", lambda: f.preparar({**mundo.corpo(), "decisao": decisao}))
 
 
@@ -779,3 +785,170 @@ def test_ficha_salva_do_caso_e_recusada_por_ficha_velha(mundo, fonte):
     corpo = mundo.corpo(fonte[1])
     ident = mundo.tokens.validar(f.preparar(corpo)["token"], "acao")[1]["pedido"]
     recusa("ficha_velha", lambda: f.confirmar({**corpo, "confirmacao": af.TEXTO_CONFIRMACAO}, ident))
+
+
+# ================================================================== 8c: dono, "Nada" que grava, decisão por letra, Resultado
+def test_dono_precisa_estar_virado_no_codigo_e_no_registro(mundo):
+    mundo.registro().definir_dono(TIPO, donos.CLASSICO)
+    assert recusa("acao_real_desligada", lambda: mundo.fluxo.preparar(mundo.corpo())) == 501
+    os.remove(mundo.banco)
+    os.mkdir(mundo.banco)
+    assert recusa("registro_indisponivel", lambda: mundo.fluxo.preparar(mundo.corpo())) == 503
+
+
+def _toxi(mundo, executar, **mais):
+    mais = {"por_letra": True, "decisoes_report": ("invalido",), "grava_report": True, **mais}
+    return mundo.novo(executar=executar, decisoes=("2", "ban"), **mais)
+
+
+def _ir(mundo, f, decisao, letras=("A", "B"), **extra):
+    corpo = {**mundo.corpo(), "decisao": decisao, "letras": list(letras), **extra}
+    ident = mundo.tokens.validar(f.preparar(corpo)["token"], "acao")[1]["pedido"]
+    return f.confirmar({**corpo, "confirmacao": af.TEXTO_CONFIRMACAO}, ident)
+
+
+def _completo(mundo):
+    def executar(p, g):
+        if g.decisao != "invalido":
+            for x in sorted(p.contas):
+                g.gravar(x, lambda x=x: mundo.clicar(p, x), lambda: None)
+        g.gravar_report(lambda: mundo.clicar(p, "report"), lambda: None)
+
+    return executar
+
+
+def test_decisao_por_letra_grava_cada_conta_e_o_resultado_uma_vez(mundo):
+    assert _ir(mundo, _toxi(mundo, _completo(mundo)), {"A": "2", "B": "ban"})["executada"]
+    assert mundo.cliques == [("100", "A"), ("100", "B"), ("100", "report")]
+    assert mundo.estado(contas=(STEAM, CONTA_B, af.CONTA_REPORT)) == "feito"
+
+
+@pytest.mark.parametrize("decisao", [{"A": "2"}, {"A": "2", "B": "nada"}, {"A": "2", "B": "invalido"},
+                                     {"A": "2", "B": "ban", "C": "2"}, "nada", "sem_decisao", {"A": 2, "B": "ban"}])
+def test_decisao_por_letra_invalida(mundo, decisao):
+    f = _toxi(mundo, _completo(mundo))
+    recusa("decisao_invalida", lambda: f.preparar({**mundo.corpo(), "decisao": decisao, "letras": ["A", "B"]}))
+
+
+def test_decisao_por_letra_so_onde_o_caminho_aceita_e_trocada_e_403(mundo):
+    f = _toxi(mundo, _completo(mundo), por_letra=False)
+    recusa("decisao_invalida", lambda: f.preparar({**mundo.corpo(), "decisao": {"A": "2"}}))
+    f = _toxi(mundo, _completo(mundo))
+    corpo = {**mundo.corpo(), "decisao": {"A": "2"}}
+    ident = mundo.tokens.validar(f.preparar(corpo)["token"], "acao")[1]["pedido"]
+    recusa("pedido_diferente", lambda: f.confirmar({**corpo, "decisao": {"A": "ban"},
+                                                    "confirmacao": af.TEXTO_CONFIRMACAO}, ident))
+    assert mundo.cliques == []
+
+
+def test_invalido_so_grava_o_resultado(mundo):
+    assert _ir(mundo, _toxi(mundo, _completo(mundo)), "invalido")["executada"]
+    assert mundo.cliques == [("100", "report")]
+    mundo.t += 1900
+    mundo.lida = mundo.t
+    r = _ir(mundo, _toxi(mundo, _completo(mundo)), {"B": "2"}, letras=("B",))      # depois, ninguém é punido nele
+    assert r["executada"] is False and len(mundo.cliques) == 1
+
+
+def test_invalido_nao_pode_clicar_em_conta(mundo):
+    def executar(p, g):
+        g.gravar("A", lambda: mundo.clicar(p, "A"), lambda: None)
+        g.gravar_report(lambda: mundo.clicar(p, "report"), lambda: None)
+
+    recusa("resultado_incerto", lambda: _ir(mundo, _toxi(mundo, executar), "invalido"))
+    assert mundo.cliques == []
+
+
+@pytest.mark.parametrize("roteiro", ["antes_das_letras", "duas_vezes", "sem_resultado", "cabecalho_antes",
+                                     "cabecalho_depois", "conta_falhou"])
+def test_resultado_so_no_fim_uma_vez_e_com_o_cabecalho(mundo, roteiro):
+    def executar(p, g):
+        letra = lambda x: g.gravar(x, lambda: mundo.clicar(p, x), lambda: None)
+        resultado = lambda assentar=lambda: None: g.gravar_report(lambda: mundo.clicar(p, "report"), assentar)
+        if roteiro == "antes_das_letras":
+            letra("A"); resultado()
+        letra("A")
+        if roteiro == "conta_falhou":
+            mundo.pagina = {"B": "999"}
+            try:
+                letra("B")
+            except af.AlvoMudou:
+                mundo.pagina = {}
+        else:
+            letra("B")
+        if roteiro == "cabecalho_antes":
+            mundo.cabecalho = "99"
+        if roteiro == "cabecalho_depois":
+            resultado(lambda: setattr(mundo, "cabecalho", "99"))
+        elif roteiro != "sem_resultado":
+            resultado()
+        if roteiro == "duas_vezes":
+            resultado()
+
+    recusa("resultado_incerto", lambda: _ir(mundo, _toxi(mundo, executar), {"A": "2", "B": "ban"}))
+    quantos = mundo.cliques.count(("100", "report"))
+    assert quantos == (1 if roteiro in ("duas_vezes", "cabecalho_depois") else 0)
+
+
+def test_conta_e_conferida_na_pagina_do_jogador(mundo):
+    vistos = []
+
+    def ler_conta(p, letra):
+        vistos.append(letra)
+        return "999" if (letra == "B" and vistos.count("B") == 1) else p.contas[letra]
+
+    f = _toxi(mundo, _completo(mundo), ler_conta=ler_conta)
+    recusa("resultado_incerto", lambda: _ir(mundo, f, {"A": "2", "B": "ban"}))
+    assert vistos == ["A", "A", "B"] and mundo.cliques == [("100", "A")]
+
+
+@pytest.mark.parametrize("gancho", [_estoura, lambda p, x: None, lambda p, x: True])
+def test_pagina_do_jogador_duvidosa_nao_clica(mundo, gancho):
+    f = _toxi(mundo, _completo(mundo), ler_conta=(lambda p, x: gancho(p)) if gancho is _estoura else gancho)
+    recusa("resultado_incerto", lambda: _ir(mundo, f, {"A": "2"}, letras=("A",)))
+    assert mundo.cliques == []
+
+
+def test_divergencia_mostra_o_resumo_e_nao_da_token(mundo):
+    f = mundo.novo(montar=lambda c, d, l: af.Pedido("100", {"A": STEAM}, {"x": 1}, mundo.t, True))
+    assert f.preparar(mundo.corpo()) == {"bloqueado": True, "resumo": {"x": 1}}
+    assert f._pendentes == {}
+
+
+def test_divergencia_que_aparece_no_confirmar_para(mundo):
+    estado = {"d": False}
+    f = mundo.novo(montar=lambda c, d, l: af.Pedido("100", {"A": STEAM}, {}, mundo.t, estado["d"]))
+    ident = mundo.preparar(fluxo=f)
+    estado["d"] = True
+    recusa("ficha_mudou", lambda: mundo.confirmar(ident, fluxo=f))
+    assert mundo.cliques == []
+
+
+def test_conta_zero_e_reservada_ao_resultado(mundo):
+    mundo.ids[CASO] = {"A": "0"}
+    recusa("conta_sem_identificador", lambda: mundo.fluxo.preparar(mundo.corpo()))
+
+
+def test_dados_extras_entram_no_resumo_e_no_hash(mundo):
+    f = _toxi(mundo, _completo(mundo), campos=("prova",))
+    corpo = {**mundo.corpo(), "decisao": "2", "dados": {"prova": "http://x"}}
+    r = f.preparar(corpo)
+    assert r["resumo"]["dados"] == {"prova": "http://x"}
+    ident = mundo.tokens.validar(r["token"], "acao")[1]["pedido"]
+    recusa("pedido_diferente", lambda: f.confirmar({**corpo, "dados": {"prova": "http://y"},
+                                                    "confirmacao": af.TEXTO_CONFIRMACAO}, ident))
+    assert mundo.cliques == []
+
+
+@pytest.mark.parametrize("extra", [{}, {"dados": {}}, {"dados": {"prova": 1}}, {"dados": {"prova": "x" * 2001}},
+                                   {"dados": {"prova": "x", "steam": "1"}}, {"dados": "x"}])
+def test_dados_fora_do_contrato(mundo, extra):
+    f = _toxi(mundo, _completo(mundo), campos=("prova",))
+    recusa("dados_invalidos", lambda: f.preparar({**mundo.corpo(), "decisao": "2", **extra}))
+    recusa("dados_invalidos", lambda: mundo.fluxo.preparar({**mundo.corpo(), "dados": {"prova": "x"}}))
+
+
+def test_caminho_sem_campos_recusa_ate_dados_vazio_e_report_nada(mundo):
+    recusa("dados_invalidos", lambda: mundo.fluxo.preparar({**mundo.corpo(), "dados": {}}))
+    with pytest.raises(ValueError):
+        mundo.novo(decisoes_report=("nada",))

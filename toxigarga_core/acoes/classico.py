@@ -1,0 +1,115 @@
+"""Trava do Clássico (G3): o ToxiBot de hoje reserva e marca no mesmo `registro.db` do app novo.
+
+Antes do 1º clique que grava: `Trava(report, contas).reservar()`. Recusa (`Recusado`, com a frase para o staff) quando o
+dono do tipo é o app novo, quando a conta está no app novo, quando há ação "em andamento" ou "incerta", ou quando o
+registro não pode ser lido. Repetir de propósito o que o próprio Clássico já fez continua permitido, como hoje.
+
+Cada conta é uma ação separada (uma falha não suja as outras). `CONTA_REPORT` é a gravação do Resultado do report.
+Depois: `feita(conta)`, `incerta(conta)` ou `nao_aplicada(conta)` (só com CERTEZA de que nada foi gravado);
+`encerrar(tocadas)` fecha o que sobrou: tocada vira "incerta", o resto é liberado.
+
+Log: só o tipo do erro. Nunca report, ID de jogador ou nick aqui.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Callable, Dict, Iterable
+
+from . import donos
+from .registro import RegistroAcoes, RegistroIndisponivel, Reserva
+
+log = logging.getLogger("toxigarga_core.acoes")
+
+TIPO_TOXI = "toxi.punir"
+CONTA_REPORT = "0"                       # ID da GC nunca é zero
+ESPACO = "gc"
+
+
+class Recusado(RuntimeError):
+    """Nada pode ser feito. A mensagem é a que o staff lê."""
+
+
+MENSAGENS = {
+    "dono": "Esta ação agora é feita no app novo. Nada foi aplicado.",
+    "registro": "Não consegui ler o registro de ações deste PC. Por segurança, nada foi aplicado.",
+    "incerto": "Há uma ação deste report sem resultado confirmado. Confira no site e resolva antes. Nada foi aplicado.",
+    "em_andamento": "Há uma ação deste report em andamento. Nada foi aplicado.",
+    "feito": "Isto já foi aplicado pelo app novo neste report. Nada foi aplicado.",
+    "report": "Número do report ou ID de jogador inválido. Nada foi aplicado.",
+}
+
+
+class Trava:
+    def __init__(self, report, contas: Iterable, tipo: str = TIPO_TOXI,
+                 registro: Callable[[], RegistroAcoes] = RegistroAcoes):
+        self.report, self.tipo = str(report or "").strip(), tipo
+        self.contas = list(dict.fromkeys(str(c).strip() for c in contas))
+        self._criar = registro
+        self._registro = None
+        self._abertas: Dict[str, Reserva] = {}
+
+    def reservar(self) -> "Trava":
+        """Tudo ou nada: se uma conta é recusada, as já reservadas são liberadas."""
+        try:
+            self._registro = self._criar()
+            if donos.quem_aplica(self.tipo) != donos.CLASSICO or self._registro.dono(self.tipo) != donos.CLASSICO:
+                raise Recusado(MENSAGENS["dono"])
+            for conta in self.contas:
+                r = self._registro.reservar(self.tipo, self.report, [conta], espaco=ESPACO, origem="classico")
+                if not r.ok:
+                    raise Recusado(MENSAGENS.get(r.estado, MENSAGENS["registro"]))
+                self._abertas[conta] = r
+        except Recusado:
+            self.encerrar(())
+            raise
+        except RegistroIndisponivel as e:
+            self.encerrar(())
+            log.warning("registro indisponível (%s)", type(e).__name__)
+            raise Recusado(MENSAGENS["registro"]) from None
+        except ValueError:
+            self.encerrar(())
+            raise Recusado(MENSAGENS["report"]) from None
+        return self
+
+    def _fechar(self, conta, como: Callable[[Reserva], None]) -> None:
+        reserva = self._abertas.pop(str(conta), None)
+        if reserva is None:
+            return
+        try:
+            como(reserva)
+        except RegistroIndisponivel as e:              # fica "em andamento" e vira "incerta": nunca repete sozinho
+            log.warning("não marquei o resultado no registro (%s)", type(e).__name__)
+
+    def feita(self, conta) -> None:
+        self._fechar(conta, lambda r: self._registro.concluir(r, True))
+
+    def nao_aplicada(self, conta) -> None:
+        self._fechar(conta, lambda r: self._registro.concluir(r, False))
+
+    def incerta(self, conta) -> None:
+        self._fechar(conta, self._registro.marcar_incerta if self._registro else lambda r: None)
+
+    def encerrar(self, tocadas: Iterable = ()) -> None:
+        tocadas = {str(c) for c in tocadas}
+        for conta in list(self._abertas):
+            (self.incerta if conta in tocadas else self.nao_aplicada)(conta)
+
+
+def incertas(report, registro: Callable[[], RegistroAcoes] = RegistroAcoes) -> list:
+    """ids das ações incertas do report. Registro ilegível: Recusado."""
+    try:
+        return [i for i, _ in registro().incertas_do_report(str(report))]
+    except RegistroIndisponivel:
+        raise Recusado(MENSAGENS["registro"]) from None
+
+
+def resolver(report, aplicada: bool, registro: Callable[[], RegistroAcoes] = RegistroAcoes) -> int:
+    """O staff conferiu no site e resolve TODAS as incertas do report. Devolve quantas. Chamar só depois da confirmação."""
+    try:
+        r = registro()
+        ids = [i for i, _ in r.incertas_do_report(str(report))]
+        for i in ids:
+            r.resolver_incerto(i, aplicada)
+        return len(ids)
+    except RegistroIndisponivel:
+        raise Recusado(MENSAGENS["registro"]) from None

@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS contas (
     espaco TEXT NOT NULL,
     hash_conta TEXT NOT NULL,
     letra TEXT NOT NULL,
+    origem TEXT NOT NULL,
     UNIQUE (acao_id, hash_conta)
 )"""
 _SQL_META = "CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)"
@@ -87,6 +88,7 @@ class Reserva:
     id: int = 0
     token: str = ""
     desde: float = 0.0       # quando a ação existente foi reservada (epoch)
+    repetida: bool = False   # o Clássico repetindo uma ação "feito" que é dele: o histórico "feito" nunca se perde
 
 
 def _sem_onedrive(caminho: str) -> None:
@@ -201,18 +203,25 @@ class RegistroAcoes:
 
     # -- uso --------------------------------------------------------------------------------------
     def reservar(self, tipo, report, steams, chave_alternativa=None, espaco: str = "steam",
-                 letras: Optional[Mapping[str, str]] = None) -> Reserva:
+                 letras: Optional[Mapping[str, str]] = None, origem: str = "novo") -> Reserva:
         """Tenta reservar a ação. `ok=True` só para UM chamador (processo ou thread); os outros recebem o estado atual.
         Sem número de report, passe `report=None` e a `chave_alternativa` explícita.
 
         Por conta (G4): se QUALQUER conta já está em ação não "falhou" do mesmo grupo e report, recusa. `espaco` diz que
         identificador é esse ("steam", "gc"...): com ação de outro espaço no report não dá para comparar, então recusa.
-        `letras` (conta -> letra) serve para a revisão do staff mostrar a letra, nunca a conta."""
+        `letras` (conta -> letra) serve para a revisão do staff mostrar a letra, nunca a conta.
+
+        `origem="classico"`: o Clássico pode repetir o que ELE já fez ("feito"), como hoje; nunca passa por cima de ação
+        do app novo, nem de "em_andamento" ou "incerto" de qualquer origem."""
         t, r, s = _chave(tipo, report, steams, chave_alternativa)
         contas = s.split(",") if s else []
         grupo, esp = _grupo(t), str(espaco or "").strip().lower()
         if not esp:
             raise ValueError("espaço de identificador inválido")
+        if origem not in ("novo", "classico"):
+            raise ValueError("origem inválida")
+        # o que o Clássico pode repetir: ação "feito" cujas contas são todas dele
+        propria = " AND NOT (c.origem='classico' AND a.estado='feito')" if origem == "classico" else ""
         token, agora = secrets.token_hex(8), self._agora()
 
         def na_transacao(con):
@@ -224,7 +233,7 @@ class RegistroAcoes:
             ocupada = con.execute(
                 "SELECT a.estado, a.id, a.criado_em FROM contas c JOIN acoes a ON a.id = c.acao_id "
                 "WHERE c.grupo=? AND c.report=? AND a.estado<>'falhou' "
-                "AND (c.espaco<>? OR c.hash_conta IN (%s)) ORDER BY a.id LIMIT 1" % marcas,
+                "AND (c.espaco<>? OR c.hash_conta IN (%s))%s ORDER BY a.id LIMIT 1" % (marcas, propria),
                 (grupo, r, esp, *hashes)).fetchone()
             if ocupada is not None:
                 return Reserva(False, ocupada[0], ocupada[1], "", ocupada[2])
@@ -241,12 +250,15 @@ class RegistroAcoes:
                 if linha is None:
                     raise sqlite3.OperationalError("registro sumiu")
                 if cur.rowcount != 1 or linha[3] != token:
+                    if origem == "classico" and linha[1] == "feito" and con.execute(
+                            "SELECT 1 FROM contas WHERE acao_id=? AND origem='classico'", (linha[0],)).fetchone():
+                        return Reserva(True, "reservada", linha[0], linha[3], agora, True)     # nada muda no registro
                     return Reserva(False, linha[1], linha[0], "", linha[2])
                 id_ = linha[0]
             con.execute("DELETE FROM contas WHERE acao_id=?", (id_,))
             for conta, hc in zip(contas, hashes):
-                con.execute("INSERT INTO contas (acao_id, grupo, report, espaco, hash_conta, letra) VALUES (?,?,?,?,?,?)",
-                            (id_, grupo, r, esp, hc, str((letras or {}).get(conta, ""))))
+                con.execute("INSERT INTO contas (acao_id, grupo, report, espaco, hash_conta, letra, origem) "
+                            "VALUES (?,?,?,?,?,?,?)", (id_, grupo, r, esp, hc, str((letras or {}).get(conta, "")), origem))
             return Reserva(True, "reservada", id_, token, agora)
 
         def trabalho(con):
@@ -266,6 +278,8 @@ class RegistroAcoes:
         """Grava "feito" ou "falhou". Vale só para quem tem a reserva; se virou "incerto" no meio, o resultado real é gravado."""
         if not reserva.ok:
             raise ValueError("só quem reservou conclui")
+        if reserva.repetida:
+            return                          # já estava "feito" e continua, com ou sem sucesso na repetição
         estado = "feito" if ok else "falhou"
 
         def trabalho(con):
@@ -281,8 +295,10 @@ class RegistroAcoes:
         if not reserva.ok:
             raise ValueError("só quem reservou marca")
 
+        estados = "('feito')" if reserva.repetida else "('em_andamento')"
+
         def trabalho(con):
-            con.execute("UPDATE acoes SET estado='incerto' WHERE id=? AND token=? AND estado='em_andamento'",
+            con.execute("UPDATE acoes SET estado='incerto' WHERE id=? AND token=? AND estado IN " + estados,
                         (reserva.id, reserva.token))
 
         self._executar(trabalho)
@@ -309,6 +325,31 @@ class RegistroAcoes:
             raise
         self.concluir(reserva, True)
         return True, reserva, resultado
+
+    # -- quem aplica cada tipo (fonte única entre o Clássico instalado e o app novo) ------------------
+    def dono(self, tipo: str) -> str:
+        """"novo" só se foi gravado assim aqui; sem registro do tipo, "classico"."""
+        def trabalho(con):
+            linha = con.execute("SELECT valor FROM meta WHERE chave=?", ("dono:" + str(tipo),)).fetchone()
+            return "novo" if linha and linha[0] == "novo" else "classico"
+
+        return self._executar(trabalho)
+
+    def definir_dono(self, tipo: str, dono: str) -> None:
+        """Virar a chave (só depois do roteiro manual e da ordem do Celso). Nenhuma tela chama isto."""
+        if dono not in ("novo", "classico"):
+            raise ValueError("dono inválido")
+        self._executar(lambda con: con.execute("INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)",
+                                               ("dono:" + str(tipo), dono)))
+
+    def incertas_do_report(self, report) -> List[Tuple[int, str]]:
+        """(id, tipo) das ações "incertas" de um report, para o staff resolver depois de conferir no site."""
+        def trabalho(con):
+            self._marcar_incertos(con)
+            return list(con.execute("SELECT id, tipo FROM acoes WHERE estado='incerto' AND report=? ORDER BY id",
+                                    (str(report),)))
+
+        return self._executar(trabalho)
 
     def estado_de(self, tipo, report, steams, chave_alternativa=None) -> Optional[str]:
         t, r, s = _chave(tipo, report, steams, chave_alternativa)
