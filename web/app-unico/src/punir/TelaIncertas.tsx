@@ -8,7 +8,7 @@ import { RespostaEstranha, mensagemErro, useLeituraDaChave } from "../reports/da
 
 // os tipos de toxigarga_core/acoes/donos.py. Tipo novo lá precisa entrar aqui: senão a tela recusa a lista.
 const TIPOS: Record<string, string> = {
-  "toxi.punir": "Punir (Toxi)", "toxi.devolver_rp": "Devolver RP", "garga.punir": "Punir (Garga)", "smurf.punir": "Punir (Smurf)",
+  "toxi.punir": "Punir (Toxi)", "toxi.resultado": "Resultado do report", "toxi.devolver_rp": "Devolver RP", "garga.punir": "Punir (Garga)", "smurf.punir": "Punir (Smurf)",
 };
 
 type Pendente = { id: number; tipo: string; numero: string; letras: string[]; desde: string };

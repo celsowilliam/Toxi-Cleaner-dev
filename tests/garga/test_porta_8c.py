@@ -425,3 +425,17 @@ def test_mensagem_ja_enviada_nao_grava_a_observacao_fora_da_porta(monkeypatch):
     with pytest.raises(core.PortaParou):
         _rodar(monkeypatch, motor, site)
     assert site.gravou == []
+
+
+def test_mensagens_da_porta_nunca_levam_id_do_jogador():
+    """Regra E: o texto do PortaParou vai para o log."""
+    import ast
+    import inspect
+    from modulos.garga import core
+    textos = [no for no in ast.walk(ast.parse(inspect.getsource(core)))
+              if isinstance(no, ast.Raise) and isinstance(no.exc, ast.Call)
+              and getattr(no.exc.func, "id", "") == "PortaParou"]
+    usados = {n.id for t in textos for v in ast.walk(t.exc) if isinstance(v, ast.FormattedValue)
+              for n in ast.walk(v.value) if isinstance(n, ast.Name)}
+    assert textos and usados <= {"quem", "type", "e"}
+    assert 'quem = "report" if alvo is None else "jogador"' in inspect.getsource(core)

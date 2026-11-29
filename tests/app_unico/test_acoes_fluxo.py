@@ -986,3 +986,8 @@ def test_ninguem_no_app_importa_o_caminho_real():
     assert achados == []
     codigo = "import sys, app_unico.__main__ as m; m.montar(8779); assert 'app_unico.caminho_novo' not in sys.modules"
     assert subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, timeout=120).returncode == 0
+
+
+def test_a_tela_de_incertas_conhece_todos_os_tipos_do_registro():
+    tela = open(os.path.join(RAIZ, "web", "app-unico", "src", "punir", "TelaIncertas.tsx"), encoding="utf-8").read()
+    assert [t for t in donos.DONOS if f'"{t}":' not in tela] == []

@@ -2071,7 +2071,7 @@ class GargaEnforcer(threading.Thread):
             if feito != ["clicar", "assentar"]:
                 raise RuntimeError("a porta voltou sem clicar e depois assentar")
         except Exception as e:
-            quem = "report" if alvo is None else alvo
+            quem = "report" if alvo is None else "jogador"          # sem ID: a mensagem vai para o log (regra E)
             raise PortaParou(f"Gravação parada ({quem}, {type(e).__name__}). Nada mais será clicado: "
                              "confira no site.") from e
 
@@ -2127,7 +2127,7 @@ class GargaEnforcer(threading.Thread):
         """Abre a mensagem pelo botão de envelope da página do jogador e envia o alerta."""
         caminho = self._mensagens_enviadas.get(alvo)
         if self.porta is not None and caminho is not None:
-            raise PortaParou(f"Gravação parada ({alvo}): a mensagem já tinha sido enviada. Confira no site.")
+            raise PortaParou("Gravação parada (jogador): a mensagem já tinha sido enviada. Confira no site.")
         if caminho is None:     # se o passo for refeito depois do relogin, a mensagem não é enviada de novo
             self._ir_para(pagina, f"{GC_BASE}/player/{alvo}")
             envelope = pagina.locator("a:has(i.fa-envelope)").first
