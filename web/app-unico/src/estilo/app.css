@@ -369,3 +369,10 @@ kbd {
 .semana-copia textarea { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: var(--e2); font: inherit; }
 .resumo { display: flex; flex-direction: column; gap: var(--e3); font-size: var(--t-tabela); border-top: 1px solid var(--borda); padding-top: var(--e3); max-height: 420px; overflow-y: auto; }
 .resumo h4 { margin: 0 0 var(--e1); font-size: var(--t-tabela); }
+
+/* ------------------------------------------------------------------ Reports > Caso aberto */
+.caso-decidir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e3); border: 0; margin: 0; padding: 0; font-size: var(--t-tabela); }
+.caso-decidir label { display: inline-flex; align-items: center; gap: var(--e2); color: var(--txt-2); }
+.caso-decidir input[type="checkbox"] { accent-color: var(--acento); width: 15px; height: 15px; margin: 0; }
+.caso-decidir select { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; }
+.caso-real { border-top: 1px solid var(--borda); padding-top: var(--e3); }

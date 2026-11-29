@@ -65,6 +65,10 @@ Corpo: `preparar` `{tipo, caso, decisao, letras}`; `confirmar` os mesmos mais `c
 - o sal do registro não é recriado com ações gravadas (falha fechada, `registro_indisponivel`);
 - seções de leitura já importam `modulos.garga.core` (Scanner) e `painel_smurf.servidor` (Smurf); o teste estático proíbe os executores nos imports diretos, não nos indiretos.
 
+## Passo 8b: Caso aberto, só leitura e simulação
+
+Reports > Caso aberto (`secoes/caso_aberto/`, formato das respostas no `LEIAME.md` de lá). `ROTAS_AGIR` vazio: a "simulação" só calcula o que aconteceria, sem token, registro, fluxo do 8a, navegador, GC ou EMAC. Caso aberto = report salvo em "Revisão manual" (**escolha provisória**: a Análise roda ao vivo na GC e não deixa casos em andamento salvos). A tela recusa resposta fora do formato: mudou `modulos/toxi/decisao.py` ou a seção, muda `web/app-unico/src/reports/casoAberto.ts` junto. Rodando do worktree, os dados lidos são os do worktree, não os da pasta `ToxiBot`.
+
 ## Segurança (resumo; o texto completo é `REGRAS_SEGURANCA_APP.md`)
 
 - Host exato `127.0.0.1:<porta>` (421); Origin exato nos POST (403); só JSON até 64 KB (415, 411, 413); sem CORS (OPTIONS 405); CSP `'self'` e `no-store`.

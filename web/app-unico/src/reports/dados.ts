@@ -90,14 +90,15 @@ export type Leitura<T> = { carregando: boolean; dados?: T; erro?: string };
 
 /** Leitura amarrada à chave: o que foi lido para outra chave (outra semana, ou antes do "Atualizar") nunca é devolvido,
  *  nem no primeiro desenho depois da troca; resposta atrasada é descartada. `chave` null = ainda não há o que ler. */
-export function useLeituraDaChave<T>(ler: () => Promise<T>, chave: string | null): Leitura<T> {
+export function useLeituraDaChave<T>(ler: () => Promise<T>, chave: string | null,
+                                     traduzir: (e: unknown) => string = mensagemErro): Leitura<T> {
   const [estado, setEstado] = useState<{ chave: string; dados?: T; erro?: string } | null>(null);
   useEffect(() => {
     if (chave === null) return;
     let vale = true;
     setEstado(null);
     ler().then((dados) => { if (vale) setEstado({ chave, dados }); },
-               (e) => { if (vale) setEstado({ chave, erro: mensagemErro(e) }); });
+               (e) => { if (vale) setEstado({ chave, erro: traduzir(e) }); });
     return () => { vale = false; };
   }, [chave]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!estado || estado.chave !== chave) return { carregando: true };

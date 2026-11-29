@@ -1,0 +1,366 @@
+/// <reference types="vite/client" />
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "../App";
+import { ErroApi, SemSessao, criarCliente, type ClienteApi } from "../api";
+import { ClienteContexto } from "../contexto";
+import { TELAS } from "../Pagina";
+import { DECISOES } from "../reports/casoAberto";
+import TelaCasoAberto from "../reports/TelaCasoAberto";
+
+// Servidor falso no formato do LEIAME de app_unico/secoes/caso_aberto. Só dados inventados.
+type P = Record<string, unknown>;
+type Rotas = Record<string, (p: P) => unknown>;
+
+const ID1 = "c_" + "a".repeat(22);
+const ID2 = "c_" + "b".repeat(22);
+const ID3 = "c_" + "c".repeat(22);
+const c1 = { caso: ID1, numero: "9100001", estado: "ok", letras: ["A", "B"] };
+const c2 = { caso: ID2, numero: "9100002", estado: "ok", letras: ["A", "B", "C"] };
+const c3 = { caso: ID3, numero: "9100003", estado: "nao_consegui_ler", letras: [] as string[] };
+const todos = [c1, c2, c3];
+const quem = "Quem decide é o staff.";
+const opcoes = DECISOES.map(([valor, texto]) => ({ valor, texto }));
+const detalhe = (p: P, extra: P = {}) => ({ ...todos.find((c) => c.caso === p.caso)!, decisoes: opcoes, quem_decide: quem, ...extra });
+
+const item = (letra: string, valor: string) => {
+  const rotulo = DECISOES.find(([v]) => v === valor)![1];
+  const sem = valor === "sem_decisao", nada = valor === "nada";
+  return {
+    letra, decidir: rotulo, punir: sem ? "não aplica nada (ainda sem decisão)" : nada ? "não pune" : `aplicaria ${rotulo}`,
+    devolver_rp: sem ? "Sem decisão" : nada ? "Reportado" : "Punido", recebe_devolucao: nada,
+  };
+};
+const simulada = (p: P, extra: P = {}) => {
+  const c = todos.find((x) => x.caso === p.caso)!;
+  const valor = p.decisao as string;
+  return {
+    caso: c.caso, numero: c.numero, executada: false, decisao: DECISOES.find(([v]) => v === valor)![1],
+    itens: (p.letras as string[]).map((l) => item(l, valor)), aviso: "Simulação: nada foi punido.", quem_decide: quem, ...extra,
+  };
+};
+const normais: Rotas = { casos: () => ({ casos: todos }), caso: (p) => detalhe(p), simular: (p) => simulada(p) };
+
+function falso(rotas: Rotas = {}) {
+  const r = { ...normais, ...rotas };
+  const chamadas: [string, P][] = [];
+  const agir = vi.fn(async () => { throw new Error("nada de ação"); });
+  const cliente: ClienteApi = {
+    abrirSessao: async () => true, temSessao: () => true, sair: () => {},
+    ler: vi.fn(async (rota: string, params: P = {}) => {
+      chamadas.push([rota, params]);
+      const f = r[rota.replace("/api/caso_aberto/", "")];
+      if (!f) throw new ErroApi(404, "nao_encontrado");
+      return f(params);
+    }) as ClienteApi["ler"],
+    agir: agir as unknown as ClienteApi["agir"],
+  };
+  return { cliente, chamadas, agir, rotas: () => chamadas.map(([n]) => n) };
+}
+
+const abrirTela = (c: ClienteApi) => render(<ClienteContexto.Provider value={c}><TelaCasoAberto /></ClienteContexto.Provider>);
+const erro = (status: number, codigo: string) => () => { throw new ErroApi(status, codigo); };
+const escolher = async (numero = "9100001") => fireEvent.click(await screen.findByRole("option", { name: new RegExp(numero) }));
+const botaoDecidir = () => screen.getByRole("button", { name: "Decidir (simular)" }) as HTMLButtonElement;
+const letra = (l: string) => screen.getByRole("checkbox", { name: `Jogador ${l}` }) as HTMLInputElement;
+const decisao = () => screen.getByRole("combobox", { name: "Decisão" }) as HTMLSelectElement;
+async function simularNoCaso(valor = "alerta", letras = ["A"]) {
+  await screen.findByRole("combobox", { name: "Decisão" });
+  letras.forEach((l) => fireEvent.click(letra(l)));
+  fireEvent.change(decisao(), { target: { value: valor } });
+  fireEvent.click(botaoDecidir());
+}
+
+beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("Caso aberto: só lê e simula", () => {
+  it("está no menu em Reports > Caso aberto", () => {
+    expect(TELAS["reports/caso"]).toBe(TelaCasoAberto);
+  });
+
+  it("abrir lê só a lista e escolher um caso lê só o detalhe", async () => {
+    const f = falso();
+    abrirTela(f.cliente);
+    await screen.findByRole("option", { name: /9100001/ });
+    expect(f.chamadas).toEqual([["/api/caso_aberto/casos", {}]]);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await escolher();
+    await screen.findByRole("combobox", { name: "Decisão" });
+    expect(f.chamadas.slice(1)).toEqual([["/api/caso_aberto/caso", { caso: ID1 }]]);
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl+K leva à tela e só lê a lista", async () => {
+    const f = falso();
+    render(<App cliente={f.cliente} />);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const campo = screen.getByRole("textbox", { name: "Ir para uma tela" });
+    fireEvent.change(campo, { target: { value: "caso aberto" } });
+    expect(f.chamadas).toEqual([]);
+    fireEvent.keyDown(campo, { key: "Enter" });
+    await screen.findByRole("option", { name: /9100001/ });
+    expect(window.location.hash).toBe("#/reports/caso");
+    expect(f.rotas()).toEqual(["/api/caso_aberto/casos"]);
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("Decidir chama só simular, com id opaco, decisão e letras, e diz que é simulação", async () => {
+    const f = falso();
+    abrirTela(f.cliente);
+    await escolher();
+    await simularNoCaso("alerta", ["B", "A"]);
+    const regiao = await screen.findByRole("region", { name: "Simulação" });
+    expect(f.chamadas.slice(2)).toEqual([["/api/caso_aberto/simular", { caso: ID1, decisao: "alerta", letras: ["A", "B"] }]]);
+    expect(f.agir).not.toHaveBeenCalled();
+    expect(within(regiao).getByText("Simulação: nada foi gravado.")).toBeTruthy();
+    expect(within(regiao).getAllByText("aplicaria Alerta")).toHaveLength(2);
+    expect(within(regiao).getAllByText("Punido: não recebe")).toHaveLength(2);
+    expect(screen.getByText(/O real reconfere.*"ANALISANDO REPORT ID 9100001" antes de agir/)).toBeTruthy();
+    expect(screen.getByText(quem)).toBeTruthy();
+  });
+
+  it("com o cliente real, nenhum pedido vai a /api/acao nem para fora da seção", async () => {
+    const urls: string[] = [];
+    const rede = vi.fn(async (url: RequestInfo | URL, op?: RequestInit) => {
+      urls.push(String(url));
+      const nome = String(url).split("/").pop()!;
+      return new Response(JSON.stringify(normais[nome](JSON.parse(String(op!.body)))), { headers: { "Content-Type": "application/json" } });
+    });
+    const guarda = { getItem: () => "sessao-falsa", setItem: vi.fn(), removeItem: vi.fn() };
+    abrirTela(criarCliente({ fetch: rede as unknown as typeof fetch, armazenamento: guarda }));
+    await escolher();
+    await simularNoCaso();
+    await screen.findByRole("region", { name: "Simulação" });
+    expect(urls).toEqual(["/api/caso_aberto/casos", "/api/caso_aberto/caso", "/api/caso_aberto/simular"]);
+    expect(guarda.setItem).not.toHaveBeenCalled();
+  });
+
+  it("Punir e Devolver RP estão desligados, com o aviso do Clássico, e clicar não pede nada", async () => {
+    const f = falso();
+    abrirTela(f.cliente);
+    for (const numero of ["9100001", "9100003"]) {
+      await escolher(numero);
+      const punir = (await screen.findByRole("button", { name: "Punir" })) as HTMLButtonElement;
+      const rp = screen.getByRole("button", { name: "Devolver RP" }) as HTMLButtonElement;
+      expect(punir.disabled && rp.disabled).toBe(true);
+      expect(screen.getByText(/Use o Clássico/)).toBeTruthy();
+      const antes = f.chamadas.length;
+      fireEvent.click(punir); fireEvent.click(rp);
+      expect(f.chamadas).toHaveLength(antes);
+    }
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("nada vem escolhido e Decidir só liga com letra e decisão", async () => {
+    const f = falso();
+    abrirTela(f.cliente);
+    await escolher();
+    await screen.findByRole("combobox", { name: "Decisão" });
+    expect(decisao().value).toBe("");
+    expect(letra("A").checked || letra("B").checked).toBe(false);
+    expect(botaoDecidir().disabled).toBe(true);
+    fireEvent.click(letra("A"));
+    expect(botaoDecidir().disabled).toBe(true);
+    fireEvent.click(letra("A"));
+    fireEvent.change(decisao(), { target: { value: "ban" } });
+    expect(botaoDecidir().disabled).toBe(true);
+    expect(f.rotas()).not.toContain("/api/caso_aberto/simular");
+  });
+
+  it("um clique repetido durante a simulação não pede duas vezes", async () => {
+    const f = falso({ simular: () => new Promise(() => {}) });
+    abrirTela(f.cliente);
+    await escolher();
+    await simularNoCaso();
+    fireEvent.click(botaoDecidir());
+    expect(f.rotas().filter((r) => r.endsWith("simular"))).toHaveLength(1);
+  });
+
+  it("Sem decisão não sugere punição nem devolução", async () => {
+    abrirTela(falso().cliente);
+    await escolher();
+    await simularNoCaso("sem_decisao");
+    const regiao = await screen.findByRole("region", { name: "Simulação" });
+    expect(within(regiao).getByText("Sem decisão: sem sugestão")).toBeTruthy();
+    expect(within(regiao).getByText("não aplica nada (ainda sem decisão)")).toBeTruthy();
+    expect(regiao.textContent).not.toMatch(/aplicaria|receberia|Reportado|Punido/);
+  });
+
+  it("Nada: Reportado receberia a devolução", async () => {
+    abrirTela(falso().cliente);
+    await escolher();
+    await simularNoCaso("nada");
+    expect(await screen.findByText("Reportado: receberia a devolução")).toBeTruthy();
+  });
+
+  it("caso que não foi lido diz isso na lista e no detalhe, sem formulário", async () => {
+    abrirTela(falso().cliente);
+    const opcao = await screen.findByRole("option", { name: /9100003/ });
+    expect(opcao.textContent).toContain("Não consegui ler os jogadores");
+    fireEvent.click(opcao);
+    expect(await screen.findByText(/Não consegui ler os jogadores deste caso/)).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decidir (simular)" })).toBeNull();
+  });
+
+  it.each([
+    [erro(503, "dados_ilegiveis"), /Não consegui ler o histórico/],
+    [erro(503, "config_indisponivel"), /Não consegui ler a configuração/],
+    [erro(500, "erro_interno"), /Erro de leitura/],
+    [() => { throw new SemSessao(); }, /A sessão terminou/],
+    [() => { throw new TypeError("rede"); }, /Não consegui falar com o app/],
+  ])("erro na lista é erro, nunca lista vazia", async (casos, frase) => {
+    abrirTela(falso({ casos }).cliente);
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(screen.queryByText("Nenhum caso em revisão manual.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Atualizar" })).toBeTruthy();
+  });
+
+  it("lista vazia de verdade diz que não há caso", async () => {
+    abrirTela(falso({ casos: () => ({ casos: [] }) }).cliente);
+    expect(await screen.findByText("Nenhum caso em revisão manual.")).toBeTruthy();
+  });
+
+  it.each([
+    ["sem a lista", {}],
+    ["lista que não é lista", { casos: null }],
+    ["campo a mais na resposta", { casos: [c1], extra: 1 }],
+    ["nick junto do caso", { casos: [{ ...c1, nick: "Jogador Falso" }] }],
+    ["número que não é número", { casos: [{ ...c1, numero: "Jogador Falso" }] }],
+    ["id que não é opaco", { casos: [{ ...c1, caso: "9100001" }] }],
+    ["letra que é um nome", { casos: [{ ...c1, letras: ["Jogador Falso"] }] }],
+    ["ok sem letras", { casos: [{ ...c1, letras: [] }] }],
+    ["não lido com letras", { casos: [{ ...c3, letras: ["A"] }] }],
+    ["sete letras", { casos: [{ ...c1, letras: [..."ABCDEFG"] }] }],
+    ["estado desconhecido", { casos: [{ ...c1, estado: "talvez" }] }],
+    ["caso repetido", { casos: [c1, c1] }],
+  ])("lista inesperada é erro: %s", async (_nome, resposta) => {
+    abrirTela(falso({ casos: () => resposta }).cliente);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(document.body.textContent).not.toContain("Jogador Falso");
+  });
+
+  it.each([
+    ["outro caso", { caso: ID2 }],
+    ["outro número", { numero: "9100002" }],
+    ["letras diferentes das da lista", { letras: ["A", "B", "C"] }],
+    ["estado diferente", { estado: "nao_consegui_ler", letras: [] }],
+    ["nick junto", { nick: "Jogador Falso" }],
+    ["sugestão de IA", { sugestao: "ban" }],
+    ["outra frase de quem decide", { quem_decide: "A IA sugere ban." }],
+    ["rótulo de decisão trocado", { decisoes: [{ valor: "nada", texto: "IA sugere" }, ...opcoes.slice(1)] }],
+    ["decisão a menos", { decisoes: opcoes.slice(0, -1) }],
+  ])("detalhe inesperado é erro e não deixa simular: %s", async (_nome, extra) => {
+    abrirTela(falso({ caso: (p) => detalhe(p, extra) }).cliente);
+    await escolher();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Jogador Falso|IA sugere/);
+  });
+
+  it.each([
+    ["diz que executou", { executada: true }],
+    ["sem dizer se executou", { executada: undefined }],
+    ["outro caso", { caso: ID2 }],
+    ["outro número", { numero: "9100002" }],
+    ["outra decisão", { decisao: "Ban" }],
+    ["outra letra", { itens: [item("B", "alerta")] }],
+    ["letra a mais", { itens: [item("A", "alerta"), item("B", "alerta")] }],
+    ["sem itens", { itens: [] }],
+    ["punição de outra decisão", { itens: [{ ...item("A", "alerta"), punir: "aplicaria Ban" }] }],
+    ["devolução para quem foi punido", { itens: [{ ...item("A", "alerta"), recebe_devolucao: true }] }],
+    ["papel trocado", { itens: [{ ...item("A", "alerta"), devolver_rp: "Reportado" }] }],
+    ["nick no item", { itens: [{ ...item("A", "alerta"), nick: "Jogador Falso" }] }],
+    ["campo a mais", { alvo: "Jogador Falso" }],
+    ["outra frase de quem decide", { quem_decide: "A IA decide." }],
+  ])("simulação inesperada é erro, sem resultado: %s", async (_nome, extra) => {
+    abrirTela(falso({ simular: (p) => simulada(p, extra) }).cliente);
+    await escolher();
+    await simularNoCaso();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    expect(screen.queryByRole("region", { name: "Simulação" })).toBeNull();
+    expect(document.body.textContent).not.toContain("Jogador Falso");
+  });
+
+  it.each([
+    [erro(404, "caso_nao_encontrado"), /saiu da revisão ou o app foi reaberto/],
+    [erro(409, "caso_nao_consegui_ler"), /não dá para simular/],
+    [erro(400, "letra_invalida"), /não tem uma das letras/],
+  ])("erro na simulação aparece, sem resultado", async (simular, frase) => {
+    abrirTela(falso({ simular }).cliente);
+    await escolher();
+    await simularNoCaso();
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(screen.queryByRole("region", { name: "Simulação" })).toBeNull();
+  });
+
+  it("mudar a decisão ou as letras apaga a simulação anterior", async () => {
+    abrirTela(falso().cliente);
+    await escolher();
+    await simularNoCaso();
+    await screen.findByRole("region", { name: "Simulação" });
+    fireEvent.change(decisao(), { target: { value: "ban" } });
+    expect(screen.queryByRole("region", { name: "Simulação" })).toBeNull();
+    fireEvent.click(botaoDecidir());
+    await screen.findByRole("region", { name: "Simulação" });
+    fireEvent.click(letra("B"));
+    expect(screen.queryByRole("region", { name: "Simulação" })).toBeNull();
+  });
+
+  it("resposta atrasada de uma escolha antiga é descartada", async () => {
+    let soltar = () => {};
+    const f = falso({ simular: (p) => new Promise((ok) => { soltar = () => ok(simulada(p)); }) });
+    abrirTela(f.cliente);
+    await escolher();
+    await simularNoCaso("ban");
+    fireEvent.change(decisao(), { target: { value: "nada" } });
+    soltar();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("region", { name: "Simulação" })).toBeNull();
+    expect(screen.queryByText("aplicaria Ban")).toBeNull();
+  });
+
+  it("trocar de caso zera decisão, letras e simulação", async () => {
+    abrirTela(falso().cliente);
+    await escolher();
+    await simularNoCaso();
+    await screen.findByRole("region", { name: "Simulação" });
+    await escolher("9100002");
+    await screen.findByRole("checkbox", { name: "Jogador C" });
+    expect(screen.queryByRole("region", { name: "Simulação" })).toBeNull();
+    expect(decisao().value).toBe("");
+    expect(letra("A").checked).toBe(false);
+  });
+
+  it("Atualizar lê de novo e fecha o caso aberto", async () => {
+    const f = falso();
+    abrirTela(f.cliente);
+    await escolher();
+    await screen.findByRole("combobox", { name: "Decisão" });
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await screen.findByText("Escolha um caso.");
+    expect(f.rotas().filter((r) => r.endsWith("/casos"))).toHaveLength(2);
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("nada de caso vai para o localStorage", async () => {
+    const grava = vi.spyOn(Storage.prototype, "setItem");
+    abrirTela(falso().cliente);
+    await escolher();
+    await simularNoCaso();
+    await waitFor(() => expect(screen.getByRole("region", { name: "Simulação" })).toBeTruthy());
+    expect(grava).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("o código da tela não tem ação, HTML cru, eval, armazenamento nem endereço de fora", () => {
+    const fontes = import.meta.glob(["../reports/casoAberto.ts", "../reports/TelaCasoAberto.tsx"],
+      { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    expect(Object.keys(fontes)).toHaveLength(2);
+    for (const texto of Object.values(fontes)) {
+      expect(texto).not.toMatch(/\.agir\b|\/api\/acao|innerHTML|dangerouslySetInnerHTML|\beval\(|new Function|localStorage|sessionStorage|indexedDB|https?:\/\/|\bfetch\(/i);
+    }
+  });
+});

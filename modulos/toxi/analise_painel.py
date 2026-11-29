@@ -18,12 +18,12 @@ from app.tema import (ACCENT_BG, BG_HOVER_CAMPO, BTN_OFF_BG, BTN_OFF_FG, COLOR_A
                       SUCCESS_BG, WARN_BG)
 from modulos.toxi import analise_report as ar
 from modulos.toxi import antecedentes as ant
+from modulos.toxi.decisao import ACOES, acao_de as _acao_de, papel_no_devolver  # regra pura (re-exportada aqui)
 from modulos.toxi.toxi_flet import (
     BG_BASE, BG_CARD, BG_INPUT, BORDER_COLOR, BORDER_HOVER, COLOR_DANGER, COLOR_SUCCESS, COLOR_WARN, TEXT_MAIN,
     TEXT_MUTED,
 )
 
-ACOES = [("nada", "Nada"), ("alerta", "Alerta"), ("1", "C1"), ("2", "C2"), ("3", "C3"), ("4", "C4"), ("5", "C5"), ("ban", "Ban")]
 OPCOES_RESULTADO = ["Inválido", "Insuficiente", "Alerta", "Cartão 1", "Cartão 2", "Cartão 3", "Banido"]
 # Report concluído sem punir ninguém: o resultado gravado na GC (mesmo texto do dropdown "Resultado da análise")
 RESULTADOS_SEM_PUNICAO = ("Inválido", "Insuficiente")
@@ -36,20 +36,6 @@ PROVA_NOVA = "nova"
 # resultado/comentário, checklist), que continua no código sem alteração. Os testes do painel completo o pedem
 # com `simplificado=False` (o padrão de `construir_painel`).
 ANALISE_SIMPLIFICADA = True
-
-
-def _acao_de(valor):
-    return int(valor) if str(valor).isdigit() else valor
-
-
-def papel_no_devolver(acao):
-    """Papel do jogador no Devolver RP, pela decisão da Análise. Sem decisão ainda: não recebe devolução sugerida
-    (pode virar punido depois). 'nada': Reportado, recebe a devolução. Alerta, cartão ou ban: Punido, nunca recebe."""
-    if acao is None:
-        return "Sem decisão"
-    if acao == "nada":
-        return "Reportado"
-    return "Punido"
 
 
 def _selo_acao(acao):
