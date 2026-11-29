@@ -1,4 +1,4 @@
-# Passo 8c: a `porta` do `GargaEnforcer` (nada ligado)
+# Passo 8c: a `porta` do `GargaEnforcer` (usada pelo app novo em `toxi.punir`)
 
 `GargaEnforcer(..., porta=None)`. Sem porta, o comportamento é o de antes. Com porta, só os modos Toxicidade, Alerta e
 Resultado do report (os outros: `ValueError` na criação).

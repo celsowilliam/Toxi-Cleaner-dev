@@ -74,7 +74,7 @@ def test_nucleo_estado_pela_api(app, pedir, tokens):
     reg = carregar_secoes()
     app.registro.adicionar("n", ler={"estado": reg.buscar("nucleo", "estado")[1]})
     r = pedir("POST", "/api/n/estado", {}, token=sess)
-    assert r.status == 200 and r.json()["acoes_reais_ligadas"] is False and r.json()["versao"]
+    assert r.status == 200 and r.json()["acoes_reais_ligadas"] is True and r.json()["versao"]
 
 
 # ----------------------------------------------------------------------------------- estáticos

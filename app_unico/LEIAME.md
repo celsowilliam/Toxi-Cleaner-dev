@@ -44,15 +44,15 @@ Regras do contrato:
 4. **Reaproveite os módulos atuais por import** (`modulos/garga/painel_smurf/*`, `toxigarga_core/*`...). Não reescreva regra de negócio nem trava de alvo.
 5. **Leitura só lê**: nada que clique, grave, puna, alerte ou marque. O que muda estado é `ROTAS_AGIR`.
 6. **ROTAS_AGIR (passo 8)**: exigem token `acao` (uso único, 120 s, preso ao pedido) e passam por `toxigarga_core/acoes/registro.py` (reserva antes de agir, `NadaAplicado` só quando nada foi aplicado). Até lá o servidor responde **501 `acao_real_desligada`** e **não chama a função**. Não coloque ação real em `ROTAS_LER`.
-7. **Rotas reservadas do servidor**: `/api/sessao`, `/api/acao/preparar` (token `ler`) e `/api/acao/confirmar` (token `acao`), ambas 501 por enquanto. Não use a seção `acao`.
+7. **Rotas reservadas do servidor**: `/api/sessao`, `/api/acao/preparar` (token `ler`) e `/api/acao/confirmar` (token `acao`): só `toxi.punir`, em PC com a chave (passo 8c); o resto é 501. Não use a seção `acao`.
 8. **Seção que não importa** não derruba o app: fica em `Registro.falhas` e o log guarda só o nome da seção e o tipo do erro. Rotas duplicadas ou nomes inválidos também recusam a seção inteira.
 9. **Arquivos grandes** (áudio, demo): não devolva bytes por JSON. Registre no `IndiceArquivos` (`app_unico/arquivos.py`: `registrar(caminho, caso, mime)`, o caminho tem de estar dentro da pasta de arquivos do app) e devolva o **ID opaco**; o front pede `GET /arquivo/<id>?t=<token arquivo>` (token do escopo `arquivo`, preso ao caso, 10 min, emitido por `Tokens.emitir_arquivo(caso)`). Tipos permitidos: `audio/*`, `video/mp4|webm`, `application/octet-stream`; nunca HTML/SVG/JS.
 10. **Logs**: use `logging.getLogger("app_unico.<secao>")`. O filtro apaga Steam64, e-mail, IP, UUID e token, mas **não escreva** ID de jogador, Steam, nick, voz, IP, e-mail, HWID, nome de PC, token, cookie nem chave: pode número do caso, tipo do erro e código curto (regra E).
 11. **Testes**: chame a função direto (`pares({...})`) e, se quiser, registre em `Registro().adicionar("smurf", ler=ROTAS_LER)` e fale com o servidor de teste (`tests/app_unico/conftest.py` tem `app`, `pedir`, `sessao`).
 
-## Passo 8a: preparar e confirmar (`acoes_fluxo.py`), TUDO DESLIGADO
+## Passo 8a: preparar e confirmar (`acoes_fluxo.py`)
 
-Três portas fechadas: `config.ACOES_REAIS_LIGADAS = False`, todo tipo é do Clássico em `toxigarga_core/acoes/donos.py` e o app sobe sem fluxo (nenhum `Caminho` registrado; só os testes registram, com executor falso). As rotas respondem 501.
+Três portas: `config.ACOES_REAIS_LIGADAS`, o dono do tipo (`toxigarga_core/acoes/donos.py` + `registro.db` do PC) e um `Caminho` registrado. Desde o 8c só `toxi.punir` passa (ver abaixo); resolver ação incerta pelo app segue desligado.
 
 Corpo: `preparar` `{tipo, caso, decisao, letras}`; `confirmar` os mesmos mais `confirmacao`. `caso` é opaco (`c_...`), criado pelo Python; letras A a F; campo a mais é 400. Códigos: 400 entrada; 403 `pedido_diferente`; 401 `pedido_vencido`; 409 `aguarde_15s`, `outra_acao_em_andamento`, `sem_report`, `conta_sem_identificador`, `nao_esta_incerta`, `sem_ficha`, `ficha_mudou`, `ficha_velha`, `conta_punida_ha_pouco`, `alvo_nao_conferido`, `nada_aplicado`; 502 `resultado_incerto`; 503 `registro_indisponivel`. Já registrada: 200 `{executada: false, estado, hora}`.
 
@@ -74,12 +74,16 @@ Corpo: `preparar` `{tipo, caso, decisao, letras}`; `confirmar` os mesmos mais `c
 - o sal do registro não é recriado com ações gravadas (falha fechada, `registro_indisponivel`);
 - seções de leitura já importam `modulos.garga.core` (Scanner) e `painel_smurf.servidor` (Smurf); o teste estático proíbe os executores nos imports diretos, não nos indiretos.
 
-## Passo 8c: caminho real de `toxi.punir`, DESLIGADO
+## Passo 8c: caminho real de `toxi.punir`, LIGADO por PC (29/11/2026)
 
-- Contrato da tela em `CONTRATO_8C.md`; porta do motor em `modulos/garga/PORTA_8C.md`; adaptador em `caminho_novo.py` (única exceção do teste de executores; outro teste garante que nada do app o importa).
-- Dono: só é "novo" com `donos.py` E `meta` do `registro.db` virados (`RegistroAcoes.definir_dono`, nenhuma tela chama).
-- Trava G3 no Clássico: commit `41ceb60` do repositório `ToxiBot` (outra branch). O `toxigarga_core/acoes` tem de ser IGUAL nos dois: mudou aqui, copiar lá. Os `modulos/` das duas branches divergiram: juntar antes de gerar executável.
-- Ligar: roteiro manual, revisão do Cyber, ordem do Celso, Clássico com a trava instalado em todos os PCs; então `config.ACOES_REAIS_LIGADAS`, `donos.py`, `definir_dono` e registrar `montar_fluxo` no `__main__`.
+- Contrato da tela em `CONTRATO_8C.md`; porta do motor em `modulos/garga/PORTA_8C.md`; adaptador em `caminho_novo.py` (única exceção do teste de executores; só o `__main__.ligar_acoes` o importa).
+- **Chave por PC**: `--toxi-punir app|classico` (atalhos `ligar_punir_no_app.bat` e `voltar_punir_ao_classico.bat` ao lado do `.exe`) grava o dono no `registro.db`. Abrir o app nunca troca. Com "app", o Clássico com a trava recusa punir pelo Toxi neste PC. `donos.PODE_SER_DO_APP` lista o que o app pode assumir; `donos.DONOS` segue "classico".
+- Trava G3 no Clássico: `41ceb60`/`bb4e3ea` do repositório `ToxiBot`. Um Clássico mais antigo IGNORA a trava e pode punir duas vezes: atualizar todos os PCs antes de ligar a chave em qualquer um deles. O `registro.db` é por PC: ele não enxerga o que outro PC fez.
+- Conta punida entra no `punicoes_aplicadas.json` (o mesmo do Clássico). O report continua em "Revisão manual" na lista salva; o registro impede repetir.
+- Ação "incerta" feita pelo app não tem botão de resolver em nenhum dos dois: conferir no site; o report fica travado.
+- No `.exe`, sem `pasta_classico.txt` válido o caminho não é ligado e `--toxi-punir app` é recusado.
+- Incerta feita pelo Clássico com a chave no app só se resolve voltando a chave (`voltar_punir_ao_classico.bat`).
+- Chave geral: `config.ACOES_REAIS_LIGADAS = False` desliga tudo no próximo build.
 
 ## Passo 8b: Caso aberto, só leitura e simulação
 

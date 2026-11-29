@@ -1,7 +1,7 @@
-"""Passo 8a: preparar e confirmar uma ação real em dois passos. NENHUM caminho real está registrado.
+"""Passo 8a: preparar e confirmar uma ação real em dois passos.
 
-Três portas precisam abrir para algo acontecer, e hoje as três estão fechadas: `config.ACOES_REAIS_LIGADAS`, o dono do tipo
-em `toxigarga_core/acoes/donos.py` e um `Caminho` registrado (só os testes registram, com executor falso).
+Três portas precisam abrir para algo acontecer: `config.ACOES_REAIS_LIGADAS`, o dono do tipo (`donos.py` e o `registro.db`
+deste PC) e um `Caminho` registrado (o app registra só `toxi.punir`; os testes usam executor falso).
 
 A tela manda tipo, caso (identificador opaco criado pelo Python), decisão e letras. O alvo é montado aqui, pelo caminho, a
 partir do caso. Ordem do confirmar: token (uso único, conferido pelo servidor) -> mesmo pedido do preparar -> texto de
@@ -207,10 +207,11 @@ class Fluxo:
         if set(corpo) - {"dados"} != set(_CAMPOS + extras):          # campo a mais (report, steam, id...) é recusado
             raise ErroDeRota(400, "campos_invalidos")
         tipo, caso, decisao, letras = (corpo[c] for c in _CAMPOS)
-        if not isinstance(tipo, str) or tipo not in self.caminhos or donos.quem_aplica(tipo) != donos.NOVO:
+        if not isinstance(tipo, str) or tipo not in self.caminhos or not (
+                donos.quem_aplica(tipo) == donos.NOVO or tipo in donos.PODE_SER_DO_APP):
             raise ErroDeRota(501, "acao_real_desligada")
         try:
-            dono = self._registro().dono(tipo)            # o dono também tem de estar virado no registro compartilhado
+            dono = self._registro().dono(tipo)            # a chave deste PC, no registro compartilhado
         except RegistroIndisponivel:
             raise ErroDeRota(503, "registro_indisponivel") from None
         if dono != donos.NOVO:

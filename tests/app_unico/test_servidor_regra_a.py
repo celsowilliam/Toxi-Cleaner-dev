@@ -219,7 +219,7 @@ def test_a5_depois_que_a_primeira_sai_a_proxima_abre():
 
 # ---------------------------------------------------------------------------------------------- A6 (só o que existe no passo 0)
 def test_a6_acao_real_e_501_e_a_funcao_da_secao_nunca_roda(app, pedir, tokens, chamadas):
-    assert config.ACOES_REAIS_LIGADAS is False
+    assert config.ACOES_REAIS_LIGADAS is True      # ligar o 8c não liga as rotas "agir" das seções
     t, _ = tokens.emitir_acao("pedido-1")
     r = pedir("POST", "/api/teste/punir", {"jogador": "A"}, token=t)
     assert r.status == 501 and r.json()["erro"] == "acao_real_desligada"

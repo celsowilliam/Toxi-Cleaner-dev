@@ -1,20 +1,36 @@
 """Passo 8c: o Caminho real de toxi.punir. Motor FALSO (chama a porta como o motor real) e página FALSA. Nada na GC."""
+import http.client
+import json
 import logging
 import os
+import socket
 from types import MappingProxyType, SimpleNamespace
 
 import pytest
 
+from app_unico import __main__ as principal
 from app_unico import acoes_fluxo as af
 from app_unico import config
-from app_unico.contrato import ErroDeRota
+from app_unico.arquivos import IndiceArquivos
+from app_unico.contrato import ErroDeRota, Registro
 from app_unico.secoes.caso_aberto import api
+from app_unico.servidor import Servidor
 from app_unico.tokens import Tokens
 from modulos.garga import core
 from app_unico import caminho_novo as cn
 from modulos.toxi import punicoes_aplicadas
-from toxigarga_core.acoes import donos
+from toxigarga_core.acoes import classico, donos
 from toxigarga_core.acoes.registro import RegistroAcoes
+
+
+
+def porta_livre_qualquer() -> int:
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    porta = s.getsockname()[1]
+    s.close()
+    return porta
+
 
 TIPO = "toxi.punir"
 REPORT = "100"
@@ -265,26 +281,12 @@ def test_log_nao_mostra_report_id_nick_nem_conta(mundo, caplog, roteiro):
         assert proibido not in texto
 
 
-# ------------------------------------------------------------------ desligado e fora do app
+# ------------------------------------------------------------------ chave do PC
 def test_registro_que_ainda_diz_classico_recusa_501(monkeypatch):
     monkeypatch.setattr(donos, "DONOS", MappingProxyType({**donos.DONOS, TIPO: donos.NOVO}))
     with pytest.raises(ErroDeRota) as e:
         cn.montar_fluxo(Tokens()).preparar(corpo("1"))
     assert e.value.codigo == "acao_real_desligada"
-
-
-def test_o_app_nao_importa_o_caminho_novo():
-    """Só o próprio módulo pode ter o nome; nenhum outro arquivo do app usa o caminho (desligado)."""
-    raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    for pasta, _, arquivos in os.walk(os.path.join(raiz, "app_unico")):
-        for nome in arquivos:
-            if nome.endswith(".py") and nome != "caminho_novo.py":
-                with open(os.path.join(pasta, nome), encoding="utf-8") as f:
-                    assert "caminho_novo" not in f.read(), nome
-
-
-def test_config_do_app_continua_desligada():
-    assert config.ACOES_REAIS_LIGADAS is False
 
 
 def test_pagina_que_muda_entre_preparar_e_confirmar_nao_executa(mundo):
@@ -403,3 +405,182 @@ def test_denunciante_nao_lido_nem_salvo_nem_na_pagina_e_divergente(mundo):
     mundo.pagina["reportante"] = ("", "")
     p = cn.montar(CASO, "1", ("A",), dados=SIM)
     assert p.divergente is True and p.resumo["letras"][-1]["bate"] is False
+
+
+# ------------------------------------------------------------------ 8c ligado: o app, a chave deste PC e o Clássico
+def _app_ligado(tmp_path):
+    servidor = Servidor(porta_livre_qualquer(), Registro(), Tokens(), IndiceArquivos(str(tmp_path)),
+                        pasta_estatico=str(tmp_path))
+    principal.ligar_acoes(servidor, servidor.tokens)
+    servidor.iniciar()
+    return servidor
+
+
+def _post(servidor, rota, dados, token):
+    c = http.client.HTTPConnection("127.0.0.1", servidor.porta, timeout=10)
+    try:
+        c.request("POST", rota, body=json.dumps(dados).encode(), headers={
+            "Host": servidor.host_exato, "Origin": servidor.origem_exata, "Content-Type": "application/json",
+            "Authorization": "Bearer " + token})
+        r = c.getresponse()
+        return r.status, json.loads(r.read())
+    finally:
+        c.close()
+
+
+def _sessao(servidor):
+    return servidor.tokens.trocar_chave(servidor.tokens.nova_abertura())[0]
+
+
+@pytest.fixture
+def pc_do_classico(mundo, monkeypatch):
+    """Como o app sai de fábrica: `DONOS` real e nada virado no registro deste PC."""
+    monkeypatch.setattr(donos, "DONOS", MappingProxyType({t: donos.CLASSICO for t in donos.DONOS}))
+    RegistroAcoes().definir_dono(TIPO, donos.CLASSICO)
+    return mundo
+
+
+def test_app_ligado_sem_a_chave_do_pc_responde_501_e_nem_le_o_site(pc_do_classico, tmp_path, monkeypatch):
+    monkeypatch.setattr(cn, "_ler_vivo", lambda numero: pytest.fail("leu o site"))
+    srv = _app_ligado(tmp_path)
+    try:
+        assert _post(srv, "/api/acao/preparar", corpo("1"), _sessao(srv)) == (501, {"erro": "acao_real_desligada"})
+        token = srv.tokens.emitir_acao("x")[0]
+        pedido = {**corpo("1"), "confirmacao": af.TEXTO_CONFIRMACAO}
+        assert _post(srv, "/api/acao/confirmar", pedido, token)[0] == 501
+    finally:
+        srv.parar()
+    assert pc_do_classico.cliques == []
+
+
+def test_app_ligado_com_a_chave_prepara_confirma_pela_rede_e_o_classico_passa_a_recusar(pc_do_classico, tmp_path):
+    assert principal.trocar_dono("app", str(tmp_path)) == 0
+    srv = _app_ligado(tmp_path)
+    try:
+        status, r = _post(srv, "/api/acao/preparar", corpo("1"), _sessao(srv))
+        assert status == 200 and pc_do_classico.cliques == []                  # preparar nunca clica
+        pedido = {**corpo("1"), "confirmacao": af.TEXTO_CONFIRMACAO}
+        assert _post(srv, "/api/acao/confirmar", pedido, r["token"]) == (200, {"executada": True, "estado": "feito"})
+        assert _post(srv, "/api/acao/confirmar", pedido, r["token"])[0] == 403
+    finally:
+        srv.parar()
+    assert pc_do_classico.cliques == ["111", "222", "report"]
+    assert set(punicoes_aplicadas.consultar(REPORT)) == {"111", "222"}
+    with pytest.raises(classico.Recusado):
+        classico.Trava(REPORT, ["111"]).reservar()
+    with pytest.raises(classico.Recusado):                                     # outro report: a punição é do app
+        classico.Trava("200", ["333"]).reservar()
+
+
+def test_montar_sem_ligar_nao_tem_acao_nem_com_a_chave_do_pc(mundo, tmp_path):
+    srv, tokens = principal.montar(porta_livre_qualquer(), str(tmp_path))
+    assert srv.fluxo is None
+
+
+def test_com_a_chave_geral_desligada_o_app_nao_registra_o_caminho(mundo, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "ACOES_REAIS_LIGADAS", False)
+    servidor = SimpleNamespace(fluxo=None)
+    principal.ligar_acoes(servidor, Tokens())
+    assert servidor.fluxo is None
+    assert principal.trocar_dono("app", str(tmp_path)) == 1
+
+
+@pytest.mark.parametrize("tipo", ["toxi.resultado", "toxi.devolver_rp", "garga.punir", "smurf.punir", af.RESOLVER])
+def test_outro_tipo_segue_501_mesmo_com_o_registro_virado(mundo, tmp_path, tipo):
+    if tipo != af.RESOLVER:
+        RegistroAcoes().definir_dono(tipo, donos.NOVO)
+    servidor = SimpleNamespace(fluxo=None)
+    principal.ligar_acoes(servidor, Tokens())
+    pedido = {"tipo": tipo, "id": 1, "decisao": "aplicada"} if tipo == af.RESOLVER else {**corpo("1"), "tipo": tipo}
+    with pytest.raises(ErroDeRota) as e:
+        servidor.fluxo.preparar(pedido)
+    assert e.value.status == 501 and mundo.motor.criados == []
+
+
+def test_a_chave_do_pc_vai_e_volta(pc_do_classico, tmp_path):
+    arquivo = tmp_path / "dono_toxi_punir.txt"
+    classico.Trava(REPORT, ["111"]).reservar().encerrar(())                    # de fábrica: o Clássico pune
+    assert principal.trocar_dono("app", str(tmp_path)) == 0 and "APP NOVO" in arquivo.read_text(encoding="ascii")
+    with pytest.raises(classico.Recusado):
+        classico.Trava(REPORT, ["111"]).reservar()
+    assert principal.trocar_dono("classico", str(tmp_path)) == 0 and "CLASSICO" in arquivo.read_text(encoding="ascii")
+    classico.Trava(REPORT, ["111"]).reservar().encerrar(())
+
+
+def test_trocar_com_registro_ilegivel_falha(mundo, tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", "")
+    assert principal.trocar_dono("app", str(tmp_path)) == 1
+    assert "NAO TROQUEI" in (tmp_path / "dono_toxi_punir.txt").read_text(encoding="ascii")
+
+
+def test_main_com_a_opcao_so_troca_a_chave_e_sai(pc_do_classico, monkeypatch):
+    monkeypatch.setattr(principal, "InstanciaUnica", lambda: pytest.fail("abriu o app"))
+    assert principal.main(["--toxi-punir", "app"]) == 0
+    assert RegistroAcoes().dono(TIPO) == donos.NOVO
+
+
+def test_abrir_o_app_liga_o_caminho_e_nunca_troca_a_chave(pc_do_classico, monkeypatch):
+    ligados = []
+    srv = SimpleNamespace(iniciar=lambda: ligados.append(srv.fluxo), parar=lambda: None, url_abertura=lambda c: "", fluxo=None)
+    inst = SimpleNamespace(adquirir=lambda: True, liberar=lambda: None, ouvir_reaberturas=lambda f: None,
+                           avisar_a_primeira=lambda: None)
+    monkeypatch.setattr(principal, "InstanciaUnica", lambda: inst)
+    monkeypatch.setattr(principal, "escolher_porta", lambda: (8779, None))
+    monkeypatch.setattr(principal, "montar", lambda porta: (srv, Tokens()))
+    monkeypatch.setattr(principal, "Casca", lambda: SimpleNamespace(abrir=lambda url: None))
+    monkeypatch.setattr(principal.logs, "configurar", lambda pasta: None)
+    monkeypatch.setattr(principal.config, "IMPORTAR_REPLAY_AO_ABRIR", False)
+    assert principal.main([]) == 0
+    assert isinstance(ligados[0], af.Fluxo) and set(ligados[0].caminhos) == {TIPO}
+    assert RegistroAcoes().dono(TIPO) == donos.CLASSICO
+
+
+def test_conta_que_falhou_depois_do_clique_nao_entra_no_ja_aplicado(mundo):
+    Motor.roteiro = pagina_de_outro_jogador
+    with pytest.raises(ErroDeRota):
+        executa("1")
+    assert punicoes_aplicadas.consultar(REPORT) == {}
+
+
+@pytest.mark.parametrize("arquivo,para", [("ligar_punir_no_app.bat", "app"), ("voltar_punir_ao_classico.bat", "classico")])
+def test_o_build_leva_os_atalhos_da_chave(arquivo, para):
+    raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(raiz, arquivo), encoding="ascii") as f:
+        assert f"ToxiUnico.exe --toxi-punir {para}" in f.read()
+    with open(os.path.join(raiz, "build_unico.bat"), encoding="utf-8") as f:
+        assert arquivo in f.read()
+
+@pytest.mark.parametrize("situacao", ["sem_arquivo", "invalida"])
+def test_r1_exe_sem_a_pasta_do_classico_nao_liga_nem_troca_a_chave_mas_volta(mundo, tmp_path, monkeypatch, situacao):
+    RegistroAcoes().definir_dono(TIPO, donos.CLASSICO)
+    exe = SimpleNamespace(frozen=True, executable=str(tmp_path / "ToxiUnico.exe"))
+    monkeypatch.setattr(principal.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(principal.sys, "executable", exe.executable)
+    monkeypatch.setattr(principal, "apontar_dados_do_classico", lambda pasta: situacao)
+    monkeypatch.setattr(principal.config, "pasta_dados", lambda: str(tmp_path))
+    assert principal.main(["--toxi-punir", "app"]) == 1
+    assert RegistroAcoes().dono(TIPO) == donos.CLASSICO
+    assert "NAO TROQUEI" in (tmp_path / "logs" / "dono_toxi_punir.txt").read_text(encoding="ascii")
+    RegistroAcoes().definir_dono(TIPO, donos.NOVO)                 # chave virada antes (a pasta sumiu depois)
+    srv = SimpleNamespace(fluxo=None)
+    principal.ligar_acoes(srv, Tokens(), situacao)
+    assert srv.fluxo is None                                       # servidor sem fluxo responde 501
+    assert principal.main(["--toxi-punir", "classico"]) == 0 and RegistroAcoes().dono(TIPO) == donos.CLASSICO
+
+
+@pytest.mark.parametrize("situacao,liga", [("ok", True), ("sem_arquivo", False), ("invalida", False)])
+def test_r1_abrir_o_exe_so_liga_a_acao_com_a_pasta_do_classico(pc_do_classico, tmp_path, monkeypatch, situacao, liga):
+    vistos = []
+    srv = SimpleNamespace(iniciar=lambda: vistos.append(srv.fluxo), parar=lambda: None, url_abertura=lambda c: "", fluxo=None)
+    inst = SimpleNamespace(adquirir=lambda: True, liberar=lambda: None, ouvir_reaberturas=lambda f: None,
+                           avisar_a_primeira=lambda: None)
+    monkeypatch.setattr(principal.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(principal, "apontar_dados_do_classico", lambda pasta: situacao)
+    monkeypatch.setattr(principal, "InstanciaUnica", lambda: inst)
+    monkeypatch.setattr(principal, "escolher_porta", lambda: (8779, None))
+    monkeypatch.setattr(principal, "montar", lambda porta: (srv, Tokens()))
+    monkeypatch.setattr(principal, "Casca", lambda: SimpleNamespace(abrir=lambda url: None))
+    monkeypatch.setattr(principal.logs, "configurar", lambda pasta: None)
+    monkeypatch.setattr(principal.config, "IMPORTAR_REPLAY_AO_ABRIR", False)
+    assert principal.main([]) == 0
+    assert (vistos[0] is not None) is liga

@@ -1,7 +1,7 @@
 """Quem aplica cada tipo de ação real: o Clássico OU o app novo, nunca os dois (REPAGINACAO_PROPOSTA.md, seção 4).
 
-Um valor só por tipo. Hoje TODOS são do Clássico. Antes de trocar um para "novo" (passo 8c, depois da revisão do Cyber),
-o caminho antigo daquele tipo tem de passar a consultar `quem_aplica` e recusar: o Clássico ainda NÃO consulta este módulo.
+`DONOS` é o padrão (todos do Clássico). Um tipo em `PODE_SER_DO_APP` muda de dono POR PC, no registro; só entra nessa
+lista depois que o caminho antigo daquele tipo consulta a trava (`classico.Trava`).
 """
 from types import MappingProxyType
 
@@ -14,6 +14,12 @@ DONOS = MappingProxyType({
     "garga.punir": CLASSICO,
     "smurf.punir": CLASSICO,
 })
+
+
+# Passo 8c: tipos que o app novo PODE assumir. Quem decide em cada PC é o `registro.db` (`RegistroAcoes.definir_dono`):
+# sem "novo" gravado lá, continua do Clássico. `DONOS` segue "classico" para o Clássico consultar o registro, e não
+# recusar em todo PC.
+PODE_SER_DO_APP = frozenset({"toxi.punir"})
 
 
 def quem_aplica(tipo: str) -> str:

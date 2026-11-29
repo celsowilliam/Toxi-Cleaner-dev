@@ -111,10 +111,10 @@ def test_caminho_feliz_executa_uma_vez(mundo):
 
 
 # ------------------------------------------------------------------ 1: nada real alcançável
-def test_nenhum_tipo_e_do_app_novo_e_a_chave_esta_desligada():
-    assert set(donos.DONOS.values()) == {donos.CLASSICO}      # trocar um exige o Clássico consultar `quem_aplica` (8c)
+def test_so_toxi_punir_pode_ser_do_app_e_o_padrao_segue_do_classico():
+    assert set(donos.DONOS.values()) == {donos.CLASSICO}      # o Clássico consulta o registro do PC, não recusa em todo PC
+    assert donos.PODE_SER_DO_APP == frozenset({TIPO})         # outro tipo só entra depois da trava no caminho antigo
     assert donos.quem_aplica("inventado") == donos.CLASSICO
-    assert config.ACOES_REAIS_LIGADAS is False
     with pytest.raises(TypeError):
         donos.DONOS[TIPO] = donos.NOVO
 
@@ -403,7 +403,9 @@ def _pela_rede(servidor_fluxo, tmp_path, pedir_acao):
         srv.parar()
 
 
-def test_servidor_com_a_chave_desligada_nem_chama_o_fluxo(mundo, tmp_path):
+def test_servidor_com_a_chave_desligada_nem_chama_o_fluxo(mundo, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "ACOES_REAIS_LIGADAS", False)
+
     def roteiro(pedir, sessao):
         assert pedir("/api/acao/preparar", mundo.corpo(), sessao)[0] == 501
         token = mundo.tokens.emitir_acao("x")[0]
@@ -977,13 +979,13 @@ def test_resultado_conferido_pelo_numero_na_pagina_do_executor(mundo, lidas, ok)
         assert len(mundo.cliques) == (1 if lidas[0] == "100" else 0)
 
 
-def test_ninguem_no_app_importa_o_caminho_real():
-    """A exceção de `caminho_novo.py` no teste de executores só vale enquanto NADA do app o importar."""
-    achados = [os.path.relpath(os.path.join(base, n), RAIZ)
+def test_so_o_main_importa_o_caminho_real():
+    """A exceção de `caminho_novo.py` no teste de executores vale para uma porta só: `__main__.ligar_acoes`."""
+    achados = [os.path.relpath(os.path.join(base, n), RAIZ).replace(os.sep, "/")
                for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
                if n.endswith(".py") and n != "caminho_novo.py"
                and any("caminho_novo" in m for m in _importados(os.path.join(base, n)))]
-    assert achados == []
+    assert achados == ["app_unico/__main__.py"]
     codigo = "import sys, app_unico.__main__ as m; m.montar(8779); assert 'app_unico.caminho_novo' not in sys.modules"
     assert subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, timeout=120).returncode == 0
 

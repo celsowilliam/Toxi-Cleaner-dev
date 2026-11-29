@@ -53,7 +53,7 @@ def test_diagnostico_nao_abre_porta_nem_janela_e_diz_o_estado(tmp_path, monkeypa
     monkeypatch.setattr(config, "pasta_dados", lambda: str(tmp_path))
     assert app.main(["--diagnostico"]) == 0
     texto = (tmp_path / "logs" / "diagnostico_unico.txt").read_text(encoding="utf-8")
-    assert "acoes reais ligadas: False" in texto and "falhas: nenhuma" in texto and "RESULTADO: OK" in texto
+    assert "acoes reais ligadas: True" in texto and "dono de toxi.punir neste PC: classico" in texto and "falhas: nenhuma" in texto and "RESULTADO: OK" in texto
 
 
 def test_diagnostico_acusa_tela_ausente(tmp_path, monkeypatch):

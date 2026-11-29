@@ -1,7 +1,7 @@
 """Passo 8c: o Caminho real de `toxi.punir` para o `app_unico/acoes_fluxo.Fluxo`.
 
-NADA aqui está ligado. `montar_fluxo(tokens)` não é chamada pelo app: a função do app (`__main__`/servidor) segue sem fluxo,
-e `config.ACOES_REAIS_LIGADAS` continua False. `donos.quem_aplica("toxi.punir")` continua CLASSICO.
+Ligado desde 29/11/2026 (ordem do Celso): o `__main__` chama `montar_fluxo(tokens)`. Cada PC ainda precisa do dono "novo"
+no registro (`--toxi-punir app`); sem ele o fluxo responde 501.
 
 - `montar(caso, decisao, letras)`: a ficha salva do caso + leitura AO VIVO da página do report (só leitura, com o perfil
   do navegador e o login do staff). Por letra, sai o nick e o ID salvos e os da página, lado a lado. Qualquer diferença
@@ -239,8 +239,9 @@ def _configs(pedido: af.Pedido, decisao, dados: dict) -> list:
 class _Porta:
     """A porta do motor, ligada à Guarda. Cada `conta` vira uma letra; o `report` vira o Resultado."""
 
-    def __init__(self, guarda: af.Guarda, pedido: af.Pedido):
+    def __init__(self, guarda: af.Guarda, pedido: af.Pedido, rotulos: Optional[Dict[str, str]] = None):
         self._guarda = guarda
+        self._report, self._rotulos = pedido.report, dict(rotulos or {})
         self._letra = {v: k for k, v in pedido.contas.items()}
 
     def conta(self, alvo_id, ler, clicar, assentar):
@@ -248,7 +249,11 @@ class _Porta:
         if letra is None:
             raise RuntimeError("conta fora do pedido")
         _atual.ler = ler                             # ler_conta (dentro da Guarda) relê a página deste motor
-        return self._guarda.gravar(letra, clicar, assentar)
+        resultado = self._guarda.gravar(letra, clicar, assentar)
+        # só depois de provada, como no Clássico: o "já aplicado" dos dois apps (inclusive o aviso ao denunciante)
+        punicoes_aplicadas.registrar(self._report, str(alvo_id), self._rotulos.get(str(alvo_id), "Aplicada"),
+                                     quem=self._guarda.dados.get("staff", ""))
+        return resultado
 
     def report(self, ler_numero, clicar, assentar):
         return self._guarda.gravar_report(clicar, assentar, ler_numero)
@@ -268,7 +273,8 @@ def executar(pedido: af.Pedido, guarda: af.Guarda):
         classe = core.GargaEnforcer
     else:
         classe = _motor_cls
-    porta = _Porta(guarda, pedido)
+    payload = _payload(pedido, guarda.decisao, guarda.dados)
+    porta = _Porta(guarda, pedido, {i: ap._rotulo_acao(n) for i, n in ap.alvos_da_aplicacao(payload)})
     fila: queue.Queue = queue.Queue()
     for cfg in etapas:
         try:
@@ -287,7 +293,7 @@ def executar(pedido: af.Pedido, guarda: af.Guarda):
     return {"etapas": len(etapas)}
 
 
-# ----------------------------------------------------------------- montagem do fluxo (ninguém chama no app)
+# ----------------------------------------------------------------- montagem do fluxo (o `__main__` chama)
 CAMINHO = af.Caminho(
     decisoes=DECISOES, espaco=ESPACO, montar=montar, ler_alvo=ler_alvo, executar=executar,
     por_letra=True, decisoes_report=DECISOES_REPORT, grava_report=True, ler_conta=ler_conta, campos=CAMPOS,
@@ -296,6 +302,6 @@ CAMINHO = af.Caminho(
 
 
 def montar_fluxo(tokens, registro: Callable[[], RegistroAcoes] = RegistroAcoes):
-    """O Fluxo com o caminho real. NINGUÉM chama isto ainda: ligar é decisão do Celso (dono + chave + Cyber).
+    """O Fluxo com o caminho real, só de `toxi.punir`. Resolver ação "incerta" segue desligado.
     Usa o mesmo relógio de `ficha_lida_em` (`_agora`): sem isso a validade da ficha não bateria."""
     return af.Fluxo(tokens, {TIPO: CAMINHO}, registro, agora=_agora)

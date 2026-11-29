@@ -24,8 +24,10 @@ TEMPO_SOCKET_S = 10
 # desse prazo (o `TempoEsgotado` do navegador a corta antes). Constante só para os dois ficarem documentados juntos.
 PRAZO_ROTA_NAVEGADOR_S = 15 * 60
 
-# Ação real só passa a existir no passo 8. Até lá, toda rota "agir" responde 501 SEM chamar a função da seção.
-ACOES_REAIS_LIGADAS = False
+# Passo 8c ligado por ordem do Celso (29/11/2026), SÓ para `toxi.punir` por `/api/acao/preparar` e `/api/acao/confirmar`.
+# Em cada PC ainda falta o dono no registro (`--toxi-punir app`); sem ele a resposta é 501 e vale o Clássico.
+# As rotas "agir" das seções continuam 501 SEM chamar a função. False desliga tudo.
+ACOES_REAIS_LIGADAS = True
 
 # Importa o Replay GC ao abrir, em segundo plano (decisão do Celso, 28/11/2026). Copia nick, ID, frases e provas para o banco
 # local; a partida apagada no Replay sai da tela Partida e há retenção de 40 dias (secoes/partida_dados). False desliga.

@@ -33,6 +33,19 @@ class Relogio:
         self.t += s
 
 
+@pytest.fixture(autouse=True)
+def _nunca_acao_real(monkeypatch):
+    """Com o 8c ligado, nenhum teste daqui abre o navegador do app nem roda o motor de punição de verdade."""
+    def proibido(*a, **k):
+        raise AssertionError("teste tentou abrir o navegador ou rodar o motor real")
+
+    from app_unico import caminho_novo
+    from modulos.garga import core
+
+    monkeypatch.setattr(caminho_novo, "_sessao_leitura", proibido)
+    monkeypatch.setattr(core.GargaEnforcer, "_abrir", proibido)      # o único jeito de o motor abrir o navegador
+
+
 @pytest.fixture
 def relogio():
     return Relogio()

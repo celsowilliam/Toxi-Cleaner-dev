@@ -1,6 +1,7 @@
 """`python -m app_unico`: abre a janela do app único (passo 0).
 
-Opções: `--navegador` abre no navegador padrão em vez da janela (desenvolvimento); `--sem-janela` só sobe o servidor.
+Opções: `--navegador` abre no navegador padrão em vez da janela (desenvolvimento); `--sem-janela` só sobe o servidor;
+`--toxi-punir app|classico` troca quem aplica a punição do Toxi neste PC e sai.
 """
 from __future__ import annotations
 
@@ -53,6 +54,47 @@ def apontar_dados_do_classico(pasta_do_exe: str) -> str:
     return "ok"
 
 
+def pode_agir(dados_classico: str) -> bool:
+    """No .exe, só com a pasta do Clássico certa: sem ela o "já punido" e as fichas seriam outros arquivos (R1)."""
+    return config.ACOES_REAIS_LIGADAS and dados_classico in ("ok", "nao_se_aplica")
+
+
+def ligar_acoes(servidor, tokens, dados_classico: str = "nao_se_aplica") -> None:
+    """Passo 8c: entrega ao servidor o único caminho real (`toxi.punir`). Não abre navegador nem muda o dono do tipo."""
+    if pode_agir(dados_classico):
+        from . import caminho_novo
+        servidor.fluxo = caminho_novo.montar_fluxo(tokens)
+
+
+def dono_toxi_punir(novo: str = None) -> str:
+    """Lê (e, com `novo`, grava) quem aplica `toxi.punir` NESTE PC: "novo", "classico" ou "ilegivel"."""
+    from toxigarga_core.acoes.registro import RegistroAcoes, RegistroIndisponivel
+    try:
+        registro = RegistroAcoes()
+        if novo is not None:
+            registro.definir_dono("toxi.punir", novo)
+        return registro.dono("toxi.punir")
+    except RegistroIndisponivel:
+        return "ilegivel"
+
+
+def trocar_dono(para: str, pasta_saida: str, dados_classico: str = "nao_se_aplica") -> int:
+    """`--toxi-punir app|classico`: a chave deste PC. Só roda quando alguém pede; abrir o app nunca troca. Voltar ao
+    Clássico vale sempre."""
+    quer = "novo" if para == "app" else "classico"
+    dono = "ilegivel" if quer == "novo" and not pode_agir(dados_classico) else dono_toxi_punir(quer)
+    if dono == quer:
+        texto = "Punir (Toxi) neste PC: " + ("APP NOVO" if quer == "novo" else "CLASSICO")
+    else:
+        texto = "NAO TROQUEI: registro de acoes ilegivel, acoes desligadas ou pasta do Classico nao encontrada"
+    os.makedirs(pasta_saida, exist_ok=True)
+    with open(os.path.join(pasta_saida, "dono_toxi_punir.txt"), "w", encoding="ascii") as f:
+        f.write(texto + chr(10))
+    if sys.stdout is not None:                             # no .exe sem console não há saída
+        print(texto)
+    return 0 if dono == quer else 1
+
+
 def diagnostico(pasta_saida: str, dados_classico: str) -> int:
     """`--diagnostico`: carrega as seções e confere o build, sem porta, janela, mutex, rede ou dado de jogador."""
     registro = carregar_secoes()
@@ -65,6 +107,7 @@ def diagnostico(pasta_saida: str, dados_classico: str) -> int:
     ok = estatico and janela and not registro.falhas
     linhas = [f"congelado: {bool(getattr(sys, 'frozen', False))}",
               f"acoes reais ligadas: {config.ACOES_REAIS_LIGADAS}",
+              f"dono de toxi.punir neste PC: {dono_toxi_punir()}",
               f"tela (estatico): {'ok' if estatico else 'FALTA'}",
               f"pywebview: {'ok' if janela else 'ERRO'}",
               f"dados do classico: {dados_classico}",
@@ -85,10 +128,13 @@ def main(argv=None) -> int:
     ap.add_argument("--navegador", action="store_true", help="abre no navegador padrão (desenvolvimento)")
     ap.add_argument("--sem-janela", action="store_true", help="só sobe o servidor")
     ap.add_argument("--diagnostico", action="store_true", help="confere o build, grava diagnostico_unico.txt e sai")
+    ap.add_argument("--toxi-punir", choices=("app", "classico"), help="quem aplica a punição do Toxi neste PC, e sai")
     args = ap.parse_args(argv)
     dados_classico = "nao_se_aplica"
     if getattr(sys, "frozen", False):                      # antes de carregar qualquer seção
         dados_classico = apontar_dados_do_classico(os.path.dirname(sys.executable))
+    if args.toxi_punir:
+        return trocar_dono(args.toxi_punir, os.path.join(config.pasta_dados(), "logs"), dados_classico)
     if args.diagnostico:
         return diagnostico(os.path.join(config.pasta_dados(), "logs"), dados_classico)
 
@@ -110,6 +156,7 @@ def main(argv=None) -> int:
         if dados_classico != "nao_se_aplica":
             log.info("dados do Clássico: %s", dados_classico)
         servidor, tokens = montar(porta)
+        ligar_acoes(servidor, tokens, dados_classico)
         servidor.iniciar()
         if config.IMPORTAR_REPLAY_AO_ABRIR:                  # passo 5: em segundo plano, só lê a origem do Replay
             partida_dados.importar_ao_abrir()

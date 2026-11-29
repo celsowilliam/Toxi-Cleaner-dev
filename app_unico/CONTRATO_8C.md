@@ -1,8 +1,8 @@
 # Contrato do passo 8c (ação real de toxi.punir) para o Front
 
-**Estado: DESLIGADO.** Nada deste contrato roda hoje. `config.ACOES_REAIS_LIGADAS` é `False`, `donos.quem_aplica("toxi.punir")`
-continua `classico`, e `app_unico/caminho_novo.montar_fluxo` não é chamada pelo app. Enquanto isso, toda rota de ação
-responde `501 acao_real_desligada`. O Front pode montar a tela contra este contrato, mas não deve esperar ação real.
+**Estado: LIGADO no código (29/11/2026, ordem do Celso), só para `toxi.punir`.** Cada PC ainda precisa da chave no
+registro: `ToxiUnico.exe --toxi-punir app` (ou `ligar_punir_no_app.bat`). Sem ela, `preparar` e `confirmar` respondem
+`501 acao_real_desligada` e a tela manda usar o Clássico. Voltar: `voltar_punir_ao_classico.bat`.
 
 ## Rotas
 
@@ -136,7 +136,7 @@ Todos com corpo `{"erro": "<codigo>"}`. Nenhum traz nick, ID, Steam, report ou p
 | 502 | `resultado_incerto` | algo pode ter sido gravado | **não repetir**: conferir no site; o registro guarda como incerto |
 | 503 | `leitura_indisponivel` | não foi possível ler a página (navegador, login, perfil em uso) | tentar mais tarde |
 | 503 | `registro_indisponivel` | registro de ações não lido | tentar mais tarde |
-| 501 | `acao_real_desligada` | ação real desligada (hoje, sempre) | mostrar só a simulação |
+| 501 | `acao_real_desligada` | PC sem a chave, ou outro tipo de ação | mostrar só a simulação |
 
 ## Regras para a tela
 
