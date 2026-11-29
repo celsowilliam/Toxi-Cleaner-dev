@@ -246,6 +246,8 @@ class _Manipulador(BaseHTTPRequestHandler):
             fluxo = self.app.fluxo
             if not config.ACOES_REAIS_LIGADAS or fluxo is None:
                 return self._erro(501, "acao_real_desligada", rota)
+            if "secao" in corpo:      # M5: um desenho só ({tipo, ...}). O pedido por seção (Ferramentas) segue desligado
+                return self._erro(501, "acao_de_secao_desligada", rota)
             if nome == "preparar":
                 return self._responder(rota, lambda: fluxo.preparar(corpo))
             return self._responder(rota, lambda: fluxo.confirmar(corpo, dados.get("pedido")))

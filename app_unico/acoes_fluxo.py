@@ -6,7 +6,9 @@ em `toxigarga_core/acoes/donos.py` e um `Caminho` registrado (só os testes regi
 A tela manda tipo, caso (identificador opaco criado pelo Python), decisão e letras. O alvo é montado aqui, pelo caminho, a
 partir do caso. Ordem do confirmar: token (uso único, conferido pelo servidor) -> mesmo pedido do preparar -> texto de
 confirmação -> trava de 15 s -> ficha remontada e igual -> ficha lida há no máximo 5 min -> contas não punidas há 30 min ->
-`conferir_alvo` (186184) -> reserva no registro -> executor. Qualquer dúvida para antes da reserva.
+alvo lido na hora e comparado AQUI, letra por letra (186184) -> reserva no registro, por conta -> executor, que só grava
+pela `Guarda` (reconfere antes de cada clique e depois de cada Salvar). Dúvida antes da reserva para sem gravar; depois
+dela, vira "incerto".
 
 Log: só tipo, código e tipo da exceção (E1/E2). Nunca caso, report, Steam, nick ou token.
 """
@@ -20,7 +22,7 @@ import secrets
 import threading
 import time
 from dataclasses import dataclass
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, Mapping, Optional, Tuple
 
 from toxigarga_core.acoes import donos
 from toxigarga_core.acoes.registro import NadaAplicado, RegistroAcoes, RegistroIndisponivel
@@ -37,38 +39,106 @@ LEITURA_MAX_S = 5 * 60    # confirmar só com a ficha lida há até isto
 _CAMPOS = ("tipo", "caso", "decisao", "letras")
 _CASO = re.compile(r"^c_[A-Za-z0-9_-]{16,64}$")      # opaco: um número de report ou um Steam não passa
 _LETRA = re.compile(r"^[A-F]$")
+_NUMERO = re.compile(r"[0-9]+")
+RESOLVER = "registro.resolver"                      # M1: o staff resolve uma ação "incerta"
+_CAMPOS_RESOLVER = ("tipo", "id", "decisao")
+_DECISOES_RESOLVER = ("aplicada", "nao_aplicada")
+NAO_AGEM = ("sem_decisao", "nada")                  # M4: decisão que não age nunca entra num caminho
 
 
 @dataclass(frozen=True)
 class Pedido:
-    """O alvo montado pelo Python a partir do caso. `resumo` é o que a tela mostra; `ficha_lida_em` é epoch."""
-    report: Optional[str]
-    steams: Tuple[str, ...]
+    """O alvo montado pelo Python a partir do caso. `contas` é letra -> identificador da conta; `resumo` é o que a tela
+    mostra (entra no hash do alvo: nada volátil nele); `ficha_lida_em` é epoch da leitura AO VIVO."""
+    report: str
+    contas: Mapping[str, str]
     resumo: dict
     ficha_lida_em: float
-    chave_alternativa: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Prova:
+    """O que o site mostra AGORA: o número do cabeçalho 'ANALISANDO REPORT ID n' e o identificador de cada letra."""
+    report: str
+    contas: Mapping[str, str]
 
 
 @dataclass(frozen=True)
 class Caminho:
-    """Um tipo de ação. `conferir_alvo(pedido)` relê o site NA HORA e só devolve True com o alvo provado."""
+    """Um tipo de ação. `ler_alvo(pedido)` relê o site NA HORA e devolve a `Prova`; quem compara é o fluxo.
+    `espaco` é o tipo de identificador das contas ("gc", "steam"). `executar(pedido, guarda)` só grava pela guarda."""
     decisoes: Tuple[str, ...]
+    espaco: str
     montar: Callable[[str, str, Tuple[str, ...]], Pedido]
-    conferir_alvo: Callable[[Pedido], bool]
-    executar: Callable[[Pedido], object]
+    ler_alvo: Callable[[Pedido], Prova]
+    executar: Callable[[Pedido, "Guarda"], object]
+
+
+class AlvoMudou(RuntimeError):
+    """O alvo deixou de ser provado com a ação já reservada. Exceção comum de propósito: vira "incerto"."""
+
+
+def _copia(p: Pedido) -> Pedido:
+    return Pedido(p.report, dict(p.contas), p.resumo, p.ficha_lida_em)
+
+
+def _provado(caminho: Caminho, p: Pedido, letras) -> bool:
+    try:
+        prova = caminho.ler_alvo(_copia(p))          # cópia: o leitor não consegue ajustar o alvo à página
+        return (isinstance(prova, Prova) and prova.report == p.report
+                and all(prova.contas.get(x) == p.contas[x] for x in letras))
+    except Exception as erro:
+        log.warning("conferência do alvo falhou (%s)", type(erro).__name__)
+        return False
+
+
+class Guarda:
+    """A única porta de gravação do executor (G2, 186184). Cada letra grava uma vez: confere o alvo, clica, assenta a
+    página (depois de Salvar a GC volta ao histórico) e confere de novo. Uma falha estraga a guarda de vez."""
+
+    def __init__(self, caminho: Caminho, pedido: Pedido, decisao: str):
+        self.decisao = decisao
+        self._caminho = caminho
+        self._pedido = _copia(pedido)
+        self._faltam = set(pedido.contas)
+        self.tocou = False                  # algum clique que grava já foi tentado
+        self.estragada = False
+
+    def gravar(self, letra: str, clicar: Callable[[], object], assentar: Callable[[], object]):
+        try:
+            if self.estragada or letra not in self._faltam or not _provado(self._caminho, self._pedido, (letra,)):
+                raise AlvoMudou
+            self._faltam.discard(letra)
+            self.tocou = True
+            resultado = clicar()
+            assentar()
+            if not _provado(self._caminho, self._pedido, (letra,)):
+                raise AlvoMudou
+            return resultado
+        except BaseException:
+            self.estragada = True
+            raise
+
+    @property
+    def completa(self) -> bool:
+        return not self._faltam and not self.estragada
 
 
 def _alvo(tipo: str, decisao: str, p: Pedido) -> str:
-    """O que identifica a ação: se qualquer parte mudar entre preparar e confirmar, nada é feito."""
-    dados = [tipo, decisao, p.report, sorted(str(s) for s in p.steams), p.chave_alternativa]
-    return hashlib.sha256(json.dumps(dados).encode("utf-8")).hexdigest()
+    """O que identifica a ação: se qualquer parte mudar entre preparar e confirmar, nada é feito. Inclui o resumo (M3)."""
+    dados = [tipo, decisao, p.report, dict(p.contas), p.resumo]
+    return hashlib.sha256(json.dumps(dados, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 class Fluxo:
     def __init__(self, tokens, caminhos: Optional[Dict[str, Caminho]] = None,
-                 registro: Callable[[], RegistroAcoes] = RegistroAcoes, agora: Callable[[], float] = time.time):
+                 registro: Callable[[], RegistroAcoes] = RegistroAcoes, agora: Callable[[], float] = time.time,
+                 resolver_incertos: bool = False):
         self.tokens = tokens
         self.caminhos = dict(caminhos or {})
+        if any(set(c.decisoes) & set(NAO_AGEM) for c in self.caminhos.values()):
+            raise ValueError("caminho com decisão que não age")
+        self._resolver = resolver_incertos
         self._registro, self._agora = registro, agora
         self._pendentes: Dict[str, dict] = {}
         self._punidas: Dict[str, float] = {}
@@ -86,7 +156,7 @@ class Fluxo:
         if not isinstance(caso, str) or not _CASO.match(caso):
             raise ErroDeRota(400, "caso_invalido")
         caminho = self.caminhos[tipo]
-        if not isinstance(decisao, str) or decisao not in caminho.decisoes:
+        if not isinstance(decisao, str) or decisao not in caminho.decisoes or decisao in NAO_AGEM:
             raise ErroDeRota(400, "decisao_invalida")
         if (not isinstance(letras, list) or not letras or not all(isinstance(x, str) and _LETRA.match(x) for x in letras)
                 or len(set(letras)) != len(letras)):
@@ -96,8 +166,16 @@ class Fluxo:
     def _montar(self, e: dict, caminho: Caminho) -> Pedido:
         try:
             p = caminho.montar(e["caso"], e["decisao"], e["letras"])
-            if not isinstance(p, Pedido) or not p.steams:
+            if not isinstance(p, Pedido) or not isinstance(p.resumo, dict):
                 raise ValueError
+            # M2: ação sem número de report (chave alternativa) não existe aqui até haver validade decidida
+            if not isinstance(p.report, str) or not _NUMERO.fullmatch(p.report):
+                raise ErroDeRota(409, "sem_report")
+            contas = dict(p.contas)
+            if (set(contas) != set(e["letras"]) or len(set(contas.values())) != len(contas)
+                    or not all(isinstance(v, str) and _NUMERO.fullmatch(v) for v in contas.values())):
+                raise ErroDeRota(409, "conta_sem_identificador")
+            _alvo(e["tipo"], e["decisao"], p)             # resumo que não vira JSON: sem ficha
         except ErroDeRota:
             raise
         except Exception as erro:
@@ -107,24 +185,30 @@ class Fluxo:
 
     # -- passo 1 ---------------------------------------------------------------------------------------
     def preparar(self, corpo: dict) -> dict:
+        if corpo.get("tipo") == RESOLVER:
+            return self._preparar_resolver(corpo)
         e, caminho = self._entrada(corpo)
         p = self._montar(e, caminho)
-        alvo = _alvo(e["tipo"], e["decisao"], p)
+        return self._guardar(e, _alvo(e["tipo"], e["decisao"], p), p.resumo)
+
+    def _guardar(self, e: dict, alvo: str, resumo: dict) -> dict:
         ident = f"{alvo}.{secrets.token_hex(8)}"          # cada preparar é um pedido: o token de uma aba não serve noutra
         token, vence = self.tokens.emitir_acao(ident)
         with self._trava:
             agora = self._agora()
             self._pendentes = {k: v for k, v in self._pendentes.items() if v["vence"] >= agora}
             self._pendentes[ident] = {**e, "alvo": alvo, "vence": agora + config.VALIDADE_S["acao"]}
-        return {"token": token, "expira_em": vence, "resumo": p.resumo}
+        return {"token": token, "expira_em": vence, "resumo": resumo}
 
     # -- passo 2 ---------------------------------------------------------------------------------------
     def confirmar(self, corpo: dict, ident: str) -> dict:
         """`ident` vem do token `acao` já validado e consumido pelo servidor."""
         with self._trava:
             guardado = self._pendentes.pop(str(ident), None)
+        if corpo.get("tipo") == RESOLVER:
+            return self._confirmar_resolver(corpo, guardado)
         e, caminho = self._entrada(corpo, extras=("confirmacao",))
-        if guardado is None or any(guardado[c] != e[c] for c in _CAMPOS):
+        if guardado is None or any(guardado.get(c) != e[c] for c in _CAMPOS):
             raise ErroDeRota(403, "pedido_diferente")
         if guardado["vence"] < self._agora():
             raise ErroDeRota(401, "pedido_vencido")
@@ -147,33 +231,36 @@ class Fluxo:
         if not isinstance(p.ficha_lida_em, (int, float)) or not 0 <= agora - p.ficha_lida_em <= LEITURA_MAX_S:
             raise ErroDeRota(409, "ficha_velha")
         self._punidas = {s: t for s, t in self._punidas.items() if agora - t < JA_PUNIDO_S}
-        if any(str(s) in self._punidas for s in p.steams):
+        if any(s in self._punidas for s in p.contas.values()):
             raise ErroDeRota(409, "conta_punida_ha_pouco")
-        try:
-            conferido = caminho.conferir_alvo(p)
-        except Exception as erro:
-            log.warning("conferência do alvo falhou (%s)", type(erro).__name__)
-            conferido = False
-        if conferido is not True:                         # só True prova o alvo (186184)
+        if not _provado(caminho, p, e["letras"]):        # cabeçalho e cada letra, contra o site agora (186184)
             raise ErroDeRota(409, "alvo_nao_conferido")
 
         comecou = []
+        contas = dict(p.contas)
 
         def agir():
             comecou.append(True)
             self._travado_ate = self._agora() + TRAVA_S   # já reservado: antes do primeiro clique
-            for s in p.steams:
-                self._punidas[str(s)] = self._agora()
+            for s in contas.values():
+                self._punidas[s] = self._agora()
+            guarda = Guarda(caminho, p, e["decisao"])
             try:
-                return caminho.executar(p)
-            except NadaAplicado:
-                for s in p.steams:                        # nada aconteceu: pode tentar de novo
-                    self._punidas.pop(str(s), None)
+                resultado = caminho.executar(_copia(p), guarda)
+            except NadaAplicado as erro:
+                if guarda.tocou or guarda.estragada:      # já houve clique ou o alvo mudou: não dá para jurar "nada"
+                    raise AlvoMudou from erro
+                for s in contas.values():                 # nada aconteceu: pode tentar de novo
+                    self._punidas.pop(s, None)
                 raise
+            if not guarda.completa:                       # erro engolido, letra sem gravar ou clique por fora
+                raise AlvoMudou
+            return resultado
 
         try:
             executou, reserva, _ = self._registro().executar_uma_vez(
-                e["tipo"], p.report, p.steams, agir, chave_alternativa=p.chave_alternativa)
+                e["tipo"], p.report, tuple(contas.values()), agir, espaco=caminho.espaco,
+                letras={v: k for k, v in contas.items()})
         except NadaAplicado:
             raise ErroDeRota(409, "nada_aplicado") from None
         except Exception as erro:
@@ -182,7 +269,52 @@ class Fluxo:
                 raise ErroDeRota(502, "resultado_incerto") from None
             if isinstance(erro, RegistroIndisponivel):
                 raise ErroDeRota(503, "registro_indisponivel") from None
-            raise ErroDeRota(409, "sem_ficha") from None  # ex.: report ou Steam que o registro não aceita
+            raise ErroDeRota(409, "sem_ficha") from None  # ex.: dado que o registro não aceita
         if not executou:
             return {"executada": False, "estado": reserva.estado, "hora": time.strftime("%H:%M", time.localtime(reserva.desde))}
         return {"executada": True, "estado": "feito"}
+
+    # -- M1: resolver uma ação incerta, nos mesmos dois passos -----------------------------------------
+    def _pendencia(self, corpo: dict, extras: Tuple[str, ...] = ()) -> Tuple[dict, str]:
+        """(entrada, alvo) de uma resolução. Desligada por padrão. A tela manda só o id da pendência e a decisão."""
+        if not self._resolver:
+            raise ErroDeRota(501, "acao_real_desligada")
+        if set(corpo) != set(_CAMPOS_RESOLVER + extras):
+            raise ErroDeRota(400, "campos_invalidos")
+        e = {c: corpo[c] for c in _CAMPOS_RESOLVER}
+        if type(e["id"]) is not int:
+            raise ErroDeRota(400, "id_invalido")
+        if e["decisao"] not in _DECISOES_RESOLVER:
+            raise ErroDeRota(400, "decisao_invalida")
+        try:
+            achadas = [x for x in self._registro().incertos() if x[0] == e["id"]]
+        except RegistroIndisponivel:
+            raise ErroDeRota(503, "registro_indisponivel") from None
+        if not achadas:
+            raise ErroDeRota(409, "nao_esta_incerta")
+        alvo = hashlib.sha256(json.dumps([RESOLVER, e["decisao"], list(achadas[0])]).encode("utf-8")).hexdigest()
+        return e, alvo
+
+    def _preparar_resolver(self, corpo: dict) -> dict:
+        e, alvo = self._pendencia(corpo)
+        return self._guardar(e, alvo, {"id": e["id"], "decisao": e["decisao"]})
+
+    def _confirmar_resolver(self, corpo: dict, guardado: Optional[dict]) -> dict:
+        e, alvo = self._pendencia(corpo, extras=("confirmacao",))
+        if guardado is None or any(guardado.get(c) != e[c] for c in _CAMPOS_RESOLVER):
+            raise ErroDeRota(403, "pedido_diferente")
+        if guardado["vence"] < self._agora():
+            raise ErroDeRota(401, "pedido_vencido")
+        if corpo["confirmacao"] != TEXTO_CONFIRMACAO:
+            raise ErroDeRota(400, "confirmacao_ausente")
+        if alvo != guardado["alvo"]:
+            raise ErroDeRota(409, "ficha_mudou")
+        if not self._executando.acquire(blocking=False):
+            raise ErroDeRota(409, "outra_acao_em_andamento")
+        try:
+            self._registro().resolver_incerto(e["id"], e["decisao"] == "aplicada")
+        except RegistroIndisponivel:
+            raise ErroDeRota(503, "registro_indisponivel") from None
+        finally:
+            self._executando.release()
+        return {"executada": True, "estado": "feito" if e["decisao"] == "aplicada" else "falhou"}

@@ -72,6 +72,8 @@ export const SECOES: Secao[] = [
         resumo: "Smurf, compartilhamento, toxicidade e alerta, sempre em dois passos: resumo e confirmar." },
       { id: "rp", titulo: "Devolver RP por jogador", passo: "Passo 8", apelidos: ["Devolver RP", "RP"],
         resumo: "Devolver ou retirar RP no perfil de um jogador." },
+      { id: "incertas", titulo: "Ações incertas", passo: "Passo 8", apelidos: ["Pendências", "Resultado incerto"],
+        resumo: "Ações cujo resultado não foi confirmado e esperam o staff." },
     ],
   },
   {

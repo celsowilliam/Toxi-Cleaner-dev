@@ -20,6 +20,7 @@ from toxigarga_core.acoes.registro import NadaAplicado, RegistroAcoes
 
 CASO, OUTRO = "c_" + "a" * 20, "c_" + "b" * 20
 STEAM = "76561190000000001"
+CONTA_B = "76561190000000003"
 TIPO = "toxi.punir"
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -31,9 +32,12 @@ class Mundo:
         self.t = 1_000_000.0
         self.lida = self.t
         self.reports = {CASO: "100", OUTRO: "200"}
-        self.steams = {CASO: (STEAM,), OUTRO: ("76561190000000002",)}
+        self.ids = {CASO: {"A": STEAM, "B": CONTA_B}, OUTRO: {"A": "76561190000000002"}}
+        self.resumo = {"resumo": "falso"}
         self.cabecalho = None                  # None = a página mostra o report certo
-        self.chamadas = []
+        self.pagina = {}                       # letra -> conta que a página mostra, quando difere da ficha
+        self.chamadas = []                     # report de cada clique que grava
+        self.cliques = []                      # (report, letra)
         self.erro = None
         self.banco = str(tmp_path / "registro.db")
         self.tokens = Tokens(agora=lambda: self.t)
@@ -42,21 +46,34 @@ class Mundo:
     def registro(self):
         return RegistroAcoes(self.banco, agora=lambda: self.t)
 
+    def estado(self, report="100", contas=(STEAM,), tipo=TIPO):
+        return self.registro().estado_de(tipo, report, contas)
+
     def montar(self, caso, decisao, letras):
-        return af.Pedido(self.reports[caso], self.steams[caso], {"resumo": "falso"}, self.lida)
+        return af.Pedido(self.reports[caso], {x: self.ids[caso][x] for x in letras}, dict(self.resumo), self.lida)
 
-    def conferir(self, p):
-        pagina = self.cabecalho if self.cabecalho is not None else f"ANALISANDO REPORT ID {p.report}"
-        return pagina == f"ANALISANDO REPORT ID {p.report}"
+    def ler_alvo(self, p):
+        report = self.cabecalho if self.cabecalho is not None else p.report
+        return af.Prova(report, {**p.contas, **self.pagina})
 
-    def executar(self, p):
+    def clicar(self, p, letra):
         self.chamadas.append(p.report)
+        self.cliques.append((p.report, letra))
         if self.erro:
             raise self.erro
 
-    def novo(self, conferir=None, executar=None, registro=None):
-        c = af.Caminho(("punir", "advertir"), self.montar, conferir or self.conferir, executar or self.executar)
-        return af.Fluxo(self.tokens, {TIPO: c}, registro or self.registro, agora=lambda: self.t)
+    def executar(self, p, guarda):
+        if isinstance(self.erro, NadaAplicado):          # caiu antes de qualquer clique
+            raise self.erro
+        for letra in sorted(p.contas):
+            guarda.gravar(letra, lambda letra=letra: self.clicar(p, letra), lambda: None)
+
+    def caminho(self, ler_alvo=None, executar=None, decisoes=("punir", "advertir"), espaco="gc", montar=None):
+        return af.Caminho(decisoes, espaco, montar or self.montar, ler_alvo or self.ler_alvo, executar or self.executar)
+
+    def novo(self, ler_alvo=None, executar=None, registro=None, tipo=TIPO, **extra):
+        return af.Fluxo(self.tokens, {tipo: self.caminho(ler_alvo, executar, **extra)}, registro or self.registro,
+                        agora=lambda: self.t)
 
     def corpo(self, caso=CASO, **extra):
         return {"tipo": TIPO, "caso": caso, "decisao": "punir", "letras": ["A"], **extra}
@@ -202,7 +219,10 @@ def test_ficha_com_mais_de_5_min_ou_sem_hora_para(mundo):
 @pytest.mark.parametrize("mudou", ["report", "steams"])
 def test_ficha_que_mudou_entre_preparar_e_confirmar_para(mundo, mudou):
     ident = mundo.preparar()
-    getattr(mundo, "reports" if mudou == "report" else "steams")[CASO] = "999" if mudou == "report" else ("1",)
+    if mudou == "report":
+        mundo.reports[CASO] = "999"
+    else:
+        mundo.ids[CASO] = {"A": "1"}
     recusa("ficha_mudou", lambda: mundo.confirmar(ident))
     assert mundo.chamadas == []
 
@@ -216,7 +236,7 @@ def test_sem_ficha_para(mundo):
 
 def test_conta_punida_ha_menos_de_30_min_para_mesmo_em_outro_report(mundo):
     mundo.confirmar(mundo.preparar())
-    mundo.steams[OUTRO] = (STEAM,)
+    mundo.ids[OUTRO] = {"A": STEAM}
     mundo.t += 29 * 60
     mundo.lida = mundo.t
     recusa("conta_punida_ha_pouco", lambda: mundo.confirmar(mundo.preparar(OUTRO), caso=OUTRO))
@@ -229,28 +249,29 @@ def test_conta_punida_ha_menos_de_30_min_para_mesmo_em_outro_report(mundo):
 def test_gc_de_volta_ao_historico_depois_de_salvar_nao_grava_o_segundo(mundo):
     mundo.confirmar(mundo.preparar())
     mundo.t += 16
-    mundo.cabecalho = "ANALISANDO REPORT ID 100"       # a página voltou ao report anterior
+    mundo.cabecalho = "100"      # a página voltou ao report anterior
     recusa("alvo_nao_conferido", lambda: mundo.confirmar(mundo.preparar(OUTRO), caso=OUTRO))
     assert mundo.chamadas == ["100"]
-    assert mundo.registro().estado_de(TIPO, "200", mundo.steams[OUTRO]) is None      # nem reservou
+    assert mundo.estado("200", ("76561190000000002",)) is None                        # nem reservou
 
 
 def _estoura(p):
     raise TimeoutError("página")
 
 
-@pytest.mark.parametrize("gancho", [None, _estoura, lambda p: False, lambda p: 1, lambda p: "sim", lambda p: None])
+@pytest.mark.parametrize("gancho", [None, _estoura, lambda p: False, lambda p: True, lambda p: "sim", lambda p: None,
+                                    lambda p: dict(p.contas), lambda p: af.Prova(p.report, {})])
 def test_gancho_ausente_com_erro_ou_duvidoso_nao_reserva(mundo, gancho):
     f = mundo.novo()
-    f.caminhos[TIPO] = af.Caminho(("punir",), mundo.montar, gancho, mundo.executar)
+    f.caminhos[TIPO] = af.Caminho(("punir",), "gc", mundo.montar, gancho, mundo.executar)
     recusa("alvo_nao_conferido", lambda: mundo.confirmar(mundo.preparar(fluxo=f), fluxo=f))
-    assert mundo.chamadas == [] and mundo.registro().estado_de(TIPO, "100", (STEAM,)) is None
+    assert mundo.chamadas == [] and mundo.estado() is None
 
 
 # ------------------------------------------------------------------ 6 e 7: registro
 def test_reserva_acontece_antes_do_executor(mundo):
     vistos = []
-    f = mundo.novo(executar=lambda p: vistos.append(mundo.registro().estado_de(TIPO, p.report, p.steams)))
+    f = mundo.novo(executar=lambda p, g: g.gravar("A", lambda: vistos.append(mundo.estado()), lambda: None))
     mundo.confirmar(mundo.preparar(fluxo=f), fluxo=f)
     assert vistos == ["em_andamento"]
 
@@ -266,10 +287,8 @@ def test_segunda_tela_recebe_o_estado_e_a_hora(mundo):
 def test_duas_threads_so_uma_executa(mundo):
     segurando, solta = threading.Event(), threading.Event()
 
-    def lento(p):
-        mundo.chamadas.append(p.report)
-        segurando.set()
-        solta.wait(5)
+    def lento(p, g):
+        g.gravar("A", lambda: (mundo.clicar(p, "A"), segurando.set(), solta.wait(5)), lambda: None)
 
     f = mundo.novo(executar=lento)
     a, b = mundo.preparar(fluxo=f), mundo.preparar(fluxo=f)
@@ -302,11 +321,14 @@ def test_erro_no_meio_vira_incerto_e_nunca_repete(mundo, erro):
 
 
 def test_registro_falhar_depois_de_agir_e_incerto_nunca_nada_feito(mundo):
-    def apaga_a_reserva(p):
-        con = sqlite3.connect(mundo.banco)
-        con.execute("DELETE FROM acoes")
-        con.commit()
-        con.close()
+    def apaga_a_reserva(p, g):
+        def clique():
+            con = sqlite3.connect(mundo.banco)
+            con.execute("DELETE FROM acoes")
+            con.commit()
+            con.close()
+
+        g.gravar("A", clique, lambda: None)
 
     f = mundo.novo(executar=apaga_a_reserva)
     recusa("resultado_incerto", lambda: mundo.confirmar(mundo.preparar(fluxo=f), fluxo=f))
@@ -315,7 +337,7 @@ def test_registro_falhar_depois_de_agir_e_incerto_nunca_nada_feito(mundo):
 def test_processo_morto_no_meio_vira_incerto_e_recusa(mundo):
     codigo = ("import os,sys\nfrom toxigarga_core.acoes.registro import RegistroAcoes\n"
               "r=RegistroAcoes(sys.argv[1], agora=lambda: float(sys.argv[2]))\n"
-              "r.executar_uma_vez(sys.argv[3], '100', [sys.argv[4]], lambda: os._exit(7))\n")
+              "r.executar_uma_vez(sys.argv[3], '100', [sys.argv[4]], lambda: os._exit(7), espaco='gc')\n")
     p = subprocess.run([sys.executable, "-c", codigo, mundo.banco, str(mundo.t), TIPO, STEAM], cwd=RAIZ, timeout=60)
     assert p.returncode == 7
     assert mundo.confirmar(mundo.preparar())["estado"] == "em_andamento"       # logo depois: recusa
@@ -404,3 +426,356 @@ def test_o_app_de_verdade_sobe_sem_fluxo(tmp_path, monkeypatch):
     from app_unico.__main__ import montar
     servidor, _ = montar(8779)
     assert servidor.fluxo is None
+
+
+# ================================================================== revisão do Cyber (29/11): G1, G2, G4 e médios
+def duas(mundo, fluxo=None):
+    """Prepara A e B e devolve a função que confirma."""
+    f = fluxo or mundo.fluxo
+    r = f.preparar(mundo.corpo(letras=["A", "B"]))
+    ident = mundo.tokens.validar(r["token"], "acao")[1]["pedido"]
+    return lambda: mundo.confirmar(ident, fluxo=f, letras=["A", "B"])
+
+
+# ---------------------------------------------------------------- G1: a letra prova o jogador
+@pytest.mark.parametrize("pagina", [{"A": "999"}, {"B": "999"}, {"A": CONTA_B, "B": STEAM}])
+def test_jogadores_da_pagina_diferentes_do_arquivo_param_sem_reservar(mundo, pagina):
+    mundo.pagina = pagina                                      # arquivo com os jogadores de outro report (186184)
+    assert recusa("alvo_nao_conferido", duas(mundo)) == 409
+    assert mundo.chamadas == [] and mundo.estado(contas=(STEAM, CONTA_B)) is None
+
+
+def test_leitor_nao_consegue_ajustar_o_alvo_a_pagina(mundo):
+    def troca(p):
+        p.contas["A"] = "999"
+        return af.Prova(p.report, {"A": "999"})
+
+    f = mundo.novo(ler_alvo=troca)
+    recusa("alvo_nao_conferido", lambda: mundo.confirmar(mundo.preparar(fluxo=f), fluxo=f))
+    assert mundo.chamadas == []
+
+
+@pytest.mark.parametrize("contas", [{}, {"B": STEAM}, {"A": STEAM, "B": CONTA_B}, {"A": ""}, {"A": "nick"}, {"A": None}])
+def test_ficha_sem_identificador_de_cada_letra_para(mundo, contas):
+    f = mundo.novo(montar=lambda c, d, l: af.Pedido("100", contas, {}, mundo.t))
+    assert recusa("conta_sem_identificador", lambda: f.preparar(mundo.corpo())) == 409
+
+
+def test_duas_letras_com_a_mesma_conta_param(mundo):
+    mundo.ids[CASO] = {"A": STEAM, "B": STEAM}
+    recusa("conta_sem_identificador", lambda: mundo.fluxo.preparar(mundo.corpo(letras=["A", "B"])))
+
+
+# ---------------------------------------------------------------- G2: reconfere a cada gravação
+def _incerto_sem_repetir(mundo, confirmar, contas=(STEAM, CONTA_B)):
+    assert recusa("resultado_incerto", confirmar) == 502
+    assert mundo.estado(contas=contas) == "incerto"
+
+
+def test_pagina_muda_entre_a_primeira_e_a_segunda_conta(mundo):
+    def executar(p, g):
+        g.gravar("A", lambda: mundo.clicar(p, "A"), lambda: None)
+        mundo.cabecalho = "99"                                 # a GC voltou ao histórico
+        g.gravar("B", lambda: mundo.clicar(p, "B"), lambda: None)
+
+    f = mundo.novo(executar=executar)
+    _incerto_sem_repetir(mundo, duas(mundo, f))
+    assert mundo.cliques == [("100", "A")]
+
+
+def test_confere_de_novo_depois_de_salvar(mundo):
+    def executar(p, g):
+        for x in "AB":
+            g.gravar(x, lambda: mundo.clicar(p, x), lambda: setattr(mundo, "cabecalho", "99"))
+
+    f = mundo.novo(executar=executar)
+    _incerto_sem_repetir(mundo, duas(mundo, f))
+    assert mundo.cliques == [("100", "A")]
+
+
+def test_ultima_conta_tambem_e_conferida_depois_de_salvar(mundo):
+    f = mundo.novo(executar=lambda p, g: g.gravar("A", lambda: mundo.clicar(p, "A"),
+                                                  lambda: mundo.pagina.update(A="999")))
+    _incerto_sem_repetir(mundo, lambda: mundo.confirmar(mundo.preparar(fluxo=f), fluxo=f), (STEAM,))
+
+
+def test_assenta_antes_de_conferir_o_pos_salvar(mundo):
+    passos = []
+
+    def ler(p):
+        passos.append("conferir")
+        return mundo.ler_alvo(p)
+
+    f = mundo.novo(ler_alvo=ler, executar=lambda p, g: g.gravar("A", lambda: passos.append("clicar"),
+                                                                lambda: passos.append("assentar")))
+    mundo.confirmar(mundo.preparar(fluxo=f), fluxo=f)
+    assert passos == ["conferir", "conferir", "clicar", "assentar", "conferir"]
+
+
+def _engole(mundo, p, g):
+    mundo.pagina = {"A": "999"}
+    try:
+        g.gravar("A", lambda: mundo.clicar(p, "A"), lambda: None)
+    except af.AlvoMudou:
+        pass
+    mundo.pagina = {}
+
+
+def test_executor_que_engole_a_divergencia_nao_clica_mais_e_fica_incerto(mundo):
+    def executar(p, g):
+        _engole(mundo, p, g)
+        g.gravar("B", lambda: mundo.clicar(p, "B"), lambda: None)
+
+    f = mundo.novo(executar=executar)
+    _incerto_sem_repetir(mundo, duas(mundo, f))
+    assert mundo.cliques == []
+
+
+@pytest.mark.parametrize("roteiro", ["engole_e_volta", "pula_uma", "nada", "repete", "nada_aplicado_apos_engolir",
+                                     "nada_aplicado_apos_clicar", "assentar_falha", "letra_de_fora"])
+def test_execucao_incompleta_ou_fora_da_guarda_nunca_vira_feito(mundo, roteiro):
+    def executar(p, g):
+        gravar = lambda x, assentar=lambda: None: g.gravar(x, lambda: mundo.clicar(p, x), assentar)
+        if roteiro == "engole_e_volta":
+            _engole(mundo, p, g)
+        elif roteiro == "pula_uma":
+            gravar("A")
+        elif roteiro == "repete":
+            gravar("A"); gravar("B")
+            try:
+                gravar("A")
+            except af.AlvoMudou:
+                pass
+        elif roteiro == "nada_aplicado_apos_engolir":
+            _engole(mundo, p, g)
+            raise NadaAplicado()
+        elif roteiro == "nada_aplicado_apos_clicar":
+            gravar("A")
+            raise NadaAplicado()
+        elif roteiro == "assentar_falha":
+            try:
+                gravar("A", _estoura_sem_args)
+            except TimeoutError:
+                pass
+            gravar("B")
+        elif roteiro == "letra_de_fora":
+            gravar("A"); gravar("B")
+            try:
+                gravar("C")
+            except af.AlvoMudou:
+                pass
+
+    f = mundo.novo(executar=executar)
+    _incerto_sem_repetir(mundo, duas(mundo, f))
+    assert len(mundo.cliques) == len(set(mundo.cliques)) and ("100", "C") not in mundo.cliques      # nunca clica duas vezes
+
+
+def _estoura_sem_args():
+    raise TimeoutError("página")
+
+
+def test_guarda_leva_a_decisao_ao_executor(mundo):
+    vistas = []
+
+    def executar(p, g):
+        vistas.append(g.decisao)
+        mundo.executar(p, g)
+
+    f = mundo.novo(executar=executar)
+    mundo.confirmar(mundo.preparar(fluxo=f), fluxo=f)
+    assert vistas == ["punir"]
+
+
+# ---------------------------------------------------------------- G4: por conta, inclusive reabrindo
+def test_punir_a_reabrir_o_app_e_punir_a_mais_b_e_recusado(mundo):
+    mundo.confirmar(mundo.preparar())
+    mundo.t += 16
+    r = duas(mundo, mundo.novo())()                            # app reaberto: sem a memória dos 30 min
+    assert r["executada"] is False and r["estado"] == "feito" and mundo.cliques == [("100", "A")]
+
+
+def test_outro_tipo_de_punicao_no_mesmo_report_e_conta_e_recusado(mundo, monkeypatch):
+    mundo.confirmar(mundo.preparar())
+    monkeypatch.setattr(donos, "DONOS", MappingProxyType({**donos.DONOS, "garga.punir": donos.NOVO}))
+    outra = mundo.novo(tipo="garga.punir")
+    corpo = {**mundo.corpo(), "tipo": "garga.punir"}
+    ident = mundo.tokens.validar(outra.preparar(corpo)["token"], "acao")[1]["pedido"]
+    r = outra.confirmar({**corpo, "confirmacao": af.TEXTO_CONFIRMACAO}, ident)
+    assert r["executada"] is False and mundo.cliques == [("100", "A")]
+
+
+# ---------------------------------------------------------------- M2, M3, M4
+@pytest.mark.parametrize("report", [None, "", "alt:comparar", "10a"])
+def test_sem_numero_de_report_nao_existe_acao(mundo, report):
+    mundo.reports[CASO] = report
+    assert recusa("sem_report", lambda: mundo.fluxo.preparar(mundo.corpo())) == 409
+
+
+def test_resumo_que_mudou_entre_preparar_e_confirmar_para(mundo):
+    ident = mundo.preparar()
+    mundo.resumo = {"resumo": "outro motivo"}
+    recusa("ficha_mudou", lambda: mundo.confirmar(ident))
+    assert mundo.chamadas == []
+
+
+def test_resumo_que_nao_vira_json_e_sem_ficha(mundo):
+    mundo.resumo = {"x": object()}
+    recusa("sem_ficha", lambda: mundo.fluxo.preparar(mundo.corpo()))
+
+
+@pytest.mark.parametrize("decisao", af.NAO_AGEM)
+def test_decisao_que_nao_age_nao_entra_em_caminho(mundo, decisao):
+    with pytest.raises(ValueError):
+        mundo.novo(decisoes=("punir", decisao))
+    f = mundo.novo()
+    f.caminhos[TIPO] = mundo.caminho(decisoes=(decisao,))     # posto depois de construir
+    recusa("decisao_invalida", lambda: f.preparar({**mundo.corpo(), "decisao": decisao}))
+
+
+# ---------------------------------------------------------------- M1: resolver incerto
+def _incerta(mundo):
+    mundo.erro = TimeoutError()
+    recusa("resultado_incerto", lambda: mundo.confirmar(mundo.preparar()))
+    mundo.erro = None
+    mundo.t += 16
+    return mundo.registro().incertos()[0][0]
+
+
+def _resolvedor(mundo, **extra):
+    return af.Fluxo(mundo.tokens, {}, mundo.registro, agora=lambda: mundo.t, resolver_incertos=True, **extra)
+
+
+def _resolver(mundo, f, id_, decisao="nao_aplicada", trocar=None, antes=None):
+    corpo = {"tipo": af.RESOLVER, "id": id_, "decisao": decisao}
+    ident = mundo.tokens.validar(f.preparar(corpo)["token"], "acao")[1]["pedido"]
+    if antes:
+        antes()
+    return f.confirmar({**corpo, "confirmacao": af.TEXTO_CONFIRMACAO, **(trocar or {})}, ident)
+
+
+def test_resolver_vem_desligado(mundo):
+    id_ = _incerta(mundo)
+    corpo = {"tipo": af.RESOLVER, "id": id_, "decisao": "nao_aplicada"}
+    assert recusa("acao_real_desligada", lambda: mundo.fluxo.preparar(corpo)) == 501
+    assert mundo.estado() == "incerto"
+
+
+@pytest.mark.parametrize("decisao,estado", [("aplicada", "feito"), ("nao_aplicada", "falhou")])
+def test_resolver_em_dois_passos(mundo, decisao, estado):
+    id_ = _incerta(mundo)
+    assert _resolver(mundo, _resolvedor(mundo), id_, decisao) == {"executada": True, "estado": estado}
+    assert mundo.estado() == estado
+
+
+@pytest.mark.parametrize("trocar,codigo", [({"decisao": "aplicada"}, "pedido_diferente"), ({"id": 999}, "nao_esta_incerta"),
+                                           ({"confirmacao": "sim"}, "confirmacao_ausente"), ({"steam": "1"}, "campos_invalidos")])
+def test_resolver_recusa_pedido_trocado(mundo, trocar, codigo):
+    id_ = _incerta(mundo)
+    recusa(codigo, lambda: _resolver(mundo, _resolvedor(mundo), id_, trocar=trocar))
+    assert mundo.estado() == "incerto"
+
+
+@pytest.mark.parametrize("corpo,codigo", [({"id": "1"}, "id_invalido"), ({"id": True}, "id_invalido"),
+                                          ({"decisao": "talvez"}, "decisao_invalida"), ({"id": 999}, "nao_esta_incerta")])
+def test_resolver_recusa_entrada(mundo, corpo, codigo):
+    id_ = _incerta(mundo)
+    f = _resolvedor(mundo)
+    recusa(codigo, lambda: f.preparar({"tipo": af.RESOLVER, "id": id_, "decisao": "nao_aplicada", **corpo}))
+
+
+def test_resolver_vencido_ou_ja_resolvida_para(mundo):
+    id_ = _incerta(mundo)
+    f = _resolvedor(mundo)
+
+    def vence():
+        mundo.t += 121
+
+    recusa("pedido_vencido", lambda: _resolver(mundo, f, id_, antes=vence))
+    recusa("nao_esta_incerta", lambda: _resolver(mundo, f, id_, antes=lambda: mundo.registro().resolver_incerto(id_, True)))
+    assert mundo.estado() == "feito"
+
+
+def test_lista_de_pendencias_so_le_e_nao_mostra_conta(mundo, monkeypatch, tmp_path):
+    from app_unico.secoes.acoes_pendentes import api
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    assert api.lista({}) == {"pendentes": []}
+    assert not (tmp_path / "local").exists()                   # não cria nem a pasta
+    abertos, conectar = [], sqlite3.connect
+    monkeypatch.setattr(sqlite3, "connect", lambda alvo, *a, **k: abertos.append(str(alvo)) or conectar(alvo, *a, **k))
+    from toxigarga_core.acoes.registro import caminho_padrao
+    os.makedirs(os.path.dirname(caminho_padrao()))
+    r = RegistroAcoes(agora=lambda: 1000.0)                    # reserva velha, ainda "em_andamento"
+    r.reservar(TIPO, "100", (STEAM,), espaco="gc", letras={STEAM: "A"})
+    abertos.clear()
+    resposta = api.lista({})
+    assert len(abertos) == 1 and abertos[0].endswith("?mode=ro")        # abre só para ler
+    assert [(x["numero"], x["letras"], x["tipo"]) for x in resposta["pendentes"]] == [("100", ["A"], TIPO)]
+    assert set(resposta["pendentes"][0]) == {"id", "tipo", "numero", "letras", "desde"}
+    assert STEAM not in json.dumps(resposta)
+    con = sqlite3.connect(caminho_padrao())
+    assert con.execute("SELECT estado FROM acoes").fetchone()[0] == "em_andamento"      # leitura não mudou o estado
+    con.close()
+    assert api.ROTAS_AGIR == {}
+    recusa("campos_invalidos", lambda: api.lista({"x": 1}))
+    with open(caminho_padrao(), "wb") as f:
+        f.write(b"lixo" * 500)
+    for sobra in ("-wal", "-shm"):
+        if os.path.exists(caminho_padrao() + sobra):
+            os.remove(caminho_padrao() + sobra)
+    assert recusa("registro_indisponivel", lambda: api.lista({})) == 503
+
+
+# ---------------------------------------------------------------- M5 e M6
+def test_pedido_por_secao_fica_desligado_mesmo_com_a_chave_ligada(mundo, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "ACOES_REAIS_LIGADAS", True)
+    corpo = {"secao": "ferramentas_replay", "rota": "antigos_apagar", "params": {}}
+
+    def roteiro(pedir, sessao):
+        assert pedir("/api/acao/preparar", corpo, sessao) == (501, {"erro": "acao_de_secao_desligada"})
+        assert pedir("/api/acao/confirmar", corpo, mundo.tokens.emitir_acao("x")[0])[0] == 501
+
+    _pela_rede(mundo.fluxo, tmp_path, roteiro)
+
+
+def test_nova_abertura_derruba_o_token_de_acao(mundo):
+    token = mundo.fluxo.preparar(mundo.corpo())["token"]
+    mundo.tokens.nova_abertura()
+    assert mundo.tokens.validar(token, "acao") == ("ausente", None)
+
+
+# ---------------------------------------------------------------- G1c: montar a partir do Caso aberto
+@pytest.fixture
+def fonte(monkeypatch):
+    from app_unico.secoes.caso_aberto import api
+    itens = [{"id": "100", "grupo": "revisao", "registro": {"jogadores": [{"id": "11"}, {"id": ""}, {"id": "33"},
+                                                                          {"id": "33"}]}}]
+    monkeypatch.setitem(api._fontes, "itens", lambda: itens)
+    return itens, api._caso_id("100")
+
+
+def test_montar_do_caso_usa_o_id_de_cada_letra(fonte):
+    from app_unico.acoes_caso import montar_do_caso
+    p = montar_do_caso(fonte[1], "punir", ("A",), lida_em=5.0)
+    assert (p.report, dict(p.contas), p.ficha_lida_em) == ("100", {"A": "11"}, 5.0)
+    assert montar_do_caso(fonte[1], "punir", ("A",)).ficha_lida_em == 0.0      # ficha salva não vale como leitura ao vivo
+
+
+@pytest.mark.parametrize("letra,codigo", [("B", "jogador_sem_id"), ("E", "letra_invalida"), ("", "letra_invalida"),
+                                          ("C", "jogador_repetido")])
+def test_montar_do_caso_recusa(fonte, letra, codigo):
+    from app_unico.acoes_caso import montar_do_caso
+    recusa(codigo, lambda: montar_do_caso(fonte[1], "punir", (letra,)))
+
+
+def test_montar_do_caso_que_saiu_da_revisao_para(fonte):
+    from app_unico.acoes_caso import montar_do_caso
+    fonte[0][0]["grupo"] = "punido"
+    assert recusa("caso_nao_encontrado", lambda: montar_do_caso(fonte[1], "punir", ("A",))) == 404
+
+
+def test_ficha_salva_do_caso_e_recusada_por_ficha_velha(mundo, fonte):
+    from app_unico.acoes_caso import montar_do_caso
+    f = mundo.novo(montar=montar_do_caso)
+    corpo = mundo.corpo(fonte[1])
+    ident = mundo.tokens.validar(f.preparar(corpo)["token"], "acao")[1]["pedido"]
+    recusa("ficha_velha", lambda: f.confirmar({**corpo, "confirmacao": af.TEXTO_CONFIRMACAO}, ident))

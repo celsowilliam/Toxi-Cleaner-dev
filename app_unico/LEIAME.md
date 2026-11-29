@@ -54,14 +54,23 @@ Regras do contrato:
 
 Três portas fechadas: `config.ACOES_REAIS_LIGADAS = False`, todo tipo é do Clássico em `toxigarga_core/acoes/donos.py` e o app sobe sem fluxo (nenhum `Caminho` registrado; só os testes registram, com executor falso). As rotas respondem 501.
 
-Corpo: `preparar` `{tipo, caso, decisao, letras}`; `confirmar` os mesmos mais `confirmacao`. `caso` é opaco (`c_...`), criado pelo Python; letras A a F; campo a mais é 400. Códigos: 400 entrada; 403 `pedido_diferente`; 401 `pedido_vencido`; 409 `aguarde_15s`, `outra_acao_em_andamento`, `sem_ficha`, `ficha_mudou`, `ficha_velha`, `conta_punida_ha_pouco`, `alvo_nao_conferido`, `nada_aplicado`; 502 `resultado_incerto`; 503 `registro_indisponivel`. Já registrada: 200 `{executada: false, estado, hora}`.
+Corpo: `preparar` `{tipo, caso, decisao, letras}`; `confirmar` os mesmos mais `confirmacao`. `caso` é opaco (`c_...`), criado pelo Python; letras A a F; campo a mais é 400. Códigos: 400 entrada; 403 `pedido_diferente`; 401 `pedido_vencido`; 409 `aguarde_15s`, `outra_acao_em_andamento`, `sem_report`, `conta_sem_identificador`, `nao_esta_incerta`, `sem_ficha`, `ficha_mudou`, `ficha_velha`, `conta_punida_ha_pouco`, `alvo_nao_conferido`, `nada_aplicado`; 502 `resultado_incerto`; 503 `registro_indisponivel`. Já registrada: 200 `{executada: false, estado, hora}`.
+
+**Correções da revisão do Cyber (29/11, `REVISAO_CYBER_PASSO8.md`), tudo ainda desligado:**
+- G1: o `Caminho` tem `ler_alvo(pedido) -> Prova(report, contas)` e `espaco` ("gc", "steam"); quem compara o cabeçalho e cada letra é o fluxo. `Pedido` é `(report, contas letra->id, resumo, ficha_lida_em)`. `acoes_caso.montar_do_caso` monta a partir do Caso aberto e sem `lida_em` ao vivo cai em `ficha_velha`.
+- G2: `executar(pedido, guarda)` só grava por `guarda.gravar(letra, clicar, assentar)`: confere antes, clica, assenta (voltar ao report depois do Salvar) e confere de novo. Falha, letra sem gravar ou `NadaAplicado` depois de clique viram `incerto`.
+- G4: o registro reserva por conta no mesmo report (todos os `*.punir` juntos); espaço de identificador diferente no report também recusa.
+- M1: leitura em `/api/acoes_pendentes/lista` (número, letras, tipo, hora; só leitura). Resolver: `preparar`/`confirmar` com `{tipo: "registro.resolver", id, decisao: aplicada|nao_aplicada}`, desligado (`Fluxo(resolver_incertos=False)`).
+- M2: ação sem número de report é recusada (`sem_report`) até haver validade decidida. M3: o resumo entra no hash (nada volátil nele). M4: `sem_decisao` e `nada` não entram em caminho. M5: `preparar` com `{secao, ...}` responde 501. M6: nova abertura derruba o token `acao`.
 
 **Antes de ligar qualquer tipo (8c, com revisão do Cyber):**
-- o Clássico daquele tipo passar a consultar `donos.quem_aplica` e recusar (hoje não consulta);
-- `conferir_alvo` real de cada caminho, com teste do 186184;
-- chave `alt:` do registro sem validade bloqueia repunição legítima depois de desban: precisa de identificador por caso ou validade;
-- os 30 min por conta ficam só em memória (reabrir o app esquece; o registro ainda barra o mesmo report com as mesmas contas);
-- processo morto no meio: o registro mostra `em_andamento` por 10 min e só depois `incerto` (nos dois, recusa); falta a tela de `resolver_incerto`;
+- G3 (pendente): o Clássico daquele tipo passar a consultar `donos.quem_aplica`, recusar, e reservar no mesmo `registro.db`;
+- `ler_alvo` e executor reais de cada caminho, com teste do 186184; o executor não pode clicar fora da guarda (teste estático);
+- o mesmo `espaco` (mesmo identificador) em todos os caminhos de punição;
+- o que a confirmação mostra para o staff bater a letra com a GC (decisão do Celso; hoje só número e letras);
+- M2: validade da chave `alt:` (Smurf e Comparar contas);
+- os 30 min por conta ficam só em memória (o registro barra o mesmo report; outro report, não);
+- processo morto no meio: o registro mostra `em_andamento` por 10 min e só depois `incerto` (nos dois, recusa);
 - o sal do registro não é recriado com ações gravadas (falha fechada, `registro_indisponivel`);
 - seções de leitura já importam `modulos.garga.core` (Scanner) e `painel_smurf.servidor` (Smurf); o teste estático proíbe os executores nos imports diretos, não nos indiretos.
 

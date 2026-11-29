@@ -28,13 +28,12 @@ class Tokens:
 
     # -- chave de abertura (A3) ----------------------------------------------------------------------
     def nova_abertura(self) -> str:
-        """Cada abertura do app gera uma chave de uso único e derruba as sessões `ler` e `arquivo` anteriores."""
+        """Cada abertura do app gera uma chave de uso único e derruba todos os tokens anteriores, inclusive `acao` (M6)."""
         with self._trava:
             self._geracao += 1
             self._chaves.clear()
             self._limpar_vencidos()
-            for t in [t for t, d in self._tokens.items() if d["escopo"] in ("ler", "arquivo")]:
-                del self._tokens[t]
+            self._tokens.clear()
             chave = secrets.token_urlsafe(24)
             self._chaves[chave] = self._agora() + config.VALIDADE_S["acao"] * 5      # 10 min para trocar
             return chave
