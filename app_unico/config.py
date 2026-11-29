@@ -7,6 +7,9 @@ HOST = "127.0.0.1"
 PORTA_PADRAO = 8770          # A4: porta fixa (origem estável para o localStorage)
 PORTA_RESERVA = 8772         # A4: única alternativa; nunca se sorteia porta
 LIMITE_CORPO = 64 * 1024     # A1: 64 KB
+# Passo 7: escuta das páginas antigas do Replay (secoes/partida), em ORIGEM SEPARADA para o JS delas nunca alcançar o
+# token do app. Fixa, porque o volume por jogador fica no localStorage dessa origem.
+PORTA_PAGINAS = 8773
 
 # A2: validade por escopo (segundos)
 VALIDADE_S = {"ler": 12 * 3600, "arquivo": 10 * 60, "acao": 120}
