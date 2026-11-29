@@ -15,7 +15,7 @@ from . import importador, leitura
 log = logging.getLogger("app_unico.partida_dados")
 
 _trava = threading.Lock()
-_estado = {"situacao": "nunca", "erro": None, "tipos": {}, "avisos": []}
+_estado = {"situacao": "nunca", "erro": None, "tipos": {}, "avisos": [], "retencao": {}}
 _thread = None
 
 
@@ -27,7 +27,7 @@ def _importa_em_segundo_plano():
     try:
         rel = importador.importar(banco=_banco())
         with _trava:
-            _estado.update(situacao="concluida", tipos=rel["tipos"], avisos=rel["avisos"])
+            _estado.update(situacao="concluida", tipos=rel["tipos"], avisos=rel["avisos"], retencao=rel.get("retencao", {}))
     except Exception as e:      # E2: código curto ou só o tipo; o app segue
         codigo = str(e) if isinstance(e, importador.DestinoInvalido) else type(e).__name__
         with _trava:
@@ -93,6 +93,9 @@ def rota_partida(params):
         return {"ok": False, "erro": "partida_invalida"}
     try:
         b = _banco()
+        fora = leitura.fora_do_app(b).get(ident)
+        if fora:        # apagada no Replay ou vencida: o detalhe não volta pelos vereditos nem pelo quadro
+            return {"ok": True, "vereditos": [], "rascunhos": [], "quadro": [], "fora": fora}
         return {"ok": True, "vereditos": leitura.vereditos_da_partida(ident, b),
                 "rascunhos": leitura.rascunhos_da_partida(ident, b), "quadro": leitura.quadro_da_partida(ident, b)}
     except Exception as e:

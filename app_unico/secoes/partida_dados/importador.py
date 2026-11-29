@@ -4,7 +4,9 @@ Regras (REGRAS_SEGURANCA_APP.md e CLAUDE.md do Replay):
 - A origem é só lida (open "rb"): nada é apagado, movido nem alterado.
 - Idempotente: cada linha tem chave natural e um hash do conteúdo; rodar de novo não duplica.
   Mudou na origem -> atualiza; igual -> conta como "igual".
-- Nunca apaga do destino o que sumiu da origem (a origem pode ter sido limpa pelo Replay).
+- Apaga do destino SÓ as tabelas da Partida (`partidas`, `rascunhos`), em dois casos: a pasta da partida foi apagada no Replay,
+  ou a partida passou de `RETENCAO_DIAS`. O histórico (vereditos, finais, reports, banidos, quadro) nunca é apagado. Na dúvida,
+  não apaga (`_apaga`).
 - Dados só no PC: o banco não pode ficar sob OneDrive nem sob a pasta do repositório; nada sai do PC (sem rede neste módulo).
 - Relatório e log só com contagens e códigos (regra E1): sem ID, Steam, nick, texto, caminho de pessoa.
 - Não lê o vault de notas nem nada do CX (I1). Não lê IP nem senha: só os campos listados abaixo.
@@ -12,12 +14,14 @@ Regras (REGRAS_SEGURANCA_APP.md e CLAUDE.md do Replay):
 """
 
 import csv
+import datetime
 import glob
 import hashlib
 import io
 import json
 import logging
 import os
+import re
 import sqlite3
 import time
 from urllib.parse import urlsplit, urlunsplit
@@ -32,6 +36,9 @@ TMP_RECENTE_S = 5.0          # `.tmp` mais velho que isto é sobra de uma queda
 PRAZO_S = 3.0                # quanto se espera cada arquivo parar antes de pular (`em_uso`)
 PAUSA_S = 0.15
 TENTATIVAS = 6
+RETENCAO_DIAS = 40           # pela data DA PARTIDA (nome da demo ou data do report); sem data, não vence
+TETO_PARTIDAS = 5            # mais que isto sumido da origem de uma vez, ou mais que 1/TETO_FRACAO_DE: não apaga nada
+TETO_FRACAO_DE = 5           # 20%
 RAIZ_REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 ESQUEMA = """
@@ -57,6 +64,8 @@ CREATE TABLE IF NOT EXISTS quadro (
   tipo TEXT, ident TEXT, pessoa TEXT, fonte TEXT, estado TEXT, semana TEXT, quando TEXT,
   analisados TEXT, vereditos TEXT, hash TEXT,
   PRIMARY KEY (tipo, ident, pessoa, fonte));
+-- só número da partida, data e situação: é o que impede a partida apagada ou vencida de voltar pelos reports e vereditos
+CREATE TABLE IF NOT EXISTS controle (partida TEXT PRIMARY KEY, data TEXT, fora TEXT, desde TEXT);
 """
 
 # Colunas do CSV de reports (cabeçalho real do Replay) -> coluna do banco.
@@ -192,6 +201,9 @@ class Relatorio:
     def __init__(self):
         self.tipos = {}
         self.avisos = []
+        self.incompleta = False      # algum arquivo da origem não foi lido: a rodada não apaga nada
+        self.retencao = {"dias": RETENCAO_DIAS, "apagadas": 0, "expiradas": 0, "voltaram": 0, "cancelado": [],
+                         "a_apagar": 0, "a_expirar": 0}
 
     def _tipo(self, tipo):
         return self.tipos.setdefault(tipo, {"novos": 0, "atualizados": 0, "iguais": 0, "pulados": {}})
@@ -204,12 +216,17 @@ class Relatorio:
         t = self._tipo(tipo)
         t["pulados"][motivo] = t["pulados"].get(motivo, 0) + 1
 
+    def pula_arquivo(self, tipo, motivo):
+        """Arquivo inteiro não lido (diferente de uma linha ruim dentro de um arquivo lido)."""
+        self.pula(tipo, motivo)
+        self.incompleta = True
+
     def aviso(self, codigo):
         if codigo not in self.avisos:
             self.avisos.append(codigo)
 
     def como_dict(self):
-        return {"tipos": self.tipos, "avisos": self.avisos}
+        return {"tipos": self.tipos, "avisos": self.avisos, "retencao": self.retencao}
 
 
 def _upsert(con, tabela, chaves, valores, rel, tipo):
@@ -245,11 +262,14 @@ def _importa_vereditos(con, dados, rel):
                  "quando": _txt(v.get("quando"))}, rel, "vereditos")
 
 
-def _importa_rascunhos(con, dados, rel):
+def _importa_rascunhos(con, dados, rel, fora=frozenset()):
     for chave, v in dados.items():
         partes = str(chave).split("|")
         if len(partes) != 2 or not isinstance(v, dict):
             rel.pula("rascunhos", "formato")
+            continue
+        if partes[0] in fora:
+            rel.conta("rascunhos", "fora_do_app")
             continue
         _upsert(con, "rascunhos", {"partida": partes[0], "jogador": partes[1]},
                 {"texto": _txt(v.get("texto")), "prova": _txt(v.get("prova")), "nome": _txt(v.get("nome")),
@@ -284,11 +304,11 @@ def _importa_csv(con, caminho, rel):
     lido, motivo = _le_parado(caminho, _planilha, "ilegivel", repetir=True)
     if motivo:
         if motivo != "ausente":
-            rel.pula("reports", motivo)
+            rel.pula_arquivo("reports", motivo)
         return
     cabecalho, linhas = lido
     if "idPartida" not in cabecalho:
-        rel.pula("reports", "cabecalho")
+        rel.pula_arquivo("reports", "cabecalho")
         return
     for linha in linhas:
         valores = {dest: _txt(linha.get(orig)).strip() for orig, dest in COLUNAS_CSV.items()}
@@ -303,15 +323,66 @@ def _importa_csv(con, caminho, rel):
         _upsert(con, "reports", {"chave": f"{base}#{vistos[base]}"}, valores, rel, "reports")
 
 
-def _importa_partidas(con, dados_dir, rel):
-    for pasta in sorted(glob.glob(os.path.join(glob.escape(dados_dir), "replay_[0-9]*"))):
-        ident = os.path.basename(pasta)[len("replay_"):]
+def hoje():
+    """O relógio da retenção (os testes trocam)."""
+    return datetime.date.today()
+
+
+def _dia(ano, mes, dia):
+    try:
+        return datetime.date(int(ano) + (2000 if len(ano) == 2 else 0), int(mes), int(dia))
+    except ValueError:
+        return None
+
+
+def data_do_report(texto):
+    """"dd/mm/aa hh:mm" (planilha do Replay) ou com ano de 4 dígitos. None se não der para saber."""
+    m = re.match(r"\s*(\d{2})/(\d{2})/(\d{4}|\d{2})(?!\d)", _txt(texto))
+    return _dia(m[3], m[2], m[1]) if m else None
+
+
+def data_da_demo(nome):
+    """Data no nome da demo (`AAAA-MM-DD__...`)."""
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})__", os.path.basename(_txt(nome)))
+    return _dia(m[1], m[2], m[3]) if m else None
+
+
+def _guarda_data(con, partida, data):
+    """Fica a data MAIS NOVA já vista (na dúvida, a partida dura mais)."""
+    if data and partida:
+        con.execute("INSERT INTO controle (partida, data) VALUES (?,?) ON CONFLICT(partida) DO UPDATE SET data=excluded.data "
+                    "WHERE controle.data IS NULL OR controle.data < excluded.data", (partida, data.isoformat()))
+
+
+def _vencidas(con, dia):
+    limite = (dia - datetime.timedelta(days=RETENCAO_DIAS)).isoformat()      # com 40 dias fica; com 41 vence
+    return {r[0] for r in con.execute("SELECT partida FROM controle WHERE data IS NOT NULL AND data < ?", (limite,))}
+
+
+def _pastas_de_partida(dados_dir):
+    """{id: caminho} das pastas `replay_<número>...`, ou None se a pasta de dados não pôde ser listada (nunca "vazia")."""
+    try:
+        nomes = os.listdir(dados_dir)
+    except OSError:
+        return None
+    return {n[len("replay_"):]: os.path.join(dados_dir, n) for n in sorted(nomes) if re.match(r"replay_[0-9]", n)}
+
+
+def _importa_partidas(con, pastas, rel, dia):
+    for ident, pasta in pastas.items():
         if not ident.isdigit() or not os.path.isdir(pasta):
             rel.pula("partidas", "nome")
             continue
         info, motivo = _le_json(os.path.join(pasta, "info.json"))
+        if motivo == "ausente":                  # pasta sem info.json: não há o que ler (a pasta continua existindo)
+            rel.pula("partidas", motivo)
+            continue
         if motivo or not isinstance(info, dict):
-            rel.pula("partidas", motivo or "formato")
+            rel.pula_arquivo("partidas", motivo or "formato")
+            continue
+        _guarda_data(con, ident, data_da_demo(info.get("demo")))
+        if ident in _vencidas(con, dia):
+            rel.conta("partidas", "fora_do_app")
             continue
         try:
             falas = int(info.get("falas") or 0)
@@ -324,12 +395,61 @@ def _importa_partidas(con, dados_dir, rel):
                  "tem_resumo": 1 if os.path.exists(os.path.join(pasta, "resumo.json")) else 0}, rel, "partidas")
 
 
+def _apaga(con, dados_dir, pastas_antes, tinha, rel, dia, motivos):
+    """Apagamento da rodada, dentro da mesma transação da importação. `motivos`: por que a rodada não pode apagar.
+
+    - Apagada no Replay: partida que o app tem em `partidas` (veio de uma pasta) e cuja pasta sumiu nas DUAS listagens.
+      Pasta que continua lá (limpeza da semana, "Limpa") não é apagada; linha que saiu da planilha também não.
+    - Vencida: data da partida com mais de `RETENCAO_DIAS` dias.
+      `tinha`: o que o app tinha ANTES desta rodada (o que entrou agora não dilui o teto).
+    - Teto: vale para as sumidas que ainda NÃO venceram (a limpeza de 60 dias do Replay só alcança o que já venceu aqui).
+    """
+    r = rel.retencao
+    agora = _pastas_de_partida(dados_dir)
+    if pastas_antes is None or agora is None:
+        motivos.append("pasta_dados_ausente")
+    presentes = set(pastas_antes or ()) | set(agora or ())
+    vencidas = _vencidas(con, dia)
+    marcadas = dict(con.execute("SELECT partida, fora FROM controle WHERE fora IS NOT NULL").fetchall())
+
+    # voltar é sempre seguro (não apaga nada): relógio consertado, report mais novo ou partida gerada de novo no Replay
+    for ident, motivo in marcadas.items():
+        if ident not in vencidas and (motivo == "expirada" or ident in presentes):
+            con.execute("UPDATE controle SET fora=NULL, desde=NULL WHERE partida=?", (ident,))
+            r["voltaram"] += 1
+
+    no_app = {x[0] for x in con.execute("SELECT partida FROM partidas")}
+    com_linha = no_app | {x[0] for x in con.execute("SELECT DISTINCT partida FROM rascunhos")}
+    sumidas = no_app - presentes - vencidas if agora is not None else set()
+    a_expirar = {i for i in vencidas if i not in marcadas or i in com_linha}
+    if no_app - vencidas and agora is not None and not presentes:
+        motivos.append("pasta_vazia")
+    if len(sumidas) > TETO_PARTIDAS or len(sumidas) * TETO_FRACAO_DE > len(tinha - vencidas):
+        motivos.append("teto")
+    if rel.incompleta:
+        motivos.append("leitura_pulada")
+
+    if motivos:
+        r.update(cancelado=sorted(set(motivos)), a_apagar=len(sumidas), a_expirar=len(a_expirar))
+        if sumidas or a_expirar or "pasta_dados_ausente" in motivos:
+            for m in r["cancelado"]:
+                rel.aviso("nada_apagado_" + m)
+        return
+    for motivo, idents, contador in (("apagada", sumidas, "apagadas"), ("expirada", a_expirar, "expiradas")):
+        for ident in sorted(idents):
+            con.execute("DELETE FROM partidas WHERE partida=?", (ident,))
+            con.execute("DELETE FROM rascunhos WHERE partida=?", (ident,))
+            con.execute("INSERT INTO controle (partida, fora, desde) VALUES (?,?,?) ON CONFLICT(partida) DO UPDATE SET "
+                        "fora=excluded.fora, desde=excluded.desde", (ident, motivo, dia.isoformat()))
+            r[contador] += 1
+
+
 def _importa_quadro(con, pasta_itens, fonte, rel):
     tipo_rel = "quadro_" + fonte
     for arq in sorted(glob.glob(os.path.join(glob.escape(pasta_itens), "*.json"))):
         d, motivo = _le_json(arq)
         if motivo or not isinstance(d, dict) or d.get("tipo") not in ("partida", "semana") or "id" not in d:
-            rel.pula(tipo_rel, motivo or "formato")
+            rel.pula_arquivo(tipo_rel, motivo or "formato")
             continue
         _upsert(con, "quadro", {"tipo": d["tipo"], "ident": str(d["id"]), "pessoa": _txt(d.get("pessoa")), "fonte": fonte},
                 {"estado": _txt(d.get("estado")), "semana": _txt(d.get("semana")), "quando": _txt(d.get("quando")),
@@ -342,7 +462,7 @@ def _importa_perfil(con, caminho, rel):
     if motivo == "ausente":
         return
     if motivo or not isinstance(d, dict):
-        rel.pula("perfil", motivo or "formato")
+        rel.pula_arquivo("perfil", motivo or "formato")
         return
     for campo in ("nome", "nick"):
         valor = _txt(d.get(campo))[:40]
@@ -357,9 +477,21 @@ def _importa_perfil(con, caminho, rel):
             rel.conta("perfil", "iguais")
 
 
-def importar(origem=None, banco=None, pasta_quadro_drive=None):
-    """Importa tudo. `origem` = pasta ReplayGC (com dados/, registro/, copias/). Devolve o relatório (dict).
-    `pasta_quadro_drive`: pasta "Replay GC Time" já aberta pelo Replay (opcional; só lida)."""
+def _importa_arquivo(con, dados_dir, nome, funcao, tipo, rel, motivos, **extra):
+    dados, motivo = _le_json(os.path.join(dados_dir, nome))
+    if motivo == "ausente":
+        if con.execute(f"SELECT 1 FROM {tipo} LIMIT 1").fetchone():      # já importamos dele e agora não está: origem suspeita
+            motivos.append("arquivo_sumiu")
+        return
+    if motivo or not isinstance(dados, dict):
+        rel.pula_arquivo(tipo, motivo or "formato")
+        return
+    funcao(con, dados, rel, **extra)
+
+
+def importar(origem=None, banco=None, pasta_quadro_drive=None, relogio=None):
+    """Importa tudo e aplica a retenção. `origem` = pasta ReplayGC (com dados/, registro/, copias/). Devolve o relatório (dict).
+    `pasta_quadro_drive`: pasta "Replay GC Time" já aberta pelo Replay (opcional; só lida). `relogio`: devolve a data de hoje."""
     origem = origem or pasta_origem_padrao()
     banco = banco or banco_padrao()
     _confere_destino(banco, origem)
@@ -367,26 +499,37 @@ def importar(origem=None, banco=None, pasta_quadro_drive=None):
     rel = Relatorio()
     if not os.path.isdir(origem):
         rel.aviso("origem_ausente")
+        rel.retencao["cancelado"] = ["origem_ausente"]
+        log.info("importação: origem ausente, nada importado nem apagado")
         return {**rel.como_dict(), "banco": None}
     os.makedirs(os.path.dirname(banco), exist_ok=True)
-    con = sqlite3.connect(banco, timeout=10)
+    con = sqlite3.connect(banco, timeout=10, isolation_level=None)       # transação aberta e fechada à mão
     try:
+        con.execute("PRAGMA busy_timeout=10000")
+        con.execute("PRAGMA secure_delete=ON")                           # o apagado é zerado no arquivo
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(ESQUEMA)
-        with con:     # uma transação: ou entra tudo ou nada (falha fechada)
+        con.execute("BEGIN IMMEDIATE")      # uma transação (importar e apagar): ou entra tudo ou nada
+        try:
+            dia = (relogio or hoje)()
+            motivos = []
             for nome, funcao, tipo in (("vereditos_report.json", _importa_vereditos, "vereditos"),
-                                       ("rascunhos_report.json", _importa_rascunhos, "rascunhos"),
                                        ("finais_report.json", _importa_finais, "finais"),
                                        ("status_report.json", _importa_banidos, "banidos")):
-                dados, motivo = _le_json(os.path.join(dados_dir, nome))
-                if motivo == "ausente":
-                    continue
-                if motivo or not isinstance(dados, dict):
-                    rel.pula(tipo, motivo or "formato")
-                    continue
-                funcao(con, dados, rel)
-            _importa_csv(con, os.path.join(dados_dir, "partidas_report_toxi.csv"), rel)
-            _importa_partidas(con, dados_dir, rel)
+                _importa_arquivo(con, dados_dir, nome, funcao, tipo, rel, motivos)
+            planilha = os.path.join(dados_dir, "partidas_report_toxi.csv")
+            _importa_csv(con, planilha, rel)
+            if not os.path.isfile(planilha):
+                motivos.append("planilha_ausente")
+            for partida, texto in con.execute("SELECT partida, data_report FROM reports").fetchall():
+                _guarda_data(con, partida, data_do_report(texto))
+            pastas = _pastas_de_partida(dados_dir)
+            tinha = {r[0] for r in con.execute("SELECT partida FROM partidas")}
+            _importa_partidas(con, pastas or {}, rel, dia)
+            # o rascunho de partida vencida, ou apagada e ainda sem pasta, não volta
+            fora = _vencidas(con, dia) | {r[0] for r in con.execute("SELECT partida FROM controle WHERE fora='apagada'")
+                                          if r[0] not in (pastas or {})}
+            _importa_arquivo(con, dados_dir, "rascunhos_report.json", _importa_rascunhos, "rascunhos", rel, motivos, fora=fora)
             itens_local = os.path.join(origem, "registro", "itens")
             if os.path.isdir(itens_local):
                 _importa_quadro(con, itens_local, "local", rel)
@@ -397,8 +540,17 @@ def importar(origem=None, banco=None, pasta_quadro_drive=None):
             if copias:     # só a existência; ver LEIAME.md para ler
                 rel.tipos["copias_cifradas"] = {"arquivos": len(copias), "lidos": 0}
                 rel.aviso("copias_dpapi_nao_lidas")
+            _apaga(con, dados_dir, pastas, tinha, rel, dia, motivos)
             con.execute("INSERT OR REPLACE INTO meta VALUES ('ultima_importacao', ?)", (time.strftime("%Y-%m-%d %H:%M:%S"),))
+            con.execute("COMMIT")
+        except BaseException:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            raise
+        if con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]:    # alguém lendo: a próxima rodada esvazia o -wal
+            rel.aviso("wal_nao_truncado")
     finally:
         con.close()
     log.info("importação concluída: %s", {k: {c: v for c, v in t.items() if c != "pulados"} for k, t in rel.tipos.items()})
+    log.info("retenção: %s", rel.retencao)
     return {**rel.como_dict(), "banco": os.path.basename(banco)}

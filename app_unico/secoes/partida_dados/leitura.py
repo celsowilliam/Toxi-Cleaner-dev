@@ -76,6 +76,23 @@ def ultima_importacao(banco=None):
     return r[0]["valor"] if r else None
 
 
+def _fora(con):
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='controle'").fetchone():
+        return {}                                     # banco de antes da retenção: a próxima importação cria
+    return {r[0]: r[1] for r in con.execute("SELECT partida, fora FROM controle WHERE fora IS NOT NULL")}
+
+
+def fora_do_app(banco=None):
+    """{partida: "apagada" | "expirada"}: não aparecem na tela Partida (o histórico continua no banco)."""
+    if not pronto(banco):
+        return {}
+    con = _con(banco)
+    try:
+        return _fora(con)
+    finally:
+        con.close()
+
+
 def partidas(banco=None):
     """Lista da tela Partida: só dados da partida (nada de nick, ID de jogador ou texto). Da mais nova (número maior) para a mais antiga."""
     if not pronto(banco):
@@ -92,7 +109,7 @@ def partidas(banco=None):
 
     con = _con(banco)
     try:
-        con.execute("BEGIN")                          # as três consultas veem o mesmo retrato do banco
+        con.execute("BEGIN")                          # as consultas veem o mesmo retrato do banco
         for r in con.execute("SELECT partida, mapa, tem_resumo FROM partidas"):
             item(r["partida"]).update(mapa=mapa(r["mapa"]), tem_resumo=bool(r["tem_resumo"]))
         for r in con.execute("SELECT partida, mapa, data_report FROM reports ORDER BY rowid"):
@@ -101,6 +118,8 @@ def partidas(banco=None):
             p["mapa"] = p.get("mapa") or mapa(r["mapa"])
         for r in con.execute("SELECT partida, COUNT(*) AS n FROM vereditos WHERE decisao<>'' GROUP BY partida"):
             item(r["partida"])["vereditos"] = r["n"]
+        for ident in _fora(con):
+            achadas.pop(ident, None)
     finally:
         con.close()
     return sorted(achadas.values(), key=lambda p: int(p["id"]), reverse=True)

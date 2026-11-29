@@ -32,7 +32,7 @@ Windows: `CryptUnprotectData` (no Replay, `copia.abrir(bytes)`) devolve o ZIP co
 formatos acima. Só serve para restaurar se o arquivo em `dados/` se perder.
 
 ## Regras
-Idempotente (hash por linha: novo, atualizado, igual); nunca apaga do banco o que sumiu da origem; banco recusado
+Idempotente (hash por linha: novo, atualizado, igual); só apaga do banco nos casos de "Apagada no Replay e retenção"; banco recusado
 sob OneDrive, dentro do repositório ou da origem; erro em um arquivo pula só ele e vai ao relatório com o código
 (`json_invalido`, `formato`, `arquivo_grande`...).
 
@@ -40,22 +40,41 @@ sob OneDrive, dentro do repositório ou da origem; erro em um arquivo pula só e
 `ROTAS_LER`: `contagens`, `partida`, `lista`, `importacao` (banco ausente = vazio). `ROTAS_AGIR`: `importar` (escreve no banco;
 token `acao`, 501 até o passo 8).
 
-`api.importar_ao_abrir()` importa em segundo plano, uma vez por processo; quem chama é o `__main__` do app,
-**só com `config.IMPORTAR_REPLAY_AO_ABRIR = True`. Vem desligado [CELSO DECIDE]**: falta o sim para copiar os dados, o prazo de retenção e o que fazer com o que for apagado no Clássico.
+`api.importar_ao_abrir()` importa em segundo plano, uma vez por processo; quem chama é o `__main__` do app quando
+`config.IMPORTAR_REPLAY_AO_ABRIR` é `True` (padrão desde 28/11/2026, decisão do Celso; `False` desliga).
+
+## Apagada no Replay e retenção (decisões do Celso, 28/11/2026)
+Só saem linhas de `partidas` e `rascunhos`. **O histórico fica inteiro** (`vereditos`, `finais`, `reports`, `banidos`,
+`quadro`, com nick, ID e texto): o `historico_replay` lê dele. A partida fora aparece em `controle` (número, data, `apagada`
+ou `expirada`), some de `lista` e `partida` devolve vazio com `fora`. No Histórico ela passa a `pronta: false`.
+
+| No Replay | No app |
+|---|---|
+| Pasta `replay_<id>` apagada ("Parar" de partida nova; Limpeza de 60 dias) | `apagada`, se o app tinha a linha em `partidas` |
+| Limpeza da semana ("Limpa": ficam `info.json` e `resumo.json`) | nada sai |
+| Linha fora da planilha (semana re-extraída) ou veredito desfeito | nada sai |
+| Partida que o app nunca teve com pasta | nada sai (não dá para saber se foi apagada) |
+
+- **40 dias pela data da partida** (a mais nova entre a data no nome da demo e a `Data do report`), não pela importação.
+  Com 40 fica, com 41 sai. Sem data não vence. `mtime` não conta. Relógio: `importar(relogio=...)`.
+- Gerada de novo no Replay, ou com report mais novo, **volta**. Relógio errado se desfaz na rodada seguinte, enquanto a
+  origem ainda tiver os arquivos.
+- **A rodada não apaga nada** (`retencao.cancelado`, aviso `nada_apagado_<motivo>`): `origem_ausente`, `pasta_dados_ausente`,
+  `planilha_ausente`, `arquivo_sumiu`, `leitura_pulada` (em uso, `.tmp`, ilegível), `pasta_vazia`, `teto` (mais de 5 sumidas,
+  ou mais de 20% do que o app tinha). Pasta sem `info.json` e linha ruim dentro de um arquivo lido não cancelam.
+- O teto não conta as já vencidas (a Limpeza de 60 dias só alcança essas) nem vale para a retenção. Se estourar, fica parado
+  até as sumidas completarem 40 dias; sumida sem data mantém o bloqueio. Não há botão de confirmar.
+- Uma transação (importar e apagar), `secure_delete`, `busy_timeout` 10 s, `wal_checkpoint(TRUNCATE)` no fim.
 
 ## Convivência com o Replay Clássico
 Arquivo da origem aberto para leitura faz o `os.replace` do Clássico falhar no Windows. O importador só abre arquivo parado há 1 s
 e sem `.tmp` recente, lê de uma vez e fecha antes de interpretar; o que não parar em 3 s é pulado (`em_uso`) e entra na próxima.
 Sobra uma gravação que comece durante a própria leitura (milissegundos); só se fecha repetindo o `os.replace` no Replay.
 
-## Dados em claro e retenção (PROPOSTA; **[CELSO DECIDE]**, nada disto apaga hoje)
+## Dados em claro no histórico (**[CELSO DECIDE]**)
 O banco guarda em claro, só neste PC: `id_gc`, `nick`, `id_reporter`, `nick_reporter`, `url_demo`, texto das frases, link de prova e nome
-no quadro. Proposta, alinhada à regra C6 (90 dias):
-- 90 dias depois da última atualização de uma linha (`quando`), manter só **número da partida, semana e decisão**; zerar `id_gc`, `nick`,
-  `id_reporter`, `nick_reporter`, `url_demo`, `texto`, `prova`, `nome`;
-- `reports` e `rascunhos` sem decisão final (sem linha em `finais`): mesmo prazo;
-- o banco nunca sobe para a nuvem, não é copiado para o OneDrive e não entra em backup do Drive.
-Falta decidir o prazo e escrever a rotina (função `esvaziar_antigos(dias)` (apaga os campos que identificam; não é anonimização, o número da partida continua) + teste). `limpa_url` já vale agora.
+no quadro. A retenção de 40 dias **não** apaga essas tabelas do histórico; falta decidir se e quando esvaziar esses campos.
+O banco nunca sobe para a nuvem, não é copiado para o OneDrive e não entra em backup do Drive.
 
 ## url_demo nunca guarda token
 Antes de gravar, `url_demo` perde a query (`?token=`, `X-Amz-Signature`...), o fragmento e `usuario:senha@`. Nas amostras reais as 612 URLs já

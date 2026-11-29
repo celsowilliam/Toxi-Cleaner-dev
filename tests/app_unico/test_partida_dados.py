@@ -1,5 +1,6 @@
 """Importador dos dados do Replay GC. Só dados FALSOS em pasta temporária (nunca a pasta real do usuário)."""
 
+import datetime
 import hashlib
 import json
 import logging
@@ -59,6 +60,7 @@ def origem(tmp_path):
 def sem_espera(monkeypatch):
     monkeypatch.setattr(importador, "QUIETO_S", 0.0)      # os testes do arquivo parado ligam de volta
     monkeypatch.setattr(importador, "PAUSA_S", 0.01)
+    monkeypatch.setattr(importador, "hoje", lambda: datetime.date(2026, 1, 10))     # as datas falsas são de janeiro de 2026
     monkeypatch.setattr(api, "_thread", None)
     monkeypatch.setattr(api, "_estado", {"situacao": "nunca", "erro": None, "tipos": {}, "avisos": []})
 
@@ -132,7 +134,7 @@ def test_mudou_na_origem_atualiza_sem_duplicar(origem, banco):
     assert len(v) == 1 and v[0]["decisao"] == "Cartão 2"
 
 
-def test_nao_apaga_do_destino_o_que_sumiu_da_origem(origem, banco):
+def test_linha_que_sumiu_da_origem_nao_apaga_o_historico(origem, banco):
     importador.importar(origem, banco)
     _json(os.path.join(origem, "dados", "vereditos_report.json"), {})
     importador.importar(origem, banco)
