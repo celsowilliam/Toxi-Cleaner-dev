@@ -22,6 +22,7 @@ export default function Punicao({ decisao, letras, steams, contas, aoFechar, aoS
   const [smurfs, setSmurfs] = useState([]);
   const [nivel, setNivel] = useState("");
   const [inativa, setInativa] = useState(false);
+  const [soObs, setSoObs] = useState(false);         // principal só recebe observação (excludente com a inativa)
   const [resumo, setResumo] = useState(null);
   const [token, setToken] = useState(null);
   const [erro, setErro] = useState("");
@@ -83,12 +84,12 @@ export default function Punicao({ decisao, letras, steams, contas, aoFechar, aoS
   const escolherPrincipal = (L) => { setPrincipal(L); setSmurfs(letras.filter((x) => x !== L)); };
   const alternarSmurf = (L) => setSmurfs(smurfs.includes(L) ? smurfs.filter((x) => x !== L) : [...smurfs, L]);
   const punindo = decisao === "punir_principal";
-  const podeContinuar = principal && smurfs.length > 0 && (!punindo || nivel);
+  const podeContinuar = principal && smurfs.length > 0 && (!punindo || soObs || nivel);
 
   const continuar = async () => {
     setOcupado(true); setErro("");
     try {
-      const r = await prepararPunicao({ decisao, principal, smurfs, steams, ...(punindo ? { nivel, principal_inativa: inativa } : {}) });
+      const r = await prepararPunicao({ decisao, principal, smurfs, steams, ...(!punindo ? {} : soObs ? { so_observacao: true } : { nivel, principal_inativa: inativa }) });
       if (!vivo.current) return;
       if (!r.ok) { setErro(r.erro || "Não deu para preparar a punição."); return; }
       setResumo(r.resumo); setToken(r.token); setCiente(false); setEtapa("resumo");
@@ -187,12 +188,14 @@ export default function Punicao({ decisao, letras, steams, contas, aoFechar, aoS
             {punindo && (
               <div className="opcoes-punir">
                 <label>Nível de punição da principal
-                  <select value={nivel} onChange={(e) => setNivel(e.target.value)}>
+                  <select value={nivel} disabled={soObs} onChange={(e) => setNivel(e.target.value)}>
                     {(opcoes?.niveis || []).map((n) => <option key={n.valor} value={n.valor}>{n.rotulo}</option>)}
                   </select>
                 </label>
-                <label className="check"><input type="checkbox" checked={inativa} onChange={(e) => setInativa(e.target.checked)} />
+                <label className="check"><input type="checkbox" checked={inativa} onChange={(e) => { setInativa(e.target.checked); if (e.target.checked) setSoObs(false); }} />
                   Principal inativa (vira alerta)</label>
+                <label className="check"><input type="checkbox" checked={soObs} onChange={(e) => { setSoObs(e.target.checked); if (e.target.checked) setInativa(false); }} />
+                  Principal: só observação (passou de 1 mês)</label>
               </div>
             )}
             {erro && <p className="status erro">{erro}</p>}
@@ -225,7 +228,7 @@ export default function Punicao({ decisao, letras, steams, contas, aoFechar, aoS
             {erro && <p className="status erro">{erro}</p>}
             <footer className="modal-acoes">
               <button className="botao secundario" disabled={ocupado} onClick={() => { setEtapa("escolha"); setToken(null); setErro(""); }}>Voltar</button>
-              <button className="botao perigo" disabled={ocupado || !ciente} onClick={confirmar}>{ocupado ? "Enviando..." : "Confirmar punição"}</button>
+              <button className="botao perigo" disabled={ocupado || !ciente} onClick={confirmar}>{ocupado ? "Enviando..." : soObs ? "Banir smurf e observar a principal" : "Confirmar punição"}</button>
             </footer>
           </>
         )}

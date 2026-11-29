@@ -1,7 +1,7 @@
 """Cartões somam tudo: válido + hack + smurf + hack/smurf + outros inválidos + revisão + erro + sem processar = encontrados."""
 import pytest
 
-from modulos.toxi.resumo import categoria_do_status, linha_resumo, texto_invalidos_detalhe, texto_parada, totais
+from modulos.toxi.resumo import categoria_do_status, eh_revisao_manual, linha_resumo, texto_invalidos_detalhe, texto_parada, totais
 
 
 def _fecha(t):
@@ -37,6 +37,37 @@ def test_encontrados_nunca_menor_que_o_processado():
 ])
 def test_categoria_do_status(status, esperado):
     assert categoria_do_status(status) == esperado
+
+
+@pytest.mark.parametrize("status,esperado", [
+    ("Revisão Manual ⚠️", True), ("Revisão Manual ⚠️ (Simulado)", True),
+    ("Cancelado 🛑", False),                      # cancelado não passou
+    ("válido ✅", False), ("inválido ❌", False), ("Erro de leitura ❌", False), ("Inválido - Hack ❌", False), ("", False), (None, False),
+])
+def test_so_revisao_manual_de_verdade_passa(status, esperado):
+    assert eh_revisao_manual(status) is esperado
+
+
+def test_revisao_manual_conta_como_valido_sem_quebrar_a_soma():
+    # 10 válidos, 4 em revisão (3 manuais + 1 cancelado), 6 inválidos, 20 encontrados
+    t = totais({"valido": 10, "revisao": 4, "revisao_manual": 3, "invalido": 6}, 20)
+    assert t["passou"] == 13 and t["revisao_manual"] == 3
+    assert t["revisao"] == 4 and t["valido"] == 10             # os grupos continuam separados
+    assert _fecha(t) == t["encontrados"] == 20                  # e a soma continua fechando (sem contar em dobro)
+    assert t["invalido_total"] == 6
+
+
+def test_cancelado_sozinho_nao_vira_valido():
+    t = totais({"valido": 2, "revisao": 1, "revisao_manual": 0}, 3)
+    assert t["passou"] == 2
+
+
+def test_sem_revisao_manual_o_passou_e_o_valido():
+    assert totais({"valido": 7, "invalido": 1}, 8)["passou"] == 7
+
+
+def test_revisao_manual_nunca_passa_do_total_de_revisao():
+    assert totais({"valido": 1, "revisao": 1, "revisao_manual": 5}, 2)["passou"] == 2
 
 
 def test_texto_de_parada():

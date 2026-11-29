@@ -298,6 +298,72 @@ def test_ponte_sem_punir_a_principal_usa_o_modo_sem_punicao():
     assert cfg["modo"] == core.MODO_SMURF_SEM_PUNICAO and cfg["punir_principal"] is False
 
 
+# ------------------------------------------------------------------ principal: só observação
+def _enforcer_do_painel(pedido):
+    """Pedido do Painel -> cfg da ponte -> motor de verdade (sem navegador): devolve o motor montado."""
+    app = app_falso()
+    assert PonteApp(app).executar(pedido) == (True, "")
+    _, cfg = app.fila.get_nowait()
+    return core.GargaEnforcer(**cfg, fila_eventos=queue.Queue(), evento_login=None)
+
+
+def test_so_observacao_bane_a_smurf_e_a_principal_nunca_e_punida_nem_alertada():
+    pedido, resumo = punicao.montar_pedido(pedir(so_observacao=True), foto(), NIVEIS)
+    assert pedido["modo"] == "smurf_sem_punicao" and pedido["nivel"] is None and pedido["main_inativa"] is False
+    principal = [x for x in resumo["linhas"] if x["papel"] == "principal"][0]
+    assert "só observação" in principal["acao"] and resumo["titulo"] == "Principal: só observação"
+    plano = _enforcer_do_painel(pedido)._montar_plano()
+    assert [(alvo, [a["tipo"] for a in acoes]) for alvo, acoes, _ in plano] == [(B, ["ban"]), (A, ["observacao"])]
+    texto = plano[1][1][0]["texto"]
+    assert B in texto and "sem punição na principal" in texto and "ALERTA" not in texto
+
+
+def test_so_observacao_ignora_o_nivel_mandado_pela_pagina():
+    pedido, _ = punicao.montar_pedido(pedir(so_observacao=True, nivel="2"), foto(), NIVEIS)
+    assert pedido["nivel"] is None and pedido["modo"] == "smurf_sem_punicao"
+    corpo = pedir(so_observacao=True)
+    del corpo["nivel"]
+    assert punicao.montar_pedido(corpo, foto(), NIVEIS)[0]["so_observacao"] is True
+
+
+@pytest.mark.parametrize("extra", [
+    {"so_observacao": True, "principal_inativa": True}, {"so_observacao": "true"}, {"so_observacao": 1},
+    {"so_observacao": None}, {"principal_inativa": "false"}, {"so_observacao": True, "decisao": "sem_punir_principal"},
+])
+def test_opcoes_da_principal_contraditorias_ou_estranhas_sao_recusadas(extra):
+    with pytest.raises(ValueError):
+        punicao.montar_pedido(pedir(**extra), foto(), NIVEIS)
+
+
+def test_sem_marcar_so_observacao_continua_punindo_com_o_nivel():
+    plano = _enforcer_do_painel(punicao.montar_pedido(pedir(), foto(), NIVEIS)[0])._montar_plano()
+    assert [a["tipo"] for a in plano[1][1]] == ["punicao"]
+
+
+def test_ponte_recusa_pedido_contraditorio_e_nunca_alerta_sem_punir():
+    app = app_falso()
+    assert PonteApp(app).executar({**pedido_exec(), "so_observacao": True})[0] is False and app.fila.empty()
+    PonteApp(app).executar({**pedido_exec(modo="smurf_sem_punicao", nivel=None), "main_inativa": True, "so_observacao": True})
+    assert app.fila.get_nowait()[1]["main_inativa"] is False
+
+
+def test_so_observacao_mantem_as_travas():
+    t = [1000.0]
+    pun = punicao.Punicao(PonteSimples(), relogio=lambda: t[0])
+    so = pedir(so_observacao=True)
+    assert pun.preparar({**so, "steams": [C, B]}, foto())[0] == 400               # Steams da aba
+    assert pun.preparar(so, foto(B=conta("Smurf", banido=True)))[0] == 400        # smurf já banida
+    _, d = pun.preparar(so, foto())
+    # revalidar: a smurf foi banida entre o resumo e o confirmar
+    assert pun.confirmar({"token": d["token"], "steams": [A, B]}, foto(B=conta("Smurf", banido=True)))[0] == 409
+    _, d = pun.preparar(so, foto())
+    # o corpo do confirmar não troca a opção
+    assert pun.confirmar({"token": d["token"], "steams": [A, B], "so_observacao": False, "nivel": "2"}, foto())[0] == 202
+    assert pun.ponte.recebidos[0]["modo"] == "smurf_sem_punicao"
+    t[0] += 20
+    assert pun.preparar(pedir(), foto())[0] == 409                                # mesmo par: nem punindo agora
+
+
 def test_cfg_da_ponte_tem_as_mesmas_chaves_da_tela_smurf():
     # a tela monta `base` com estas chaves e GargaEnforcer(**cfg) não aceita chave a mais nem a menos
     app = app_falso()

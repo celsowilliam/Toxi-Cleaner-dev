@@ -18,10 +18,11 @@ import flet as ft
 
 from app.contexto import Visao
 from app.tema import COLOR_ACCENT
+from toxigarga_core.acoes import classico
 from toxigarga_core.history import conexao
 from toxigarga_core.seguranca import mascarar
 from modulos.toxi import reports_equipe
-from modulos.toxi import aplicar_punicoes, execucoes_equipe, leitor_nick, caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, rp_visoes
+from modulos.toxi import aplicar_punicoes, execucoes_equipe, leitor_nick, caminhos, analise_painel, analise_report, antecedentes, historico_visoes, leitor_membro, punicoes_aplicadas, rp_visoes
 from modulos.toxi import toxi_flet as _tf
 from modulos.toxi.bot import rp
 from modulos.toxi.bot.runlog import ultima_limpeza_completa
@@ -36,7 +37,7 @@ from modulos.toxi.toxi_flet import (
 MSG_NOME_OBRIGATORIO = "Informe seu nome para iniciar"
 
 
-from modulos.toxi.resumo import categoria_do_status, linha_resumo, texto_invalidos_detalhe, texto_parada, totais
+from modulos.toxi.resumo import categoria_do_status, eh_revisao_manual, linha_resumo, texto_invalidos_detalhe, texto_parada, totais
 
 
 def construir(page: ft.Page, ctx=None):
@@ -197,7 +198,8 @@ def construir(page: ft.Page, ctx=None):
     # LISTA DE RESULTADOS (uma só, com filtros)
     # ==========================================
     lista_resultados = ft.ListView(expand=True, spacing=8, padding=ft.padding.only(right=10))
-    contagens = {"todos": 0, "analisar": 0, "valido": 0, "invalido": 0, "hack": 0, "smurf": 0, "hacksmurf": 0, "revisao": 0, "erro": 0}
+    contagens = {"todos": 0, "analisar": 0, "valido": 0, "invalido": 0, "hack": 0, "smurf": 0, "hacksmurf": 0, "revisao": 0, "erro": 0,
+                 "revisao_manual": 0}   # revisao_manual: parte de "revisao" que passou (sem os cancelados); não é chip
     estado_total = {"encontrados": 0}  # reports do dia achados na listagem (M)
     chips = {}
     analisados = set()   # reports cuja análise já foi revisada/simulada nesta sessão
@@ -252,9 +254,11 @@ def construir(page: ft.Page, ctx=None):
 
     def atualizar_chips():
         total_processado = contagens["todos"]
-        passou = contagens["valido"]
+        passou = totais(contagens, 0)["passou"]   # válidos + revisão manual: o robô não invalidou, segue para a staff
         nao_passou = totais(contagens, 0)["invalido_total"]  # hack + smurf + hack/smurf + outros; revisão e erro têm linha própria
         lbl_passou.value = str(passou)
+        placar_validos.tooltip = "Reports que passaram" + (
+            f" (inclui {contagens['revisao_manual']} em revisão manual)" if contagens["revisao_manual"] else "")
         lbl_nao_passou.value = str(nao_passou)
         for chave, (cont, texto, rotulo) in chips.items():
             qtd = contagens["todos"] if chave == "todos" else contagens[chave]
@@ -395,10 +399,12 @@ def construir(page: ft.Page, ctx=None):
 
     def atualizar_contadores(pagina=True):
         contagens["todos"] = len(resultados_globais)
-        for chave in ("analisar", "valido", "invalido", "hack", "smurf", "hacksmurf", "revisao", "erro"):
+        for chave in ("analisar", "valido", "invalido", "hack", "smurf", "hacksmurf", "revisao", "erro", "revisao_manual"):
             contagens[chave] = 0
         for res in resultados_globais:
             contagens[categoria(res[1])] += 1
+            if eh_revisao_manual(res[1]):
+                contagens["revisao_manual"] += 1
         atualizar_chips()
         if pagina:   # o poller junta várias atualizações e faz um único page.update() por lote
             page.update()
@@ -1047,6 +1053,81 @@ def construir(page: ft.Page, ctx=None):
     aplicando = set()                   # sem confirmação antes, é isto que impede o duplo clique de punir duas vezes
     trava_aplicando = threading.Lock()
 
+    def _resolver_incertas(p, pendentes):
+        """Trava G3: há ação deste report sem resultado confirmado (uma aplicação parou no meio). O staff confere no site e
+        diz se foi aplicada; só depois disso o Concluir volta a aplicar. Pede confirmação antes de gravar a decisão."""
+        nomes = p.get("nomes") or {}
+
+        def _rotulo(conta):
+            """Quem é a ação, para o staff: o nick do jogador; sem nick, o ID. Só para a TELA: nunca vai para log."""
+            if conta == classico.CONTA_REPORT:
+                return "Resultado do report"
+            nick = str((nomes.get(str(conta)) or {}).get("nick") or "").strip()
+            return nick or f"ID {conta}"
+
+        def _fechar(e=None):
+            dlg.open = False
+            page.update()
+
+        def _reabrir():
+            """Depois de cada decisão, o diálogo mostra só o que ainda está pendente."""
+            try:
+                restantes = classico.incertas(p["report_id"])
+            except classico.Recusado as exc:
+                add_log(f"❌ Report #{p['report_id']}: {exc}")
+                return
+            if restantes:
+                _resolver_incertas(p, restantes)
+            else:
+                add_log(f"✅ Report #{p['report_id']}: nenhuma ação pendente. Clique em Concluir de novo.")
+
+        def _decidir(pend, aplicada):
+            """Uma ação, uma decisão, com confirmação. Nunca libera outra junto."""
+            texto = "foi aplicada" if aplicada else "não foi aplicada"
+
+            def _gravar(e=None):
+                conf.open = False
+                try:
+                    classico.resolver(p["report_id"], pend["id"], aplicada)
+                    if aplicada and pend["conta"] != classico.CONTA_REPORT:
+                        # já aplicada: o Concluir não pode puni-la de novo (quem já recebeu neste report não repete)
+                        acao = next((j.get("acao") for j in p.get("jogadores", [])
+                                     if str(j.get("id")) == str(pend["conta"])), None)
+                        punicoes_aplicadas.registrar(p["report_id"], str(pend["conta"]),
+                                                     aplicar_punicoes._rotulo_acao(acao) if acao is not None else "Aplicada",
+                                                     quem=(val_nome.value or "").strip())
+                    add_log(f"✅ Report #{p['report_id']}: uma ação resolvida pelo staff.")
+                except classico.Recusado as exc:
+                    add_log(f"❌ Report #{p['report_id']}: {exc}")
+                _fechar()
+                _reabrir()
+
+            conf = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
+                                  title=ft.Text("Confirma?", weight=ft.FontWeight.BOLD),
+                                  content=ft.Text(f"{_rotulo(pend['conta'])}: você conferiu no site que {texto}?",
+                                                  size=13, color=TEXT_MAIN),
+                                  actions=[ft.TextButton("Voltar", on_click=lambda e: (setattr(conf, "open", False), page.update())),
+                                           ft.FilledButton("Confirmar", on_click=_gravar)])
+            page.open(conf)
+
+        linhas = []
+        for pend in pendentes:
+            if pend.get("do_classico"):
+                linhas.append(ft.Row([
+                    ft.Text(f"{_rotulo(pend['conta'])}: sem resultado confirmado", size=13, color=TEXT_MAIN, expand=True),
+                    ft.TextButton("foi aplicada", on_click=lambda e, x=pend: _decidir(x, True)),
+                    ft.TextButton("não foi", on_click=lambda e, x=pend: _decidir(x, False)),
+                ], spacing=4))
+            else:   # feita pelo app novo: este Clássico não decide; o staff resolve lá
+                linhas.append(ft.Text(f"{_rotulo(pend['conta'])}: resolva no app novo", size=13, color=COLOR_DANGER))
+        dlg = ft.AlertDialog(modal=True, bgcolor=BG_SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
+                             title=ft.Text("Conferir no site", weight=ft.FontWeight.BOLD),
+                             content=ft.Column([ft.Text("Uma aplicação anterior parou no meio. Confira cada ação no site. "
+                                                        "Nada será aplicado antes disso.", size=13, color=TEXT_MAIN)]
+                                               + linhas, spacing=8, tight=True, width=520),
+                             actions=[ft.TextButton("Fechar", on_click=_fechar)])
+        page.open(dlg)
+
     def concluir_analise(p):
         """Concluir: aplica direto, sem perguntar, e mostra só o andamento. Quem já recebeu neste report não é punido de
         novo e, se a etapa anterior falhou, concluir outra vez grava só o que faltou. Sem nada a aplicar, só marca analisado."""
@@ -1071,6 +1152,13 @@ def construir(page: ft.Page, ctx=None):
         if not aplicavel or (not aplicar_punicoes.alvos_da_aplicacao(p) and not p.get("resultado_sem_punicao")):
             add_log(f"✅ Report #{p['report_id']} concluído: nada a aplicar.")
             _marcar_analisado()
+            return
+        try:
+            pendentes = classico.incertas(p["report_id"])
+        except classico.Recusado:
+            pendentes = []   # registro ilegível: a própria aplicação recusa logo abaixo, com a mesma mensagem
+        if pendentes:
+            _resolver_incertas(p, pendentes)
             return
         with trava_aplicando:
             if id_report in aplicando:

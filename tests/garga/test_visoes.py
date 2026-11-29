@@ -74,7 +74,7 @@ def test_criar_visoes_contrato_e_ordem(app_stub):
 def test_painel_de_smurf_e_item_de_acao_que_abre_o_navegador_e_fecha_com_o_app(app_stub, monkeypatch):
     from modulos.garga.painel_smurf import servidor
     chamadas = []
-    monkeypatch.setattr(servidor, "abrir_no_navegador", lambda invisivel: chamadas.append(("abrir", invisivel())))
+    monkeypatch.setattr(servidor, "abrir_no_navegador", lambda invisivel, punir=None: chamadas.append(("abrir", invisivel(), punir is not None)))
     monkeypatch.setattr(servidor, "encerrar", lambda: chamadas.append(("fechar",)))
     vs = {v.id: v for v in visoes.criar_visoes(app_stub, None)}
     painel = vs["garga.painel_smurf"]
@@ -82,7 +82,7 @@ def test_painel_de_smurf_e_item_de_acao_que_abre_o_navegador_e_fecha_com_o_app(a
     CRIADOS[-1].chk_invisivel.value = False
     painel.acao()
     painel.ao_fechar()
-    assert chamadas == [("abrir", False), ("fechar",)]
+    assert chamadas == [("abrir", False, True), ("fechar",)]     # recebe a ponte de punição do app
 
 
 def test_punicao_e_uma_tela_so_com_todos_os_modos_no_dropdown(app_stub):
@@ -744,3 +744,54 @@ def test_toxicidade_sem_partida_e_aceita_e_partida_errada_nao(app_stub):
     assert cfg["toxicidade"]["partida_id"] == "12345678"
     app.txt_partida.value = "sem número"
     assert app._ler_config_banimento() is None
+
+
+# ------------------------------------------------------------------ Banir: duplo clique não inicia dois robôs
+def _app_banir(app_stub, monkeypatch):
+    app = gmain.GargaApp(app_stub)
+    iniciados, avisos = [], []
+    monkeypatch.setattr(app, "_ler_config_banimento", lambda: ({"modo": "smurf"}, ["resumo"]))
+    monkeypatch.setattr(app, "_toast", lambda msg, tipo="info": avisos.append(msg))
+
+    def iniciar(cfg):
+        iniciados.append(cfg)
+        app._enforcer = SimpleNamespace(is_alive=lambda: True)
+    monkeypatch.setattr(app, "_iniciar_enforcement", iniciar)
+    return app, iniciados, avisos
+
+
+def test_banir_com_punicao_rodando_nao_inicia_outra(app_stub, monkeypatch):
+    app, iniciados, avisos = _app_banir(app_stub, monkeypatch)
+    app._enforcer = SimpleNamespace(is_alive=lambda: True)
+    app._on_banir()
+    assert iniciados == [] and avisos and "rodando" in avisos[-1]
+
+
+def test_banir_duas_vezes_seguidas_inicia_um_robo_so(app_stub, monkeypatch):
+    app, iniciados, _ = _app_banir(app_stub, monkeypatch)
+    app._on_banir()
+    app._on_banir()
+    assert len(iniciados) == 1
+
+
+def test_duplo_clique_no_meio_da_partida_do_robo_nao_inicia_outro(app_stub, monkeypatch):
+    """O segundo clique chega enquanto o primeiro ainda está montando o robô (o `_enforcer` ainda não existe): só a trava segura."""
+    app, iniciados, _ = _app_banir(app_stub, monkeypatch)
+    inicio = app._iniciar_enforcement
+
+    def iniciar_com_segundo_clique(cfg):
+        app._on_banir()                  # o outro clique, no meio
+        inicio(cfg)
+    monkeypatch.setattr(app, "_iniciar_enforcement", iniciar_com_segundo_clique)
+    app._on_banir()
+    assert len(iniciados) == 1
+
+
+def test_banir_libera_a_trava_se_a_leitura_falhar(app_stub, monkeypatch):
+    app, iniciados, _ = _app_banir(app_stub, monkeypatch)
+    monkeypatch.setattr(app, "_ler_config_banimento", lambda: None)       # formulário inválido: nada inicia
+    app._on_banir()
+    assert iniciados == []
+    monkeypatch.setattr(app, "_ler_config_banimento", lambda: ({"modo": "smurf"}, []))
+    app._on_banir()                                                       # a trava foi solta: o clique seguinte funciona
+    assert len(iniciados) == 1

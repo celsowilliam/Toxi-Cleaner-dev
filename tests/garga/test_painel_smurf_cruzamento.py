@@ -13,8 +13,10 @@ A, B = "76561198635481448", "76561199375285263"
 @pytest.fixture(autouse=True)
 def _cache_limpo():
     leitor_par.limpar_cache()
+    leitor_par._gc_lidos.clear()
     yield
     leitor_par.limpar_cache()
+    leitor_par._gc_lidos.clear()
 
 
 class CruzamentoFalso:
@@ -107,3 +109,63 @@ def test_leitor_do_cruzamento_nao_pune_nem_clica():
     fonte = inspect.getsource(leitor_cruzamento).lower()
     for proibido in ("enforcer", "aplicar_punic", ".click(", ".fill(", ".post(", "is_smurf"):
         assert proibido not in fonte, proibido
+
+
+# ------------------------------------------------------------------ contas abertas na tela e "Abra as contas antes"
+def _ler(fichas):
+    """Abre o par como o LeitorPar: `fichas` é {steam: ficha de contas.ler_conta}."""
+    estado = leitor_par.EstadoPar(1, list(fichas))
+    leitor_par.ler_par(lambda: "pagina", lambda p, s: fichas[s], 1, list(fichas), estado, reler=True)
+    return estado
+
+
+def _ficha(gc, **o):
+    return {"emac": {"gc_id": gc}, "perfil_publico": {}, "admin": {}, "erros": {}, **o}
+
+
+def test_ficha_aberta_ha_mais_de_5_min_ainda_verifica_as_partidas(monkeypatch):
+    t = [1000.0]
+    monkeypatch.setattr(leitor_par, "_relogio", lambda: t[0])
+    _ler({A: _ficha("111"), B: _ficha("222")})
+    t[0] += leitor_par.VALIDADE_CACHE_SEG + 1
+    assert leitor_cruzamento.ids_da_gc([A, B]) == ["111", "222"]
+
+
+def test_login_caido_so_no_admin_nao_perde_o_id_que_o_emac_mostrou_nem_vai_para_o_cache():
+    _ler({A: _ficha("111"), B: _ficha("222", admin=None, erros={"admin": "login"})})
+    with leitor_par._trava_cache:
+        assert leitor_par._do_cache(B) is None               # item 15: continua fora do cache
+    assert leitor_cruzamento.ids_da_gc([A, B]) == ["111", "222"]
+
+
+def test_reabrir_o_painel_pelo_menu_nao_derruba_as_abas_abertas():
+    _ler({A: _ficha("111"), B: _ficha("222")})
+    leitor_par.limpar_cache()                                 # o menu do app limpa as fichas (relê), as abas continuam
+    assert leitor_cruzamento.ids_da_gc([A, B]) == ["111", "222"]
+
+
+@pytest.mark.parametrize("ficha, motivo", [
+    (_ficha(""), "não mostra o ID da GC"),
+    ({"emac": None, "perfil_publico": None, "admin": None, "erros": {"emac": "login"}}, "não foi lido"),
+])
+def test_sem_o_id_diz_qual_conta_e_por_que_e_nao_usa_o_id_velho(ficha, motivo):
+    _ler({A: _ficha("111"), B: _ficha("222")})
+    _ler({A: _ficha("111"), B: ficha})                        # relida: vale a última leitura, nunca o ID antigo
+    with pytest.raises(ValueError) as e:
+        leitor_cruzamento.ids_da_gc([A, B])
+    assert "conta B" in str(e.value) and motivo in str(e.value) and "conta A" not in str(e.value)
+
+
+def test_conta_que_nao_confere_com_o_id_digitado_nao_fica_anotada():
+    estado = _ler({A: _ficha("111"), B: _ficha("222")})
+    with pytest.raises(leitor_par.ContaNaoAchada):
+        leitor_par.conferir_gc(estado, [A, "gc:999"], [A, B])
+    with pytest.raises(ValueError, match="conta B"):
+        leitor_cruzamento.ids_da_gc([A, B])
+
+
+def test_id_da_gc_vindo_da_pagina_e_ignorado(painel):
+    sessao = _logar(painel)
+    corpo = {"steam_a": A, "steam_b": B, "meses": 3, "gcs": ["111", "222"], "gc_a": "111", "gc_b": "222"}
+    assert _req(painel, "POST", "/api/cruzar", corpo, cabecalhos=sessao)[0].status == 400
+    assert CruzamentoFalso.criados == []

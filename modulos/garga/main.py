@@ -306,6 +306,7 @@ class GargaApp:
         self.linhas_tox = []
         self._modo_execucao = MODO_SMURF
         self._enforcer = None
+        self._trava_inicio = threading.Lock()      # duplo clique em Banir: um só GargaEnforcer
         self._alertas_feitos = []
 
         self._handlers = {
@@ -1422,10 +1423,19 @@ class GargaApp:
         return base, resumo
 
     def _on_banir(self, e=None):
-        resultado = self._ler_config_banimento()
-        if resultado is not None:
-            cfg, resumo = resultado
-            self._confirmar_execucao(cfg, resumo)
+        # um clique de cada vez (a trava cobre o intervalo até o robô estar vivo) e nunca com outra punição rodando
+        if not self._trava_inicio.acquire(blocking=False):
+            return
+        try:
+            if self.ocupado_enforcement():
+                self._toast("Já tem uma punição rodando. Espere terminar.", "warning")
+                return
+            resultado = self._ler_config_banimento()
+            if resultado is not None:
+                cfg, resumo = resultado
+                self._iniciar_enforcement(cfg)      # sem confirmação extra: o painel de execução mostra o que aconteceu
+        finally:
+            self._trava_inicio.release()
 
     def _confirmar_execucao(self, cfg, resumo):
         linhas = [ft.Text(linha, size=12) for linha in resumo]

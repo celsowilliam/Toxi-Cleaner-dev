@@ -25,6 +25,8 @@ LETRAS = "ABCDEF"
 _cache = {}                     # steam -> (instante, conta)
 _trava_cache = threading.Lock()
 _relogio = time.monotonic
+MAX_GC = 2000
+_gc_lidos = {}                  # steam -> (ID da GC ou "", o EMAC foi lido?) da ÚLTIMA leitura. Só o ID, só na memória
 
 
 def limpar_cache():
@@ -43,8 +45,25 @@ def _do_cache(steam):
     return item[1]
 
 
+def _anotar_gc(steam, conta):
+    """Guarda o ID da GC que o EMAC mostrou na última leitura. Vale mesmo com a ficha vencida ou fora do cache (login
+    caído só no Admin GC): a conta continua aberta na tela. Leitura nova sem o ID apaga o antigo. Chamar com a trava."""
+    emac = (conta or {}).get("emac")
+    _gc_lidos.pop(steam, None)
+    _gc_lidos[steam] = (str((emac or {}).get("gc_id") or ""), bool(emac))
+    while len(_gc_lidos) > MAX_GC:
+        del _gc_lidos[next(iter(_gc_lidos))]
+
+
+def gc_lido(steam):
+    """(ID ou "", EMAC lido?) ou None se a conta não foi lida nesta abertura do app."""
+    with _trava_cache:
+        return _gc_lidos.get(steam)
+
+
 def _guardar(steam, conta):
     with _trava_cache:
+        _anotar_gc(steam, conta)
         _cache[steam] = (_relogio(), conta)
         while len(_cache) > MAX_CACHE:
             del _cache[min(_cache, key=lambda k: _cache[k][0])]
@@ -161,6 +180,10 @@ def ler_par(abrir_pagina, ler_conta, pid, steams, estado, reler=False):
             conta = para_pagina(ficha, steam)
             if not caiu_no_login(ficha):       # caída no login vai para a tela como erro, mas não fica no cache
                 _guardar(steam, conta)
+            else:
+                with _trava_cache:
+                    _cache.pop(steam, None)    # relida e caiu: a ficha anterior também não vale mais
+                    _anotar_gc(steam, conta)
             with estado._trava:
                 estado._dados["contas"] = {**estado._dados["contas"], lado: conta}
     estado.atualizar(estado="pronto", mensagem="")
@@ -207,6 +230,7 @@ def conferir_gc(estado, entradas, steams):
         if gc_lido != entrada[len(PREFIXO_GC):]:          # sem ID no EMAC também reprova (falha fechada)
             with _trava_cache:
                 _cache.pop(steam, None)
+                _gc_lidos.pop(steam, None)
             motivo = "o EMAC mostra outro ID da GC" if gc_lido else "o EMAC não confirmou o ID da GC"
             raise ContaNaoAchada(f"A conta {n} não confere: {motivo}.")
 
