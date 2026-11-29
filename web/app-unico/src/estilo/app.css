@@ -344,6 +344,20 @@ kbd {
 .semana-aviso { color: var(--aviso); font-size: var(--t-tabela); }
 .semana-veredito, .semana-final { display: flex; flex-direction: column; gap: var(--e2); font-size: var(--t-tabela); }
 .texto-cru { white-space: pre-wrap; overflow-wrap: anywhere; }
+.scanner-form, .tela-scanner .scanner-bloco { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--e3); }
+.scanner-entradas { display: flex; flex-direction: column; gap: var(--e1); color: var(--txt-2); font-size: var(--t-tabela); }
+.tela-scanner .campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo);
+  padding: 6px var(--e2); font: inherit; font-size: var(--t-tabela); }
+.tela-scanner textarea.campo { resize: vertical; }
+.scanner-opcoes, .scanner-andamento { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e3); font-size: var(--t-tabela); }
+.scanner-opcoes label { display: inline-flex; align-items: center; gap: var(--e2); color: var(--txt-2); }
+.scanner-opcoes .abas { margin-left: 0; }
+.tela-scanner .scanner-limite { width: 64px; }
+.scanner-rola { overflow-x: auto; }
+.scanner-rola th[scope="row"] { color: var(--txt-2); white-space: nowrap; }
+.scanner-rola tr:last-child th { border-bottom: 0; }
+.scanner-bate { background: var(--sup-2); }
+.scanner-texto { font-size: var(--t-pequeno); color: var(--txt-2); user-select: all; }
 .semana-provas { overflow-wrap: anywhere; user-select: all; color: var(--txt-2); }
 .decisao { display: inline-block; font-size: var(--t-pequeno); font-weight: 600; border-radius: 999px; padding: 1px var(--e2); margin-right: var(--e1); border: 1px solid var(--borda-forte); }
 .decisao.nada { color: var(--ok); border-color: var(--ok); }

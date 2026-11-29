@@ -7,6 +7,7 @@ import TelaPares from "./smurf/TelaPares";
 import TelaSemana from "./reports/TelaSemana";
 import TelaPartidas from "./partida/TelaPartidas";
 import { TelaArquivos, TelaDemos, TelaDiagnostico } from "./ferramentas/Telas";
+import TelaScanner from "./ferramentas/TelaScanner";
 import { TelaEquipe, TelaLimpezas, TelaMeuTrabalho, TelaPlacar, TelaReplay } from "./historico/Telas";
 
 // Telas que já existem (o resto mostra o que vem e em que passo). Tela pronta: as outras telas da seção viram abas.
@@ -14,7 +15,7 @@ export const TELAS: Record<string, ComponentType> = { "smurf/pares": TelaPares, 
   "reports/semana": TelaSemana, "partida/replay": TelaPartidas,
   "historico/meu": TelaMeuTrabalho, "historico/equipe": TelaEquipe, "historico/placar": TelaPlacar,
   "historico/limpezas": TelaLimpezas, "historico/replay": TelaReplay,
-  "ferramentas/arquivos": TelaArquivos, "ferramentas/demos": TelaDemos, "ferramentas/diagnostico": TelaDiagnostico };
+  "ferramentas/scanner": TelaScanner, "ferramentas/arquivos": TelaArquivos, "ferramentas/demos": TelaDemos, "ferramentas/diagnostico": TelaDiagnostico };
 
 // Página de uma seção no padrão lista + detalhe: à esquerda as telas da seção, à direita o que vai na escolhida.
 // No passo 0 é só o mapa (o que vem e em que passo); cada tela nova entra no lugar do "detalhe".
