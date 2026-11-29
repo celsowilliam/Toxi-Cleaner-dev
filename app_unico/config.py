@@ -27,9 +27,9 @@ PRAZO_ROTA_NAVEGADOR_S = 15 * 60
 # Ação real só passa a existir no passo 8. Até lá, toda rota "agir" responde 501 SEM chamar a função da seção.
 ACOES_REAIS_LIGADAS = False
 
-# [CELSO DECIDE] Importar o Replay GC ao abrir copia nick, ID, frases e provas para o banco local, sem prazo de retenção
-# decidido e sem refletir o que for apagado no Clássico. Desligado até o Celso dizer sim (bloqueio do Cyber, 28/11/2026).
-IMPORTAR_REPLAY_AO_ABRIR = False
+# Importa o Replay GC ao abrir, em segundo plano (decisão do Celso, 28/11/2026). Copia nick, ID, frases e provas para o banco
+# local; a partida apagada no Replay sai da tela Partida e há retenção de 40 dias (secoes/partida_dados). False desliga.
+IMPORTAR_REPLAY_AO_ABRIR = True
 
 NOME_MUTEX = "Local\\ToxiGargaAppUnico"
 NOME_EVENTO_REABRIR = "Local\\ToxiGargaAppUnico.Reabrir"

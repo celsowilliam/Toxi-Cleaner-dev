@@ -172,8 +172,8 @@ def test_main_com_a_segunda_instancia_sai_sem_abrir_nada(monkeypatch):
     assert principal.main([]) == 0 and avisos == [1]
 
 
-def test_importar_o_replay_ao_abrir_vem_desligado():
-    assert principal.config.IMPORTAR_REPLAY_AO_ABRIR is False      # [CELSO DECIDE]: ligar só com o sim dele
+def test_importar_o_replay_ao_abrir_vem_ligado():
+    assert principal.config.IMPORTAR_REPLAY_AO_ABRIR is True       # decisão do Celso (28/11/2026); a chave desliga
 
 
 @pytest.mark.parametrize("primeira,ligado", [(True, True), (True, False), (False, True)])
