@@ -16,6 +16,7 @@ from .casca import Casca, abrir_no_navegador_padrao
 from .contrato import carregar_secoes
 from .instancia import InstanciaUnica
 from .porta import PortaIndisponivel, escolher_porta
+from .secoes.partida_dados import api as partida_dados
 from .servidor import Servidor
 from .tokens import Tokens
 
@@ -53,6 +54,8 @@ def main(argv=None) -> int:
             log.warning("porta reserva em uso")
         servidor, tokens = montar(porta)
         servidor.iniciar()
+        if config.IMPORTAR_REPLAY_AO_ABRIR:                  # passo 5: em segundo plano, só lê a origem do Replay
+            partida_dados.importar_ao_abrir()
         casca = Casca()
         url = servidor.url_abertura(tokens.nova_abertura())
 

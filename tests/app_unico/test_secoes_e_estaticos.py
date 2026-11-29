@@ -168,3 +168,53 @@ def test_main_com_a_segunda_instancia_sai_sem_abrir_nada(monkeypatch):
     monkeypatch.setattr(principal, "InstanciaUnica", Falsa)
     monkeypatch.setattr(principal, "escolher_porta", lambda: pytest.fail("não podia nem escolher porta"))
     assert principal.main([]) == 0 and avisos == [1]
+
+
+def test_importar_o_replay_ao_abrir_vem_desligado():
+    assert principal.config.IMPORTAR_REPLAY_AO_ABRIR is False      # [CELSO DECIDE]: ligar só com o sim dele
+
+
+@pytest.mark.parametrize("primeira,ligado", [(True, True), (True, False), (False, True)])
+def test_main_so_importa_o_replay_na_primeira_instancia_e_com_a_chave(monkeypatch, primeira, ligado):
+    ordem = []
+
+    class Falsa:
+        def adquirir(self):
+            return primeira
+
+        def avisar_a_primeira(self):
+            pass
+
+        def ouvir_reaberturas(self, _):
+            pass
+
+        def liberar(self):
+            pass
+
+    class Srv:
+        def iniciar(self):
+            ordem.append("servidor")
+
+        def parar(self):
+            pass
+
+        def url_abertura(self, _):
+            return ""
+
+    class Tk:
+        def nova_abertura(self):
+            return ""
+
+    class Janela:
+        def abrir(self, _):
+            ordem.append("janela")
+
+    monkeypatch.setattr(principal, "InstanciaUnica", Falsa)
+    monkeypatch.setattr(principal, "escolher_porta", lambda: (8779, None))
+    monkeypatch.setattr(principal, "montar", lambda porta: (Srv(), Tk()))
+    monkeypatch.setattr(principal, "Casca", Janela)
+    monkeypatch.setattr(principal.logs, "configurar", lambda pasta: ordem.append("logs"))
+    monkeypatch.setattr(principal.partida_dados, "importar_ao_abrir", lambda: ordem.append("importar"))
+    monkeypatch.setattr(principal.config, "IMPORTAR_REPLAY_AO_ABRIR", ligado)
+    assert principal.main([]) == 0
+    assert ordem == (["logs", "servidor"] + ["importar"] * ligado + ["janela"] if primeira else [])
