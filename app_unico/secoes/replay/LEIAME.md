@@ -104,6 +104,6 @@ comparações, punir.
 | `apagar_smurf` | `comparacao` | `replay.apagar` | `comparacao, quando, perfis, audios` |
 
 Erros do rascunho: `semana_ja_gravada`, `semana_nao_extraida`, `semana_na_fila`, `semana_vazia`, `drive_fechado`, `sem_voz_pronta`,
-`comparacao_rodando`, `item_na_fila`, `nada_para_apagar`, `replay_fechado`. `drive_prova` vale para a prova já gerada neste PC.
+`comparacao_rodando`, `item_na_fila`, `nada_para_apagar`, `replay_desatualizado` (atualizar o Replay GC), `replay_fechado`. `drive_prova` vale para a prova já gerada neste PC.
 O rascunho vence em 15 min. A tela pode mostrar a prévia (o passo 1) mesmo desligado.
 

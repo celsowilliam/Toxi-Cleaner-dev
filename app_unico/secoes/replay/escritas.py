@@ -159,6 +159,8 @@ def _apagar_semana(p):
     semana, jogador = p["semana"], p.get("jogador", "")
     com_sem, com_soltas = p["com_sem_veredito"], p["com_soltas"]
     previa = motor.previa_limpeza(semana, jogador)
+    if not previa.get("confere_ids"):             # Replay antigo ignoraria a lista e apagaria o que ele recalculasse
+        _erro("replay_desatualizado")
     saem = sorted(({"id": str(i["id"]), "decidida": bool(i["decidida"]), "demo_mb": i["demo_mb"], "replay_mb": i["replay_mb"]}
                    for i in previa.get("partidas", []) if not i["ocupada"] and (i["decidida"] or com_sem)), key=lambda i: i["id"])
     soltas = previa.get("soltas", 0) if com_soltas else 0

@@ -117,7 +117,8 @@ def _drive_smurf(pedido):
 
 def _apagar_semana(pedido):
     r = pedido.resumo
-    corpo = {"semana": r["semana"], "jogador": r["jogador"], "com_sem_veredito": r["com_sem_veredito"], "com_soltas": r["com_soltas"]}
+    corpo = {"semana": r["semana"], "jogador": r["jogador"], "com_sem_veredito": r["com_sem_veredito"], "com_soltas": r["com_soltas"],
+             "ids": [p["id"] for p in r["partidas"]], "soltas": r["soltas"]}       # o Replay recusa se a lista dele for outra
     achado = {}
 
     def conferir():

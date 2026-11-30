@@ -24,7 +24,7 @@ LINK = "https://drive.google.com/drive/folders/falso"
 def mundo(monkeypatch):
     """Um Replay de mentira atrás das funções do motor. `agir` muda o estado como o Replay mudaria (ou não, com `falha`)."""
     escritas._guardadas.clear()
-    m = N(agidos=[], falha=False, fila=[], drives=["Z:/falso"], gravacao_demora=1,
+    m = N(agidos=[], versao={"confere_ids": True}, falha=False, fila=[], drives=["Z:/falso"], gravacao_demora=1,
           semana={"nome": SEMANA, "situacao": "extraida",
                   "jogadores": [{"id": "111", "nick": "NickFalso", "partidas": [{"id": PARTIDA, "reports": [1]}]}]},
           previa=[{"id": PARTIDA, "decidida": True, "ocupada": False, "demo_mb": 100, "replay_mb": 20},
@@ -69,7 +69,7 @@ def mundo(monkeypatch):
     monkeypatch.setattr(motor, "ler", ler)
     monkeypatch.setattr(motor, "estado", estado)
     monkeypatch.setattr(motor, "agir", agir)
-    monkeypatch.setattr(motor, "previa_limpeza", lambda s, j="": {"partidas": list(m.previa), "soltas": 2, "mb_soltas": 5})
+    monkeypatch.setattr(motor, "previa_limpeza", lambda s, j="": {"partidas": list(m.previa), "soltas": 2, "mb_soltas": 5, **m.versao})
     monkeypatch.setattr(cr, "_dormir", lambda s: None)
     monkeypatch.setattr(donos, "PODE_SER_DO_APP", donos.PODE_SER_DO_APP | TIPOS)       # o que a ligação mudaria
     for tipo in TIPOS:
@@ -134,7 +134,8 @@ def test_o_rascunho_nao_age_e_nao_entrega_caminho_nem_steam(mundo, acao):
     ("planilha", ("planilha", {"semana": SEMANA})),
     ("drive_prova", ("drive_prova", {"id": PARTIDA, "nome": "Nick Falso"})),
     ("drive_smurf", ("drive_smurf", {"id": COMP, "drive": "Z:/falso"})),
-    ("apagar_semana", ("apagar_semana", {"semana": SEMANA, "jogador": "", "com_sem_veredito": False, "com_soltas": False})),
+    ("apagar_semana", ("apagar_semana", {"semana": SEMANA, "jogador": "", "com_sem_veredito": False, "com_soltas": False,
+                                        "ids": [PARTIDA], "soltas": 0})),
     ("apagar_voz", ("apagar_voz", {"id": ITEM})),
     ("apagar_smurf", ("apagar_smurf", {"id": COMP})),
 ])
@@ -174,6 +175,11 @@ def test_a_mesma_semana_nao_e_gravada_duas_vezes(mundo):
     recusa("semana_ja_gravada", lambda: pedir("planilha"))
     mundo.semana["situacao"] = "extraida"                       # mesmo se o Replay esquecesse, o registro barra
     assert executar(pedir("planilha"))["executada"] is False and len(mundo.agidos) == 1
+
+
+def test_replay_antigo_nao_ganha_rascunho_de_limpeza(mundo):
+    mundo.versao.clear()
+    recusa("replay_desatualizado", lambda: pedir("apagar_semana"))
 
 
 def test_limpeza_so_leva_o_que_esta_na_previa(mundo):
