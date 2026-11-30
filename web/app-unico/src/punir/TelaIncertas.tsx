@@ -9,7 +9,11 @@ import { RespostaEstranha, mensagemErro, useLeituraDaChave } from "../reports/da
 // os tipos de toxigarga_core/acoes/donos.py. Tipo novo lá precisa entrar aqui: senão a tela recusa a lista.
 const TIPOS: Record<string, string> = {
   "toxi.punir": "Punir (Toxi)", "toxi.resultado": "Resultado do report", "toxi.devolver_rp": "Devolver RP", "garga.punir": "Punir (Garga)", "smurf.punir": "Punir (Smurf)",
+  "garga.placar": "Corrigir número do placar", "garga.planilha": "Enviar para a planilha", "emac.marcar": "Marcar Sim/Não no EMAC",
+  "replay.planilha": "Gravar na planilha (Replay)", "replay.drive": "Enviar ao Drive (Replay)", "replay.apagar": "Apagar arquivos (Replay)",
 };
+// letras por tipo: no Toxi até 6 jogadores; no Garga e nos demais até 12 contas (A a L). R = denunciante
+const letraDoTipo = (tipo: string) => (tipo.startsWith("toxi.") ? /^[A-FR]$/ : /^[A-LR]$/);
 
 type Pendente = { id: number; tipo: string; numero: string; letras: string[]; desde: string };
 const CHAVES = ["id", "tipo", "numero", "letras", "desde"];
@@ -27,7 +31,7 @@ function valida(p: unknown): boolean {
   return Number.isInteger(id)
     && typeof tipo === "string" && Object.prototype.hasOwnProperty.call(TIPOS, tipo)
     && typeof numero === "string" && /^\d{0,12}$/.test(numero)
-    && Array.isArray(letras) && letras.every((l, n) => typeof l === "string" && /^[A-FR]$/.test(l) && (n === 0 || letras[n - 1] < l))
+    && Array.isArray(letras) && letras.every((l, n) => typeof l === "string" && letraDoTipo(tipo).test(l) && (n === 0 || letras[n - 1] < l))
     && typeof desde === "string" && /^\d{2}\/\d{2} \d{2}:\d{2}$/.test(desde);
 }
 

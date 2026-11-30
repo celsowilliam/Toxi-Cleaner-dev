@@ -49,6 +49,7 @@ function Vista({ r }: { r: Registros }) {
   );
   return (
     <>
+      <Incertas lista={r.incertas} />
       {abas("Registros de", Object.keys(ABAS), grupo === "Smurf" ? 0 : 1, (i) => { setGrupo(i ? "Toxicidade" : "Smurf"); setAba(0); })}
       {abas("Vista", ABAS[grupo], aba, setAba)}
       <section className="detalhe fila-replay" aria-label={`${grupo}: ${ABAS[grupo][aba]}`}>
@@ -63,6 +64,30 @@ function Vista({ r }: { r: Registros }) {
         )}
       </section>
     </>
+  );
+}
+
+const MODALIDADES: Record<string, string> = {
+  smurf: "Smurf e punir a principal", smurf_sem_punicao: "Smurf sem punir a principal", inversao: "Inverter punição",
+  compartilhamento: "Compartilhamento de conta", toxicidade: "Toxicidade", alerta: "Alerta",
+};
+
+/** Punições sem report que ficaram sem confirmação. Não há botão de resolver: confira no site. */
+function Incertas({ lista }: { lista: Registros["incertas"] }) {
+  if (lista === null) return <p className="faixa-erro" role="alert">Não consegui ler o registro de ações: pode haver punição sem confirmação. Confira no site.</p>;
+  if (!lista.length) return null;
+  return (
+    <section className="detalhe fila-replay" aria-label="Punições sem confirmação">
+      <p className="faixa-erro" role="alert">Punições sem resultado confirmado: confira no site antes de repetir.</p>
+      <table className="tabela">
+        <thead><tr><th>Modalidade</th><th>Dia</th><th>Letras</th><th>Desde</th></tr></thead>
+        <tbody>
+          {lista.map((x) => (
+            <tr key={x.id}><td>{MODALIDADES[x.modalidade] ?? x.modalidade}</td><td>{x.dia}</td><td>{x.letras.join(", ") || "Não registradas"}</td><td>{x.desde}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

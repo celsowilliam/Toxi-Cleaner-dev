@@ -12,7 +12,7 @@ type Rotas = Record<string, (p: P) => unknown>;
 const linha = (id: string, extra: P = {}) => ({ id, tipo: "Toxicidade", status: "Punida", data: "01/01/2026 10:00:00", nivel: "3 (30 dias)",
   prova: "https://exemplo.invalid/p", perfil: `https://beta.gamersclub.com.br/player/${id}`, ...extra });
 const dados = (extra: P = {}) => ({
-  admin_id: "123", placar: { smurfs: 3, principais: 1, corrigido: false }, planilhas: ["Alfa", "Beta"], planilha: "Beta", lido_em: "14:05",
+  incertas: [], admin_id: "123", placar: { smurfs: 3, principais: 1, corrigido: false }, planilhas: ["Alfa", "Beta"], planilha: "Beta", lido_em: "14:05",
   smurf: { total_links: 40, links: [linha("100001", { tipo: "Smurf", prova: "" })], sessao: [] },
   toxicidade: { total_links: 1, links: [linha("100002")], sessao: [linha("100002")],
     resumo: { punidos: 2, banidos: 1, alertas: 4, por_nivel: { "1": 1, "2": 1, "3": 0, "4": 0, "5": 0, ban: 1, sem: 0 } } },
@@ -78,6 +78,28 @@ describe("Punir > Registros (F1, F7)", () => {
     aba("Toxicidade");
     const t = screen.getByRole("table", { name: "Por nível" });
     expect(within(t).getAllByRole("row").slice(1).map((l) => l.textContent)).toEqual(["Cartão 11", "Cartão 21", "Ban1"]);
+  });
+
+  const incerta = { id: 9, tipo: "smurf.punir", modalidade: "smurf", dia: "30/11/2026", letras: ["A", "L"], desde: "30/11 14:05" };
+
+  it("punição sem confirmação aparece com 'confira no site', sem botão de resolver", async () => {
+    abrir(<TelaRegistros />, { "punir/registros": () => dados({ incertas: [incerta] }) });
+    const s = await screen.findByRole("region", { name: "Punições sem confirmação" });
+    expect(s.textContent).toContain("confira no site");
+    expect(within(s).getAllByRole("row").slice(1).map((l) => l.textContent)).toEqual(["Smurf e punir a principal30/11/2026A, L30/11 14:05"]);
+    expect(within(s).queryByRole("button")).toBeNull();
+  });
+
+  it("registro ilegível (null) avisa; nunca vira 'nenhuma incerta'", async () => {
+    abrir(<TelaRegistros />, { "punir/registros": () => dados({ incertas: null }) });
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Não consegui ler o registro de ações.*Confira no site/);
+    expect(screen.getByRole("region", { name: "Smurf: Placar do dia" })).toBeTruthy();
+  });
+
+  it.each<[string, unknown]>([["campo ausente", undefined], ["conta na letra", [{ ...incerta, letras: ["76561190000000001"] }]],
+    ["dia estranho", [{ ...incerta, dia: "hoje" }]]])("incertas com %s é erro", async (_n, incertas) => {
+    abrir(<TelaRegistros />, { "punir/registros": () => dados({ incertas }) });
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
   });
 
   it("sem ID de admin não mostra zero", async () => {

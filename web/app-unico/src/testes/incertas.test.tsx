@@ -134,3 +134,31 @@ describe("Punir > Ações incertas", () => {
     }
   });
 });
+
+describe("Ações incertas: tipos novos do registro", () => {
+  const abrirCom = (p: Record<string, unknown>) => {
+    const cliente = {
+      abrirSessao: async () => true, temSessao: () => true, sair: () => {}, agir: vi.fn(),
+      ler: vi.fn(async () => ({ pendentes: [{ id: 1, tipo: "garga.punir", numero: "", letras: ["A"], desde: "30/11 14:05", ...p }] })),
+    } as unknown as ClienteApi;
+    render(<ClienteContexto.Provider value={cliente}><TelaIncertas /></ClienteContexto.Provider>);
+  };
+
+  it.each<[string, string]>([["garga.placar", "Corrigir número do placar"], ["garga.planilha", "Enviar para a planilha"],
+    ["emac.marcar", "Marcar Sim/Não no EMAC"], ["replay.planilha", "Gravar na planilha (Replay)"], ["replay.drive", "Enviar ao Drive (Replay)"],
+    ["replay.apagar", "Apagar arquivos (Replay)"]])("%s tem rótulo", async (tipo, rotulo) => {
+    abrirCom({ tipo });
+    expect(await screen.findByText(rotulo)).toBeTruthy();
+  });
+
+  it("punição do Garga com letra além de F não derruba a lista", async () => {
+    abrirCom({ letras: ["A", "L"] });
+    expect(await screen.findByText("A, L")).toBeTruthy();
+  });
+
+  it.each<[string, Record<string, unknown>]>([["Toxi com letra G", { tipo: "toxi.punir", letras: ["G"] }],
+    ["Garga com letra M", { letras: ["M"] }], ["tipo desconhecido", { tipo: "outro.tipo" }]])("%s é erro", async (_n, p) => {
+    abrirCom(p);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+  });
+});
