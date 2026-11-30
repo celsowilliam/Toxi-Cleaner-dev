@@ -135,12 +135,12 @@ describe("Smurf > Comparar contas: o caso já aberto no app", () => {
     expect(screen.queryByLabelText("Contas do caso")).toBeNull();
   });
 
-  it("Punir desligado, sem Sim/Não e nenhuma ação chamada", async () => {
+  it("sem a marca do par, Punir fica desligado; sem Sim/Não e nenhuma ação chamada", async () => {
     const { cliente, chamadas } = falso();
     com(cliente, <TelaComparar intervaloMs={5} />);
     await screen.findByText("Jogo A×B");
     expect((screen.getByRole("button", { name: /Punir/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Use a janela Clássica por enquanto.")).toBeTruthy();
+    expect(screen.getByText("Releia o par para punir por aqui.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^(Sim|Não)$/ })).toBeNull();
     expect(cliente.agir).not.toHaveBeenCalled();
     expect(chamadas.some(([n]) => /punir|marcar|preparar|iniciar|baixar/.test(n))).toBe(false);
@@ -247,20 +247,3 @@ describe("Smurf > Comparar contas", () => {
   });
 });
 
-describe("Smurf: seletor de punição desligado", () => {
-  it("é o mesmo seletor de decisão do report, por conta, desligado: clicar não marca nem pede nada", async () => {
-    const { cliente, chamadas } = falso();
-    com(cliente, <TelaComparar intervaloMs={5} />);
-    await screen.findByLabelText("Contas do caso");
-    const grupo = screen.getByRole("radiogroup", { name: "Punição da conta A" });
-    expect(screen.getByRole("radiogroup", { name: "Punição da conta B" })).toBeTruthy();
-    const radios = within(grupo).getAllByRole("radio") as HTMLInputElement[];
-    expect(radios.map((r) => r.closest("label")!.textContent)).toEqual(["Alerta", "C1", "C2", "C3", "C4", "C5", "Ban"]);
-    expect(radios.every((r) => r.disabled && !r.checked)).toBe(true);
-    const antes = chamadas.length;
-    radios.forEach((r) => r.click());
-    expect(radios.some((r) => r.checked)).toBe(false);
-    expect(chamadas.slice(antes).some(([n]) => /punir|marcar|acao/.test(n))).toBe(false);
-    expect(cliente.agir).not.toHaveBeenCalled();
-  });
-});

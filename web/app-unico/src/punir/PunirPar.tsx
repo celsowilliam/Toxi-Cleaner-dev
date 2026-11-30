@@ -1,0 +1,87 @@
+import { useMemo, useState } from "react";
+import type { ClienteApi } from "../api";
+import { useLeituraDaChave } from "../reports/dados";
+import { mensagemPunir, punir, type Catalogo } from "./dados";
+import { BotaoSimular, Simulacao, useSimulacao } from "./Simulacao";
+
+// Punir a partir do par aberto no Smurf (F6, D2), como o Painel: principal e smurfs por LETRA. Nenhum Steam vai no
+// pedido: só a marca do par que o app leu. "Não punir" (marcar Não no EMAC) é outra ação, ainda não existe.
+
+const OPCOES = [
+  ["punir", "Banir a smurf e punir a principal"],
+  ["observacao", "Banir a smurf e só observação na principal (passou de 1 mês)"],
+  ["sem", "Sem punir a principal (observação com o link das secundárias)"],
+] as const;
+
+export default function PunirPar({ cliente, marca, letras }: { cliente: ClienteApi; marca: string; letras: string[] }) {
+  const api = useMemo(() => punir(cliente), [cliente]);
+  const cat = useLeituraDaChave(() => api.catalogo(), "catalogo", mensagemPunir);
+  if (cat.carregando) return <p className="texto-3">Lendo as opções...</p>;
+  if (cat.erro || !cat.dados) return <p className="faixa-erro" role="alert">{cat.erro ?? "Não consegui ler as opções."}</p>;
+  return <Decidir api={api} cat={cat.dados} marca={marca} letras={letras} />;
+}
+
+function Decidir({ api, cat, marca, letras }: { api: ReturnType<typeof punir>; cat: Catalogo; marca: string; letras: string[] }) {
+  const [opcao, setOpcao] = useState("");                  // nada vem escolhido: quem decide é o staff
+  const [principal, setPrincipal] = useState("");
+  const [smurfs, setSmurfs] = useState<string[]>([]);
+  const [nivel, setNivel] = useState(cat.nivel_padrao);
+  const [inativa, setInativa] = useState(false);
+  const [admin, setAdmin] = useState(cat.admin_id);
+  const { estado, descartar, simular } = useSimulacao(api);
+  const falta = !opcao ? "Escolha o que fazer." : !principal ? "Escolha a conta principal."
+    : !smurfs.length ? "Marque pelo menos uma smurf." : !/^\d{1,12}$/.test(admin.trim()) ? "Falta o seu ID de admin." : "";
+  const enviar = () => {
+    if (falta) return;
+    simular({
+      modalidade: opcao === "sem" ? "smurf_sem_punicao" : "smurf", origem: "par", admin_id: admin.trim(), marca, principal,
+      smurfs: letras.filter((l) => smurfs.includes(l)),
+      ...(opcao === "punir" ? { nivel, principal_inativa: inativa } : {}),
+      ...(opcao === "observacao" ? { so_observacao: true } : {}),
+    });
+  };
+  return (
+    <form className="punir-campos" aria-label="Punir a partir do par" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+      <div className="punir-modalidades" role="radiogroup" aria-label="O que fazer">
+        {OPCOES.map(([v, t]) => (
+          <label key={v} className="marcar"><input type="radio" name="opcao-par" checked={opcao === v} onChange={() => { descartar(); setOpcao(v); }} />{t}</label>
+        ))}
+      </div>
+      <div className="punir-linha">
+        <label className="punir-campo"><span>Conta principal</span>
+          <select className="campo" value={principal} onChange={(e) => {
+            descartar(); setPrincipal(e.target.value); setSmurfs((s) => s.filter((l) => l !== e.target.value));
+          }}>
+            <option value="">Escolha</option>
+            {letras.map((l) => <option key={l} value={l}>Conta {l}</option>)}
+          </select>
+        </label>
+        <fieldset className="punir-jogadores">
+          <legend>Smurfs (serão banidas)</legend>
+          {letras.filter((l) => l !== principal).map((l) => (
+            <label key={l} className="marcar"><input type="checkbox" checked={smurfs.includes(l)}
+              onChange={() => { descartar(); setSmurfs((s) => (s.includes(l) ? s.filter((x) => x !== l) : [...s, l])); }} />Smurf {l}</label>
+          ))}
+        </fieldset>
+      </div>
+      {opcao === "punir" && (
+        <div className="punir-linha">
+          <label className="punir-campo"><span>Nível da principal</span>
+            <select className="campo" value={nivel} onChange={(e) => { descartar(); setNivel(e.target.value); }}>
+              {cat.niveis.map((n) => <option key={n.valor} value={n.valor}>{n.rotulo}</option>)}
+            </select>
+          </label>
+          <label className="marcar"><input type="checkbox" checked={inativa} onChange={(e) => { descartar(); setInativa(e.target.checked); }} />Principal inativa (vira alerta)</label>
+        </div>
+      )}
+      <label className="punir-campo"><span>Seu ID de admin</span>
+        <input className="campo mono" inputMode="numeric" maxLength={12} value={admin} onChange={(e) => { descartar(); setAdmin(e.target.value); }} />
+      </label>
+      <div className="caso-decidir">
+        <BotaoSimular desligado={Boolean(falta) || !!estado.lendo} />
+        <button type="button" className="botao" disabled title="Marcar no EMAC ainda não vem pelo app: use o Clássico">Não punir (marcar Não)</button>
+      </div>
+      <Simulacao estado={estado} falta={falta} />
+    </form>
+  );
+}

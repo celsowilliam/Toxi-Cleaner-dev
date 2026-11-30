@@ -477,3 +477,16 @@ kbd {
 .linha-dia label { display: flex; flex-direction: column; gap: 4px; }
 .linha-dia .campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; color-scheme: dark; }
 .toxi-dia .detalhe-topo { max-width: 880px; }
+.punir-form { max-width: 880px; min-height: 0; }
+.punir-campos, .punir-modalidades, .punir-simulacao { display: flex; flex-direction: column; gap: var(--e3); }
+.punir-modalidades .marcar span { display: flex; flex-direction: column; }
+.punir-campo { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 220px; }
+.punir-linha { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e3); }
+.punir-linha > .campo { flex: 1; min-width: 220px; }
+.punir-linha > select.campo { flex: 0 0 180px; min-width: 160px; }
+.punir-campos .campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 6px var(--e2); font: inherit; }
+.punir-campos textarea.campo { resize: vertical; }
+.punir-jogadores { display: flex; flex-direction: column; gap: var(--e2); border: 0; margin: 0; padding: 0; }
+.punir-textos { display: flex; flex-direction: column; gap: var(--e2); margin: 0; }
+.punir-textos dd { margin: 0; }
+.tela-punir .filtros { margin-left: 0; align-self: flex-start; }

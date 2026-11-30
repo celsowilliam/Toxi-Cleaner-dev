@@ -1,0 +1,82 @@
+import { ErroApi, type ClienteApi } from "../api";
+import { RespostaEstranha, mensagemErro } from "../reports/dados";
+
+// Punir: app_unico/secoes/punir (CONTRATO_PUNIR.md). SÓ LEITURA: o catálogo das opções e o rascunho (o que aconteceria).
+// A ação real (/api/acao/preparar e confirmar) ainda responde 501 e esta tela não a chama.
+
+export type Modalidade = { id: string; nome: string; explicacao: string; tipo: string };
+export type Catalogo = {
+  modalidades: Modalidade[]; niveis: { valor: string; rotulo: string }[]; nivel_ban: string; nivel_padrao: string;
+  motivos: { valor: string; rotulo: string }[]; alertas: { chave: string; nome: string; assunto: string; texto: string }[];
+  admin_id: string; max_contas: number;
+};
+export type Linha = { letra: string; papel: string; entrada: string; acao: string };
+export type Rascunho = { modalidade: string; contas: Linha[]; textos: Record<string, string>; avisos: string[] };
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
+const lista = (v: unknown, campos: string[]) => Array.isArray(v) && v.every((x) => obj(x) && campos.every((c) => typeof x[c] === "string"));
+
+export function punir(cliente: ClienteApi) {
+  return {
+    catalogo: async (): Promise<Catalogo> => {
+      const r = await cliente.ler<unknown>("/api/punir/catalogo", {});
+      if (!obj(r) || !lista(r.modalidades, ["id", "nome", "explicacao", "tipo"]) || !lista(r.niveis, ["valor", "rotulo"])
+          || !lista(r.motivos, ["valor", "rotulo"]) || !lista(r.alertas, ["chave", "nome", "assunto", "texto"])
+          || typeof r.nivel_ban !== "string" || typeof r.nivel_padrao !== "string" || typeof r.admin_id !== "string"
+          || typeof r.max_contas !== "number") throw new RespostaEstranha();
+      return r as unknown as Catalogo;
+    },
+    /** Valida e devolve o que aconteceria. A modalidade da resposta pode ser "sem punir" quando o par pede só observação. */
+    rascunho: async (corpo: Obj): Promise<Rascunho> => {
+      const r = await cliente.ler<unknown>("/api/punir/rascunho", corpo);
+      const pediu = corpo.modalidade as string;
+      if (!obj(r) || typeof r.caso !== "string" || !/^c_[A-Za-z0-9_-]{16,64}$/.test(r.caso)
+          || !(r.modalidade === pediu || (corpo.so_observacao === true && r.modalidade === "smurf_sem_punicao"))
+          || r.decisao !== "aplicar" || !lista(r.contas, ["letra", "papel", "entrada", "acao"]) || !(r.contas as Linha[]).length
+          || !Array.isArray(r.letras) || r.letras.join() !== (r.contas as Linha[]).map((c) => c.letra).join()
+          || !obj(r.textos) || !Object.values(r.textos).every((t) => typeof t === "string")
+          || !Array.isArray(r.avisos) || !r.avisos.every((a) => typeof a === "string")) throw new RespostaEstranha();
+      return r as unknown as Rascunho;
+    },
+  };
+}
+
+const MENSAGENS: Record<string, string> = {
+  admin_invalido: "Confira o seu ID de admin (só números).",
+  conta_invalida: "Alguma conta não foi reconhecida: use o ID da GC, o Steam64 ou o link do perfil.",
+  conta_repetida: "Há uma conta repetida.",
+  contas_vazias: "Preencha pelo menos uma conta.",
+  contas_demais: "Há contas demais para um pedido só.",
+  principal_vazia: "Preencha a conta principal.",
+  principal_invalida: "A conta principal não foi reconhecida.",
+  smurf_vazia: "Preencha pelo menos uma smurf.",
+  smurf_invalida: "Escolha as contas smurf.",
+  principal_e_smurf: "A mesma conta não pode ser a principal e smurf.",
+  conta_atual_invalida: "Confira a conta punida hoje.",
+  conta_nova_vazia: "Preencha a outra conta (a que será banida).",
+  nivel_invalido: "Escolha o nível da punição.",
+  motivo_invalido: "Escolha o motivo.",
+  descricao_vazia: "Escreva o que o jogador disse ou fez.",
+  prova_vazia: "Cole o link da prova.",
+  reportante_invalido: "Preencha quem denunciou (ID ou link).",
+  partida_invalida: "A partida precisa ter o número.",
+  jogadores_invalidos: "Confira os jogadores e a punição de cada um.",
+  alerta_invalido: "Escolha o tipo de alerta.",
+  mensagem_incompleta: "Para editar a mensagem, preencha o assunto e o texto.",
+  campo_invalido: "Algum campo passou do tamanho permitido.",
+  campos_invalidos: "O pedido foi recusado.",
+  par_mudou: "O par aberto no app mudou. Abra o par de novo antes de punir.",
+  leitura_em_andamento: "Espere a leitura das contas terminar.",
+  leitura_velha: "A leitura das contas está velha: releia o par antes de punir.",
+  conta_nao_lida: "Uma das contas não foi lida no EMAC: releia o par.",
+  admin_nao_lido: "Não li o Admin GC de uma smurf, então não sei se ela já está banida: releia o par.",
+  smurf_ja_banida: "Uma das smurfs já está banida.",
+  modalidade_nao_confere: "A opção escolhida não bate com o que o par permite.",
+  pedido_invalido: "O pedido foi recusado.",
+};
+
+export function mensagemPunir(e: unknown): string {
+  if (e instanceof ErroApi) return MENSAGENS[e.codigo] ?? "Não consegui montar o pedido.";
+  return mensagemErro(e);
+}

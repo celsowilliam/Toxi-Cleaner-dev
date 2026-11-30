@@ -95,14 +95,14 @@ describe("Smurf > Pares (só leitura)", () => {
     expect(within(b).getByText(/Não consegui ler: Admin GC/)).toBeTruthy();
   });
 
-  it("Punir aparece desligado, sem Sim/Não, e nenhuma ação é chamada", async () => {
+  it("sem a marca do par, Punir fica desligado; sem Sim/Não, e nenhuma ação é chamada", async () => {
     const { cliente, chamadas } = falso();
     montar(cliente);
     fireEvent.click(await screen.findByRole("option", { name: new RegExp(A) }));
     await screen.findByText("Mesmo HWID não genérico.");
     const punir = screen.getByRole("button", { name: /Punir/ }) as HTMLButtonElement;
     expect(punir.disabled).toBe(true);
-    expect(screen.getByText("Use a janela Clássica por enquanto.")).toBeTruthy();
+    expect(screen.getByText("Releia o par para punir por aqui.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^(Sim|Não)$/ })).toBeNull();
     expect(cliente.agir).not.toHaveBeenCalled();
     expect(chamadas.some(([n]) => /punir|marcar/.test(n))).toBe(false);

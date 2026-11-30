@@ -70,9 +70,11 @@ export const SECOES: Secao[] = [
   },
   {
     id: "punir", titulo: "Punir", icone: Gavel,
-    resumo: "A fila de punições numa tela. Cada execução segue com a sua conferência de alvo.",
+    resumo: "A punição por modalidade, a fila de casos e as ações incertas.",
     subs: [
-      { id: "fila", titulo: "Fila", apelidos: ["Punição", "Aplicar punições", "Enforcement", "Revisão manual", "Caso aberto", "Veredito", "Decidir"],
+      { id: "aplicar", titulo: "Punição", apelidos: ["Aplicar punições", "Enforcement", "Banimento", "Cartão", "Compartilhamento", "Toxicidade", "Alerta", "Garga"],
+        resumo: "Smurf, compartilhamento, toxicidade e alerta, como no Garga." },
+      { id: "fila", titulo: "Fila", apelidos: ["Revisão manual", "Caso aberto", "Veredito", "Decidir"],
         resumo: "A fila de toxicidade e de smurf, sempre em dois passos: resumo e confirmar." },
       { id: "incertas", titulo: "Ações incertas", apelidos: ["Pendências", "Resultado incerto"],
         resumo: "Ações cujo resultado não foi confirmado e esperam o staff." },

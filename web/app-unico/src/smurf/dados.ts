@@ -21,6 +21,7 @@ export type Conta = {
 
 export type FotoPar = {
   estado: EstadoLeitura; mensagem?: string; id?: number | null; steams?: string[]; contas?: Record<string, Conta>;
+  marca?: string;               // identifica o par lido, sem Steam: é o que vai no pedido de punição
 };
 
 export type Forca = "forte" | "medio" | "fraco" | "nenhum";

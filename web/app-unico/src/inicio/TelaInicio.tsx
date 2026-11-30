@@ -16,7 +16,7 @@ export const ATALHOS: { grupo: string; itens: Atalho[] }[] = [
     { titulo: "Limpar Toxi", ajuda: "Os reports do dia", href: "#/toxi/toxicidade", icone: Flag },
     { titulo: "Devolver RP", ajuda: "Por partida ou por jogador", href: "#/toxi/rp", icone: ArrowLeftRight },
     { titulo: "Smurf", ajuda: "Comparar contas", href: "#/smurf/comparar", icone: GitCompareArrows },
-    { titulo: "Punir", ajuda: "Fila de casos", href: "#/punir/fila", icone: Gavel },
+    { titulo: "Punir", ajuda: "Smurf, toxicidade e alerta", href: "#/punir/aplicar", icone: Gavel },
   ] },
   { grupo: "Replay e consulta", itens: [
     { titulo: "Reports da semana", ajuda: "Planilha e demos", href: "#/replay/semana", icone: CalendarDays },

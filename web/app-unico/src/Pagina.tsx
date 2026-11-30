@@ -15,6 +15,7 @@ import TelaInicio from "./inicio/TelaInicio";
 import TelaLimparToxi from "./toxi/TelaLimparToxi";
 import TelaDevolverRp from "./toxi/TelaDevolverRp";
 import TelaFila from "./punir/TelaFila";
+import TelaPunir from "./punir/TelaPunir";
 
 // Telas que já existem (o resto mostra o que vem). Tela pronta: as outras telas da seção viram abas.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,7 +24,7 @@ export const TELAS: Record<string, ComponentType<any>> = {
   "toxi/toxicidade": TelaLimparToxi, "toxi/rp": TelaDevolverRp,
   "toxi/historico": TelaMeuHistorico,
   "smurf/comparar": TelaComparar, "smurf/scanner": TelaScanner, "smurf/vozes": TelaVozes, "smurf/pares": TelaPares,
-  "punir/fila": TelaFila, "punir/incertas": TelaIncertas,
+  "punir/aplicar": TelaPunir, "punir/fila": TelaFila, "punir/incertas": TelaIncertas,
   "replay/semana": TelaSemana, "replay/partida": TelaPartidas, "replay/arquivos": TelaArquivos, "replay/demos": TelaDemos,
   "replay/diagnostico": TelaDiagnostico, "replay/historico": TelaReplay,
 };

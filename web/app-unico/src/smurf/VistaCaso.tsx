@@ -1,21 +1,23 @@
 import { useMemo, useState } from "react";
+import { useCliente } from "../contexto";
+import PunirPar from "../punir/PunirPar";
 import { Gavel, KeyRound, Users } from "lucide-react";
 import Faixas, { parDaFaixa } from "./Faixas";
 import Ficha from "./Ficha";
-import Escolha from "../reports/Escolha";
-import { PUNICOES } from "../reports/acaoReal";
 import VozCaso from "./VozCaso";
 import { ehCompartilhamento, hwidForte, LETRAS, type FotoPar, type Voz } from "./dados";
 import type { Faixas3 } from "./leitura";
 
 // Um caso de smurf numa tela: as contas em cima, as faixas Conta / Jogo / Voz lado a lado para o par
-// escolhido (A×B, A×C... no Comparar contas), os destaques e as fichas. Só leitura: Punir desligado e sem Sim/Não.
+// escolhido (A×B, A×C... no Comparar contas), os destaques e as fichas. Punir só monta o pedido e mostra o que aconteceria; sem Sim/Não.
 type Props = { foto: FotoPar; faixas: Faixas3; voz?: Voz | null; compacto?: boolean };
 
 export default function VistaCaso({ foto, faixas, voz, compacto = false }: Props) {
   const letras = useMemo(() => LETRAS.filter((L) => foto.contas?.[L]), [foto]);
   const pares = useMemo(() => letras.flatMap((x, i) => letras.slice(i + 1).map((y) => [x, y] as const)), [letras]);
   const [escolhido, setEscolhido] = useState(0);
+  const cliente = useCliente();
+  const [punindo, setPunindo] = useState("");              // a marca do par em que o formulário foi aberto
   const [a, b] = pares[Math.min(escolhido, pares.length - 1)] ?? ["A", "B"];
 
   const conta = parDaFaixa(faixas.conta, a, b);
@@ -37,17 +39,17 @@ export default function VistaCaso({ foto, faixas, voz, compacto = false }: Props
             </span>
           ))}
         </div>
-        <span title="Use a janela Clássica por enquanto" className="caso-punir">
-          <button className="botao perigo" disabled aria-describedby="punir-aviso"><Gavel size={15} aria-hidden="true" />Punir</button>
-          <span id="punir-aviso" className="texto-3 pequeno">Use a janela Clássica por enquanto.</span>
+        <span className="caso-punir">
+          <button type="button" className="botao perigo" disabled={!cliente || !foto.marca} aria-expanded={!!foto.marca && punindo === foto.marca}
+                  onClick={() => setPunindo((p) => (p === foto.marca ? "" : foto.marca!))}><Gavel size={15} aria-hidden="true" />Punir</button>
+          {!foto.marca && <span className="texto-3 pequeno">Releia o par para punir por aqui.</span>}
         </span>
       </div>
 
-      {!compacto && (
+      {/* outro par (outra marca) fecha o formulário: o pedido nunca vai com contas de uma leitura antiga */}
+      {cliente && foto.marca && punindo === foto.marca && (
         <section className="caso-punicao" aria-label="Punição">
-          {letras.map((L) => (
-            <Escolha key={L} rotulo={`Conta ${L}`} nome={`Punição da conta ${L}`} valor="" opcoes={PUNICOES} desligado />
-          ))}
+          <PunirPar key={foto.marca} cliente={cliente} marca={foto.marca} letras={letras} />
         </section>
       )}
 

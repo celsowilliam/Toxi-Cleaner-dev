@@ -19,6 +19,7 @@ import TelaInicio, { ATALHOS } from "../inicio/TelaInicio";
 import TelaLimparToxi from "../toxi/TelaLimparToxi";
 import TelaDevolverRp from "../toxi/TelaDevolverRp";
 import TelaFila from "../punir/TelaFila";
+import TelaPunir from "../punir/TelaPunir";
 
 const ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Replay GC", "Configurações", "Clássico"];
 
@@ -43,7 +44,7 @@ describe("menu do app único", () => {
     expect(subs("toxi")).toEqual(["Limpar Toxi", "Devolver RP", "Meu histórico"]);
     expect(SECOES[1].subs[2].abas!.map((a) => a.titulo)).toEqual(["Meu trabalho", "Equipe", "Placar", "Limpezas por dia"]);
     expect(subs("smurf")).toEqual(["Comparar contas", "Scanner", "Vozes do Smurf", "Pares do EMAC"]);
-    expect(subs("punir")).toEqual(["Fila", "Ações incertas"]);
+    expect(subs("punir")).toEqual(["Punição", "Fila", "Ações incertas"]);
     expect(subs("replay")).toEqual(["Semana", "Partida", "Arquivos antigos", "Demos da semana", "Diagnóstico de voz", "Histórico do Replay"]);
   });
 
@@ -73,7 +74,7 @@ describe("menu do app único", () => {
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
     expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar, TelaScanner,
       TelaIncertas, TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
-      TelaLimparToxi, TelaDevolverRp, TelaFila]));
+      TelaLimparToxi, TelaDevolverRp, TelaFila, TelaPunir]));
     for (const chave of Object.keys(TELAS)) {
       const [s, x] = chave.split("/");
       const sec = SECOES.find((y) => y.id === s)!;
@@ -233,7 +234,7 @@ describe("o Ctrl+K acha pelos nomes antigos", () => {
     ["Meu trabalho", "toxi/historico/meu"], ["Reports GC", "toxi/historico/meu"], ["Equipe", "toxi/historico/equipe"],
     ["Placar", "toxi/historico/placar"], ["Limpezas por dia", "toxi/historico/limpezas"], ["Histórico GC", "toxi/historico/limpezas"],
     ["Início", "inicio/painel"], ["Painel de Smurf", "smurf/pares"], ["OSINT", "smurf/scanner"], ["Ferramentas", "smurf/scanner"],
-    ["Aplicar punições", "punir/fila"], ["Ações incertas", "punir/incertas"], ["Semana", "replay/semana"], ["Partidas", "replay/partida"],
+    ["Aplicar punições", "punir/aplicar"], ["Punição", "punir/aplicar"], ["Ações incertas", "punir/incertas"], ["Semana", "replay/semana"], ["Partidas", "replay/partida"],
     ["Mapa 2D", "replay/partida"], ["Limpar arquivos antigos", "replay/arquivos"], ["Limpar demos", "replay/demos"],
     ["Diagnóstico de voz", "replay/diagnostico"], ["Quadro do time", "replay/historico"], ["Cofre", "config/equipe"],
   ])("%s leva a %s", (q, destino) => { expect(primeiro(q)).toBe(destino); });

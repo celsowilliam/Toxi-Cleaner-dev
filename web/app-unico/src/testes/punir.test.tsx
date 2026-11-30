@@ -1,0 +1,225 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ErroApi, type ClienteApi } from "../api";
+import { ClienteContexto } from "../contexto";
+import TelaPunir from "../punir/TelaPunir";
+import TelaComparar from "../smurf/TelaComparar";
+
+// Servidor falso no formato de app_unico/CONTRATO_PUNIR.md. Só dados inventados.
+type P = Record<string, unknown>;
+type Rotas = Record<string, (p: P) => unknown>;
+
+const M = (id: string, nome: string, tipo = "garga.punir") => ({ id, nome, explicacao: `${nome}.`, tipo, campos: [], campos_do_par: [] });
+const catalogo = {
+  modalidades: [M("smurf", "Smurf e punir a principal", "smurf.punir"), M("smurf_sem_punicao", "Smurf sem punir a principal", "smurf.punir"),
+    M("inversao", "Inverter punição", "smurf.punir"), M("compartilhamento", "Compartilhamento de conta"), M("toxicidade", "Toxicidade"), M("alerta", "Alerta")],
+  niveis: [{ valor: "1", rotulo: "1 (3 dias)" }, { valor: "2", rotulo: "2 (10 dias)" }], nivel_ban: "ban", nivel_padrao: "2",
+  motivos: [{ valor: "23", rotulo: "Mau uso do chat (voice)" }],
+  alertas: [{ chave: "padrao", nome: "Aviso padrão", assunto: "Assunto padrão", texto: "Texto padrão" }],
+  admin_id: "123", max_contas: 3,
+};
+const CASO = "c_" + "a".repeat(24);
+const simulado = (p: P, extra: P = {}) => ({
+  caso: CASO, tipo: "smurf.punir", modalidade: p.so_observacao ? "smurf_sem_punicao" : p.modalidade, decisao: "aplicar", letras: ["A", "B"],
+  contas: [{ letra: "A", papel: "smurf", entrada: "100002", acao: "Banir (permaban automático)" },
+    { letra: "B", papel: "principal", entrada: "100001", acao: "Cartão 2 (10 dias)" }],
+  textos: { obs_principal: "nota" }, avisos: [], validade_s: 1800, ...extra,
+});
+
+function falso(rotas: Rotas = {}) {
+  const r: Rotas = { "punir/catalogo": () => catalogo, "punir/rascunho": (p) => simulado(p), ...rotas };
+  const chamadas: [string, P][] = [];
+  const agir = vi.fn(async () => { throw new Error("nada de ação"); });
+  const cliente: ClienteApi = {
+    abrirSessao: async () => true, temSessao: () => true, sair: () => {},
+    ler: vi.fn(async (rota: string, params: P = {}) => {
+      const nome = rota.replace("/api/", "");
+      chamadas.push([nome, params]);
+      if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
+      return r[nome](params);
+    }) as ClienteApi["ler"],
+    agir: agir as unknown as ClienteApi["agir"],
+  };
+  const rascunhos = () => chamadas.filter(([n]) => n === "punir/rascunho").map(([, p]) => p);
+  return { cliente, chamadas, rascunhos, agir };
+}
+const com = (c: ClienteApi, el: JSX.Element) => render(<ClienteContexto.Provider value={c}>{el}</ClienteContexto.Provider>);
+const campo = (nome: string | RegExp) => screen.getByLabelText(nome) as HTMLInputElement;
+const mudar = (nome: string | RegExp, value: string) => fireEvent.change(campo(nome), { target: { value } });
+const ver = () => screen.getByRole("button", { name: "Ver o que vai acontecer" }) as HTMLButtonElement;
+const simulacao = () => screen.queryByRole("region", { name: "O que vai acontecer" });
+const aba = (nome: string) => fireEvent.click(screen.getByRole("tab", { name: nome }));
+const escolherRadio = (nome: RegExp) => fireEvent.click(screen.getByRole("radio", { name: nome }));
+const erro = (status: number, codigo: string) => () => { throw new ErroApi(status, codigo); };
+
+async function abrir(rotas: Rotas = {}) {
+  const f = falso(rotas);
+  com(f.cliente, <TelaPunir />);
+  await screen.findByRole("tablist", { name: "Tipo de punição" });
+  return f;
+}
+async function enviar(f: ReturnType<typeof falso>) {
+  const antes = f.rascunhos().length;
+  expect(ver().disabled).toBe(false);
+  fireEvent.click(ver());
+  await waitFor(() => expect(f.rascunhos()).toHaveLength(antes + 1));
+  return f.rascunhos()[antes];
+}
+const smurfPreenchido = () => { mudar(/^Conta principal/, " 100001 "); mudar(/^Smurfs/, "100002\n100003"); };
+
+beforeEach(() => localStorage.clear());
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("Punir: o pedido por modalidade (só simulação)", () => {
+  it("abrir só lê o catálogo; os quatro tipos e as três opções de smurf aparecem; o ID de admin vem preenchido", async () => {
+    const f = await abrir();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Smurf", "Compartilhamento", "Toxicidade", "Alerta"]);
+    expect(screen.getAllByRole("radio").map((r) => r.closest("label")!.querySelector("b")!.textContent))
+      .toEqual(["Smurf e punir a principal", "Smurf sem punir a principal", "Inverter punição"]);
+    expect(campo("Seu ID de admin").value).toBe("123");
+    expect(ver().disabled).toBe(true);
+    expect(f.chamadas).toEqual([["punir/catalogo", {}]]);
+  });
+
+  it("smurf: manda só os campos do contrato, mostra conta por conta e o punir fica desligado", async () => {
+    const f = await abrir();
+    smurfPreenchido();
+    expect(await enviar(f)).toEqual({ modalidade: "smurf", admin_id: "123", principal: "100001", smurfs: "100002\n100003",
+      obs_principal: "", obs_smurfs: "", nivel: "2", principal_inativa: false });
+    const r = await screen.findByRole("region", { name: "O que vai acontecer" });
+    expect(r.textContent).toContain("Simulação: nada foi feito.");
+    expect(within(r).getAllByRole("row").slice(1).map((l) => l.textContent)).toEqual(
+      ["ASmurf100002Banir (permaban automático)", "BPrincipal100001Cartão 2 (10 dias)"]);
+    const botao = within(r).getByRole("button", { name: "Confirmar e punir" }) as HTMLButtonElement;
+    expect(botao.disabled).toBe(true);
+    fireEvent.click(botao);
+    expect(f.agir).not.toHaveBeenCalled();
+    expect(f.chamadas.map(([n]) => n)).toEqual(["punir/catalogo", "punir/rascunho"]);
+  });
+
+  it("sem punir a principal: nem nível nem inativa vão; mudar de opção apaga o que estava digitado", async () => {
+    const f = await abrir();
+    smurfPreenchido();
+    escolherRadio(/Smurf sem punir/);
+    expect(campo(/^Conta principal/).value).toBe("");
+    expect(screen.queryByLabelText("Nível da punição")).toBeNull();
+    smurfPreenchido();
+    expect(Object.keys(await enviar(f)).sort()).toEqual(["admin_id", "modalidade", "obs_principal", "obs_smurfs", "principal", "smurfs"]);
+  });
+
+  it("inverter e compartilhamento mandam os próprios campos", async () => {
+    const f = await abrir();
+    escolherRadio(/Inverter/);
+    mudar(/^Conta punida hoje/, "100001"); mudar(/^Contas que serão banidas/, "100002");
+    expect(await enviar(f)).toEqual({ modalidade: "inversao", admin_id: "123", conta_atual: "100001", contas_novas: "100002", observacao: "",
+      nivel: "2", principal_inativa: false });
+    aba("Compartilhamento");
+    mudar("Contas que compartilharam", "100001 100002"); mudar("Nível da punição", "1");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Navegador escondido" }));
+    expect(await enviar(f)).toEqual({ modalidade: "compartilhamento", admin_id: "123", invisivel: true, contas: "100001 100002", observacao: "", nivel: "1" });
+  });
+
+  it("toxicidade: a punição de cada jogador não vem escolhida, aceita Ban e respeita o máximo", async () => {
+    const f = await abrir();
+    aba("Toxicidade");
+    expect(campo("Punição do jogador 1").value).toBe("");
+    const mais = screen.getByRole("button", { name: "Adicionar jogador" }) as HTMLButtonElement;
+    fireEvent.click(mais); fireEvent.click(mais);
+    expect(mais.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Tirar jogador 3" }));
+    mudar("Jogador 1", "100001"); mudar("Jogador 2", "100002"); mudar("Punição do jogador 1", "ban");
+    mudar("Motivo da punição", "23"); mudar("Link da prova", "https://exemplo.invalid/p"); mudar("Quem denunciou", "100009");
+    mudar("O que o jogador disse ou fez", "xingou");
+    expect(ver().disabled).toBe(true);                                 // falta a punição do segundo
+    mudar("Punição do jogador 2", "1");
+    expect(await enviar(f)).toEqual({ modalidade: "toxicidade", admin_id: "123", reportante: "100009", partida: "", motivo_id: "23",
+      descricao: "xingou", prova: "https://exemplo.invalid/p", jogadores: [{ conta: "100001", nivel: "ban" }, { conta: "100002", nivel: "1" }] });
+  });
+
+  it("alerta: mensagem padrão vai vazia; editada vai com assunto e texto", async () => {
+    const f = await abrir();
+    aba("Alerta");
+    mudar("Tipo de alerta", "padrao"); mudar("Jogadores que recebem", "100001");
+    expect(campo("Assunto").value).toBe("Assunto padrão");
+    expect(await enviar(f)).toEqual({ modalidade: "alerta", admin_id: "123", alerta: "padrao", assunto: "", texto: "", contas: "100001" });
+    mudar("Texto da mensagem", "Outro texto");
+    expect(await enviar(f)).toMatchObject({ assunto: "Assunto padrão", texto: "Outro texto" });
+  });
+
+  it("mudar um campo apaga a simulação e a resposta atrasada é descartada", async () => {
+    let soltar: (v: unknown) => void = () => {};
+    let vez = 0;
+    await abrir({ "punir/rascunho": (p) => (++vez === 1 ? simulado(p) : new Promise((r) => { soltar = () => r(simulado(p)); })) });
+    smurfPreenchido();
+    fireEvent.click(ver());
+    await screen.findByRole("region", { name: "O que vai acontecer" });
+    mudar("Seu ID de admin", "124");
+    expect(simulacao()).toBeNull();
+    fireEvent.click(ver());
+    mudar(/^Smurfs/, "100004");
+    soltar(null);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(simulacao()).toBeNull();
+  });
+
+  it.each<[string, (p: P) => unknown, RegExp]>([
+    ["erro do app", erro(400, "principal_e_smurf"), /principal e smurf/],
+    ["outra modalidade", (p) => simulado(p, { modalidade: "alerta" }), /Erro de leitura/],
+    ["letras que não batem", (p) => simulado(p, { letras: ["A"] }), /Erro de leitura/],
+    ["sem contas", (p) => simulado(p, { contas: [], letras: [] }), /Erro de leitura/],
+  ])("%s: erro, sem simulação", async (_n, rascunho, frase) => {
+    await abrir({ "punir/rascunho": rascunho });
+    smurfPreenchido();
+    fireEvent.click(ver());
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(simulacao()).toBeNull();
+  });
+
+  it("catálogo que não veio é erro, sem formulário; nada vai para o localStorage", async () => {
+    const grava = vi.spyOn(Storage.prototype, "setItem");
+    com(falso({ "punir/catalogo": () => ({ modalidades: [] }) }).cliente, <TelaPunir />);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(grava).not.toHaveBeenCalled();
+  });
+});
+
+describe("Punir a partir do par do Smurf", () => {
+  const S = ["76561198000000001", "76561198000000002"];
+  const conta = (nick: string) => ({ emac: { nick }, falhas: [] });
+  const par: Rotas = {
+    "smurf/par_estado": () => ({ estado: "pronto", id: 7, steams: S, marca: "marca-1", contas: { A: conta("Um"), B: conta("Dois") } }),
+  };
+  async function abrirPar() {
+    const f = falso(par);
+    com(f.cliente, <TelaComparar intervaloMs={5} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Punir" }));
+    await screen.findByRole("form", { name: "Punir a partir do par" });
+    return f;
+  }
+  const base = { origem: "par", admin_id: "123", marca: "marca-1", principal: "A", smurfs: ["B"] };
+
+  it.each<[RegExp, P]>([
+    [/punir a principal$/, { ...base, modalidade: "smurf", nivel: "2", principal_inativa: false }],
+    [/só observação na principal/, { ...base, modalidade: "smurf", so_observacao: true }],
+    [/^Sem punir a principal/, { ...base, modalidade: "smurf_sem_punicao" }],
+  ])("%s: vai por letra e pela marca, sem Steam", async (opcao, corpo) => {
+    const f = await abrirPar();
+    expect(ver().disabled).toBe(true);
+    expect(screen.getAllByRole("radio").some((r) => (r as HTMLInputElement).checked)).toBe(false);
+    escolherRadio(opcao);
+    mudar("Conta principal", "A");
+    expect(screen.queryByRole("checkbox", { name: "Smurf A" })).toBeNull();      // a principal não pode ser smurf
+    fireEvent.click(screen.getByRole("checkbox", { name: "Smurf B" }));
+    const enviado = await enviar(f);
+    expect(enviado).toEqual(corpo);
+    expect(JSON.stringify(enviado)).not.toContain("7656");
+    expect(await screen.findByRole("region", { name: "O que vai acontecer" })).toBeTruthy();
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("Não punir (marcar no EMAC) fica desligado", async () => {
+    await abrirPar();
+    expect((screen.getByRole("button", { name: "Não punir (marcar Não)" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
