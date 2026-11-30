@@ -1,24 +1,34 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useCliente } from "../contexto";
+import { ExtrairSemana, Preparar } from "../replay/AcoesSemana";
+import Fila from "../replay/Fila";
+import { Fechamento, FormVeredito } from "../replay/Julgar";
+import { replay, useFila, type ApiReplay } from "../replay/dados";
 import {
   ENDERECO_CLASSICO, mapaTela, reportsSemana, roundTela, situacaoDemo, tempo, textoReport, tomDaDecisao, useLeituraDaChave,
   type Jogador, type Leitura, type Partida, type Resumo, type Semana, type Veredito, type Vereditos,
 } from "./dados";
 
-// Reports > Semana (passo 6): SÓ LEITURA. Nada aqui grava, extrai ou abre navegador; os únicos botões leem de novo ou
-// copiam texto. Nick e ID só no detalhe do jogador aberto. Tudo o que vem do report é texto: sem HTML e sem link.
+// Replay GC > Semana: extrair uma semana nova e baixar as demos (pelo Replay GC deste PC, com a fila dele) e, embaixo, a
+// semana da planilha, com veredito (vai para o quadro do time) e fechamento (só neste PC). Gravar na planilha segue
+// desligado. Nick e ID só no detalhe do jogador aberto. Tudo o que vem do report é texto: sem HTML e sem link.
 
 type Api = ReturnType<typeof reportsSemana>;
 
 export default function TelaSemana() {
   const cliente = useCliente();
   const api = useMemo(() => (cliente ? reportsSemana(cliente) : null), [cliente]);
+  const motor = useMemo(() => (cliente ? replay(cliente) : null), [cliente]);
+  const fila = useFila(motor);
   return (
     <div className="tela-hist tela-semana">
-      <p className="texto-2 pequeno">Só leitura: Extrair, Extrair o resto, preparar, planilha, veredito e finalizar continuam no
+      <p className="texto-2 pequeno">Gravar na planilha ainda está desligado aqui; extrair o resto continua no
         Replay clássico (<span className="mono">{ENDERECO_CLASSICO}</span>).</p>
-      {api ? <Semanas api={api} /> : <p className="aviso-fonte" role="status">Abra pelo app para ver a semana.</p>}
+      {motor && <ExtrairSemana api={motor} depois={fila.reler} />}
+      {motor && <Fila api={motor} fila={fila} />}
+      {api && motor ? <Semanas api={api} motor={motor} depois={fila.reler} />
+        : <p className="aviso-fonte" role="status">Abra pelo app para ver a semana.</p>}
     </div>
   );
 }
@@ -31,7 +41,7 @@ function Erro({ texto }: { texto: string }) {
   return <p className="faixa-erro" role="alert">{texto}</p>;
 }
 
-function Semanas({ api }: { api: Api }) {
+function Semanas({ api, motor, depois }: { api: Api; motor: ApiReplay; depois: () => void }) {
   const [vez, setVez] = useState(0);                       // "Atualizar" lê tudo de novo
   const [escolha, setEscolha] = useState("");
   const [aberto, setAberto] = useState<{ semana: string; id: string } | null>(null);
@@ -39,7 +49,8 @@ function Semanas({ api }: { api: Api }) {
   const todas = semanas.dados?.semanas ?? [];
   // como o clássico: lista na ordem da resposta e, sem escolha do staff, abre a última
   const semana: Semana | undefined = todas.find((s) => s.nome === escolha) ?? todas[todas.length - 1];
-  const chave = semana ? `${semana.nome}|${vez}` : null;
+  const [gravou, setGravou] = useState(0);                 // salvou veredito ou fechamento: relê a semana
+  const chave = semana ? `${semana.nome}|${vez}|${gravou}` : null;
   const linhas = useLeituraDaChave(() => api.linhas(semana!.nome), chave);
   const vereditos = useLeituraDaChave(() => api.vereditos(semana!.nome), chave);
   const jogadores = linhas.dados?.jogadores ?? [];
@@ -66,6 +77,10 @@ function Semanas({ api }: { api: Api }) {
           {semana.ignorados ? ` · ${semana.ignorados} de cheat e smurf fora` : ""}</span>
         {atualizar}
       </div>
+      <div className="caso-decidir">
+        <Preparar key={semana.nome} api={motor} semana={semana.nome} rotulo="Baixar as demos da semana" depois={depois} />
+        <button type="button" className="botao" disabled>Gravar na planilha</button>
+      </div>
       {linhas.carregando ? <Lendo /> : linhas.erro ? <Erro texto={linhas.erro} /> : (
         <>
           {vereditos.erro && <Erro texto={vereditos.erro} />}
@@ -81,7 +96,10 @@ function Semanas({ api }: { api: Api }) {
                   </button>
                 ))}
             </div>
-            {jogador ? <Detalhe key={`${chave}|${jogador.id_gc}`} api={api} jogador={jogador} vereditos={vereditos} />
+            {jogador ? <Detalhe key={`${chave}|${jogador.id_gc}`} api={api} jogador={jogador} vereditos={vereditos}
+                                motor={motor} semana={semana.nome} gravar={() => setGravou((g) => g + 1)}
+                                preparar={<Preparar api={motor} semana={semana.nome} partidas={jogador.partidas.map((p) => p.id)}
+                                                    rotulo="Baixar as demos deste jogador" depois={depois} />} />
               : <article className="detalhe" aria-label="Jogador aberto"><p className="texto-3">Escolha um jogador.</p></article>}
           </div>
         </>
@@ -97,7 +115,11 @@ function estadoDoJogador(j: Jogador): string {
   return "decidido";
 }
 
-function Detalhe({ api, jogador: j, vereditos }: { api: Api; jogador: Jogador; vereditos: Leitura<Vereditos> }) {
+type Julgamento = { motor: ApiReplay; semana: string; gravar: () => void };
+
+function Detalhe({ api, jogador: j, vereditos, preparar, motor, semana, gravar }: Julgamento & {
+  api: Api; jogador: Jogador; vereditos: Leitura<Vereditos>; preparar: ReactNode;
+}) {
   const final = vereditos.dados?.finais.find((f) => f.id_gc === j.id_gc);
   return (
     <article className="detalhe semana-detalhe" aria-label="Jogador aberto">
@@ -107,6 +129,7 @@ function Detalhe({ api, jogador: j, vereditos }: { api: Api; jogador: Jogador; v
         <p className="texto-3 pequeno">ID GC <span className="mono">{j.id_gc}</span> · {j.total} {j.total === 1 ? "report" : "reports"} de {j.reporters} {j.reporters === 1 ? "pessoa" : "pessoas"}
           {" · "}{j.toxi} de toxicidade · {j.anti} de antijogo</p>
       </div>
+      {j.partidas.length > 0 && preparar}
       {j.finalizado && (
         <div className="semana-final">
           <p><Decisao texto={j.decisao_final} /> Finalizado{final ? ` em ${final.quando} · partidas ${final.partidas.join(", ")}` : ""}</p>
@@ -114,7 +137,10 @@ function Detalhe({ api, jogador: j, vereditos }: { api: Api; jogador: Jogador; v
           {final?.obs && <p className="texto-cru texto-2">{final.obs}</p>}
         </div>
       )}
-      {j.partidas.map((p) => <CartaoPartida key={p.id} api={api} jogador={j} partida={p} vereditos={vereditos} />)}
+      {j.partidas.map((p) => <CartaoPartida key={p.id} api={api} jogador={j} partida={p} vereditos={vereditos}
+                                            julgar={{ motor, semana, gravar }} />)}
+      {/* sem os vereditos lidos não se fecha: o texto sairia sem o que já foi decidido */}
+      {j.partidas.length > 0 && vereditos.dados && <Fechamento api={motor} semana={semana} depois={gravar} jogador={j} vereditos={vereditos.dados} />}
     </article>
   );
 }
@@ -129,7 +155,9 @@ function Provas({ provas }: { provas: string[] }) {
   return <ul className="semana-provas mono">{provas.map((u, i) => <li key={`${i}-${u}`}>{u}</li>)}</ul>;
 }
 
-function CartaoPartida({ api, jogador, partida: p, vereditos }: { api: Api; jogador: Jogador; partida: Partida; vereditos: Leitura<Vereditos> }) {
+function CartaoPartida({ api, jogador, partida: p, vereditos, julgar }: {
+  api: Api; jogador: Jogador; partida: Partida; vereditos: Leitura<Vereditos>; julgar: Julgamento;
+}) {
   const [vendo, setVendo] = useState(false);
   const meu = vereditos.dados?.vereditos.find((v) => v.partida === p.id && v.id_gc === jogador.id_gc);
   // duas leituras: se uma diz que tem veredito e a outra não (ou outra decisão), o arquivo mudou no meio
@@ -165,6 +193,11 @@ function CartaoPartida({ api, jogador, partida: p, vereditos }: { api: Api; joga
           : mudou ? <p className="faixa-erro" role="alert">O veredito mudou durante a leitura. Use Atualizar.</p>
           : meu ? <VereditoDado partida={p} veredito={meu} />
           : <p className="texto-3">Sem veredito</p>}
+        {/* só com a leitura certa: sem ela (ou com as duas discordando) não se grava por cima */}
+        {vereditos.dados && !mudou && (
+          <FormVeredito api={julgar.motor} semana={julgar.semana} jogador={jogador.id_gc} depois={julgar.gravar} partida={p}
+                        veredito={meu} rascunho={proprio} />
+        )}
         {!meu && proprio && <div><p className="texto-3 pequeno">Rascunho</p><p className="texto-cru">{proprio.texto}</p><Provas provas={proprio.provas} /></div>}
         {outros.length > 0 && (
           <div>

@@ -3,6 +3,7 @@ import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useCliente } from "../contexto";
 import { contarDecisoes } from "../historico/Telas";
 import { tomDaDecisao, useLeituraDaChave } from "../reports/dados";
+import PartidaAvulsa from "../replay/PartidaAvulsa";
 import {
   lerQuadro, mapaImportado, partidaDados, pulados, textoAviso, useImportacao,
   type Api, type Importacao, type PartidaLista, type Quadro, type Rascunho, type Veredito,
@@ -11,7 +12,7 @@ import {
   ABAS, mensagemPartida, partidaPaginas, type Aba, type ApiPaginas, type PartidaReplay, type Vereditos,
 } from "./paginas";
 
-// Partida, SÓ LEITURA. A lista vem das pastas do Replay GC (`partida/lista`, passo 7) e não depende da importação; as
+// Partida. Em cima, baixar uma partida avulsa e a fila do Replay; embaixo, só leitura. A lista vem das pastas do Replay GC (`partida/lista`, passo 7) e não depende da importação; as
 // páginas antigas (replay, voz, chat, log, alertas, provas) abrem num iframe de outra origem. Os dados importados
 // (passo 5) são uma aba a mais, e as partidas que só existem neles vão no fim da lista.
 // Nick e ID de jogador só no detalhe da partida aberta. Tudo o que vem do banco é texto: sem HTML e sem link.
@@ -21,7 +22,7 @@ export default function TelaPartidas() {
   const apis = useMemo(() => (cliente ? { imp: partidaDados(cliente), pag: partidaPaginas(cliente) } : null), [cliente]);
   return (
     <div className="tela-hist tela-semana tela-partida">
-      {apis ? <Partidas api={apis.imp} paginas={apis.pag} />
+      {apis ? <><PartidaAvulsa cliente={cliente!} /><Partidas api={apis.imp} paginas={apis.pag} /></>
         : <p className="aviso-fonte" role="status">Abra pelo app para ver as partidas.</p>}
     </div>
   );

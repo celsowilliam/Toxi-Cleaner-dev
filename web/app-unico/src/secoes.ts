@@ -62,6 +62,8 @@ export const SECOES: Secao[] = [
         resumo: "De 2 a 6 contas com o cruzamento de partidas e as vozes, pelas letras da ficha." },
       { id: "scanner", titulo: "Scanner", apelidos: ["OSINT", "Hardware", "Ferramentas"],
         resumo: "Varredura OSINT e de hardware." },
+      { id: "vozes", titulo: "Vozes do Smurf", apelidos: ["Smurf de voz", "Comparação de voz"],
+        resumo: "Compare as vozes de 2 a 4 jogadores." },
       { id: "pares", titulo: "Pares do EMAC", apelidos: ["Painel de Smurf", "Suspeitos"],
         resumo: "Os pares de voz do EMAC por intervalo, com vistos, pré-leitura e o cartão do mouse." },
     ],

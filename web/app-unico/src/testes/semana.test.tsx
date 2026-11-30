@@ -15,6 +15,7 @@ function falso(rotas: Rotas) {
   const cliente: ClienteApi = {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, params: Record<string, unknown> = {}) => {
+      if (rota === "/api/replay/estado") return { ok: true, pausada: false, atual: null, fila: [], feitas: [], prontas: {} };      // a fila do Replay tem teste próprio (replay.test)
       const nome = rota.replace("/api/reports_semana/", "");
       chamadas.push([nome, params]);
       const f = rotas[nome];
@@ -64,28 +65,32 @@ beforeEach(() => { localStorage.clear(); escrever.mockClear(); Object.defineProp
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Replay GC > Semana: o que aparece", () => {
-  it("é a tela de replay/semana, abre na última semana da planilha e diz em uma linha o que fica no Clássico", async () => {
+  it("é a tela de replay/semana, abre na última semana da planilha e diz em uma linha o que fica fora", async () => {
     expect(TELAS["replay/semana"]).toBe(TelaSemana);
     const { cliente, chamadas } = falso(rotas());
     const s = acharSecao("replay");
     render(<ClienteContexto.Provider value={cliente}><Pagina secao={s} sub={acharSub(s, "semana")} aoEscolher={() => {}} /></ClienteContexto.Provider>);
     expect(await screen.findByText("Falta gravar na planilha")).toBeTruthy();
     expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("Semana 98");
-    expect(screen.getByText(/Só leitura: Extrair, Extrair o resto, preparar, planilha, veredito e finalizar/)).toBeTruthy();
+    expect(screen.getByText(/Gravar na planilha ainda está desligado aqui; extrair o resto continua/)).toBeTruthy();
     expect(screen.getByText(/3 de cheat e smurf fora/)).toBeTruthy();
     // "Falta gravar" só depende de `semanas`; linhas e vereditos são pedidos num efeito depois desse desenho
     await screen.findByRole("option", { name: /Nº 1/ });
     expect(chamadas.map((c) => c[0]).sort()).toEqual(["linhas", "semanas", "vereditos"]);
   });
 
-  it("não tem botão que grave nem link, e nunca chama ação", async () => {
+  it("gravar na planilha fica desligado, não há link nem ação, e abrir a tela não escreve nada", async () => {
     const { cliente } = falso(rotas({}, [partida({ limpa: true })]));
     const { container } = abrirTela(cliente);
     await abrirJogador();
     await screen.findByRole("button", { name: "Copiar report" });
     const nomes = screen.getAllByRole("button").map((b) => b.textContent);
-    expect(nomes.sort()).toEqual(["Atualizar", "Copiar report", "Ver resumo"]);
-    expect(container.querySelector("a, form, input, iframe")).toBeNull();
+    expect(nomes.sort()).toEqual(["Atualizar", "Atualizar a fila", "Baixar as demos da semana", "Baixar as demos deste jogador",
+      "Copiar report", "Extrair", "Finalizar jogador", "Gravar na planilha", "Mudar veredito", "Ver resumo"]);
+    expect((screen.getByRole("button", { name: "Gravar na planilha" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(container.querySelector("a, iframe")).toBeNull();
+    expect(screen.getByRole("article", { name: "Jogador aberto" }).querySelector("form, input, textarea")).toBeNull();
+    expect((cliente.ler as ReturnType<typeof vi.fn>).mock.calls.map(([r]) => r).filter((r) => /replay\/(?!estado)/.test(r))).toEqual([]);
     expect(cliente.agir).not.toHaveBeenCalled();
   });
 
@@ -128,7 +133,7 @@ describe("Replay GC > Semana: o que aparece", () => {
     abrirTela(falso(rotas()).cliente);
     await abrirJogador();
     fireEvent.click(await screen.findByRole("button", { name: "Copiar report" }));
-    const caixa = await screen.findByRole("textbox");
+    const caixa = await screen.findByRole("textbox", { name: /Não consegui copiar/ });
     expect((caixa as HTMLTextAreaElement).value).toContain("Partida 9000001");
     expect(screen.queryByRole("button", { name: "Copiado" })).toBeNull();
   });

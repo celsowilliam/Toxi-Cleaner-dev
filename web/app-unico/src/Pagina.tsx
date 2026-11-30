@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import type { Secao, Subsecao } from "./secoes";
 import TelaComparar from "./smurf/TelaComparar";
 import TelaPares from "./smurf/TelaPares";
+import TelaVozes from "./smurf/TelaVozes";
 import TelaSemana from "./reports/TelaSemana";
 import TelaIncertas from "./punir/TelaIncertas";
 import TelaPartidas from "./partida/TelaPartidas";
@@ -21,7 +22,7 @@ export const TELAS: Record<string, ComponentType<any>> = {
   "inicio/painel": TelaInicio,
   "toxi/toxicidade": TelaLimparToxi, "toxi/rp": TelaDevolverRp,
   "toxi/historico": TelaMeuHistorico,
-  "smurf/comparar": TelaComparar, "smurf/scanner": TelaScanner, "smurf/pares": TelaPares,
+  "smurf/comparar": TelaComparar, "smurf/scanner": TelaScanner, "smurf/vozes": TelaVozes, "smurf/pares": TelaPares,
   "punir/fila": TelaFila, "punir/incertas": TelaIncertas,
   "replay/semana": TelaSemana, "replay/partida": TelaPartidas, "replay/arquivos": TelaArquivos, "replay/demos": TelaDemos,
   "replay/diagnostico": TelaDiagnostico, "replay/historico": TelaReplay,

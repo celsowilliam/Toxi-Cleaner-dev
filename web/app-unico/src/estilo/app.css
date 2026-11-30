@@ -455,3 +455,19 @@ kbd {
 .diag-ajuda { min-height: 0; gap: var(--e2); max-width: 880px; }
 .resolver { min-height: 0; }
 .resolver h3 { font-size: var(--t-sub); font-weight: 600; }
+.fila-replay { min-height: 0; }
+.fila-replay .barra-busca { margin-bottom: 0; flex-wrap: wrap; }
+.fila-atual { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e3); }
+.fila-atual progress { flex: 1; min-width: 160px; max-width: 420px; accent-color: var(--acento); }
+.fila-itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fila-itens li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e3); }
+.fila-itens li > span { flex: 1; min-width: 200px; }
+.voz-linha { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e3); }
+.voz-linha .campo, .fila-replay .campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; }
+.voz-linha .campo { width: 240px; }
+.voz-linha .campo.largo { flex: 1; min-width: 220px; }
+.julgar { display: flex; flex-direction: column; gap: var(--e3); margin: 0; padding: var(--e4); border: 1px solid var(--borda); border-radius: var(--raio); }
+.julgar > label:not(.marcar) { display: flex; flex-direction: column; gap: 4px; }
+.julgar .campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; }
+.julgar textarea.campo { resize: vertical; }
+.voz-comum { display: flex; flex-wrap: wrap; gap: var(--e2); list-style: none; margin: 0; padding: 0; }

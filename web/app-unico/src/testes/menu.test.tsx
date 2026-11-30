@@ -7,6 +7,7 @@ import Pagina, { TELAS } from "../Pagina";
 import { ROTAS_ANTIGAS, SECOES } from "../secoes";
 import TelaComparar from "../smurf/TelaComparar";
 import TelaPares from "../smurf/TelaPares";
+import TelaVozes from "../smurf/TelaVozes";
 import TelaSemana from "../reports/TelaSemana";
 import TelaIncertas from "../punir/TelaIncertas";
 import TelaPartidas from "../partida/TelaPartidas";
@@ -41,7 +42,7 @@ describe("menu do app único", () => {
   it("cada grupo tem as telas decididas", () => {
     expect(subs("toxi")).toEqual(["Limpar Toxi", "Devolver RP", "Meu histórico"]);
     expect(SECOES[1].subs[2].abas!.map((a) => a.titulo)).toEqual(["Meu trabalho", "Equipe", "Placar", "Limpezas por dia"]);
-    expect(subs("smurf")).toEqual(["Comparar contas", "Scanner", "Pares do EMAC"]);
+    expect(subs("smurf")).toEqual(["Comparar contas", "Scanner", "Vozes do Smurf", "Pares do EMAC"]);
     expect(subs("punir")).toEqual(["Fila", "Ações incertas"]);
     expect(subs("replay")).toEqual(["Semana", "Partida", "Arquivos antigos", "Demos da semana", "Diagnóstico de voz", "Histórico do Replay"]);
   });
@@ -70,7 +71,7 @@ describe("menu do app único", () => {
   });
 
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
-    expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaComparar, TelaScanner,
+    expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar, TelaScanner,
       TelaIncertas, TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
       TelaLimparToxi, TelaDevolverRp, TelaFila]));
     for (const chave of Object.keys(TELAS)) {
@@ -227,7 +228,7 @@ describe("o Ctrl+K acha pelos nomes antigos", () => {
 
   it.each<[string, string]>([
     ["Limpar Toxi", "toxi/toxicidade"], ["Toxicidade do dia", "toxi/toxicidade"], ["Reports", "toxi/toxicidade"],
-    ["Caso aberto", "punir/fila"], ["Veredito", "punir/fila"], ["Revisão manual", "punir/fila"], ["Caso de smurf", "smurf/comparar"], ["Devolver RP", "toxi/rp"],
+    ["Caso aberto", "punir/fila"], ["Veredito", "punir/fila"], ["Revisão manual", "punir/fila"], ["Caso de smurf", "smurf/comparar"], ["Vozes do Smurf", "smurf/vozes"], ["Devolver RP", "toxi/rp"],
     ["Devolver RP por jogador", "toxi/rp/jogador"], ["RP partida", "toxi/rp/partida"], ["Limpeza", "toxi/toxicidade"], ["Histórico", "toxi/historico"],
     ["Meu trabalho", "toxi/historico/meu"], ["Reports GC", "toxi/historico/meu"], ["Equipe", "toxi/historico/equipe"],
     ["Placar", "toxi/historico/placar"], ["Limpezas por dia", "toxi/historico/limpezas"], ["Histórico GC", "toxi/historico/limpezas"],

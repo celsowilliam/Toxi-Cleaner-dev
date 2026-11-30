@@ -3,8 +3,8 @@ import { Play } from "lucide-react";
 import { useCliente } from "../contexto";
 import { smurf, type ComparacaoVoz, type PerfilVoz, type Voz } from "./dados";
 
-// Vozes das contas lado a lado (Replay, smurf_voz). Só mostra comparações que já existem; criar e baixar demo é ação
-// (passo 8). O áudio é pedido na hora do clique e toca pela URL do servidor (/arquivo/<id>?t=<token arquivo>, 10 min).
+// Vozes das contas lado a lado (Replay, smurf_voz). Só mostra comparações que já existem; criar e baixar demo é na tela
+// Vozes do Smurf. O áudio é pedido na hora do clique e toca pela URL do servidor (/arquivo/<id>?t=<token arquivo>, 10 min).
 // Regras do Replay mantidas: apaga sozinha em 2 h sem uso; demo com mais de 7 dias "Passou dos 7 dias".
 
 export default function VozCaso({ voz }: { voz?: Voz | null }) {
@@ -14,7 +14,7 @@ export default function VozCaso({ voz }: { voz?: Voz | null }) {
     return <p className="voz-vazia">Não consegui ler as vozes: {motivo}.</p>;
   }
   if (!voz.comparacoes.length) {
-    return <p className="voz-vazia">Nenhuma comparação de voz destas contas ainda. Criar uma chega no passo 8; até lá, use o Smurf de voz do Replay.</p>;
+    return <p className="voz-vazia">Nenhuma comparação de voz destas contas aqui. Para comparar, abra <a href="#/smurf/vozes">Vozes do Smurf</a>.</p>;
   }
   const cmp = [...voz.comparacoes].sort((x, y) => (y.criada ?? 0) - (x.criada ?? 0))[0];
   return <Comparacao cmp={cmp} />;
