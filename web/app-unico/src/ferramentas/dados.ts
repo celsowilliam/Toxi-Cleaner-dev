@@ -37,7 +37,7 @@ export function ferramentas(cliente: ClienteApi) {
 
 export function mensagemFerramenta(e: unknown): string {
   if (e instanceof AcaoIndisponivel) return "Apagar ainda não está ligado no app novo (passo 8). Nada foi apagado. Use a limpeza do Replay clássico por enquanto.";
-  if (e instanceof SemSessao) return "A sessão terminou. Abra o app de novo pelo atalho.";
+  if (e instanceof SemSessao) return "A sessão terminou. Feche e abra o app de novo.";
   if (e instanceof ErroApi) {
     const m: Record<string, string> = {
       previa_mudou: "Os arquivos mudaram desde a prévia. Veja a prévia de novo antes de apagar.",

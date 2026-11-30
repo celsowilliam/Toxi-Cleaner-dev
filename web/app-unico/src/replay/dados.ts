@@ -39,9 +39,9 @@ export function replay(cliente: ClienteApi) {
 export type ApiReplay = ReturnType<typeof replay>;
 
 const MENSAGENS: Record<string, string> = {
-  replay_fechado: "O Replay GC está fechado. Abra pelo atalho do Replay GC e tente de novo.",
+  replay_fechado: "O Replay ainda está abrindo. Aguarde alguns segundos e tente de novo.",
   motor_sem_resposta: "O Replay GC não respondeu: não dá para saber se foi feito. Confira a fila antes de repetir.",
-  nao_e_o_replay: "Quem respondeu não foi o Replay GC. Feche o outro programa e abra o Replay GC.",
+  nao_e_o_replay: "Outro programa está usando a porta do Replay. Feche-o e abra o app de novo.",
   replay_falhou: "O Replay GC falhou ao fazer isso. Confira a fila antes de repetir.",
   replay_recusou: "O Replay GC recusou o pedido.",
   perfis_repetidos: "Há um perfil repetido.",

@@ -62,7 +62,7 @@ describe("Replay: planilha, Drive e excluir começam pela prévia", () => {
   });
 
   it.each<[string, RegExp]>([["semana_ja_gravada", /já foi gravada/], ["replay_desatualizado", /Atualize o Replay GC/],
-    ["drive_fechado", /Google Drive/], ["replay_fechado", /O Replay GC está fechado/], ["nada_para_apagar", /nada para apagar/]])(
+    ["drive_fechado", /Google Drive/], ["replay_fechado", /O Replay ainda está abrindo/], ["nada_para_apagar", /nada para apagar/]])(
     "erro %s em português", async (codigo, frase) => {
       abrir(<Previa pedido={{ acao: "planilha", semana: "Semana 16" }} rotulo="Ver" />, () => { throw new ErroApi(409, codigo); });
       fireEvent.click(botao("Ver"));

@@ -185,7 +185,7 @@ const NADA_FEITO: Record<string, string> = {
 export function erroAoPreparar(e: unknown, extras: Record<string, string> = {}): Desfecho {
   const d = (texto: string): Desfecho => ({ texto, erro: true, trava: false });
   if (e instanceof AcaoIndisponivel) return { ...d(DESLIGADA), desligada: true };
-  if (e instanceof SemSessao) return d("A sessão terminou. Abra o app de novo pelo atalho.");
+  if (e instanceof SemSessao) return d("A sessão terminou. Feche e abra o app de novo.");
   if (e instanceof RespostaEstranha) return d("Erro de leitura: a resposta não é a que a tela pediu. Nada a confirmar.");
   if (e instanceof ErroApi) return d(extras[e.codigo] ?? NADA_FEITO[e.codigo] ?? "Não consegui preparar. Nada a confirmar.");
   return d("Não consegui falar com o app. Nada a confirmar.");

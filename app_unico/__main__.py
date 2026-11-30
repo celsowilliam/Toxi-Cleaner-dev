@@ -12,7 +12,7 @@ import re
 import sys
 import threading
 
-from . import config, logs, replay_exe, voz_exe
+from . import config, logs, replay_exe, replay_servidor, sem_console, voz_exe
 from .arquivos import IndiceArquivos
 from .casca import Casca, abrir_no_navegador_padrao
 from .contrato import carregar_secoes
@@ -180,6 +180,7 @@ def main(argv=None) -> int:
     if args.diagnostico:
         return diagnostico(os.path.join(config.pasta_dados(), "logs"), dados_classico)
 
+    sem_console.aplicar()                                     # nenhum filho abre janela preta
     inst = InstanciaUnica()
     if not inst.adquirir():                                   # A5: segunda abertura só traz a janela para a frente
         inst.avisar_a_primeira()
@@ -200,6 +201,7 @@ def main(argv=None) -> int:
         servidor, tokens = montar(porta)
         ligar_acoes(servidor, tokens, dados_classico)
         servidor.iniciar()
+        replay_servidor.iniciar()                            # um software só: o Replay sobe junto, oculto
         if config.IMPORTAR_REPLAY_AO_ABRIR:                  # passo 5: em segundo plano, só lê a origem do Replay
             partida_dados.importar_ao_abrir()
         casca = Casca()
@@ -221,6 +223,7 @@ def main(argv=None) -> int:
         except KeyboardInterrupt:
             pass
         finally:
+            replay_servidor.encerrar()
             servidor.parar()
         return 0
     finally:

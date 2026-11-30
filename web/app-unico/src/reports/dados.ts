@@ -63,7 +63,7 @@ export function reportsSemana(cliente: ClienteApi) {
 }
 
 export function mensagemErro(e: unknown): string {
-  if (e instanceof SemSessao) return "A sessão terminou. Abra o app de novo pelo atalho.";
+  if (e instanceof SemSessao) return "A sessão terminou. Feche e abra o app de novo.";
   if (e instanceof RespostaEstranha) return "Erro de leitura: a resposta não é a que a tela pediu. Tente de novo.";
   if (e instanceof ErroApi) {
     const m: Record<string, string> = {

@@ -59,6 +59,20 @@ AUDIOS = {
 LIMITE_AUDIO = 200 * 1024 * 1024
 
 
+ao_nao_conectar = None          # o app liga aqui o "subir o Replay de novo" (`replay_servidor.iniciar`)
+
+
+def _fechado() -> ErroDeRota:
+    if ao_nao_conectar is not None:
+        ao_nao_conectar()
+    return ErroDeRota(503, "replay_fechado")
+
+
+def sair() -> None:
+    """Pede ao Replay para fechar. Só o `replay_servidor` chama, e só para o processo que o próprio app subiu."""
+    _pedir("POST", "/api/sair", {}, PRAZO_S)
+
+
 def porta():
     valor = replay_exe.variavel("APP_UNICO_REPLAY_PORTA")        # só em desenvolvimento/teste
     return int(valor) if valor else PORTA_PADRAO
@@ -72,7 +86,7 @@ def _pedir(metodo, caminho, corpo, prazo):
         try:
             con.connect()
         except OSError:
-            raise ErroDeRota(503, "replay_fechado") from None
+            raise _fechado() from None
         try:
             cab = {} if corpo is None else {"Content-Type": "application/json", "Origin": f"http://{HOST}:{p}"}
             con.request(metodo, caminho, None if corpo is None else json.dumps(corpo).encode("utf-8"), cab)
@@ -150,7 +164,7 @@ def baixar_audio(nome, pedacos, destino):
         try:
             con.connect()
         except OSError:
-            raise ErroDeRota(503, "replay_fechado") from None
+            raise _fechado() from None
         try:
             con.request("GET", caminho)
             r = con.getresponse()
@@ -195,7 +209,7 @@ def enviar_arquivo(caminho, nome, arquivo, partida):
             try:
                 con.connect()
             except OSError:
-                raise ErroDeRota(503, "replay_fechado") from None
+                raise _fechado() from None
             try:
                 con.putrequest("POST", "/api/voz/enviar")
                 for chave, valor in (("Origin", f"http://{HOST}:{p}"), ("Content-Type", "application/octet-stream"),

@@ -48,7 +48,7 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
       carregarDepoisDaFicha(api, f, atual, intervaloMs, (n, x) => setFaixas((v) => ({ ...v, [n]: x })), setVoz);
     })().catch((e) => {
       if (!atual()) return;
-      setErro(e instanceof SemSessao ? "A sessão terminou. Abra o app de novo pelo atalho." : "Não consegui ler o caso já aberto.");
+      setErro(e instanceof SemSessao ? "A sessão terminou. Feche e abra o app de novo." : "Não consegui ler o caso já aberto.");
     });
     return () => { montada = false; };
   }, [api, intervaloMs]);
@@ -80,7 +80,7 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
     } catch (e) {
       if (!atual()) return;
       setLendo(false);
-      setErro(e instanceof SemSessao ? "A sessão terminou. Abra o app de novo pelo atalho."
+      setErro(e instanceof SemSessao ? "A sessão terminou. Feche e abra o app de novo."
         : e instanceof ErroApi && e.status === 409 ? "Espere a leitura em andamento terminar."
         : e instanceof ErroApi && e.status === 400 ? "Confira as contas: alguma não foi reconhecida."
         : "Não consegui falar com o app.");

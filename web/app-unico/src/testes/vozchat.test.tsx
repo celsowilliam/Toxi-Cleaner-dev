@@ -188,7 +188,7 @@ describe("Replay GC > Chat", () => {
   });
 
   it.each<[string, () => unknown, RegExp]>([
-    ["Replay fechado", erro(503, "replay_fechado"), /O Replay GC está fechado/],
+    ["Replay fechado", erro(503, "replay_fechado"), /O Replay ainda está abrindo/],
     ["estado desconhecido", () => ({ ok: true, estado: "?" }), /Erro de leitura/],
     ["lido sem mensagens", () => ({ ok: true, estado: "lido", quando: "x" }), /Erro de leitura/],
   ])("%s: erro, sem botão de ler no admin", async (_n, chat, frase) => {

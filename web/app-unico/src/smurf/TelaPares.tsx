@@ -32,7 +32,7 @@ export default function TelaPares({ intervaloMs = INTERVALO_MS }: { intervaloMs?
 
   const falhou = useCallback((e: unknown) => {
     if (!vivo.current) return;
-    setErro(e instanceof SemSessao ? "A sessão terminou. Abra o app de novo pelo atalho." : "Não consegui falar com o app.");
+    setErro(e instanceof SemSessao ? "A sessão terminou. Feche e abra o app de novo." : "Não consegui falar com o app.");
   }, []);
 
   const acompanharLista = useCallback(async () => {

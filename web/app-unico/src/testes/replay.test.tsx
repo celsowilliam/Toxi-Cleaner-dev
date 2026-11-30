@@ -91,7 +91,7 @@ describe("Partida avulsa (E2)", () => {
   });
 
   it.each<[string, () => unknown, RegExp]>([
-    ["Replay fechado", erro(503, "replay_fechado"), /O Replay GC está fechado/],
+    ["Replay fechado", erro(503, "replay_fechado"), /O Replay ainda está abrindo/],
     ["sem resposta", erro(502, "motor_sem_resposta"), /não dá para saber se foi feito/],
     ["resposta sem ok", () => ({}), /Erro de leitura/],
   ])("%s: nunca diz que foi enviado", async (_n, gerar, frase) => {
@@ -108,7 +108,7 @@ describe("Fila do Replay", () => {
   it("fechado diz como abrir, sem mostrar fila", async () => {
     const f = falso({ "replay/estado": erro(503, "replay_fechado") });
     com(f.cliente, <PartidaAvulsa cliente={f.cliente} />);
-    expect(await screen.findByText(/O Replay GC está fechado/)).toBeTruthy();
+    expect(await screen.findByText(/O Replay ainda está abrindo/)).toBeTruthy();
     expect(screen.queryByText("Nada rodando agora.")).toBeNull();
   });
 
@@ -401,7 +401,7 @@ describe("Smurf > Vozes do Smurf (C3)", () => {
   it("erro ao ler é erro, nunca 'nenhuma comparação'", async () => {
     const f = falso({ "replay/smurf_estado": erro(503, "replay_fechado") });
     com(f.cliente, <TelaVozes />);
-    expect((await screen.findByRole("alert")).textContent).toMatch(/O Replay GC está fechado/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/O Replay ainda está abrindo/);
     expect(screen.queryByText(/Nenhuma comparação/)).toBeNull();
   });
 

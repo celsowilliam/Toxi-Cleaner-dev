@@ -161,3 +161,12 @@ def pedir(app):
         conn.close()
         return res
     return _pedir
+
+
+@pytest.fixture(autouse=True)
+def _sem_replay_de_verdade_nem_patch_no_processo(monkeypatch):
+    """Abrir o app num teste não sobe o Replay real nem troca o `subprocess` do pytest."""
+    from app_unico import replay_servidor, sem_console
+    monkeypatch.setattr(replay_servidor, "iniciar", lambda: None)
+    monkeypatch.setattr(sem_console, "aplicar", lambda: False)
+

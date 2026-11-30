@@ -44,7 +44,7 @@ export function historico(cliente: ClienteApi) {
 
 /** Erro previsto do servidor -> frase curta para a tela (o código nunca traz dado de jogador). */
 export function mensagemErro(e: unknown): string {
-  if (e instanceof SemSessao) return "A sessão terminou. Abra o app de novo pelo atalho.";
+  if (e instanceof SemSessao) return "A sessão terminou. Feche e abra o app de novo.";
   if (e instanceof ErroApi) {
     const m: Record<string, string> = {
       fonte_indisponivel: "Esta fonte ainda não está ligada no app novo.",
