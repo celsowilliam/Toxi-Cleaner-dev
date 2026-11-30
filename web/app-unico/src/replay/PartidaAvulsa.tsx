@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { replay, useFila, usePedido } from "./dados";
+import ArquivosPc from "./ArquivosPc";
 import Fila, { Aviso } from "./Fila";
 
 // Partida avulsa (E2), como o "Gerar replay" do Replay GC: pelo ID da partida o Replay baixa a demo e gera o replay.
@@ -47,6 +48,7 @@ export default function PartidaAvulsa({ cliente }: { cliente: ClienteApi }) {
         </p>
         <Aviso aviso={aviso} />
       </section>
+      <ArquivosPc cliente={cliente} aoEnviar={fila.reler} />
       <Fila api={api} fila={fila} />
     </>
   );

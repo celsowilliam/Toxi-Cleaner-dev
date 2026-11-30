@@ -1,0 +1,150 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LoaderCircle } from "lucide-react";
+import type { ClienteApi } from "../api";
+import { useCliente } from "../contexto";
+import { INTERVALO_FILA_MS, mensagemReplay, usePedido } from "./dados";
+import { Aviso } from "./Fila";
+import { AbrirProva } from "./TelaVoz";
+import { vozChat, type ApiVozChat, type Chat } from "./vozchat";
+
+// Replay GC > Chat (E6), como a aba /chat do Replay: o chat e o log de uma partida e a prova das mensagens marcadas.
+// Ler o chat e gerar a prova abrem o admin da GC no navegador do Replay, com o login de quem usa: a tela avisa antes.
+
+export const ABRE_ADMIN = "O Replay GC abre o admin da GC no navegador dele, com o seu login.";
+
+export default function TelaChat({ intervaloMs = INTERVALO_FILA_MS }: { intervaloMs?: number }) {
+  const cliente = useCliente();
+  if (!cliente) return <p className="aviso-tela">Abra pelo app para ver o chat.</p>;
+  return <Pagina cliente={cliente} intervaloMs={intervaloMs} />;
+}
+
+function Pagina({ cliente, intervaloMs }: { cliente: ClienteApi; intervaloMs: number }) {
+  const api = useMemo(() => vozChat(cliente), [cliente]);
+  const [texto, setTexto] = useState("");
+  const [aberta, setAberta] = useState({ id: "", vez: 0 });
+  const id = texto.trim();
+  const valida = /^\d{5,12}$/.test(id);
+  return (
+    <div className="tela-hist">
+      <form className="barra-busca" onSubmit={(e) => { e.preventDefault(); if (valida) setAberta((a) => ({ id, vez: a.vez + 1 })); }}>
+        <label>Partida<input className="campo mono" inputMode="numeric" value={texto} maxLength={12} placeholder="Número da partida"
+                             onChange={(e) => { setTexto(e.target.value); setAberta({ id: "", vez: 0 }); }} /></label>
+        <button type="submit" className="botao primario" disabled={!valida}>Abrir</button>
+      </form>
+      {aberta.id && <Partida key={`${aberta.id}|${aberta.vez}`} api={api} partida={aberta.id} intervaloMs={intervaloMs} />}
+    </div>
+  );
+}
+
+function Partida({ api, partida, intervaloMs }: { api: ApiVozChat; partida: string; intervaloMs: number }) {
+  const [chat, setChat] = useState<Chat | null>(null);
+  const [erro, setErro] = useState("");
+  const [vez, setVez] = useState(0);
+  const relogio = useRef<number>();
+  const { ocupado, aviso, pedir } = usePedido();
+  useEffect(() => {
+    let vivo = true;
+    const ler = () => api.chat(partida).then((c) => {
+      if (!vivo) return;
+      setChat(c); setErro("");
+      if (c.estado === "lendo") relogio.current = window.setTimeout(ler, intervaloMs);
+    }, (e) => { if (vivo) { setChat(null); setErro(mensagemReplay(e)); } });
+    ler();
+    return () => { vivo = false; window.clearTimeout(relogio.current); };
+  }, [api, partida, vez, intervaloMs]);
+  const lerNaGc = () => pedir(async () => { await api.lerChat(partida); setChat({ estado: "lendo", msg: "" }); setVez((v) => v + 1); });
+
+  if (erro) return <><p className="faixa-erro" role="alert">{erro}</p><div><button type="button" className="botao" onClick={() => setVez((v) => v + 1)}>Tentar de novo</button></div></>;
+  if (!chat) return <p className="texto-3">Lendo...</p>;
+  if (chat.estado === "lendo") {
+    return <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />{chat.msg || "Lendo o chat no admin..."}</p>;
+  }
+  if (chat.estado !== "lido") {
+    return (
+      <section className="detalhe fila-replay" aria-label="Chat não lido">
+        {chat.estado === "erro" ? <p className="faixa-erro" role="alert">{chat.msg || "Não consegui ler o chat."}</p>
+          : <p className="texto-2">O chat desta partida ainda não foi lido.</p>}
+        <p className="semana-aviso">{ABRE_ADMIN}</p>
+        <div><button type="button" className="botao primario" disabled={ocupado} onClick={lerNaGc}>Ler o chat</button></div>
+        <Aviso aviso={aviso} />
+      </section>
+    );
+  }
+  return <Lido api={api} partida={partida} chat={chat} reler={() => setVez((v) => v + 1)} lerNaGc={lerNaGc} ocupado={ocupado} aviso={aviso} />;
+}
+
+type ChatLido = Extract<Chat, { estado: "lido" }>;
+type Provas = { nome: string; titulo: string; erro: string | null }[];
+
+function Lido({ api, partida, chat, reler, lerNaGc, ocupado, aviso }: {
+  api: ApiVozChat; partida: string; chat: ChatLido; reler: () => void; lerNaGc: () => void; ocupado: boolean;
+  aviso: { texto: string; erro: boolean } | null;
+}) {
+  const [marcadas, setMarcadas] = useState<string[]>([]);         // "i|hora": se o chat mudar, a marca não cola em outra
+  const [so, setSo] = useState(false);
+  const [provas, setProvas] = useState<Provas | null>(null);
+  const gerar = usePedido();
+  const chave = (m: { i: number; hora: string }) => `${m.i}|${m.hora}`;
+  const escolhidas = chat.mensagens.filter((m) => marcadas.includes(chave(m)));
+  const mostrar = so ? chat.mensagens.filter((m) => m.reportado) : chat.mensagens;
+  const marcar = (k: string) => { setProvas(null); setMarcadas((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k])); };
+  return (
+    <section className="detalhe fila-replay" aria-label="Chat da partida">
+      <div className="detalhe-topo">
+        <h3 className="hist-titulo">Chat da partida {partida} <small className="texto-3">lido em {chat.quando}</small></h3>
+        <div className="caso-decidir">
+          <label className="marcar"><input type="checkbox" checked={so} onChange={(e) => setSo(e.target.checked)} />Só os reportados</label>
+          <button type="button" className="botao" onClick={reler}>Atualizar</button>
+          <button type="button" className="botao" disabled={ocupado} onClick={lerNaGc} title={ABRE_ADMIN}>Ler de novo no admin</button>
+        </div>
+      </div>
+      <Aviso aviso={aviso} />
+      {mostrar.length === 0 ? <p className="texto-2">Nenhuma mensagem.</p> : (
+        <ul className="frases" aria-label="Mensagens">
+          {mostrar.map((m) => (
+            <li key={chave(m)} className={m.reportado ? "reportado" : undefined}>
+              <label className="marcar"><input type="checkbox" checked={marcadas.includes(chave(m))} onChange={() => marcar(chave(m))} />
+                <span className="mono texto-3">{m.hora}</span> <b>{m.nome}</b>
+                {m.time !== null && m.time !== undefined && <span className="texto-3 pequeno">{chat.times[m.time]?.nome}</span>}
+                {m.reportado && <span className="selo selo-perigo">Reportado</span>}
+                <span className={m.comando ? "texto-3" : "texto-cru"}>{m.texto}</span></label>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="semana-aviso">Gerar a prova tira o print no admin. {ABRE_ADMIN} A prova fica só neste PC.</p>
+      <div>
+        <button type="button" className="botao primario" disabled={!escolhidas.length || gerar.ocupado}
+                onClick={() => gerar.pedir(async () => {
+                  setProvas(null);
+                  setProvas(await api.provaDoChat(partida, escolhidas.map((m) => ({ i: m.i, hora: m.hora }))));
+                })}>Gerar a prova ({escolhidas.length})</button>
+      </div>
+      <Aviso aviso={gerar.aviso} />
+      {provas && (
+        <ul className="fila-itens" aria-label="Provas do chat">
+          {provas.map((p) => (
+            <li key={`${p.nome}|${p.titulo}`}>
+              <span>{p.nome}: {p.erro ? <span className="aviso">{p.erro}</span> : p.titulo}</span>
+              {!p.erro && p.titulo && <AbrirProva api={api} tipo="chat" alvo={partida} titulo={p.titulo} />}
+            </li>
+          ))}
+        </ul>
+      )}
+      {chat.log.length > 0 && (
+        <details>
+          <summary>Log da partida ({chat.log.length})</summary>
+          <table className="tabela">
+            <thead><tr><th>Hora</th><th>Round</th><th>Tipo</th><th>Jogador</th><th>O que houve</th></tr></thead>
+            <tbody>
+              {chat.log.map((l, i) => (
+                <tr key={i}><td className="mono">{l.hora}</td><td>{l.round}</td><td>{l.tipo}</td><td>{l.nome}</td>
+                  <td className="texto-cru">{l.texto}{l.alerta && <span className="selo selo-perigo">{l.alerta}</span>}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+    </section>
+  );
+}
