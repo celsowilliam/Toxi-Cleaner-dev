@@ -674,3 +674,22 @@ describe("Ação real: o que nunca dispara e o que não vaza", () => {
     expect(ALERTAS).toHaveLength(13);
   });
 });
+
+describe("Ação real: as listas da tela são as do motor (CONTRATO_TOXI_F2_B4.md)", () => {
+  const um = (glob: Record<string, unknown>) => Object.values(glob)[0] as string;
+  const core = um(import.meta.glob("../../../../modulos/garga/core.py", { query: "?raw", import: "default", eager: true }));
+  const alertas = um(import.meta.glob("../../../../modulos/garga/alertas.py", { query: "?raw", import: "default", eager: true }));
+
+  it("motivos: mesmos valores, nomes e ordem de core.MOTIVOS_PUNICAO", () => {
+    const bloco = /MOTIVOS_PUNICAO = \[([\s\S]*?)\n\]/.exec(core)![1];
+    const doMotor = [...bloco.matchAll(/\("(\d+)", "([^"]*)"\)/g)].map((m) => [m[1], m[2]]);
+    expect(doMotor.length).toBeGreaterThan(0);
+    expect(MOTIVOS.map(([v, t]) => [v, t])).toEqual(doMotor);
+  });
+
+  it("alertas: mesmas chaves, nomes e ordem de alertas.ALERTAS", () => {
+    const doMotor = [...alertas.matchAll(/"chave": "([^"]+)",\s*"nome": "([^"]*)"/g)].map((m) => [m[1], m[2]]);
+    expect(doMotor.length).toBeGreaterThan(0);
+    expect(ALERTAS.map(([v, t]) => [v, t])).toEqual(doMotor);
+  });
+});
