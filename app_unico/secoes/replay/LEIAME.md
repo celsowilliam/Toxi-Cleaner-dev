@@ -23,12 +23,47 @@ Escrita responde `{"ok": true}` (mais o indicado). Erros: `{"erro": codigo}`.
 | `parar` | `{alcance: "atual" ou "fila"}` (confirmar na tela: apaga o replay pela metade; demo nunca) |
 | `cancelar`, `abrir_replay`, `mostrar_demo` | `{partida}` |
 | `pausa` | `{pausar: bool}` ; `frente` `{partidas}` -> `{movidas}` |
-| `smurf_nova` | `{perfis:[{perfil:"ID ou URL", partidas?:"IDs ou URLs"}]}` (2 a 4) -> `{comparacao}` |
-| `smurf_mais` | `{comparacao, letra?, da_ficha?}` ; `smurf_reler` `{comparacao, letra, da_ficha?}` |
-| `smurf_refazer` | `{comparacao, letra, partida, da_ficha?}` ; `smurf_parar`, `smurf_pasta` `{comparacao}` |
 
-Estado e áudio da comparação seguem em `smurf_voz/estado` e `smurf_voz/audio` (letras A a D). As rotas "agir" de `smurf_voz`
-continuam 501: a tela usa estas.
+## Vozes do Smurf (C3)
+Não use `smurf_voz/*` aqui: ele lê outra pasta. Letras A a D = ordem dos perfis.
+
+| leitura | corpo -> resposta |
+|---|---|
+| `smurf_estado` | `{}` -> `{comparacoes:[c], validade_s, max_jogadores}`; `{comparacao}` -> `{comparacao: c}` |
+| `smurf_audio` | `{comparacao, letra, nome: "perfil" ou ID da partida}` -> `{url}` |
+
+`c` = `{id, quando, rodando, perfis:[{letra, nick, estado, msg, tem_audio, partidas:[{partida, data, mapa, estado, msg, segundos, jogo|null}]}]}`;
+`jogo` = `{mira, kit, faca, ping, kills, mortes, hs, adr, precisao, arma, awp, rounds}` (a comparação e as coincidências são
+calculadas na tela, como no `replay_modelo/smurf.html`).
+
+| escrita | corpo |
+|---|---|
+| `smurf_nova` | `{perfis:[{perfil:"ID ou URL", partidas?:"IDs ou URLs"}]}` (2 a 4) -> `{comparacao}` |
+| `smurf_mais` | `{comparacao, letra?}` ; `smurf_reler` `{comparacao, letra}` |
+| `smurf_refazer` | `{comparacao, letra, partida}` ; `smurf_parar`, `smurf_pasta` `{comparacao}` |
+
+## Voz e Chat
+O jogador de partida ou demo é um `ref` opaco. Frase e mensagem se marcam por `i` mais o valor que a tela viu (`ini` da frase,
+`hora` da mensagem); se mudou: 409 `tela_desatualizada` (reler). A prova fica **só neste PC** (sem Drive).
+
+| leitura | corpo -> resposta |
+|---|---|
+| `vozes` | `{}` -> `{vozes:[{item, nome, partida, quando, demo, pronta, quantos}]}` |
+| `voz_item` | `{item}` -> `{nome, demo, frases|null:[{i,ini,fim,texto}], jogadores|null:[{ref,nome,segundos}]}` |
+| `voz_partida` | `{partida}` -> `{jogadores:[{ref,nome,id_gc,tem_audio,frases}]}`; 404 `nao_existe` = gerar a partida antes |
+| `voz_audio` | `{item}` ou `{partida, ref}` -> `{url}` |
+| `chat_partida` | `{partida}` -> `{estado:"nada"|"lendo"|"erro", msg}` ou `{estado:"lido", quando, mensagens:[{i,hora,nome,texto,time,reportado,comando}], times, log:[{hora,round,tipo,nome,texto,alerta}]}` |
+
+| escrita | corpo -> resposta |
+|---|---|
+| `voz_extrair` | `{partida, jogador: "ID GC"}` ou `{partida, ref}` (entra na fila) |
+| `voz_transcrever` | `{item}` ; `voz_da_demo` `{item, ref}` -> `{item}` novo |
+| `voz_prova` | `{partida, ref, frases:[{i,ini}]}` ou `{item, frases}` -> `{titulo, texto, faltando, erro}` |
+| `chat_ler` | `{partida}` (abre o navegador do Replay no admin; consultar `chat_partida` até `lido`) |
+| `chat_prova` | `{partida, mensagens:[{i,hora}]}` -> `{jogadores:[{nome,titulo,erro}]}` (abre o admin para o print) |
+| `voz_abrir_prova` | `{tipo:"partida"|"avulsa"|"chat", ref: partida ou item, titulo}` (abre no Explorer) |
+
+Ainda não vêm pelo app: enviar áudio/demo do PC, sugestão da IA e a chave dela, excluir áudio.
 
 **`veredito` NÃO fica só neste PC:** como no Replay clássico, a decisão e o texto (até 6000 caracteres) são publicados no
 quadro do time. A tela avisa isso ANTES de gravar. `final` só grava neste PC (e a cópia de segurança, numa pasta daqui).

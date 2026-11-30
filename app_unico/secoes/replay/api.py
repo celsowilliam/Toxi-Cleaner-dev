@@ -6,39 +6,13 @@ campo a campo; campo a mais é 400. A resposta não traz Steam, nick, caminho ne
 import re
 
 from app_unico.contrato import ErroDeRota
-from app_unico.secoes.smurf_voz import api as smurf_voz
 
-from . import motor
+from . import audios, motor, smurf, voz
+from .campos import (RE_JOGADOR, RE_PARTIDA, RE_SEMANA, campos as _campos, livre as _livre, ok as _ok, texto as _texto,
+                     texto_seguro as _texto_seguro, um_de as _um_de)
 
-RE_PARTIDA = re.compile(r"[0-9]{5,12}")
-RE_JOGADOR = re.compile(r"[0-9]{1,12}")
-RE_SEMANA = re.compile(r"Semana [0-9]{1,3}(?:_[0-9]{1,2})?")
 RE_ITEM = re.compile(r"[0-9]{5,12}|voz_[0-9a-f]{8}|Semana [0-9]{1,3}(?:_[0-9]{1,2})?")
-RE_PERFIL = re.compile(r"#?[0-9]{3,12}|(?:https://)?(?:[a-z]+\.)?gamersclub\.com\.br/(?:player|admins/membros/view)/[0-9]{3,12}/?")
 MAX_IDS = 100
-MAX_JOGADORES = 4
-
-
-def _campos(params, obrigatorios, opcionais=()):
-    if not isinstance(params, dict):
-        raise ErroDeRota(400, "pedido_invalido")
-    if set(params) - set(obrigatorios) - set(opcionais):
-        raise ErroDeRota(400, "campo_nao_aceito")
-    if set(obrigatorios) - set(params):
-        raise ErroDeRota(400, "campo_faltando")
-    return params
-
-
-def _texto(valor, regra, codigo):
-    if not (isinstance(valor, str) and regra.fullmatch(valor)):
-        raise ErroDeRota(400, codigo)
-    return valor
-
-
-def _livre(valor, limite, codigo="texto_invalido"):
-    if not isinstance(valor, str) or len(valor) > limite:
-        raise ErroDeRota(400, codigo)
-    return valor.strip()
 
 
 def _lista(valor, codigo="partidas_invalidas", vazia=False):
@@ -47,25 +21,7 @@ def _lista(valor, codigo="partidas_invalidas", vazia=False):
     return list(dict.fromkeys(_texto(v, RE_PARTIDA, codigo) for v in valor))
 
 
-def _um_de(valor, opcoes, codigo):
-    if not isinstance(valor, str) or valor not in opcoes:
-        raise ErroDeRota(400, codigo)
-    return valor
-
-
-def _ok(**mais):
-    return {"ok": True, **mais}
-
-
 # ---------------------------------------------------------------- leitura
-def _texto_seguro(valor):
-    """Etapa, aviso e erro do Replay podem trazer caminho ou endereço: aí vai um texto fixo."""
-    texto = str(valor or "")
-    if len(texto) > 160 or re.search(r"[\\/]|https?:|\.dem\b|\.mp3\b|[0-9]{15,}", texto):
-        return "Veja o registro no Replay GC."
-    return texto
-
-
 def _item(x):
     ident = str(x.get("id", ""))
     return {"id": ident if RE_ITEM.fullmatch(ident) else "", "tipo": str(x.get("tipo") or "partida")}
@@ -179,65 +135,12 @@ def rota_frente(params):
     return _ok(movidas=int(motor.mandar("frente", {"ids": _lista(p["partidas"])}).get("movidas", 0)))
 
 
-# ---------------------------------------------------------------- Vozes do Smurf (C3)
-def rota_smurf_nova(params):
-    """O que o staff digita no formulário (2 a 4 perfis). Devolve só o número da comparação: o resto vem de smurf_voz/estado."""
-    p = _campos(params, ("perfis",))
-    perfis = p["perfis"]
-    if not isinstance(perfis, list) or not 2 <= len(perfis) <= MAX_JOGADORES:
-        raise ErroDeRota(400, "perfis_invalidos")
-    corpo = []
-    for e in perfis:
-        _campos(e, ("perfil",), ("partidas",))
-        corpo.append({"gc": _texto(_livre(e["perfil"], 120, "perfil_invalido"), RE_PERFIL, "perfil_invalido"),
-                      "partidas": _livre(e.get("partidas", ""), 300, "partidas_invalidas")})
-    if len({re.findall(r"[0-9]+", e["gc"])[-1] for e in corpo}) != len(corpo):
-        raise ErroDeRota(400, "perfis_repetidos")
-    ident = str(motor.mandar("smurf_nova", {"perfis": corpo}).get("id", ""))
-    if not re.fullmatch(r"smurf_[0-9a-f]{8}", ident):
-        raise ErroDeRota(502, "replay_falhou")
-    return _ok(comparacao=ident)
-
-
-def _smurf(params, rota, letra=None, partida=False):
-    """`letra`: None (não aceita), "obrigatoria" ou "opcional". A tela manda a LETRA; o ID da GC sai daqui, da comparação."""
-    obrigatorios = ["comparacao"] + (["letra"] if letra == "obrigatoria" else []) + (["partida"] if partida else [])
-    p = _campos(params, obrigatorios, (("letra",) if letra == "opcional" else ()) + (("da_ficha",) if letra else ()))
-    backend = smurf_voz._backend()
-    ident = smurf_voz._cmp(p, backend)
-    corpo = {"id": ident}
-    if "letra" in p:
-        dados = smurf_voz._ler(backend, ident)
-        corpo["gc"] = smurf_voz._gc_da_letra(backend, ident, p["letra"], dados, p)
-    if partida:
-        corpo["lobby"] = _texto(p["partida"], RE_PARTIDA, "partida_invalida")
-    motor.mandar(rota, corpo)
-    return _ok()
-
-
-def rota_smurf_mais(params):
-    return _smurf(params, "smurf_mais", letra="opcional")
-
-
-def rota_smurf_refazer(params):
-    return _smurf(params, "smurf_refazer", letra="obrigatoria", partida=True)
-
-
-def rota_smurf_reler(params):
-    return _smurf(params, "smurf_reler", letra="obrigatoria")
-
-
-def rota_smurf_parar(params):
-    return _smurf(params, "smurf_parar")
-
-
-def rota_smurf_pasta(params):
-    return _smurf(params, "smurf_pasta")
-
-
-ROTAS_LER = {"estado": rota_estado}
+ROTAS_LER = {"estado": rota_estado, **voz.ROTAS_LER, **smurf.ROTAS_LER}
 ROTAS_LOCAIS = {"gerar": rota_gerar, "preparar": rota_preparar, "extrair": rota_extrair, "veredito": rota_veredito,
                 "final": rota_final, "parar": rota_parar, "cancelar": rota_cancelar, "pausa": rota_pausa, "frente": rota_frente,
-                "abrir_replay": rota_abrir_replay, "mostrar_demo": rota_mostrar_demo, "smurf_nova": rota_smurf_nova,
-                "smurf_mais": rota_smurf_mais, "smurf_refazer": rota_smurf_refazer, "smurf_reler": rota_smurf_reler,
-                "smurf_parar": rota_smurf_parar, "smurf_pasta": rota_smurf_pasta}
+                "abrir_replay": rota_abrir_replay, "mostrar_demo": rota_mostrar_demo, **voz.ROTAS_LOCAIS, **smurf.ROTAS_LOCAIS}
+
+
+def definir_indice(indice):
+    """Gancho do servidor: os áudios copiados do Replay saem pela rota de arquivos (regra B)."""
+    audios.definir_indice(indice)

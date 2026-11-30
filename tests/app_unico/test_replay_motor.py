@@ -1,7 +1,9 @@
 """Escrita só neste PC (ROTAS_LOCAIS) e a seção `replay`. O motor é um servidor de mentira: nada vai ao Replay, à GC ou à rede."""
 import json
+import os
 import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -27,7 +29,7 @@ ESTADO = {"versao": "abc", "pausada": False, "limpas": ["9000009"], "disco": {"r
 # ---------------------------------------------------------------- motor de mentira
 @pytest.fixture
 def replay(monkeypatch):
-    m = SimpleNamespace(pedidos=[], estado=dict(ESTADO), status=200, resposta="ok")
+    m = SimpleNamespace(pedidos=[], estado=dict(ESTADO), status=200, resposta="ok", leituras={}, mp3={})
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -41,7 +43,15 @@ def replay(monkeypatch):
             self.wfile.write(dados)
 
         def do_GET(self):
-            self._responde(200, m.estado)
+            if self.path == "/api/estado":
+                return self._responde(200, m.estado)
+            if self.path in m.mp3:
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Content-Length", str(len(m.mp3[self.path])))
+                self.end_headers()
+                return self.wfile.write(m.mp3[self.path])
+            self._responde(200 if self.path in m.leituras else 404, m.leituras.get(self.path, "não existe"))
 
         def do_POST(self):
             corpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -153,34 +163,146 @@ def test_estado_sai_sem_nick_log_caminho_ou_time(replay):
 
 
 # ---------------------------------------------------------------- smurf: a tela manda letra, nunca o ID
-@pytest.fixture
-def comparacao(monkeypatch):
-    pedidos = []
-    falso = SimpleNamespace(valido=lambda c: c == "smurf_0123abcd")
-    monkeypatch.setattr(api.smurf_voz, "_backend", lambda: falso)
-    monkeypatch.setattr(api.smurf_voz, "_ler", lambda b, c: {"id": c, "perfis": [{"gc": "111"}, {"gc": "222"}]})
-    monkeypatch.setattr(api.smurf_voz, "_letras_da", lambda b, c, d=None: {"111": "A", "222": "B"})
-    return pedidos
+STEAM = "76561198000000001"
+SMURF = {"comparacoes": [{"id": "smurf_0123abcd", "quando": "q", "perfis": [
+    {"gc": "111", "nick": "Um", "audio": "perfil", "partidas": [{"lobby": "9000001", "estado": "pronta", "sid": STEAM,
+                                                               "jogo": {"kills": 3, "segredo": STEAM}}]},
+    {"gc": "222", "nick": "Dois", "partidas": []}]}]}
 
 
-def test_a_letra_vira_o_id_no_python(replay, comparacao):
-    api.rota_smurf_refazer({"comparacao": "smurf_0123abcd", "letra": "B", "partida": "9000001"})
-    api.rota_smurf_mais({"comparacao": "smurf_0123abcd"})
+def test_smurf_estado_sai_com_letras_e_sem_id_nem_steam(replay):
+    replay.leituras["/api/smurf"] = SMURF
+    r = api.ROTAS_LER["smurf_estado"]({})
+    texto = json.dumps(r)
+    assert STEAM not in texto and '"111"' not in texto and "gc" not in texto
+    assert [p["letra"] for p in r["comparacoes"][0]["perfis"]] == ["A", "B"]
+    assert r["comparacoes"][0]["perfis"][0]["partidas"][0]["jogo"] == {"kills": 3}
+
+
+def test_a_letra_vira_o_id_no_python(replay):
+    replay.leituras["/api/smurf"] = SMURF
+    api.ROTAS_LOCAIS["smurf_refazer"]({"comparacao": "smurf_0123abcd", "letra": "B", "partida": "9000001"})
+    api.ROTAS_LOCAIS["smurf_mais"]({"comparacao": "smurf_0123abcd"})
     assert replay.pedidos[0][1] == {"id": "smurf_0123abcd", "gc": "222", "lobby": "9000001"}
     assert replay.pedidos[1][1] == {"id": "smurf_0123abcd"}
 
 
-@pytest.mark.parametrize("params", [{"comparacao": "smurf_0123abcd", "letra": "Z"},
+@pytest.mark.parametrize("params", [{"comparacao": "smurf_0123abcd", "letra": "C"}, {"comparacao": "smurf_ffffffff", "letra": "A"},
                                     {"comparacao": "smurf_0123abcd", "letra": "A", "gc": "999"},
                                     {"comparacao": "../x", "letra": "A"}, {"comparacao": "smurf_0123abcd"}])
-def test_smurf_recusa_id_solto_letra_ou_comparacao_errada(replay, comparacao, params):
-    assert _erro(api.rota_smurf_reler, params)[0] in (400, 404)
+def test_smurf_recusa_id_solto_letra_ou_comparacao_errada(replay, params):
+    replay.leituras["/api/smurf"] = SMURF
+    assert _erro(api.ROTAS_LOCAIS["smurf_reler"], params)[0] in (400, 404)
     assert replay.pedidos == []
 
 
 def test_smurf_nova_manda_so_o_formulario_conferido(replay):
     replay.resposta = {"id": "smurf_0123abcd", "perfis": [{"gc": "111", "nick": "NickFalso"}]}
-    r = api.rota_smurf_nova({"perfis": [{"perfil": "111"}, {"perfil": "https://gamersclub.com.br/player/222", "partidas": " 9000001 "}]})
+    r = api.ROTAS_LOCAIS["smurf_nova"]({"perfis": [{"perfil": "111"},
+                                                   {"perfil": "https://gamersclub.com.br/player/222", "partidas": " 9000001 "}]})
     assert r == {"ok": True, "comparacao": "smurf_0123abcd"}
     assert replay.pedidos[0][1] == {"perfis": [{"gc": "111", "partidas": ""},
                                                {"gc": "https://gamersclub.com.br/player/222", "partidas": "9000001"}]}
+
+
+# ---------------------------------------------------------------- Voz e Chat
+VOZ = {"jogadores": [{"sid": STEAM, "nome": "Um", "gc": "111", "audio": True,
+                      "falas": [{"ini": 1.5, "fim": 2.0, "texto": "primeira 10.0.0.1"}, {"ini": 3.0, "fim": 4.0, "texto": "segunda."}]}]}
+CHAT = {"mensagens": [{"hora": "20:00", "nome": "Um &amp;amp; So", "texto": "oi"}, {"hora": "20:01", "nome": "Dois", "texto": ".kick"},
+                      {"hora": "20:02", "nome": "Um &amp;amp; So", "texto": "tchau"}],
+        "times": [{"nome": "T1", "jogadores": [{"nome": "Um & So", "gc": "111"}]}], "reportados": ["111"],
+        "log": [{"hora": "20:00", "texto": f"entrou 10.0.0.1:27005 {STEAM}"}]}
+
+
+@pytest.fixture
+def voz(replay):
+    replay.leituras["/api/voz/partida/9000001"] = VOZ
+    replay.leituras["/api/chat/partida/9000001"] = CHAT
+    r = api.ROTAS_LER["voz_partida"]({"partida": "9000001"})
+    return SimpleNamespace(ref=r["jogadores"][0]["ref"], tela=r)
+
+
+def test_voz_e_chat_saem_sem_steam_e_sem_ip(replay, voz):
+    chat = api.ROTAS_LER["chat_partida"]({"partida": "9000001"})
+    for texto in (json.dumps(voz.tela), json.dumps(chat)):
+        assert STEAM not in texto and "10.0.0.1" not in texto
+    assert chat["mensagens"][0]["nome"] == "Um & So" and chat["mensagens"][0]["reportado"] is True
+    assert chat["mensagens"][1]["comando"] is True and chat["mensagens"][1]["reportado"] is False
+
+
+def test_prova_de_voz_usa_o_texto_do_replay_e_nao_vai_ao_drive(replay, voz):
+    replay.resposta = {"jogadores": []}
+    replay.resposta = {"titulo": "Um - 9000001", "drive": None, "erro": "", "texto": "Voice: segunda"}
+    r = api.ROTAS_LOCAIS["voz_prova"]({"partida": "9000001", "ref": voz.ref, "frases": [{"i": 1, "ini": 3.0}]})
+    corpo = replay.pedidos[0][1]
+    assert corpo["voz"] == ["segunda."] and corpo["sid"] == STEAM and "drive" not in corpo and "chat" not in corpo
+    assert r["texto"] == "Voice: segunda" and "drive" not in r
+
+
+@pytest.mark.parametrize("frases, esperado", [([{"i": 1, "ini": 1.5}], 409), ([{"i": 9, "ini": 1.5}], 409), ([], 400),
+                                              ([{"i": -1, "ini": 1.5}], 400), ([{"i": 0, "ini": 1.5, "texto": "forjado"}], 400)])
+def test_frase_que_mudou_ou_forjada_nao_gera_prova(replay, voz, frases, esperado):
+    assert _erro(api.ROTAS_LOCAIS["voz_prova"], {"partida": "9000001", "ref": voz.ref, "frases": frases})[0] == esperado
+    assert replay.pedidos == []
+
+
+def test_prova_do_chat_agrupa_por_autor_com_o_texto_do_replay(replay, voz):
+    replay.resposta = {"jogadores": [{"nome": "Um & So", "titulo": "t", "link": "", "erro": ""}]}
+    api.ROTAS_LOCAIS["chat_prova"]({"partida": "9000001", "mensagens": [{"i": 2, "hora": "20:02"}, {"i": 0, "hora": "20:00"}]})
+    corpo = replay.pedidos[0][1]
+    assert "drive" not in corpo and len(corpo["jogadores"]) == 1
+    j = corpo["jogadores"][0]
+    assert j["gc"] == "111" and j["bruto"] == "Um &amp;amp; So" and [m["texto"] for m in j["mensagens"]] == ["oi", "tchau"]
+    assert _erro(api.ROTAS_LOCAIS["chat_prova"], {"partida": "9000001", "mensagens": [{"i": 0, "hora": "99:99"}]})[0] == 409
+
+
+@pytest.mark.parametrize("params", [{"tipo": "partida", "ref": "9000001", "titulo": ".."},
+                                    {"tipo": "partida", "ref": "9000001", "titulo": "a\\b"},
+                                    {"tipo": "avulsa", "ref": "9000001", "titulo": "x"},
+                                    {"tipo": "outro", "ref": "9000001", "titulo": "x"}])
+def test_abrir_prova_nao_sai_da_pasta_de_provas(replay, params):
+    assert _erro(api.ROTAS_LOCAIS["voz_abrir_prova"], params)[0] == 400
+    assert replay.pedidos == []
+
+
+def test_extrair_voz_aceita_um_dos_dois_jeitos(replay, voz):
+    api.ROTAS_LOCAIS["voz_extrair"]({"partida": "9000001", "jogador": "222"})
+    api.ROTAS_LOCAIS["voz_extrair"]({"partida": "9000001", "ref": voz.ref})
+    assert [p[1] for p in replay.pedidos] == [{"id": "9000001", "gc": "222", "sid": ""},
+                                              {"id": "9000001", "gc": "111", "sid": STEAM}]
+    for ruim in ({"partida": "9000001"}, {"partida": "9000001", "jogador": "1", "ref": voz.ref}):
+        assert _erro(api.ROTAS_LOCAIS["voz_extrair"], ruim)[0] == 400
+
+
+# ---------------------------------------------------------------- áudio
+@pytest.fixture
+def arquivos(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    from app_unico import config
+    from app_unico.arquivos import IndiceArquivos
+    from app_unico.secoes.replay import audios
+    raiz = os.path.join(config.pasta_dados(), "arquivos")
+    os.makedirs(raiz)
+    indice = IndiceArquivos(raiz)
+    monkeypatch.setattr(audios, "_indice", indice)
+    return SimpleNamespace(indice=indice, audios=audios)
+
+
+def test_audio_e_copiado_para_a_pasta_do_app_e_registrado(replay, voz, arquivos):
+    replay.leituras["/api/smurf"] = SMURF
+    replay.mp3[f"/smurf/audio/smurf_0123abcd/222/perfil.mp3"] = b"som-do-smurf"
+    replay.mp3[f"/voz/audio/9000001/{STEAM}.mp3"] = b"som-da-voz"
+    for r, esperado in ((api.ROTAS_LER["smurf_audio"]({"comparacao": "smurf_0123abcd", "letra": "B", "nome": "perfil"}), b"som-do-smurf"),
+                        (api.ROTAS_LER["voz_audio"]({"partida": "9000001", "ref": voz.ref}), b"som-da-voz")):
+        caminho, caso, mime = arquivos.indice.abrir(r["arquivo"])
+        assert caso == r["caso"] and mime == "audio/mpeg" and open(caminho, "rb").read() == esperado
+        assert STEAM not in os.path.basename(caminho)
+    assert _erro(api.ROTAS_LER["voz_audio"], {"item": "voz_0123abcd"}) == (404, "audio_nao_pronto")
+    arquivos.audios.limpar(agora=time.time() + 3 * 3600)
+    assert os.listdir(arquivos.audios.pasta()) == []
+
+
+def test_audio_so_de_caminho_da_lista(replay, arquivos):
+    for pedacos in (("../x",), ("voz_0123abcd/../..",)):
+        with pytest.raises(ErroDeRota):
+            motor.baixar_audio("voz_avulsa", pedacos, os.path.join(arquivos.audios.pasta(), "x.mp3"))

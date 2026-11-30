@@ -8,6 +8,8 @@
 """
 import http.client
 import json
+import os
+import re
 
 from app_unico import replay_exe
 from app_unico.contrato import ErroDeRota
@@ -27,7 +29,24 @@ ROTAS = {
     "smurf_nova": ("/api/smurf/nova", PRAZO_S), "smurf_mais": ("/api/smurf/mais", PRAZO_S),
     "smurf_refazer": ("/api/smurf/refazer", PRAZO_S), "smurf_reler": ("/api/smurf/reler", PRAZO_S),
     "smurf_parar": ("/api/smurf/parar", PRAZO_LONGO_S), "smurf_pasta": ("/api/smurf/pasta", PRAZO_S),
+    "voz_extrair": ("/api/voz/extrair", PRAZO_S), "voz_transcrever": ("/api/voz/transcrever", PRAZO_S),
+    "voz_da_demo": ("/api/voz/da_demo", PRAZO_LONGO_S), "voz_prova": ("/api/voz/prova", 10 * 60),    # corta o áudio no ffmpeg
+    "voz_abrir_prova": ("/api/voz/prova_arquivo", PRAZO_S), "chat_ler": ("/api/chat/ler", PRAZO_S),
+    "chat_prova": ("/api/chat/prova", 15 * 60),                                  # pode esperar o login no admin
 }
+# nome -> (caminho de leitura, formato de cada pedaço que entra nele)
+LEITURAS = {
+    "smurf": ("/api/smurf", ()), "vozes": ("/api/voz", ()),
+    "voz_item": ("/api/voz/item/{}", (r"voz_[0-9a-f]{8}",)),
+    "voz_partida": ("/api/voz/partida/{}", (r"[0-9]{5,12}",)),
+    "chat_partida": ("/api/chat/partida/{}", (r"[0-9]{5,12}",)),
+}
+AUDIOS = {
+    "smurf": ("/smurf/audio/{}/{}/{}.mp3", (r"smurf_[0-9a-f]{8}", r"[0-9]{1,12}", r"[0-9]{5,12}|perfil")),
+    "voz_partida": ("/voz/audio/{}/{}.mp3", (r"[0-9]{5,12}", r"[0-9]{15,20}")),
+    "voz_avulsa": ("/voz/audio/{}.mp3", (r"voz_[0-9a-f]{8}",)),
+}
+LIMITE_AUDIO = 200 * 1024 * 1024
 
 
 def porta():
@@ -73,3 +92,59 @@ def mandar(nome, corpo):
     if status != 200:                             # o texto do erro pode ter nick ou caminho: só o código
         raise ErroDeRota(409, "replay_recusou") if status < 500 else ErroDeRota(502, "replay_falhou")
     return obj if isinstance(obj, dict) else {}          # o Replay responde "ok" na maioria das rotas
+
+
+def _caminho(tabela, nome, pedacos):
+    modelo, regras = tabela[nome]
+    if len(pedacos) != len(regras) or not all(re.fullmatch(r, str(p)) for r, p in zip(regras, pedacos)):
+        raise ErroDeRota(400, "pedido_invalido")
+    return modelo.format(*pedacos)
+
+
+def ler(nome, *pedacos):
+    """Leitura de uma rota da lista. 404 do Replay = `nao_existe`."""
+    status, obj = _pedir("GET", _caminho(LEITURAS, nome, pedacos), None, PRAZO_LONGO_S)
+    if status == 404:
+        raise ErroDeRota(404, "nao_existe")
+    if status != 200 or not isinstance(obj, dict):
+        raise ErroDeRota(502, "replay_falhou")
+    return obj
+
+
+def baixar_audio(nome, pedacos, destino):
+    """Copia um MP3 do Replay para `destino` (pasta de arquivos do app), inteiro ou nada."""
+    caminho, p = _caminho(AUDIOS, nome, pedacos), porta()
+    con = http.client.HTTPConnection(HOST, p, timeout=PRAZO_LONGO_S)
+    temp = destino + ".tmp"
+    try:
+        try:
+            con.connect()
+        except OSError:
+            raise ErroDeRota(503, "replay_fechado") from None
+        try:
+            con.request("GET", caminho)
+            r = con.getresponse()
+            if r.status == 404:
+                raise ErroDeRota(404, "audio_nao_pronto")
+            if r.status != 200 or r.getheader("Content-Type") != "audio/mpeg":
+                raise ErroDeRota(502, "replay_falhou")
+            os.makedirs(os.path.dirname(destino), exist_ok=True)
+            total = 0
+            with open(temp, "wb") as f:
+                for bloco in iter(lambda: r.read(1 << 16), b""):
+                    total += len(bloco)
+                    if total > LIMITE_AUDIO:
+                        raise ValueError("áudio grande")
+                    f.write(bloco)
+            if r.length:                                  # a conexão caiu no meio
+                raise ValueError("áudio incompleto")
+            os.replace(temp, destino)
+        except (OSError, ValueError, http.client.HTTPException):
+            raise ErroDeRota(502, "motor_sem_resposta") from None
+    finally:
+        con.close()
+        if os.path.exists(temp):
+            try:
+                os.remove(temp)
+            except OSError:
+                pass
