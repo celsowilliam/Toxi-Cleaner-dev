@@ -3,7 +3,8 @@
 Uso: python tools/verificar_exe.py dist\\ToxiCleaner            (pasta onedir: exe + _internal)
      python tools/verificar_exe.py dist\\ToxiCleaner.exe        (arquivo único onefile)
 Lê o sumário (TOC) do arquivo PyInstaller e, na pasta, a lista de arquivos, sem executar o programa.
-Sai com código 1 se achar algo proibido, 2 se não conseguir ler. Também confere que o essencial existe.
+Sai com código 1 se achar algo proibido (ou um JWT que não dá para ler), 2 se não conseguir ler alguma parte do
+pacote: o que não foi lido nunca conta como limpo. Também confere que o essencial existe.
 """
 import base64
 import json
@@ -39,17 +40,16 @@ PADROES_CONTEUDO = [
     ("FIREBASE_SECRET/SERVICE_ROLE atribuído", re.compile(rb"(?i)(firebase_secret|service_role_key|supabase_service_role)[\"']?\s*[:=]\s*[\"'][^\"']{8,}")),
 ]
 EXTENSOES_TEXTO = (".json", ".txt", ".py", ".env", ".cfg", ".ini", ".toml", ".yaml", ".yml", ".csv", ".md", ".html", ".js")
-LIMITE_ARQUIVO = 8 * 1024 * 1024
 
 
 def _jwt_de_servico(bruto):
-    """JWT do Supabase com role service_role (anon/authenticated são públicos por desenho)."""
+    """JWT do Supabase com role service_role (anon/authenticated são públicos por desenho). None: não deu para ler."""
     try:
         corpo = bruto.split(b".")[1]
         dados = json.loads(base64.urlsafe_b64decode(corpo + b"=" * (-len(corpo) % 4)))
         return dados.get("role") == "service_role"
     except Exception:
-        return False
+        return None
 
 
 def varrer_conteudo(nome, dados):
@@ -57,17 +57,23 @@ def varrer_conteudo(nome, dados):
     achados = []
     for rotulo, padrao in PADROES_CONTEUDO:
         for m in padrao.finditer(dados):
-            if rotulo == "JWT" and not _jwt_de_servico(m.group(0)):
-                continue
-            achados.append(f"{nome}: {rotulo if rotulo != 'JWT' else 'JWT service_role'}")
+            tipo = rotulo
+            if rotulo == "JWT":
+                servico = _jwt_de_servico(m.group(0))
+                if servico is False:
+                    continue
+                tipo = "JWT service_role" if servico else "JWT que não consegui ler"
+            achados.append(f"{nome}: {tipo}")
             break
     return achados
 
 
 def conteudos_do_exe(caminho_exe):
-    """(nome, bytes) dos módulos do PYZ (constantes serializadas) para varredura."""
+    """(nome, bytes) dos módulos do PYZ (constantes serializadas) para varredura. Módulo ilegível ou pacote sem PYZ
+    levanta erro no fim: a varredura não pode dar OK sem ter lido tudo."""
     from PyInstaller.archive.readers import CArchiveReader, ZlibArchiveReader
     leitor = CArchiveReader(caminho_exe)
+    lidos, ilegiveis = 0, []
     for nome in list(leitor.toc.keys()):
         if str(nome).endswith(".pyz"):
             with tempfile.NamedTemporaryFile(delete=False, suffix=".pyz") as f:
@@ -77,18 +83,29 @@ def conteudos_do_exe(caminho_exe):
                 z = ZlibArchiveReader(tmp)
                 for modulo in z.toc.keys():
                     try:
-                        yield str(modulo), marshal.dumps(z.extract(modulo))
+                        dados = marshal.dumps(z.extract(modulo))
                     except Exception:
+                        ilegiveis.append(str(modulo))
                         continue
+                    lidos += 1
+                    yield str(modulo), dados
             finally:
                 os.unlink(tmp)
+    if ilegiveis:
+        raise RuntimeError(f"{len(ilegiveis)} módulo(s) sem leitura: {', '.join(ilegiveis[:10])}")
+    if not lidos:
+        raise RuntimeError("nenhum módulo Python lido no pacote")
+
+
+def _falhar(erro):
+    raise erro
 
 
 def conteudos_da_pasta(pasta):
-    for dirpath, _d, arquivos in os.walk(pasta):
+    for dirpath, _d, arquivos in os.walk(pasta, onerror=_falhar):
         for a in arquivos:
             caminho = os.path.join(dirpath, a)
-            if a.lower().endswith(EXTENSOES_TEXTO) and os.path.getsize(caminho) <= LIMITE_ARQUIVO:
+            if a.lower().endswith(EXTENSOES_TEXTO):             # sem teto de tamanho: arquivo grande também é lido
                 with open(caminho, "rb") as f:
                     yield os.path.relpath(caminho, pasta), f.read()
 
