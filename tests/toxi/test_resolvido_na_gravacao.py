@@ -8,7 +8,9 @@ import pytest
 from modulos.toxi.bot import actions
 from toxigarga_core.acoes import classico, resolvido
 from toxigarga_core.acoes.registro import RegistroAcoes
+from tests.toxi.abas_falsas import AbasFalsas
 
+SEQ = []    # elementos que o WebDriverWait falso devolve antes do padrão "salvar" (ex.: o botão Notificar)
 REPORT = "186196"
 CONFIG = {"url_analisar_template": "https://gc/analisar/{id}", "resultado_invalido_texto_opcao": "Inválido",
           "comentario_staff_template": "Staff {inicial}"}
@@ -38,18 +40,21 @@ class _El:
         self.nome, self.text = nome, ""
 
 
-class _Site:
+class _Site(AbasFalsas):
     """`resolve_apos_preencher`: outra pessoa resolve o report enquanto o robô preenche.
+    `resolve_apos_notificar`: a GC resolve o report logo depois do clique em Notificar (furo entre Notificar e Salvar).
     `resolve_apos_cliques`: depois do N-ésimo clique em Salvar, a página mostra o report resolvido por outro (sem o nosso
-    comentário). `grava_no_clique`: em qual clique de Salvar o nosso comentário aparece."""
+    comentário). `grava_no_clique`: em qual clique de Salvar o nosso comentário aparece. `sem_aba`: não abre aba nova."""
 
     def __init__(self, resolvido_na_leitura=None, resolve_apos_preencher=False, resolve_apos_cliques=None,
-                 grava_no_clique=None, formulario=True):
+                 grava_no_clique=None, formulario=True, resolve_apos_notificar=False, sem_aba=False):
         self.resolvido_na_leitura = resolvido_na_leitura
         self.resolve_apos_preencher = resolve_apos_preencher
         self.resolve_apos_cliques = resolve_apos_cliques
+        self.resolve_apos_notificar = resolve_apos_notificar
         self.grava_no_clique = grava_no_clique
         self.formulario = formulario
+        self._abas()["sem_aba"] = sem_aba
         self.preenchido = False
         self.leituras = 0
         self.gets = 0
@@ -68,6 +73,8 @@ class _Site:
             return f"ANALISANDO REPORT ID: {REPORT}\n"
         if self.grava_no_clique and self.cliques.count("salvar") >= self.grava_no_clique:
             return _resolvido(COMENTARIO)
+        if self.resolve_apos_notificar and "notificar" in self.cliques:
+            return _resolvido("")
         if self.resolve_apos_cliques is not None and self.cliques.count("salvar") >= self.resolve_apos_cliques:
             return _resolvido("Outro comentário")
         if self.resolvido_na_leitura is not None and self.leituras >= self.resolvido_na_leitura:
@@ -86,9 +93,11 @@ class _Site:
 
 @pytest.fixture(autouse=True)
 def _ambiente(monkeypatch):
+    SEQ.clear()
+
     class Espera:
         def __init__(self, driver, timeout): pass
-        def until(self, cond): return _El("salvar")
+        def until(self, cond): return _El(SEQ.pop(0) if SEQ else "salvar")
 
     class Select:
         def __init__(self, el): pass
@@ -101,6 +110,12 @@ def _ambiente(monkeypatch):
     monkeypatch.setattr(actions, "checar_elemento", lambda el: None)
     monkeypatch.setattr(actions.time, "sleep", lambda s: relogio.__setitem__("t", relogio["t"] + s))
     monkeypatch.setattr(actions.time, "monotonic", lambda: relogio["t"])
+
+
+def _notificar_e_salvar(site):
+    """Caminho normal (não silencioso): Notificar primeiro, depois Salvar. Sequência do Espera: select, notificar, salvar."""
+    SEQ[:] = ["select", "notificar"]
+    return actions.marcar_como_invalido(site, CONFIG, "C", True, motivo="Link inválido", report_id=REPORT)
 
 
 def _invalidar(site, modo_automatico=True, **k):
@@ -159,3 +174,30 @@ def test_manual_resolvido_para_antes_do_modal_da_staff():
     with pytest.raises(resolvido.NaoPendente):
         _invalidar(site, modo_automatico=False, callback_aguardar_manual=lambda: chamadas.append(1) or True)
     assert chamadas == [] and site.cliques == []
+
+
+# ------------------------------------------------------------------ furo entre Notificar e Salvar (conferência em aba nova)
+def test_resolvido_entre_notificar_e_salvar_nao_salva_e_fica_incerto():
+    """Sem a conferência antes do Salvar, depois do Notificar o robô salvaria num report que a GC já resolveu."""
+    site = _Site(resolve_apos_notificar=True, grava_no_clique=1)
+    with pytest.raises(resolvido.NaoPendente) as e:
+        _notificar_e_salvar(site)
+    assert e.value.motivo == resolvido.RESOLVIDO
+    assert site.cliques == ["notificar"], "o Salvar não pode acontecer"
+    assert estado() == "incerto"                              # já clicamos em Notificar
+    assert site.current_window_handle == "original"           # a aba original voltou, mesmo depois do erro
+
+
+def test_notificar_pendente_confere_em_aba_nova_e_salva_uma_vez():
+    site = _Site(grava_no_clique=1)
+    _notificar_e_salvar(site)
+    assert site.cliques == ["notificar", "salvar"] and estado() == "feito"
+    assert site._abas()["novas"] == 1 and site._abas()["fechadas"] == 1, "a conferência usa uma aba e a fecha"
+    assert site.current_window_handle == "original"
+
+
+def test_sem_aba_nova_depois_do_notificar_nao_salva_e_fica_incerto():
+    site = _Site(grava_no_clique=1, sem_aba=True)
+    with pytest.raises(RuntimeError, match="aba nova"):
+        _notificar_e_salvar(site)
+    assert site.cliques == ["notificar"] and estado() == "incerto"

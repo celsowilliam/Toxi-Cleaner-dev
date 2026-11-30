@@ -7,6 +7,7 @@ aparecer no bloco do report pedido.
 import pytest
 
 from modulos.toxi.bot import actions
+from tests.toxi.abas_falsas import AbasFalsas
 
 CONFIG = {"url_analisar_template": "https://gc/analisar/{id}", "resultado_invalido_texto_opcao": "Inválido",
           "comentario_staff_template": "Staff {inicial}"}
@@ -22,7 +23,7 @@ class _El:
     def send_keys(self, *_): pass
 
 
-class _Driver:
+class _Driver(AbasFalsas):
     """`grava_no_clique`: em qual clique de Salvar a GC passa a mostrar o comentário (0 = nunca)."""
 
     def __init__(self, grava_no_clique):

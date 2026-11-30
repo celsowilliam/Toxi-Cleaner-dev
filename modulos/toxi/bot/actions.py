@@ -105,6 +105,22 @@ def _conferir_pendente(driver, report_id):
                               esperar=lambda s: time.sleep(s))
 
 
+def _conferir_em_aba_nova(driver, config, report_id):
+    """Relê o report numa aba separada e volta à aba original, com o formulário intacto. Antes de cada Salvar. Se não
+    der para conferir (aba, página ou pendência), levanta erro e o Salvar não acontece. A aba nova sempre é fechada."""
+    original = driver.current_window_handle
+    driver.switch_to.new_window("tab")
+    try:
+        driver.get(config["url_analisar_template"].format(id=str(report_id)))
+        _conferir_alvo(driver, report_id)
+        _conferir_pendente(driver, report_id)
+    finally:
+        try:
+            driver.close()
+        finally:
+            driver.switch_to.window(original)
+
+
 def _recarregar_report(driver, config, report_id):
     """Recarrega o report pelo número antes de preencher: a leitura da trava vem da página de agora."""
     driver.get(config["url_analisar_template"].format(id=str(report_id)))
@@ -170,7 +186,6 @@ def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callba
     # 3. CLIQUES AUTOMÁTICOS
     if modo_automatico:
         _conferir_alvo(driver, report_id)
-        notificou = False
 
         # --- BLOCO SILENCIOSO (PULA NOTIFICAÇÃO AMARELA) ---
         if eh_duplicado or eh_hack:
@@ -197,13 +212,13 @@ def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callba
                 except Exception:
                     time.sleep(2)
                     
-            notificou = sucesso_notificar
             if not sucesso_notificar:
                 print("❌ Erro ao clicar no botão amarelo.")
 
         # --- FINALIZAÇÃO: SALVAR (AZUL) ---
-        if not notificou:
-            _conferir_pendente(driver, report_id)   # antes do 1º Salvar, quando nada foi clicado antes
+        # Antes de cada Salvar, relê o report numa aba separada: o formulário desta aba não muda (vale também depois do
+        # Notificar, que a GC pode ter resolvido nesse meio-tempo). Sem conferir, não salva.
+        _conferir_em_aba_nova(driver, config, report_id)
         try:
             botao_salvar = WebDriverWait(driver, 3).until(
                 EC.presence_of_element_located((By.XPATH, "//button[contains(normalize-space(), 'Salvar')]"))
@@ -221,7 +236,7 @@ def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callba
         # Só vale como feito se a GC realmente guardou o comentário (antes o robô seguia para o próximo report sem conferir
         # e um Salvar que não pegou passava batido). Uma nova tentativa; se ainda assim não gravar, acusa erro.
         if _esperar_gravacao(driver, comentario, report_id=report_id, config=config) is False:
-            _conferir_pendente(driver, report_id)   # antes de repetir o Salvar: se já resolvido, não grava de novo
+            _conferir_em_aba_nova(driver, config, report_id)   # antes de repetir o Salvar: se já resolvido, não grava de novo
             try:
                 _conferir_alvo(driver, report_id)
                 _preencher_de_novo(driver, config, comentario)

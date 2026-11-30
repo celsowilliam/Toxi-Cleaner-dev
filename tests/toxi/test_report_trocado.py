@@ -4,6 +4,7 @@ import pytest
 
 from modulos.toxi.bot import actions, duplicados, scraper
 from toxigarga_core.acoes import resolvido
+from tests.toxi.abas_falsas import AbasFalsas
 
 CONFIG = {
     "url_analisar_template": "https://gc/analisar/{id}",
@@ -21,7 +22,7 @@ class _El:
     def send_keys(self, *_): pass
 
 
-class _Navegador:
+class _Navegador(AbasFalsas):
     """Histórico como o de um navegador. `voltas_ao_salvar` imita a GC voltando páginas depois do Salvar."""
 
     def __init__(self, atual, voltas_ao_salvar=0):

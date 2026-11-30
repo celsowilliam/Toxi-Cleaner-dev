@@ -152,6 +152,7 @@ def test_clique_de_invalidacao_so_acontece_depois_da_checagem_de_seguranca(monke
     monkeypatch.setattr(actions, "_recarregar_report", lambda driver, config, report_id: None)
     monkeypatch.setattr(actions, "_conferir_alvo", lambda driver, report_id: None)
     monkeypatch.setattr(actions, "_conferir_pendente", lambda driver, report_id: None)
+    monkeypatch.setattr(actions, "_conferir_em_aba_nova", lambda driver, config, report_id: None)
     monkeypatch.setattr(actions, "_esperar_gravacao", lambda *a, **k: True)
 
     actions.marcar_como_invalido(driver, config, "C", True, report_id="186196")
