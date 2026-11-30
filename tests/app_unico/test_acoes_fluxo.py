@@ -123,8 +123,9 @@ def test_so_os_tipos_ligados_podem_ser_do_app_e_o_padrao_segue_do_classico():
         donos.DONOS[TIPO] = donos.NOVO
 
 
-def test_tipo_do_classico_e_501_no_app_novo(tmp_path):
+def test_tipo_devolvido_ao_classico_e_501_no_app_novo(tmp_path):
     m = Mundo(tmp_path)
+    m.registro().definir_dono(TIPO, donos.CLASSICO)                      # a volta de emergência
     assert recusa("acao_real_desligada", lambda: m.fluxo.preparar(m.corpo())) == 501
 
 

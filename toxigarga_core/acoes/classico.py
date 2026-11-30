@@ -39,7 +39,7 @@ def chave_manual(modalidade: str, quando: float = None) -> str:
 
 
 MENSAGENS = {
-    "dono": "Esta ação agora é feita no app novo. Nada foi aplicado.",
+    "dono": "Use o app novo: esta ação agora é feita lá. Nada foi aplicado.",
     "registro": "Não consegui ler o registro de ações deste PC. Por segurança, nada foi aplicado.",
     "incerto": "Há uma ação deste report sem resultado confirmado. Confira no site e resolva antes. Nada foi aplicado.",
     "em_andamento": "Há uma ação deste report em andamento. Nada foi aplicado.",

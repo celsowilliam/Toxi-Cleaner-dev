@@ -89,8 +89,3 @@ def test_incerta_do_app_barra_o_antigo(mundo, antigo, monkeypatch, acao):  # noq
     recusa("resultado_incerto", lambda: executar(pedir(acao)))
     with pytest.raises(classico.Recusado, match="sem resultado confirmado"):
         com_o_antigo(acao, lambda: do_antigo(antigo, acao))
-
-
-def test_o_fonte_deste_pc_passa_na_conferencia_da_chave(monkeypatch):
-    monkeypatch.setattr(principal, "GARGA_CLASSICO", os.path.join(PASTA, "modulos", "garga", "main.py"))
-    assert all(principal.programa_antigo_tem_trava(t) for t in TIPOS.values())

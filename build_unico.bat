@@ -11,7 +11,6 @@ if errorlevel 1 ( echo ERRO: PyInstaller falhou & exit /b 1 )
 "%TOXI_PY%" tools\verificar_exe.py "%TOXI_DIST%\ToxiUnico"
 if errorlevel 1 ( echo ERRO: verificacao falhou - NAO use este .exe & exit /b 1 )
 copy /y config.json "%TOXI_DIST%\ToxiUnico\config.json" >nul
-copy /y ligar_punir_no_app.bat "%TOXI_DIST%\ToxiUnico\" >nul
 copy /y voltar_punir_ao_classico.bat "%TOXI_DIST%\ToxiUnico\" >nul
 echo Pronto: %TOXI_DIST%\ToxiUnico\ToxiUnico.exe
 endlocal

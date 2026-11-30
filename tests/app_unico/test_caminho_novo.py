@@ -286,6 +286,7 @@ def test_log_nao_mostra_report_id_nick_nem_conta(mundo, caplog, roteiro):
 
 # ------------------------------------------------------------------ chave do PC
 def test_registro_que_ainda_diz_classico_recusa_501(monkeypatch):
+    RegistroAcoes().definir_dono(TIPO, donos.CLASSICO)
     monkeypatch.setattr(donos, "DONOS", MappingProxyType({**donos.DONOS, TIPO: donos.NOVO}))
     with pytest.raises(ErroDeRota) as e:
         cn.montar_fluxo(Tokens()).preparar(corpo("1"))
@@ -545,13 +546,16 @@ def test_conta_que_falhou_depois_do_clique_nao_entra_no_ja_aplicado(mundo):
     assert punicoes_aplicadas.consultar(REPORT) == {}
 
 
-@pytest.mark.parametrize("arquivo,para", [("ligar_punir_no_app.bat", "app"), ("voltar_punir_ao_classico.bat", "classico")])
-def test_o_build_leva_os_atalhos_da_chave(arquivo, para):
+@pytest.mark.parametrize("arquivo", ["voltar_punir_ao_classico.bat", "Voltar ao Classico (emergencia).bat"])
+def test_o_unico_atalho_e_a_volta_de_emergencia(arquivo):
     raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     with open(os.path.join(raiz, arquivo), encoding="ascii") as f:
-        assert f"ToxiUnico.exe --toxi-punir {para}" in f.read()
+        assert "--chave todos classico" in f.read()
+    assert [n for n in os.listdir(raiz) if n.startswith(("ligar_", "Chave "))] == []
     with open(os.path.join(raiz, "build_unico.bat"), encoding="utf-8") as f:
-        assert arquivo in f.read()
+        texto = f.read()
+    assert "voltar_punir_ao_classico.bat" in texto and "ligar_punir" not in texto
+
 
 @pytest.mark.parametrize("situacao", ["sem_arquivo", "invalida"])
 def test_r1_exe_sem_a_pasta_do_classico_nao_liga_nem_troca_a_chave_mas_volta(mundo, tmp_path, monkeypatch, situacao):
@@ -636,66 +640,44 @@ def test_o_motivo_aparece_no_resumo_e_trocar_entre_os_passos_e_outro_pedido(mund
     assert e.value.codigo == "pedido_diferente" and mundo.cliques == []
 
 
-SEM_TRAVA = ["emac.marcar", "garga.planilha", "garga.placar"]
+TODOS = sorted(donos.PODE_SER_DO_APP)
 
 
-@pytest.fixture
-def antigos_com_trava(monkeypatch, tmp_path):
-    from app_unico.secoes.replay import motor
-    arquivo = tmp_path / "garga_main.py"
-    arquivo.write_text("def _reservar_no_registro(self): pass", encoding="utf-8")
-    monkeypatch.setattr(principal, "GARGA_CLASSICO", str(arquivo))
-    monkeypatch.setattr(motor, "estado", lambda: {"trava": 1})
-    return arquivo
-
-
-@pytest.mark.parametrize("tipo", sorted(donos.PODE_SER_DO_APP - set(SEM_TRAVA)))
-def test_chave_vira_so_o_tipo_pedido_e_volta(antigos_com_trava, tipo):
-    assert principal.main(["--chave", tipo, "app"]) == 0
+def test_pc_sem_configurar_nada_o_dono_de_tudo_que_o_app_faz_e_o_app():
     registro = RegistroAcoes()
-    assert [t for t in donos.DONOS if registro.dono(t) == donos.NOVO] == [tipo]
-    assert principal.main(["--chave", tipo, "classico"]) == 0 and registro.dono(tipo) == donos.CLASSICO
+    assert [t for t in donos.DONOS if registro.dono(t) == donos.NOVO] == [t for t in donos.DONOS if t in TODOS]
+    assert registro.dono("toxi.resultado") == registro.dono("toxi.devolver_rp") == donos.CLASSICO
 
 
-@pytest.mark.parametrize("tipo", SEM_TRAVA)
-def test_chave_recusa_tipo_sem_consulta_no_programa_antigo(antigos_com_trava, tipo):
-    assert principal.main(["--chave", tipo, "app"]) == 1
-    assert RegistroAcoes().dono(tipo) == donos.CLASSICO
+def test_emergencia_volta_tudo_ao_classico_e_pode_ser_desfeita(tmp_path):
+    assert principal.main(["--chave", "todos", "classico"]) == 0
+    registro = RegistroAcoes()
+    assert {registro.dono(t) for t in TODOS} == {donos.CLASSICO}
+    classico.Trava(REPORT, ["111"]).reservar().encerrar(())
+    assert principal.main(["--chave", "todos", "app"]) == 0
+    assert {registro.dono(t) for t in TODOS} == {donos.NOVO}
+    with pytest.raises(classico.Recusado, match="Use o app novo"):
+        classico.Trava(REPORT, ["111"]).reservar()
 
 
-@pytest.mark.parametrize("tipo", ["garga.punir", "smurf.punir"])
-def test_chave_recusa_garga_sem_a_trava(antigos_com_trava, tipo):
-    antigos_com_trava.write_text("sem trava", encoding="utf-8")
-    assert principal.main(["--chave", tipo, "app"]) == 1
-    antigos_com_trava.unlink()
-    assert principal.main(["--chave", tipo, "app"]) == 1 and RegistroAcoes().dono(tipo) == donos.CLASSICO
-
-
-@pytest.mark.parametrize("tipo", ["replay.planilha", "replay.drive", "replay.apagar"])
-@pytest.mark.parametrize("resposta", [{}, {"trava": 0}, None])
-def test_chave_recusa_replay_antigo_ou_fechado(monkeypatch, tipo, resposta):
-    from app_unico.secoes.replay import motor
-
-    def estado():
-        if resposta is None:
-            raise ErroDeRota(503, "replay_fechado")
-        return resposta
-
-    monkeypatch.setattr(motor, "estado", estado)
-    assert principal.main(["--chave", tipo, "app"]) == 1 and RegistroAcoes().dono(tipo) == donos.CLASSICO
+@pytest.mark.parametrize("tipo", TODOS)
+def test_chave_muda_so_o_tipo_pedido(tipo):
+    assert principal.main(["--chave", tipo, "classico"]) == 0
+    registro = RegistroAcoes()
+    assert [t for t in TODOS if registro.dono(t) == donos.CLASSICO] == [tipo]
 
 
 @pytest.mark.parametrize("para", ["app", "classico"])
-def test_chave_nao_troca_com_acao_pendente(antigos_com_trava, monkeypatch, para):
+def test_chave_nao_troca_com_acao_pendente(monkeypatch, para):
     antes = RegistroAcoes().dono("garga.punir")
     monkeypatch.setattr(RegistroAcoes, "tem_pendente", lambda self, tipo, com_incertas=True: True)
     assert principal.main(["--chave", "garga.punir", para]) == 1 and RegistroAcoes().dono("garga.punir") == antes
 
 
-def test_incerta_barra_a_ida_para_o_app_mas_nao_a_volta(antigos_com_trava):
-    trava = classico.Trava(REPORT, ["111"]).reservar()
-    trava.incerta("111")
+def test_incerta_barra_a_ida_para_o_app_mas_nao_a_volta():
     registro = RegistroAcoes()
+    registro.definir_dono(TIPO, donos.CLASSICO)
+    classico.Trava(REPORT, ["111"]).reservar().incerta("111")
     assert registro.tem_pendente(TIPO) and not registro.tem_pendente(TIPO, com_incertas=False)
     assert principal.main(["--chave", TIPO, "app"]) == 1 and registro.dono(TIPO) == donos.CLASSICO
     registro.definir_dono(TIPO, donos.NOVO)
@@ -703,59 +685,33 @@ def test_incerta_barra_a_ida_para_o_app_mas_nao_a_volta(antigos_com_trava):
 
 
 def test_tem_pendente_ve_a_reserva_aberta_e_so_a_do_tipo():
+    RegistroAcoes().definir_dono(TIPO, donos.CLASSICO)
     classico.Trava(REPORT, ["111"]).reservar()
     assert RegistroAcoes().tem_pendente(TIPO) and not RegistroAcoes().tem_pendente("garga.punir")
 
 
 @pytest.mark.parametrize("tipo, para", [("toxi.resultado", "app"), ("toxi.devolver_rp", "app"), ("inventado", "app"),
                                         ("garga.punir", "novo")])
-def test_chave_recusa_tipo_fora_da_lista_e_destino_invalido(antigos_com_trava, tipo, para):
+def test_chave_recusa_tipo_fora_da_lista_e_destino_invalido(tipo, para):
+    antes = RegistroAcoes().dono(tipo)
     assert principal.main(["--chave", tipo, para]) == 1
-    assert RegistroAcoes().dono(tipo) == donos.CLASSICO
+    assert RegistroAcoes().dono(tipo) == antes
 
 
-def test_chave_nao_vira_para_o_app_com_as_acoes_desligadas(antigos_com_trava, monkeypatch):
+def test_chave_nao_vira_para_o_app_com_as_acoes_desligadas(monkeypatch):
+    RegistroAcoes().definir_dono("garga.punir", donos.CLASSICO)
     monkeypatch.setattr(principal.config, "ACOES_REAIS_LIGADAS", False)
     assert principal.main(["--chave", "garga.punir", "app"]) == 1
     assert RegistroAcoes().dono("garga.punir") == donos.CLASSICO
 
 
-# ------------------------------------------------------------------ marcador por tipo das escritas
-def _antigo(tmp_path, monkeypatch, chamadas, modulo=True, comentada=False):
-    """Um fonte antigo falso com as chamadas pedidas."""
-    raiz = tmp_path / "ToxiBot"
-    (raiz / "modulos" / "garga" / "painel_smurf").mkdir(parents=True)
-    (raiz / "toxigarga_core" / "acoes").mkdir(parents=True)
-    if modulo:
-        (raiz / "toxigarga_core" / "acoes" / "escritas_classico.py").write_text(
-            "".join(f'"{t}"\n' for t in principal.TRAVAS_DAS_ESCRITAS), encoding="utf-8")
-    textos = {}
-    for tipo in principal.TRAVAS_DAS_ESCRITAS:
-        arquivo, chamada = principal.TRAVAS_DAS_ESCRITAS[tipo]
-        textos.setdefault(arquivo, "")
-        if tipo in chamadas:
-            textos[arquivo] += ("    # " if comentada else "    r = ") + chamada + "x)\n"
-    for arquivo, texto in textos.items():
-        (raiz / arquivo).write_text(texto, encoding="utf-8")
-    monkeypatch.setattr(principal, "GARGA_CLASSICO", str(raiz / "modulos" / "garga" / "main.py"))
+def test_pc_novo_sem_configurar_nada_o_app_pune_e_o_classico_recusa(mundo, tmp_path):
+    from toxigarga_core.acoes.registro import caminho_padrao
+    os.remove(caminho_padrao())                          # PC novo: a fixture tinha gravado o dono, apaga o banco
+    assert not os.path.exists(caminho_padrao())
+    with pytest.raises(classico.Recusado, match="Use o app novo"):
+        classico.Trava(REPORT, ["111"]).reservar()
+    assert executa("1")["executada"] is True and mundo.cliques                                   # motor falso
+    with pytest.raises(classico.Recusado, match="Use o app novo"):
+        classico.Trava(REPORT, ["111"]).reservar()
 
-
-@pytest.mark.parametrize("com", SEM_TRAVA)
-def test_cada_escrita_so_vira_com_a_trava_daquele_tipo(tmp_path, monkeypatch, com):
-    _antigo(tmp_path, monkeypatch, {com})
-    for tipo in SEM_TRAVA:
-        assert principal.main(["--chave", tipo, "app"]) == (0 if tipo == com else 1)
-        assert RegistroAcoes().dono(tipo) == (donos.NOVO if tipo == com else donos.CLASSICO)
-
-
-@pytest.mark.parametrize("opcoes", [{"modulo": False}, {"comentada": True}])
-def test_marcador_sem_o_modulo_ou_comentado_nao_vale(tmp_path, monkeypatch, opcoes):
-    _antigo(tmp_path, monkeypatch, set(SEM_TRAVA), **opcoes)
-    assert [principal.programa_antigo_tem_trava(t) for t in SEM_TRAVA] == [False] * 3
-
-
-def test_no_exe_as_escritas_nao_viram(tmp_path, monkeypatch):
-    _antigo(tmp_path, monkeypatch, set(SEM_TRAVA))
-    assert all(principal.programa_antigo_tem_trava(t) for t in SEM_TRAVA)
-    monkeypatch.setattr(principal.sys, "frozen", True, raising=False)
-    assert not any(principal.programa_antigo_tem_trava(t) for t in SEM_TRAVA)

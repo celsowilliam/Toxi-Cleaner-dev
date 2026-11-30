@@ -72,6 +72,14 @@ CREATE TABLE IF NOT EXISTS contas (
 _SQL_META = "CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)"
 
 
+# Ordem do Celso (30/11/2026): sem nada gravado no PC, estas ações são do APP NOVO e o programa antigo as recusa. A volta
+# de emergência grava "classico" por cima. Fora da lista (ex.: `toxi.resultado`), continua do antigo.
+DO_APP_POR_PADRAO = frozenset({
+    "toxi.punir", "garga.punir", "smurf.punir", "garga.placar", "garga.planilha", "emac.marcar",
+    "replay.planilha", "replay.drive", "replay.apagar",
+})
+
+
 class RegistroIndisponivel(RuntimeError):
     """O registro não pôde ser lido ou gravado: a ação NÃO deve ser executada."""
 
@@ -328,19 +336,25 @@ class RegistroAcoes:
 
     # -- quem aplica cada tipo (fonte única entre o Clássico instalado e o app novo) ------------------
     def dono(self, tipo: str) -> str:
-        """"novo" só se foi gravado assim aqui; sem registro do tipo, "classico"."""
+        """O que foi gravado neste PC; sem nada gravado, vale `DO_APP_POR_PADRAO`. Valor estranho = "classico"."""
         def trabalho(con):
             linha = con.execute("SELECT valor FROM meta WHERE chave=?", ("dono:" + str(tipo),)).fetchone()
-            return "novo" if linha and linha[0] == "novo" else "classico"
+            if linha is None:
+                return "novo" if str(tipo) in DO_APP_POR_PADRAO else "classico"
+            return "novo" if linha[0] == "novo" else "classico"
 
         return self._executar(trabalho)
 
     def tem_pendente(self, tipo: str, com_incertas: bool = True) -> bool:
         """Há ação "em andamento" (ou, com `com_incertas`, "incerta") deste tipo?"""
         estados = ("em_andamento", "incerto" if com_incertas else "em_andamento")
-        return self._executar(lambda con: con.execute(
-            "SELECT 1 FROM acoes WHERE tipo=? AND estado IN (?, ?) LIMIT 1",
-            (str(tipo), *estados)).fetchone() is not None)
+
+        def trabalho(con):
+            self._marcar_incertos(con)
+            return con.execute("SELECT 1 FROM acoes WHERE tipo=? AND estado IN (?, ?) LIMIT 1",
+                               (str(tipo), *estados)).fetchone() is not None
+
+        return self._executar(trabalho)
 
     def definir_dono(self, tipo: str, dono: str) -> None:
         """Virar a chave (só depois do roteiro manual e da ordem do Celso). Nenhuma tela chama isto."""

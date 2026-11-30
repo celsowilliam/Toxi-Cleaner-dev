@@ -1,7 +1,7 @@
 # Contrato do passo 8c (ação real de toxi.punir) para o Front
 
 **Estado: LIGADO no código (29/11/2026, ordem do Celso), só para `toxi.punir`.** Cada PC ainda precisa da chave no
-registro: `ToxiUnico.exe --toxi-punir app` (ou `ligar_punir_no_app.bat`). Sem ela, `preparar` e `confirmar` respondem
+registro: o padrão é o app novo (30/11/2026). Com a volta de emergência ao Clássico, `preparar` e `confirmar` respondem
 `501 acao_real_desligada` e a tela manda usar o Clássico. Voltar: `voltar_punir_ao_classico.bat`.
 
 ## Rotas

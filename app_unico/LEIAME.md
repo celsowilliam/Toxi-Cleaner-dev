@@ -77,7 +77,7 @@ Corpo: `preparar` `{tipo, caso, decisao, letras}`; `confirmar` os mesmos mais `c
 ## Passo 8c: caminho real de `toxi.punir`, LIGADO por PC (29/11/2026)
 
 - Contrato da tela em `CONTRATO_8C.md`; porta do motor em `modulos/garga/PORTA_8C.md`; adaptador em `caminho_novo.py` (única exceção do teste de executores; só o `__main__.ligar_acoes` o importa).
-- **Chave por PC**: `--toxi-punir app|classico` (atalhos `ligar_punir_no_app.bat` e `voltar_punir_ao_classico.bat` ao lado do `.exe`) grava o dono no `registro.db`. Abrir o app nunca troca. Com "app", o Clássico com a trava recusa punir pelo Toxi neste PC. `donos.PODE_SER_DO_APP` lista o que o app pode assumir; `donos.DONOS` segue "classico".
+- **Dono por PC** (30/11/2026): sem nada gravado, as ações são do app novo (`registro.DO_APP_POR_PADRAO`) e os programas antigos com a trava recusam. Volta de emergência: `Voltar ao Classico (emergencia).bat` (no `.exe`, `voltar_punir_ao_classico.bat`); desfazer: `--chave todos app`.
 - Trava G3 no Clássico: `41ceb60`/`bb4e3ea` do repositório `ToxiBot`. Um Clássico mais antigo IGNORA a trava e pode punir duas vezes: atualizar todos os PCs antes de ligar a chave em qualquer um deles. O `registro.db` é por PC: ele não enxerga o que outro PC fez.
 - Conta punida entra no `punicoes_aplicadas.json` (o mesmo do Clássico). O report continua em "Revisão manual" na lista salva; o registro impede repetir.
 - Ação "incerta" feita pelo app não tem botão de resolver em nenhum dos dois: conferir no site; o report fica travado.
