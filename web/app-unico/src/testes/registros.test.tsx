@@ -19,9 +19,14 @@ const dados = (extra: P = {}) => ({
   ...extra,
 });
 
+const preferencias = () => ({ invisivel: true, admin_id: "123", planilha: "Beta", planilhas: ["Alfa", "Beta"] });
+const equipe = (extra: P = {}) => ({ conectada: true, gcid: "12345", nome: "Staff Falso", ...extra });
+const config = (extra: P = {}) => ({ ...preferencias(), equipe: equipe(), ...extra });
+
 function abrir(el: JSX.Element, rotas: Rotas = {}) {
   const r: Rotas = { "punir/registros": () => dados(), "punir/log": () => ({ texto: "linha um\nlinha dois", existe: true }),
-    "replay/abrir_perfil": () => ({ ok: true }), ...rotas };
+    "replay/abrir_perfil": () => ({ ok: true }), "config_garga/ler": () => config(),
+    "config_garga/salvar": (p) => ({ ...preferencias(), ...p }), "config_garga/abrir_logs": () => ({ aberta: true }), ...rotas };
   const chamadas: [string, P][] = [];
   const agir = vi.fn();
   const cliente = {
@@ -56,7 +61,6 @@ describe("Punir > Registros (F1, F7)", () => {
     const placar = await screen.findByRole("region", { name: "Smurf: Placar do dia" });
     expect([...placar.querySelectorAll(".kpi")].map((k) => k.textContent)).toEqual(["Smurfs banidas3", "Principais punidas1"]);
     expect(f.chamadas).toEqual([["punir/registros", {}]]);
-    expect(botao("Atualizar com a nuvem").disabled).toBe(true);
     expect(botao("Corrigir número").disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Número certo de smurfs"), { target: { value: "5" } });
     fireEvent.click(botao("Corrigir número"));
@@ -65,10 +69,11 @@ describe("Punir > Registros (F1, F7)", () => {
     expect(botao("Confirmar").disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Planilha"), { target: { value: "Alfa" } });
     expect(screen.queryByRole("region", { name: "O que vai mudar" })).toBeNull();      // mudou: a simulação anterior sai
+    await waitFor(() => expect(botao("Enviar").disabled).toBe(false));
     fireEvent.click(botao("Enviar"));
     expect((await screen.findByRole("region", { name: "O que vai mudar" })).textContent).toContain("enviar o total de 3. Ainda não foi enviado hoje.");
     expect(f.chamadas.slice(1)).toEqual([["punir/rascunho_escrita", { acao: "placar", admin_id: "123", smurfs: 5 }],
-      ["punir/rascunho_escrita", { acao: "planilha", admin_id: "123", planilha: "Alfa" }]]);
+      ["config_garga/salvar", { planilha: "Alfa" }], ["punir/rascunho_escrita", { acao: "planilha", admin_id: "123", planilha: "Alfa" }]]);
     expect(f.agir).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
   });
@@ -162,16 +167,122 @@ describe("Punir > Registros (F1, F7)", () => {
   });
 });
 
+describe("Registros: nuvem e planilha (F7)", () => {
+  const CASO = "c_" + "a".repeat(24);
+  const nuvem = (foto: P) => ({ caso: CASO, tipo: "garga.placar", decisao: "aplicar", letras: ["A"], foto });
+
+  it("Atualizar com a nuvem só mostra o que há neste PC, com Confirmar desligado", async () => {
+    const f = abrir(<TelaRegistros />, { "punir/rascunho_escrita": () => nuvem({ smurfs: 7, principais: 2 }) });
+    await screen.findByLabelText("Planilha");
+    fireEvent.click(botao("Atualizar com a nuvem"));
+    expect((await screen.findByRole("region", { name: "O que vai mudar" })).textContent).toContain("Neste PC agora: 7 smurfs e 2 principais.");
+    expect(botao("Confirmar").disabled).toBe(true);
+    expect(f.chamadas[1]).toEqual(["punir/rascunho_escrita", { acao: "nuvem", admin_id: "123" }]);
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => unknown, RegExp]>([
+    ["corrigido à mão", erro(409, "placar_corrigido"), /corrigido à mão/],
+    ["foto sem número", () => nuvem({ smurfs: "7", principais: 2 }), /Erro de leitura/],
+  ])("nuvem %s: erro, sem simulação", async (_n, resposta, frase) => {
+    abrir(<TelaRegistros />, { "punir/rascunho_escrita": resposta });
+    await screen.findByLabelText("Planilha");
+    fireEvent.click(botao("Atualizar com a nuvem"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(screen.queryByRole("region", { name: "O que vai mudar" })).toBeNull();
+  });
+
+  it.each<[string, (p: P) => unknown]>([["recusou", erro(503, "nao_consegui_gravar")], ["gravou outra", () => preferencias()]])(
+    "planilha: o app %s, a lista volta e a tela avisa", async (_n, salvar) => {
+      abrir(<TelaRegistros />, { "config_garga/salvar": salvar });
+      const lista = (await screen.findByLabelText("Planilha")) as HTMLSelectElement;
+      fireEvent.change(lista, { target: { value: "Alfa" } });
+      expect((await screen.findByRole("alert")).textContent).toMatch(/Não consegui gravar|Erro de leitura/);
+      expect(lista.value).toBe("Beta");
+    });
+});
+
 describe("Configurações > Garga (F8)", () => {
-  it("mostra e copia o log; o que escreve está desligado", async () => {
+  const campo = (n: string) => screen.getByLabelText(n) as HTMLInputElement;
+  const prefs = () => screen.findByRole("region", { name: "Preferências do Garga" });
+
+  it("abrir só lê; salvar manda apenas o que mudou", async () => {
+    const f = abrir(<TelaGarga />);
+    await prefs();
+    expect(f.chamadas.map(([n]) => n).sort()).toEqual(["config_garga/ler", "punir/log"]);
+    expect(botao("Salvar").disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Modo fantasma" }));
+    fireEvent.click(botao("Salvar"));
+    expect(await screen.findByText("Salvo neste PC.")).toBeTruthy();
+    expect(f.chamadas[f.chamadas.length - 1]).toEqual(["config_garga/salvar", { invisivel: false }]);
+    expect(botao("Salvar").disabled).toBe(true);
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it.each(["0123", "12a", ""])("ID de admin %j não é salvo", async (v) => {
+    abrir(<TelaGarga />);
+    await prefs();
+    fireEvent.change(campo("ID de admin"), { target: { value: v } });
+    expect(botao("Salvar").disabled).toBe(true);
+  });
+
+  it("não gravou: avisa e o botão continua para tentar de novo", async () => {
+    abrir(<TelaGarga />, { "config_garga/salvar": () => preferencias() });
+    await prefs();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Modo fantasma" }));
+    fireEvent.click(botao("Salvar"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    expect(screen.queryByText("Salvo neste PC.")).toBeNull();
+    expect(botao("Salvar").disabled).toBe(false);
+  });
+
+  it("preferências ilegíveis: erro, sem formulário com padrão", async () => {
+    abrir(<TelaGarga />, { "config_garga/ler": erro(503, "nao_consegui_ler") });
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Não consegui ler as preferências/);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByLabelText("Código da equipe")).toBeNull();
+  });
+
+  it.each<[string, (p: P) => unknown, RegExp]>([
+    ["conecta", () => ({ equipe: equipe() }), /Conectado à equipe\./],
+    ["é recusado", erro(409, "codigo_recusado"), /recusou o código/],
+    ["volta sem conexão", () => ({ equipe: equipe({ conectada: false }) }), /Erro de leitura/],
+  ])("equipe %s: o código vai uma vez e sai da tela", async (_n, resposta, frase) => {
+    const f = abrir(<TelaGarga />, { "config_garga/ler": () => config({ equipe: equipe({ conectada: false, gcid: "", nome: "" }) }),
+      "config_garga/equipe_conectar": resposta });
+    await prefs();
+    fireEvent.change(campo("GCID"), { target: { value: "12345" } });
+    fireEvent.change(campo("Nome"), { target: { value: "Staff Falso" } });
+    expect(botao("Conectar").disabled).toBe(true);                 // sem código guardado, o código é obrigatório
+    fireEvent.change(campo("Código da equipe"), { target: { value: "codigo-falso" } });
+    expect(campo("Código da equipe").type).toBe("password");
+    fireEvent.click(botao("Conectar"));
+    expect(campo("Código da equipe").value).toBe("");
+    expect(await screen.findByText(frase)).toBeTruthy();
+    expect(f.chamadas.filter(([n]) => n === "config_garga/equipe_conectar"))
+      .toEqual([["config_garga/equipe_conectar", { codigo: "codigo-falso", gcid: "12345", nome: "Staff Falso" }]]);
+    expect(document.body.textContent).not.toContain("codigo-falso");
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("desconectar pede confirmação", async () => {
+    const f = abrir(<TelaGarga />, { "config_garga/equipe_desconectar": () => ({ equipe: equipe({ conectada: false, gcid: "", nome: "" }) }) });
+    await prefs();
+    fireEvent.click(botao("Desconectar"));
+    expect(f.chamadas.some(([n]) => n === "config_garga/equipe_desconectar")).toBe(false);
+    fireEvent.click(botao("Confirmar desconexão"));
+    expect(await screen.findByText("Este PC não está conectado à equipe.")).toBeTruthy();
+    expect(f.chamadas[f.chamadas.length - 1]).toEqual(["config_garga/equipe_desconectar", { confirmar: true }]);
+  });
+
+  it("mostra e copia o log e abre a pasta pelo app, sem mandar caminho", async () => {
     const f = abrir(<TelaGarga />);
     expect(await screen.findByText(/linha um/)).toBeTruthy();
     fireEvent.click(botao("Copiar o log"));
     expect(escrever.mock.calls[0][0]).toBe("linha um\nlinha dois");
-    for (const n of ["Abrir a pasta dos logs", "Salvar o código"]) expect(botao(n).disabled).toBe(true);
-    expect((screen.getByRole("checkbox", { name: "Modo fantasma ao abrir" }) as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText("Código da equipe") as HTMLInputElement).disabled).toBe(true);
-    expect(f.chamadas).toEqual([["punir/log", { linhas: 200 }]]);
+    fireEvent.click(botao("Abrir a pasta dos logs"));
+    expect(await screen.findByText("Pasta aberta.")).toBeTruthy();
+    expect(f.chamadas[f.chamadas.length - 1]).toEqual(["config_garga/abrir_logs", {}]);
   });
 
   it.each<[string, () => unknown, RegExp]>([

@@ -15,6 +15,8 @@ export type Pedido =
   | { acao: "drive_prova"; partida: string; ref: string }
   | { acao: "drive_smurf" | "apagar_smurf"; comparacao: string }
   | { acao: "apagar_voz"; item: string }
+  | { acao: "nome"; nome: string; nick: string }
+  | { acao: "drive_prova_pronta"; tipo: "avulsa" | "chat"; ref: string; titulo: string }
   | { acao: "apagar_semana"; semana: string; jogador?: string; com_sem_veredito: boolean; com_soltas: boolean };
 
 type Obj = Record<string, unknown>;
@@ -25,11 +27,14 @@ const txts = (o: Obj, ...c: string[]) => c.every((k) => typeof o[k] === "string"
 const TIPO: Record<Pedido["acao"], string> = {
   planilha: "replay.planilha", drive_prova: "replay.drive", drive_smurf: "replay.drive",
   apagar_semana: "replay.apagar", apagar_voz: "replay.apagar", apagar_smurf: "replay.apagar",
+  nome: "replay.drive", drive_prova_pronta: "replay.drive",
 };
 
 /** A foto tem de ser do alvo pedido: outra semana, partida, jogador ou opção é erro, nunca mostrado. */
 function fotoConfere(p: Pedido, f: Obj): boolean {
   switch (p.acao) {
+    case "nome": return f.nome === p.nome && f.nick === p.nick;
+    case "drive_prova_pronta": return f.tipo === p.tipo && f.ref === p.ref && f.titulo === p.titulo && txts(f, "pasta");
     case "planilha": return f.semana === p.semana && nums(f, "jogadores");
     case "drive_prova": return f.partida === p.partida && txts(f, "nome", "pasta");
     case "drive_smurf": return f.comparacao === p.comparacao && nums(f, "perfis", "audios") && txts(f, "pasta");
@@ -91,6 +96,10 @@ function Foto({ acao, f }: { acao: Pedido["acao"]; f: Obj }) {
   if (acao === "drive_prova") return <p>Enviar ao Drive a prova de <b>{v("nome")}</b> (partida {v("partida")}), na pasta {v("pasta")}.</p>;
   if (acao === "drive_smurf") return <p>Enviar ao Drive {v("audios")} áudios de {v("perfis")} perfis, na pasta {v("pasta")}.</p>;
   if (acao === "apagar_smurf") return <p>Excluir a comparação de {v("quando")}: {v("perfis")} perfis e {v("audios")} áudios.</p>;
+  if (acao === "nome") return <p>Publicar no quadro do time (pasta compartilhada do Drive): <b>{v("nome")}</b> ({v("nick")}).</p>;
+  if (acao === "drive_prova_pronta") {
+    return <p>Enviar ao Drive a prova {f.tipo === "chat" ? "de chat" : "do áudio avulso"} <b>{v("titulo")}</b>, na pasta {v("pasta")}.</p>;
+  }
   if (acao === "apagar_voz") return <p>Excluir {f.demo ? "a demo" : "o áudio"} <b>{v("nome") || "sem nome"}</b>, de {v("quando")}.</p>;
   const partidas = f.partidas as Partida[];
   return (

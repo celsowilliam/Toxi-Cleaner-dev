@@ -1,9 +1,11 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LoaderCircle, Plus, X } from "lucide-react";
+import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import { mensagemPunir, punir, type Catalogo, type Modalidade } from "./dados";
 import { BotaoSimular, PUNIR_DESLIGADO, Simulacao, useSimulacao } from "./Simulacao";
+import { SEM_FANTASMA, useFantasma } from "../config/garga";
 
 // Punir > Punição (D1, D2): o formulário do Garga por modalidade, como no app antigo. Monta o pedido e mostra o que
 // aconteceria. Nada é punido daqui. O que foi digitado fica só nesta tela.
@@ -11,17 +13,17 @@ import { BotaoSimular, PUNIR_DESLIGADO, Simulacao, useSimulacao } from "./Simula
 export default function TelaPunir() {
   const cliente = useCliente();
   const api = useMemo(() => (cliente ? punir(cliente) : null), [cliente]);
-  if (!api) return <p className="aviso-tela">Abra pelo app para punir.</p>;
-  return <Carrega api={api} />;
+  if (!cliente || !api) return <p className="aviso-tela">Abra pelo app para punir.</p>;
+  return <Carrega cliente={cliente} api={api} />;
 }
 
 type Api = ReturnType<typeof punir>;
 
-function Carrega({ api }: { api: Api }) {
+function Carrega({ cliente, api }: { cliente: ClienteApi; api: Api }) {
   const lido = useLeituraDaChave(() => api.catalogo(), "catalogo", mensagemPunir);
   if (lido.carregando) return <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo as opções...</p>;
   if (lido.erro || !lido.dados) return <p className="faixa-erro" role="alert">{lido.erro ?? "Não consegui ler as opções."}</p>;
-  return <Punicao api={api} cat={lido.dados} />;
+  return <Punicao cliente={cliente} api={api} cat={lido.dados} />;
 }
 
 const GRUPOS: [string, string[]][] = [
@@ -29,12 +31,13 @@ const GRUPOS: [string, string[]][] = [
   ["Toxicidade", ["toxicidade"]], ["Alerta", ["alerta"]],
 ];
 
-function Punicao({ api, cat }: { api: Api; cat: Catalogo }) {
+function Punicao({ cliente, api, cat }: { cliente: ClienteApi; api: Api; cat: Catalogo }) {
   const modalidades = GRUPOS.flatMap(([, ids]) => ids).map((i) => cat.modalidades.find((m) => m.id === i)).filter((m): m is Modalidade => !!m);
   const grupos = GRUPOS.filter(([, ids]) => ids.some((i) => modalidades.some((m) => m.id === i)));
   const [id, setId] = useState(modalidades[0]?.id ?? "");
   const [admin, setAdmin] = useState(cat.admin_id);
-  const [invisivel, setInvisivel] = useState(false);
+  const fantasma = useFantasma(cliente);
+  const invisivel = fantasma.invisivel;
   const atual = modalidades.find((m) => m.id === id);
   const grupo = grupos.find(([, ids]) => ids.includes(id));
 
@@ -66,7 +69,8 @@ function Punicao({ api, cat }: { api: Api; cat: Catalogo }) {
             <div className="punir-linha">
               <Campo rotulo="Seu ID de admin"><input className="campo mono" inputMode="numeric" value={admin} maxLength={12}
                                                      onChange={(e) => { mudou(); setAdmin(e.target.value); }} /></Campo>
-              <label className="marcar"><input type="checkbox" checked={invisivel} onChange={(e) => { mudou(); setInvisivel(e.target.checked); }} />Navegador escondido</label>
+              <label className="marcar"><input type="checkbox" checked={invisivel} onChange={(e) => { mudou(); fantasma.mudar(e.target.checked); }} />Navegador escondido</label>
+              {fantasma.erro && <span className="texto-3 pequeno">{SEM_FANTASMA}</span>}
             </div>
           )}
         </Formulario>
@@ -89,6 +93,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
   const [inativa, setInativa] = useState(false);
   const [jogadores, setJogadores] = useState<Jogador[]>([{ conta: "", nivel: "" }]);    // a punição nunca vem escolhida
   const { estado, descartar, simular } = useSimulacao(api);
+  useEffect(() => { descartar(); }, [invisivel]);   // eslint-disable-line react-hooks/exhaustive-deps
   const mudar = (campo: string, valor: string) => { descartar(); setV((x) => ({ ...x, [campo]: valor })); };
   const jogador = (i: number, campo: keyof Jogador, valor: string) => {
     descartar(); setJogadores((x) => x.map((j, k) => (k === i ? { ...j, [campo]: valor } : j)));

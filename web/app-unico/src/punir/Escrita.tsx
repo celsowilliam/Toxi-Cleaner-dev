@@ -34,6 +34,7 @@ export function VistaEscrita({ estado }: { estado: Estado }) {
         <div className="punir-simulacao" role="region" aria-label="O que vai mudar">
           <p><b>Simulação: nada foi gravado.</b></p>
           {r.acao === "placar" && <p>Smurfs de hoje: de <b>{r.foto.atual}</b> para <b>{r.foto.novo}</b>.</p>}
+          {r.acao === "nuvem" && <p>Atualizar com a nuvem o placar de hoje. Neste PC agora: <b>{r.foto.smurfs}</b> smurfs e <b>{r.foto.principais}</b> principais.</p>}
           {r.acao === "planilha" && (
             <p>Planilha <b>{r.foto.planilha}</b>: enviar o total de <b>{r.foto.total}</b>.
               {" "}{r.foto.ja_enviado === null ? "Ainda não foi enviado hoje." : `Já foi enviado ${r.foto.ja_enviado} hoje.`}</p>

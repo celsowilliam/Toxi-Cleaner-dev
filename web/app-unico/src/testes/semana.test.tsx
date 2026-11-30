@@ -86,7 +86,8 @@ describe("Replay GC > Semana: o que aparece", () => {
     await screen.findByRole("button", { name: "Copiar report" });
     const nomes = screen.getAllByRole("button").map((b) => b.textContent);
     expect(nomes.sort()).toEqual(["Abrir a planilha", "Abrir perfil na GC", "Atualizar", "Atualizar a fila", "Baixar as demos da semana", "Baixar as demos deste jogador",
-      "Copiar report", "Extrair", "Finalizar jogador", "Gravar na planilha", "Limpar as demos da semana", "Limpar as demos deste jogador", "Mudar veredito", "Ver resumo"].sort());
+      "Copiar report", "Extrair", "Finalizar jogador", "Gravar na planilha", "Limpar as demos da semana", "Limpar as demos deste jogador", "Mudar veredito", "Ver resumo",
+      "Nome no quadro do time", "Punir este jogador"].sort());
     expect(container.querySelector("a, iframe")).toBeNull();
     expect(screen.getByRole("article", { name: "Jogador aberto" }).querySelector("form, textarea, input:not([type=checkbox])")).toBeNull();
     expect((cliente.ler as ReturnType<typeof vi.fn>).mock.calls.map(([r]) => r).filter((r) => /replay\/(?!estado)/.test(r))).toEqual([]);

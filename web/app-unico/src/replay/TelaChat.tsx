@@ -4,6 +4,7 @@ import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { INTERVALO_FILA_MS, mensagemReplay, usePedido } from "./dados";
 import { Aviso } from "./Fila";
+import Previa from "./Previa";
 import { AbrirProva } from "./TelaVoz";
 import { vozChat, type ApiVozChat, type Chat } from "./vozchat";
 
@@ -126,7 +127,10 @@ function Lido({ api, partida, chat, reler, lerNaGc, ocupado, aviso }: {
           {provas.map((p) => (
             <li key={`${p.nome}|${p.titulo}`}>
               <span>{p.nome}: {p.erro ? <span className="aviso">{p.erro}</span> : p.titulo}</span>
-              {!p.erro && p.titulo && <AbrirProva api={api} tipo="chat" alvo={partida} titulo={p.titulo} />}
+              {!p.erro && p.titulo && <>
+                <AbrirProva api={api} tipo="chat" alvo={partida} titulo={p.titulo} />
+                <Previa pedido={{ acao: "drive_prova_pronta", tipo: "chat", ref: partida, titulo: p.titulo }} rotulo="Enviar ao Drive" />
+              </>}
             </li>
           ))}
         </ul>

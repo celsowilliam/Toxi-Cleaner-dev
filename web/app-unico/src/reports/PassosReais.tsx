@@ -14,7 +14,13 @@ import {
 // casos que não podem ser oferecidos de novo (enviado, incerto ou gravado). Só em memória: dura enquanto o app estiver
 // aberto, e vale ao trocar de caso, de aba ou no "Atualizar".
 const travas = new WeakMap<ClienteApi, Map<string, Desfecho>>();
-const ENVIADA: Desfecho = { texto: "Confirmação enviada. Sem resposta, confira no site, não repita.", erro: false, trava: true };
+/** A mesma trava vale para punir e para gravar só o Resultado: o caso é o report. */
+export function travasDe(cliente: ClienteApi): Map<string, Desfecho> {
+  let minhas = travas.get(cliente);
+  if (!minhas) travas.set(cliente, (minhas = new Map()));
+  return minhas;
+}
+export const ENVIADA: Desfecho = { texto: "Confirmação enviada. Sem resposta, confira no site, não repita.", erro: false, trava: true };
 const OPCOES_LETRA: readonly (readonly [string, string])[] = [["", "Fora"], ...PUNICOES];
 const VAZIOS: Dados = { motivo_id: "", prova: "", descricao: "", staff: "", alerta: "", avisar_denunciante: "" };
 
@@ -30,8 +36,7 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
   const enviou = useRef(false);
   const idFalta = useId();
 
-  let minhas = travas.get(cliente);
-  if (!minhas) travas.set(cliente, (minhas = new Map()));
+  const minhas = travasDe(cliente);
   const trava = minhas.get(caso.caso);
 
   if (desfecho?.desligada) return <Secao><p className="texto-2" role="status">{DESLIGADA}</p></Secao>;
@@ -62,10 +67,10 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
     const p = preparado;
     if (!p?.token || enviou.current) return;
     enviou.current = true;                                 // um clique só, mesmo antes do próximo desenho
-    minhas!.set(caso.caso, ENVIADA);
+    minhas.set(caso.caso, ENVIADA);
     setPreparado(null); setEntendi(false);
     confirmar(cliente, { ...p, token: p.token }).then((d) => {
-      if (d.trava) minhas!.set(caso.caso, d); else minhas!.delete(caso.caso);
+      if (d.trava) minhas.set(caso.caso, d); else minhas.delete(caso.caso);
       setDesfecho({ ...d });
     });
   };

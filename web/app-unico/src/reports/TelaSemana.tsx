@@ -4,7 +4,9 @@ import { useCliente } from "../contexto";
 import { ExtrairSemana, Preparar } from "../replay/AcoesSemana";
 import Fila from "../replay/Fila";
 import { Fechamento, FormVeredito } from "../replay/Julgar";
-import { AbrirPerfil, AbrirPlanilha } from "../replay/Abrir";
+import { AbrirDrive, AbrirPerfil, AbrirPlanilha } from "../replay/Abrir";
+import PunirDali from "../replay/PunirDali";
+import Quadro from "../replay/Quadro";
 import Previa, { LimparDemos } from "../replay/Previa";
 import { replay, useFila, type ApiReplay } from "../replay/dados";
 import {
@@ -27,6 +29,7 @@ export default function TelaSemana() {
     <div className="tela-hist tela-semana">
       <p className="texto-2 pequeno">Gravar na planilha e limpar demos só mostram a prévia (ainda desligados); extrair o resto continua no
         Replay clássico (<span className="mono">{ENDERECO_CLASSICO}</span>).</p>
+      <Quadro />
       {motor && <ExtrairSemana api={motor} depois={fila.reler} />}
       {motor && <Fila api={motor} fila={fila} />}
       {api && motor ? <Semanas api={api} motor={motor} depois={fila.reler} />
@@ -147,6 +150,7 @@ function Detalhe({ api, jogador: j, vereditos, preparar, motor, semana, gravar }
                                             julgar={{ motor, semana, gravar }} />)}
       {/* sem os vereditos lidos não se fecha: o texto sairia sem o que já foi decidido */}
       {j.partidas.length > 0 && vereditos.dados && <Fechamento api={motor} semana={semana} depois={gravar} jogador={j} vereditos={vereditos.dados} />}
+      {vereditos.dados && <PunirDali jogador={j} vereditos={vereditos.dados} />}
     </article>
   );
 }
@@ -204,6 +208,7 @@ function CartaoPartida({ api, jogador, partida: p, vereditos, julgar }: {
           <FormVeredito api={julgar.motor} semana={julgar.semana} jogador={jogador.id_gc} depois={julgar.gravar} partida={p}
                         veredito={meu} rascunho={proprio} />
         )}
+        <AbrirDrive semana={julgar.semana} jogador={jogador.id_gc} partida={p.id} provas={[...(meu?.provas ?? []), ...(proprio?.provas ?? [])]} />
         {!meu && proprio && <div><p className="texto-3 pequeno">Rascunho</p><p className="texto-cru">{proprio.texto}</p><Provas provas={proprio.provas} /></div>}
         {outros.length > 0 && (
           <div>

@@ -14,13 +14,12 @@ export function Atualizar({ aoClicar }: { aoClicar: () => void }) {
   );
 }
 
-/** As ações do robô: sempre desligadas aqui (nenhum clique faz nada). */
+/** A limpeza em lote: sempre desligada aqui (nenhum clique faz nada). Analisar é por report, no card. */
 export function BotoesLimpeza() {
   return (
     <div className="caso-decidir">
       <button type="button" className="botao primario" disabled>Limpar</button>
-      <button type="button" className="botao" disabled>Analisar</button>
-      <span className="texto-2">Rodar a limpeza está desligado no app novo: use o Clássico.</span>
+      <span className="texto-2">Limpar o dia inteiro está desligado no app novo: use o Clássico.</span>
     </div>
   );
 }

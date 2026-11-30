@@ -5,6 +5,7 @@ import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import { AbrirPerfil } from "./Abrir";
 import ArquivosPc from "./ArquivosPc";
+import MarcarProva from "./MarcarProva";
 import Previa from "./Previa";
 import { mensagemReplay, replay, useFila, usePedido } from "./dados";
 import Fila, { Aviso } from "./Fila";
@@ -89,7 +90,7 @@ function Jogadores({ api, partida, depois, reler }: { api: ApiVozChat; partida: 
             <AbrirPerfil jogador={j.id_gc} />
           </div>
           <Aviso aviso={aviso} />
-          <Frases api={api} frases={j.frases} tipo="partida" alvo={partida} corpo={{ partida, ref: j.ref }} />
+          <Frases api={api} frases={j.frases} tipo="partida" alvo={partida} corpo={{ partida, ref: j.ref }} nome={j.nome} />
         </div>
       )}
     </>
@@ -172,13 +173,17 @@ function Ouvir({ api, corpo }: { api: ApiVozChat; corpo: Record<string, unknown>
 const tempo = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** As frases transcritas: marcar e gerar a prova (fica só neste PC). */
-function Frases({ api, frases, tipo, alvo, corpo }: {
-  api: ApiVozChat; frases: Frase[]; tipo: "partida" | "avulsa"; alvo: string; corpo: Record<string, unknown>;
+function Frases({ api, frases, tipo, alvo, corpo, nome = "" }: {
+  api: ApiVozChat; frases: Frase[]; tipo: "partida" | "avulsa"; alvo: string; corpo: Record<string, unknown>; nome?: string;
 }) {
   const [marcadas, setMarcadas] = useState<number[]>([]);
   const [prova, setProva] = useState<{ titulo: string; texto: string; faltando: number; erro: string | null } | null>(null);
   const { ocupado, aviso, pedir } = usePedido();
-  if (!frases.length) return <p className="texto-2">Nenhuma frase transcrita.</p>;
+  const junta = tipo === "partida" && typeof corpo.ref === "string" && (
+    <MarcarProva api={api} partida={alvo} jogador={corpo.ref} nome={nome} frases={frases.filter((f) => marcadas.includes(f.i))}
+                 abrir={(titulo) => <AbrirProva api={api} tipo="partida" alvo={alvo} titulo={titulo} />} />
+  );
+  if (!frases.length) return <><p className="texto-2">Nenhuma frase transcrita.</p>{junta}</>;
   const marcar = (i: number) => { setProva(null); setMarcadas((m) => (m.includes(i) ? m.filter((x) => x !== i) : [...m, i])); };
   const gerar = () => pedir(async () => {
     setProva(null);
@@ -206,8 +211,12 @@ function Frases({ api, frases, tipo, alvo, corpo }: {
           {!prova.erro && tipo === "partida" && typeof corpo.ref === "string" && (
             <Previa pedido={{ acao: "drive_prova", partida: alvo, ref: corpo.ref }} rotulo="Enviar ao Drive" />
           )}
+          {!prova.erro && tipo === "avulsa" && prova.titulo && (
+            <Previa pedido={{ acao: "drive_prova_pronta", tipo: "avulsa", ref: alvo, titulo: prova.titulo }} rotulo="Enviar ao Drive" />
+          )}
         </div>
       )}
+      {junta}
     </>
   );
 }

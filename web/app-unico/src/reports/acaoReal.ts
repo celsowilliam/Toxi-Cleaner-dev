@@ -158,6 +158,12 @@ const NADA_FEITO: Record<string, string> = {
   denunciante_sem_punicao: "Inválido e Insuficiente não avisam o denunciante. Desmarque o aviso.",
   denunciante_reportado: "O denunciante também é um dos reportados. Desmarque o aviso e confira o report.",
   denunciante_ja_avisado: "O denunciante já foi avisado neste report. Desmarque o aviso.",
+  // toxi.resultado (B4)
+  staff_vazio: "Escreva o staff.",
+  report_resolvido: "Este report já está resolvido no site. Nada a gravar.",
+  report_em_duvida: "Não deu para ter certeza de que o report está pendente. Confira no site.",
+  report_nao_confere: "A página aberta é de outro report. Confira no site.",
+  resultado_recusado: "O Resultado foi recusado.",
 };
 
 /** Erro do passo 1: nada é gravado ao preparar. */
@@ -171,7 +177,7 @@ export function erroAoPreparar(e: unknown): Desfecho {
 }
 
 /** Passo 2, uma vez só. Nunca levanta: o que não é certeza de "nada foi feito" vira incerto. */
-export async function confirmar(cliente: ClienteApi, p: Preparado & { token: string }): Promise<Desfecho> {
+export async function confirmar(cliente: ClienteApi, p: { corpo: object; token: string }): Promise<Desfecho> {
   const incerto: Desfecho = { texto: INCERTO, erro: true, trava: true };
   try {
     const r = await cliente.agir<unknown>("/api/acao/confirmar", { ...p.corpo, confirmacao: CONFIRMACAO }, p.token);

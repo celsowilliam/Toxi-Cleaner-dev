@@ -27,6 +27,12 @@ export function AbrirPerfil({ jogador, nome }: { jogador: string; nome?: string 
   return <Botao rota="abrir_perfil" corpo={{ jogador }} rotulo="Abrir perfil na GC" nome={nome} />;
 }
 
+/** Só aparece quando há um link do Drive entre as provas. O endereço não sai daqui: o app o relê no Replay. */
+export function AbrirDrive({ semana, jogador, partida, provas }: { semana: string; jogador: string; partida: string; provas: string[] }) {
+  if (!provas.some((u) => u.startsWith("https://drive.google.com/"))) return null;
+  return <Botao rota="abrir_drive" corpo={{ semana, jogador, partida }} rotulo="Abrir a prova no Drive" />;
+}
+
 export function AbrirPlanilha() {
   return <Botao rota="abrir_planilha" corpo={{}} rotulo="Abrir a planilha" />;
 }

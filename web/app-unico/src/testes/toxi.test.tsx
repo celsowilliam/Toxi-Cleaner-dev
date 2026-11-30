@@ -53,6 +53,7 @@ function abrir(hash: string, rotas: Rotas = {}) {
       const nome = rota.replace("/api/", "");
       if (nome.startsWith("caso_aberto/presenca")) return { caso: params.caso, aviso: "" };
       if (nome === "toxicidade_dia/ultimo") return r[nome](params);      // lida à parte; tem os testes dela
+      if (nome === "report_vivo/pendentes") return { data: params.data, reports: [] };   // idem: analisar.test.tsx
       chamadas.push([nome, params]);
       if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
       return r[nome](params);
@@ -98,7 +99,8 @@ describe("Limpar Toxi", () => {
   it("rodar a limpeza está desligado e manda usar o Clássico", async () => {
     const f = abrir("#/toxi/toxicidade");
     await screen.findByRole("region", { name: "Reports de 21/11/2026" });
-    for (const n of ["Limpar", "Analisar"]) { expect(botao(n).disabled).toBe(true); fireEvent.click(botao(n)); }
+    expect(botao("Limpar").disabled).toBe(true);
+    fireEvent.click(botao("Limpar"));
     expect(principal().textContent).toContain("use o Clássico");
     expect(f.rotas()).toEqual(["toxicidade_dia/dias", "toxicidade_dia/dia"]);
     expect(f.agir).not.toHaveBeenCalled();
@@ -279,7 +281,7 @@ describe("Limpeza saiu do menu", () => {
     await screen.findByRole("region", { name: "Reports de 21/11/2026" });
     expect(window.location.hash).toBe("#/toxi/toxicidade");
     expect(screen.getByRole("tab", { name: "Todos 4" })).toBeTruthy();
-    for (const n of ["Limpar", "Analisar"]) expect(botao(n).disabled).toBe(true);
+    expect(botao("Limpar").disabled).toBe(true);
   });
 });
 

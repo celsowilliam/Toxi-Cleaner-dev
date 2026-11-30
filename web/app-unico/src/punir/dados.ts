@@ -19,18 +19,21 @@ const lista = (v: unknown, campos: string[]) => Array.isArray(v) && v.every((x) 
 
 export type PedidoEscrita =
   | { acao: "placar"; admin_id: string; smurfs: number }
+  | { acao: "nuvem"; admin_id: string }
   | { acao: "planilha"; admin_id: string; planilha: string }
   | { acao: "emac"; marca: string; resposta: "sim" | "nao"; invisivel: boolean };
 export type RascunhoEscrita =
   | { acao: "placar"; foto: { atual: number; novo: number } }
+  | { acao: "nuvem"; foto: { smurfs: number; principais: number } }
   | { acao: "planilha"; foto: { planilha: string; total: number; ja_enviado: number | null } }
   | { acao: "emac"; foto: { steam_a: string; steam_b: string; rotulo: string } };
 
-const TIPO_DA_ESCRITA = { placar: "garga.placar", planilha: "garga.planilha", emac: "emac.marcar" } as const;
+const TIPO_DA_ESCRITA = { placar: "garga.placar", nuvem: "garga.placar", planilha: "garga.planilha", emac: "emac.marcar" } as const;
 
 /** A foto tem de ser do que foi pedido: outro número, outra planilha ou outra resposta é erro. */
 function fotoConfere(p: PedidoEscrita, f: Obj): boolean {
   if (p.acao === "placar") return Number.isInteger(f.atual) && f.novo === p.smurfs;
+  if (p.acao === "nuvem") return Number.isInteger(f.smurfs) && Number.isInteger(f.principais);
   if (p.acao === "planilha") return f.planilha === p.planilha && Number.isInteger(f.total) && (f.ja_enviado === null || Number.isInteger(f.ja_enviado));
   return typeof f.steam_a === "string" && typeof f.steam_b === "string" && f.resposta === p.resposta && typeof f.rotulo === "string";
 }
@@ -109,6 +112,8 @@ const MENSAGENS: Record<string, string> = {
   sem_par_do_emac: "Só dá para marcar um par da busca em Pares do EMAC.",
   par_ja_decidido: "Este par já foi decidido.",
   nao_consegui_ler: "Não consegui ler os dados deste PC.",
+  placar_corrigido: "O número de hoje foi corrigido à mão: a nuvem não é consultada.",
+  mesma_steam: "Duas contas do pedido têm a mesma Steam. Pare e confira no site.",
 };
 
 export function mensagemPunir(e: unknown): string {

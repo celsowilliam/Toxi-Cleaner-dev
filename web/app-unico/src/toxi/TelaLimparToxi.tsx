@@ -3,12 +3,15 @@ import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import Resolver from "../reports/Resolver";
+import Analisar from "../reports/Analisar";
+import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
 import { Atualizar, BotoesLimpeza, Erro, Lendo } from "./comum";
 import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
 
 // ToxiCleaner > Limpar Toxi, SÓ LEITURA: o último dia limpo da equipe, o seletor de dia e os cards de UM dia (o que o
 // robô já salvou), como a lista "Reports da sessão" antiga.
-// Nada aqui limpa, analisa ou abre navegador. O report em revisão se resolve aqui mesmo, um de cada vez (Resolver).
+// Abrir a tela não limpa nem abre navegador. "Analisar" lê UM report ao vivo, só no clique (hoje desligado no app). O
+// report em revisão se resolve aqui mesmo, um de cada vez (Resolver).
 
 type Api = ReturnType<typeof toxicidade>;
 
@@ -78,6 +81,10 @@ function DoDiaEscolhido({ api, cliente, data }: { api: Api; cliente: ClienteApi;
 function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
   const [filtro, setFiltro] = useState<Categoria | "todos">("todos");
   const [aberto, setAberto] = useState("");                // id do caso que está sendo resolvido
+  const [analise, setAnalise] = useState<Pendente | null>(null);   // um report por vez
+  // quais seguem pendentes no site (do que está salvo neste PC; não abre navegador). Falhou: sem "Analisar" e com aviso
+  const pendentes = useLeituraDaChave(() => lerPendentes(cliente, d.data), `pendentes|${d.data}`, mensagemVivo);
+  const fechar = () => { setAberto(""); setAnalise(null); };
   const [recolhida, setRecolhida] = useState(false);
   const n = (c: Categoria) => d.porCategoria[c] ?? 0;
   // placar do antigo: "passou" = válidos + revisão manual (o robô não invalidou)
@@ -95,7 +102,7 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
       </div>
       <div className="detalhe-topo">
         <h3 className="hist-titulo">Reports do dia</h3>
-        <button type="button" className="botao" aria-expanded={!recolhida} onClick={() => { setAberto(""); setRecolhida((r) => !r); }}>
+        <button type="button" className="botao" aria-expanded={!recolhida} onClick={() => { fechar(); setRecolhida((r) => !r); }}>
           {recolhida ? "Mostrar a lista" : "Recolher a lista"}
         </button>
       </div>
@@ -103,22 +110,33 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
       <div className="abas filtros" role="tablist" aria-label="Mostrar somente">
         {filtros.map(([c, t, q]) => (
           <button key={c} type="button" role="tab" aria-selected={c === filtro} className={c === filtro ? "aba atual" : "aba"}
-                  onClick={() => { setAberto(""); setFiltro(c); }}>{t} {q}</button>
+                  onClick={() => { fechar(); setFiltro(c); }}>{t} {q}</button>
         ))}
       </div>
       {d.semNumero > 0 && <Erro texto={`${d.semNumero === 1 ? "1 report ficou" : `${d.semNumero} reports ficaram`} fora da lista (as contagens incluem): não li o número. Confira no Clássico.`} />}
+      {pendentes.erro && <Erro texto={`Sem "Analisar": não sei quais reports seguem pendentes. ${pendentes.erro}`} />}
       {mostrar.length === 0 ? (filtro === "todos" ? d.total : n(filtro)) === 0 && <p className="texto-3">Nenhum report nesta categoria.</p> : (
         <ul className="cards-report">
-          {mostrar.map((r) => (
-            <Fragment key={r.numero}>
-              <Cartao r={r} aberto={!!r.caso && r.caso === aberto} aoResolver={() => setAberto((a) => (a === r.caso ? "" : r.caso!))} />
-              {r.caso && r.caso === aberto && (
-                <li className="card-resolver">
-                  <Resolver key={r.caso} cliente={cliente} pedido={{ caso: r.caso, numero: r.numero }} aoFechar={() => setAberto("")} />
-                </li>
-              )}
-            </Fragment>
-          ))}
+          {mostrar.map((r) => {
+            const p = pendentes.dados?.find((x) => x.numero === r.numero);
+            return (
+              <Fragment key={r.numero}>
+                <Cartao r={r} aberto={!!r.caso && r.caso === aberto} analisando={!!p && analise?.caso === p.caso}
+                        aoResolver={() => { setAnalise(null); setAberto((a) => (a === r.caso ? "" : r.caso!)); }}
+                        aoAnalisar={p && (() => { setAberto(""); setAnalise((a) => (a?.caso === p.caso ? null : p)); })} />
+                {r.caso && r.caso === aberto && (
+                  <li className="card-resolver">
+                    <Resolver key={r.caso} cliente={cliente} pedido={{ caso: r.caso, numero: r.numero }} aoFechar={() => setAberto("")} />
+                  </li>
+                )}
+                {p && analise?.caso === p.caso && (
+                  <li className="card-resolver">
+                    <Analisar key={p.caso} cliente={cliente} pendente={p} aoFechar={() => setAnalise(null)} />
+                  </li>
+                )}
+              </Fragment>
+            );
+          })}
         </ul>
       )}
       </>}
@@ -126,7 +144,9 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
   );
 }
 
-function Cartao({ r, aberto, aoResolver }: { r: Report; aberto: boolean; aoResolver: () => void }) {
+function Cartao({ r, aberto, analisando, aoResolver, aoAnalisar }: {
+  r: Report; aberto: boolean; analisando: boolean; aoResolver: () => void; aoAnalisar?: () => void;
+}) {
   return (
     <li className={`card-report cat-${r.categoria}`}>
       <span className="ponto" aria-hidden="true" />
@@ -135,6 +155,11 @@ function Cartao({ r, aberto, aoResolver }: { r: Report; aberto: boolean; aoResol
         {r.motivo && <p className="texto-2 pequeno texto-cru">{r.motivo}</p>}
       </div>
       {r.hora && <span className="texto-3 pequeno mono">{r.hora}</span>}
+      {aoAnalisar && (
+        <button type="button" className="botao" aria-label={`Analisar o report ${r.numero}`} aria-expanded={analisando} onClick={aoAnalisar}>
+          Analisar
+        </button>
+      )}
       {r.em_revisao && (
         <button type="button" className="botao" aria-label={`Resolver o report ${r.numero}`} aria-expanded={aberto} onClick={aoResolver}>
           Resolver

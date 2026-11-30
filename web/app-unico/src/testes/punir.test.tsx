@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
@@ -26,15 +26,19 @@ const simulado = (p: P, extra: P = {}) => ({
   textos: { obs_principal: "nota" }, avisos: [], validade_s: 1800, ...extra,
 });
 
+const salvo = (invisivel: boolean) => ({ invisivel, admin_id: "123", planilha: "Alfa", planilhas: ["Alfa"],
+  equipe: { conectada: false, gcid: "", nome: "" } });
+
 function falso(rotas: Rotas = {}) {
-  const r: Rotas = { "punir/catalogo": () => catalogo, "punir/rascunho": (p) => simulado(p), ...rotas };
+  const r: Rotas = { "punir/catalogo": () => catalogo, "punir/rascunho": (p) => simulado(p),
+    "config_garga/ler": () => salvo(false), ...rotas };
   const chamadas: [string, P][] = [];
   const agir = vi.fn(async () => { throw new Error("nada de ação"); });
   const cliente: ClienteApi = {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, params: P = {}) => {
       const nome = rota.replace("/api/", "");
-      chamadas.push([nome, params]);
+      if (nome !== "config_garga/ler") chamadas.push([nome, params]);      // o modo fantasma salvo é lido à parte
       if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
       return r[nome](params);
     }) as ClienteApi["ler"],
@@ -95,6 +99,33 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     fireEvent.click(botao);
     expect(f.agir).not.toHaveBeenCalled();
     expect(f.chamadas.map(([n]) => n)).toEqual(["punir/catalogo", "punir/rascunho"]);
+  });
+
+  const escondido = () => screen.getByRole("checkbox", { name: "Navegador escondido" }) as HTMLInputElement;
+
+  it("o navegador escondido começa no modo fantasma salvo; quando ele chega, a simulação anterior sai", async () => {
+    let soltar!: (v: unknown) => void;
+    const f = await abrir({ "config_garga/ler": () => new Promise((r) => { soltar = r; }) });
+    smurfPreenchido();
+    await enviar(f);
+    await screen.findByRole("region", { name: "O que vai acontecer" });
+    soltar(salvo(true));
+    await waitFor(() => expect(escondido().checked).toBe(true));
+    expect(simulacao()).toBeNull();
+    expect((await enviar(f)).invisivel).toBe(true);
+  });
+
+  it("o que o staff marcou vale mais que o salvo que chega depois", async () => {
+    let soltar!: (v: unknown) => void;
+    await abrir({ "config_garga/ler": () => new Promise((r) => { soltar = r; }) });
+    fireEvent.click(escondido()); fireEvent.click(escondido());
+    await act(async () => { soltar(salvo(true)); });
+    expect(escondido().checked).toBe(false);
+  });
+
+  it("sem ler o modo fantasma, a tela diz", async () => {
+    await abrir({ "config_garga/ler": erro(503, "nao_consegui_ler") });
+    expect(await screen.findByText("Não li o modo fantasma salvo.")).toBeTruthy();
   });
 
   it("sem punir a principal: nem nível nem inativa vão; mudar de opção apaga o que estava digitado", async () => {
@@ -232,6 +263,21 @@ describe("Punir a partir do par do Smurf", () => {
         .toEqual([{ acao: "emac", marca: "marca-1", resposta, invisivel: false }]);
       expect(f.agir).not.toHaveBeenCalled();
     });
+
+  it("no par, o modo fantasma salvo vai na simulação e na marcação do EMAC", async () => {
+    const f = falso({ ...par, "config_garga/ler": () => salvo(true), "punir/rascunho_escrita": (p) => ({ caso: CASO, tipo: "emac.marcar",
+      decisao: "aplicar", letras: ["A"], foto: { steam_a: S[0], steam_b: S[1], resposta: p.resposta, rotulo: "Não" } }) });
+    com(f.cliente, <TelaComparar intervaloMs={5} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Punir" }));
+    await waitFor(() => expect((screen.getByRole("checkbox", { name: "Navegador escondido" }) as HTMLInputElement).checked).toBe(true));
+    escolherRadio(/^Sem punir a principal/);
+    mudar("Conta principal", "A");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Smurf B" }));
+    expect((await enviar(f)).invisivel).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Não punir (marcar Não)" }));
+    await screen.findByRole("region", { name: "O que vai mudar" });
+    expect(f.chamadas.filter(([n]) => n === "punir/rascunho_escrita")[0][1].invisivel).toBe(true);
+  });
 
   it("par que não é da busca do EMAC: diz por quê, sem simulação", async () => {
     const f = falso({ ...par, "punir/rascunho_escrita": erro(409, "sem_par_do_emac") });

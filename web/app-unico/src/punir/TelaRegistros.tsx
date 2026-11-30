@@ -1,15 +1,16 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import Copiar from "../Copiar";
 import { useEscrita, VistaEscrita } from "./Escrita";
+import { configGarga, mensagemConfig } from "../config/garga";
 import { AbrirPerfil } from "../replay/Abrir";
 import { useLeituraDaChave } from "../reports/dados";
 import { mensagemRegistros, registros, type Linha, type Registros } from "./registros";
 
-// Punir > Registros (F1, F7), como no Garga: o placar do dia, a sessão e os links, dos arquivos deste PC. Corrigir
-// número e Enviar só mostram o que mudaria (gravar está desligado) e atualizar com a nuvem também.
+// Punir > Registros (F1, F7), como no Garga: o placar do dia, a sessão e os links, dos arquivos deste PC. Atualizar com
+// a nuvem, Corrigir número e Enviar só mostram o que mudaria (gravar está desligado). A planilha escolhida fica salva.
 
 export default function TelaRegistros() {
   const cliente = useCliente();
@@ -104,6 +105,17 @@ function Placar({ cliente, r }: { cliente: ClienteApi; r: Registros }) {
   const { estado, descartar, simular } = useEscrita(cliente);
   const [numero, setNumero] = useState("");
   const [planilha, setPlanilha] = useState(r.planilha);
+  const [salvando, setSalvando] = useState(false);
+  const [erroPlanilha, setErroPlanilha] = useState("");
+  const salva = useRef(r.planilha);
+  // a escolha vale neste PC, como no antigo; se não gravar, a lista volta para a que está salva
+  const escolher = (nome: string) => {
+    descartar(); setErroPlanilha(""); setPlanilha(nome); setSalvando(true);
+    configGarga(cliente).salvar({ planilha: nome }).then(
+      () => { salva.current = nome; },
+      (e) => { setPlanilha(salva.current); setErroPlanilha(mensagemConfig(e)); })
+      .finally(() => setSalvando(false));
+  };
   const admin = /^[1-9]\d{0,11}$/.test(r.admin_id) ? r.admin_id : "";
   const valor = /^\d{1,6}$/.test(numero.trim()) && Number(numero.trim()) <= 100000 ? Number(numero.trim()) : null;
   return (
@@ -115,21 +127,23 @@ function Placar({ cliente, r }: { cliente: ClienteApi; r: Registros }) {
         </>
       ) : <p className="aviso-fonte" role="status">Sem ID de admin salvo neste PC: não há placar para mostrar.</p>}
       <div className="caso-decidir">
-        <button type="button" className="botao" disabled>Atualizar com a nuvem</button>
+        <button type="button" className="botao" disabled={!admin || !!estado.lendo}
+                onClick={() => simular({ acao: "nuvem", admin_id: admin })}>Atualizar com a nuvem</button>
         <label>Número certo de smurfs
           <input className="campo mono" inputMode="numeric" maxLength={6} value={numero} onChange={(e) => { descartar(); setNumero(e.target.value); }} />
         </label>
         <button type="button" className="botao" disabled={!admin || valor === null || !!estado.lendo}
                 onClick={() => simular({ acao: "placar", admin_id: admin, smurfs: valor! })}>Corrigir número</button>
         <label>Planilha
-          <select className="campo" value={planilha} onChange={(e) => { descartar(); setPlanilha(e.target.value); }}>
+          <select className="campo" value={planilha} disabled={salvando} onChange={(e) => escolher(e.target.value)}>
             {r.planilhas.map((p) => <option key={p}>{p}</option>)}
           </select>
         </label>
-        <button type="button" className="botao" disabled={!admin || !!estado.lendo}
+        <button type="button" className="botao" disabled={!admin || !!estado.lendo || salvando}
                 onClick={() => simular({ acao: "planilha", admin_id: admin, planilha })}>Enviar</button>
       </div>
-      <p className="texto-2 pequeno">Corrigir e Enviar só mostram o que mudaria; atualizar com a nuvem ainda está desligado.</p>
+      {erroPlanilha && <p className="faixa-erro" role="alert">{erroPlanilha}</p>}
+      <p className="texto-2 pequeno">Atualizar, Corrigir e Enviar só mostram o que mudaria: gravar ainda está desligado.</p>
       <VistaEscrita estado={estado} />
     </>
   );

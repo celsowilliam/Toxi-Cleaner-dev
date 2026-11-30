@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ClienteApi } from "../api";
 import { useLeituraDaChave } from "../reports/dados";
 import { mensagemPunir, punir, type Catalogo } from "./dados";
 import { BotaoSimular, Simulacao, useSimulacao } from "./Simulacao";
 import { useEscrita, VistaEscrita } from "./Escrita";
+import { SEM_FANTASMA, useFantasma } from "../config/garga";
 
 // Punir a partir do par aberto no Smurf (F6, D2), como o Painel: principal e smurfs por LETRA. Nenhum Steam vai no
 // pedido: só a marca do par que o app leu. "Não punir" é marcar "Não" no EMAC (só simulação).
@@ -19,15 +20,26 @@ export default function PunirPar({ cliente, marca, letras }: { cliente: ClienteA
   const cat = useLeituraDaChave(() => api.catalogo(), "catalogo", mensagemPunir);
   if (cat.carregando) return <p className="texto-3">Lendo as opções...</p>;
   if (cat.erro || !cat.dados) return <p className="faixa-erro" role="alert">{cat.erro ?? "Não consegui ler as opções."}</p>;
+  return <Par cliente={cliente} api={api} cat={cat.dados} marca={marca} letras={letras} />;
+}
+
+function Par({ cliente, api, cat, marca, letras }: {
+  cliente: ClienteApi; api: ReturnType<typeof punir>; cat: Catalogo; marca: string; letras: string[];
+}) {
+  const fantasma = useFantasma(cliente);
   return (
     <>
-      <Decidir api={api} cat={cat.dados} marca={marca} letras={letras} />
-      <Marcar cliente={cliente} marca={marca} />
+      <label className="marcar"><input type="checkbox" checked={fantasma.invisivel} onChange={(e) => fantasma.mudar(e.target.checked)} />Navegador escondido</label>
+      {fantasma.erro && <span className="texto-3 pequeno">{SEM_FANTASMA}</span>}
+      <Decidir api={api} cat={cat} marca={marca} letras={letras} invisivel={fantasma.invisivel} />
+      <Marcar cliente={cliente} marca={marca} invisivel={fantasma.invisivel} />
     </>
   );
 }
 
-function Decidir({ api, cat, marca, letras }: { api: ReturnType<typeof punir>; cat: Catalogo; marca: string; letras: string[] }) {
+function Decidir({ api, cat, marca, letras, invisivel }: {
+  api: ReturnType<typeof punir>; cat: Catalogo; marca: string; letras: string[]; invisivel: boolean;
+}) {
   const [opcao, setOpcao] = useState("");                  // nada vem escolhido: quem decide é o staff
   const [principal, setPrincipal] = useState("");
   const [smurfs, setSmurfs] = useState<string[]>([]);
@@ -35,6 +47,7 @@ function Decidir({ api, cat, marca, letras }: { api: ReturnType<typeof punir>; c
   const [inativa, setInativa] = useState(false);
   const [admin, setAdmin] = useState(cat.admin_id);
   const { estado, descartar, simular } = useSimulacao(api);
+  useEffect(() => { descartar(); }, [invisivel]);   // eslint-disable-line react-hooks/exhaustive-deps
   const falta = !opcao ? "Escolha o que fazer." : !principal ? "Escolha a conta principal."
     : !smurfs.length ? "Marque pelo menos uma smurf." : !/^\d{1,12}$/.test(admin.trim()) ? "Falta o seu ID de admin." : "";
   const enviar = () => {
@@ -44,6 +57,7 @@ function Decidir({ api, cat, marca, letras }: { api: ReturnType<typeof punir>; c
       smurfs: letras.filter((l) => smurfs.includes(l)),
       ...(opcao === "punir" ? { nivel, principal_inativa: inativa } : {}),
       ...(opcao === "observacao" ? { so_observacao: true } : {}),
+      ...(invisivel ? { invisivel: true } : {}),
     });
   };
   return (
@@ -92,9 +106,10 @@ function Decidir({ api, cat, marca, letras }: { api: ReturnType<typeof punir>; c
 }
 
 /** Marcar o par no EMAC (Sim/Não): o app confere se é um par da busca e diz o que marcaria. */
-function Marcar({ cliente, marca }: { cliente: ClienteApi; marca: string }) {
-  const { estado, simular } = useEscrita(cliente);
-  const pedir = (resposta: "sim" | "nao") => simular({ acao: "emac", marca, resposta, invisivel: false });
+function Marcar({ cliente, marca, invisivel }: { cliente: ClienteApi; marca: string; invisivel: boolean }) {
+  const { estado, descartar, simular } = useEscrita(cliente);
+  useEffect(() => { descartar(); }, [invisivel]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const pedir = (resposta: "sim" | "nao") => simular({ acao: "emac", marca, resposta, invisivel });
   return (
     <div className="punir-campos" role="group" aria-label="Marcar no EMAC">
       <div className="caso-decidir">

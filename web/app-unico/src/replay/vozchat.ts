@@ -70,6 +70,15 @@ export function vozChat(cliente: ClienteApi) {
       exigir(prova(r) && typeof r.texto === "string" && typeof r.faltando === "number");
       return r as unknown as Prova & { texto: string; faltando: number };
     },
+    provaJunta: async (corpo: Obj) => {
+      const r = await escrever("prova_partida", corpo);
+      exigir(prova(r) && typeof r.texto === "string" && typeof r.faltando === "number");
+      return r as unknown as Prova & { texto: string; faltando: number };
+    },
+    momentos: async (partida: string, ref: string, tempos: number[]) => {
+      const r = await escrever("prova_momentos", { partida, momentos: tempos.map((t) => ({ t, refs: [ref] })) });
+      exigir(typeof r.salvos === "number" && r.salvos > 0);
+    },
     abrirProva: (tipo: "partida" | "avulsa" | "chat", ref: string, titulo: string) => escrever("voz_abrir_prova", { tipo, ref, titulo }),
     chat: async (partida: string): Promise<Chat> => {
       const r = await pedir("chat_partida", { partida });
