@@ -22,7 +22,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 log = logging.getLogger("app_unico.contrato")
 
 NOME_VALIDO = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
-SECOES_COM_ESCRITA_LOCAL = frozenset({"replay"})      # lista fechada: seção nova aqui passa pelo Cyber
+SECOES_COM_ESCRITA_LOCAL = frozenset({"replay", "config_toxi"})   # lista fechada: seção nova aqui passa pelo Cyber
 
 
 class ErroDeRota(Exception):
