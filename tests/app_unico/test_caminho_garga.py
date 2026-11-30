@@ -1,0 +1,224 @@
+"""`garga.punir` e `smurf.punir` pelo app: rascunho, fluxo de dois passos, registro, Guarda e o motor DE VERDADE com
+navegador falso. IDs falsos; nada na GC, no EMAC ou no Drive."""
+import contextlib
+import time
+from types import SimpleNamespace
+
+import playwright.sync_api
+import pytest
+
+from app_unico import caminho_garga as cg
+from app_unico import caminho_novo
+from app_unico.acoes_fluxo import TEXTO_CONFIRMACAO, Fluxo
+from app_unico.contrato import ErroDeRota
+from app_unico.secoes.punir import api as secao
+from app_unico.secoes.punir import rascunho
+from app_unico.tokens import Tokens
+from modulos.garga import core
+from toxigarga_core.acoes import classico, donos
+from toxigarga_core.acoes.registro import RegistroAcoes
+from tests.garga.test_porta_8c import GRAVAM, Site
+
+S, P = "100002", "100001"
+BAN, CARTAO, OBS = "form#formBanir button[type='submit']", "button.addPunishment", "button.addOBS"
+
+
+@pytest.fixture
+def mundo(monkeypatch, tmp_path):
+    rascunho.limpar()
+    site = Site()
+    salvos = []
+    vivas = {}
+    for nome, valor in (("update_local_score", lambda *a: (0, 0)), ("_enviar_drive", lambda c: "https://drive/print"),
+                        ("preparar_e_capturar_modal", lambda *a, **k: None), ("PRINTS_DIR", str(tmp_path)),
+                        ("_tentar_reservar_navegador", lambda f: True), ("_liberar_navegador", lambda: None),
+                        ("_fechar", lambda c: None), ("load_history", lambda: list(salvos)),
+                        ("save_history", lambda d: salvos.__setitem__(slice(None), d))):
+        monkeypatch.setattr(core, nome, valor)
+    monkeypatch.setattr("tests.garga.test_porta_8c.GRAVAM", GRAVAM + ("#unBan",))
+    monkeypatch.setattr(core.GargaEnforcer, "_historico_nuvem", lambda *a, **k: None)
+    monkeypatch.setattr(core.GargaEnforcer, "_abrir", lambda self, p, **k: site)
+    monkeypatch.setattr(core.GargaEnforcer, "_pagina", lambda self: site)
+    monkeypatch.setattr(playwright.sync_api, "sync_playwright", lambda: contextlib.nullcontext())
+
+    def ler(entradas):
+        return {e: {"id": e, "nick": "n" + e, "banido": False, **vivas.get(e, {})} for e in entradas}
+
+    monkeypatch.setattr(cg, "_ler_contas", ler)
+    monkeypatch.setattr(cg, "_conferir", lambda ids: ler(ids))
+    # o que a ligação (depois do Cyber) vai mudar em `donos.py`
+    monkeypatch.setattr(donos, "PODE_SER_DO_APP", donos.PODE_SER_DO_APP | {rascunho.GARGA, rascunho.SMURF})
+    registro = RegistroAcoes()
+    for tipo in (rascunho.GARGA, rascunho.SMURF):
+        registro.definir_dono(tipo, donos.NOVO)
+    yield SimpleNamespace(site=site, salvos=salvos, vivas=vivas, registro=registro)
+    rascunho.limpar()
+
+
+def smurf(modalidade="smurf", **k):
+    extra = {"nivel": "2"} if modalidade == "smurf" else {}
+    return rascunho.criar({"modalidade": modalidade, "admin_id": "42", "principal": P, "smurfs": S, **extra, **k})
+
+
+def corpo(r, **troca):
+    return {"tipo": r.tipo, "caso": r.caso, "decisao": "aplicar", "letras": sorted(r.contas), **troca}
+
+
+def novo_fluxo():
+    tokens = Tokens()
+    return Fluxo(tokens, cg.CAMINHOS, RegistroAcoes), tokens
+
+
+def executar(r, entre=lambda: None):
+    fluxo, tokens = novo_fluxo()
+    saida = fluxo.preparar(corpo(r))
+    ident = tokens.validar(saida["token"], "acao", consumir=True)[1]["pedido"]
+    entre()
+    return fluxo.confirmar({**corpo(r), "confirmacao": TEXTO_CONFIRMACAO}, ident)
+
+
+def recusa(codigo, funcao):
+    with pytest.raises(ErroDeRota) as e:
+        funcao()
+    assert e.value.codigo == codigo
+    return e.value.status
+
+
+def estado(r, modalidade):
+    """Estado, no registro, da ação inteira (todas as contas do rascunho numa reserva só)."""
+    return RegistroAcoes().estado_de(r.tipo, None, sorted(r.contas.values()),
+                                     chave_alternativa=classico.chave_manual(modalidade))
+
+
+# ------------------------------------------------------------------ desligado sem a chave do PC
+@pytest.mark.parametrize("tipo", [rascunho.GARGA, rascunho.SMURF])
+def test_sem_o_dono_do_pc_responde_501(mundo, tipo):
+    mundo.registro.definir_dono(tipo, donos.CLASSICO)
+    r = smurf() if tipo == rascunho.SMURF else rascunho.criar(
+        {"modalidade": "compartilhamento", "admin_id": "42", "contas": f"{P} {S}", "nivel": "2"})
+    assert recusa("acao_real_desligada", lambda: novo_fluxo()[0].preparar(corpo(r))) == 501
+    assert mundo.site.gravou == []
+
+
+# ------------------------------------------------------------------ caminho feliz
+@pytest.mark.parametrize("modalidade,cliques", [("smurf", [BAN, CARTAO]), ("smurf_sem_punicao", [BAN, OBS])])
+def test_smurf_grava_so_o_previsto_e_registra(mundo, modalidade, cliques):
+    r = smurf(modalidade)
+    assert executar(r) == {"executada": True, "estado": "feito"}
+    assert [g[0] for g in mundo.site.gravou] == cliques
+    assert [x["id"] for x in mundo.salvos] == [S, P]
+    foto = secao.rota_andamento({})
+    assert foto["estado"] == "feito" and [a["estado"] for a in foto["alvos"]] == ["concluido", "concluido"]
+    assert estado(r, modalidade) == "feito"
+
+
+def test_o_resumo_mostra_nick_id_e_acao_lidos_ao_vivo(mundo):
+    r = smurf()
+    saida = novo_fluxo()[0].preparar(corpo(r))
+    assert saida["resumo"]["modalidade"] == "smurf"
+    assert [(x["letra"], x["id"], x["nick"], x["papel"]) for x in saida["resumo"]["linhas"]] == [
+        ("A", S, "n" + S, "smurf"), ("B", P, "n" + P, "principal")]
+
+
+def test_alerta_manual_nao_pede_report(mundo):
+    r = rascunho.criar({"modalidade": "alerta", "admin_id": "42", "alerta": "padrao", "assunto": "", "texto": "",
+                        "contas": P})
+    assert executar(r)["executada"] is True
+    assert len(mundo.site.gravou) == 2
+    assert secao.rota_andamento({})["alvos"][0]["print"] == "https://drive/print"
+
+
+# ------------------------------------------------------------------ recusas antes de qualquer clique
+@pytest.mark.parametrize("troca,codigo", [
+    ({S: {"banido": True}}, "smurf_ja_banida"), ({S: {"id": ""}}, "conta_nao_lida"), ({S: {"id": P}}, "conta_repetida"),
+])
+def test_conta_ruim_na_leitura_viva_nao_gera_token(mundo, troca, codigo):
+    mundo.vivas.update(troca)
+    r = smurf()
+    recusa(codigo, lambda: novo_fluxo()[0].preparar(corpo(r)))
+    assert mundo.site.gravou == []
+
+
+@pytest.mark.parametrize("troca,codigo", [
+    ({"letras": ["A"]}, "letras_invalidas"), ({"letras": ["A", "B", "C"]}, "letras_invalidas"),
+    ({"tipo": rascunho.GARGA}, "tipo_diferente"), ({"caso": "c_" + "x" * 24}, "rascunho_vencido"),
+    ({"letras": ["A", "Z"]}, "letras_invalidas"), ({"decisao": "ban"}, "decisao_invalida"),
+])
+def test_pedido_diferente_do_rascunho_e_recusado(mundo, troca, codigo):
+    r = smurf()
+    recusa(codigo, lambda: novo_fluxo()[0].preparar(corpo(r, **troca)))
+
+
+@pytest.mark.parametrize("mudanca", [{S: {"banido": True}}, {S: {"nick": "outro"}}, {P: {"id": "999"}}])
+def test_conta_que_muda_entre_preparar_e_confirmar_nao_executa(mundo, mudanca):
+    r = smurf()
+    with pytest.raises(ErroDeRota) as e:
+        executar(r, entre=lambda: mundo.vivas.update(mudanca))
+    assert e.value.status == 409 and mundo.site.gravou == []
+
+
+def test_conferencia_na_hora_pega_ban_que_a_ficha_nao_viu(mundo, monkeypatch):
+    monkeypatch.setattr(cg, "_conferir", lambda ids: {i: {"id": i, "banido": i == S} for i in ids})
+    assert recusa("alvo_nao_conferido", lambda: executar(smurf())) == 409
+    assert mundo.site.gravou == []
+
+
+# ------------------------------------------------------------------ falhas e repetição
+def test_falha_antes_do_primeiro_clique_e_nada_aplicado_e_pode_repetir(mundo, monkeypatch):
+    monkeypatch.setattr(core, "_tentar_reservar_navegador", lambda f: False)
+    r = smurf()
+    assert recusa("nada_aplicado", lambda: executar(r)) == 409
+    assert estado(r, "smurf") == "falhou"
+    monkeypatch.setattr(core, "_tentar_reservar_navegador", lambda f: True)
+    assert executar(smurf())["executada"] is True
+
+
+def test_falha_depois_de_um_clique_fica_incerta_nao_toca_a_principal_e_barra_repetir(mundo):
+    mundo.site.falha_clique = True
+    mundo.site.falha_ensaio = False
+    r = smurf()
+    assert recusa("resultado_incerto", lambda: executar(r)) == 502
+    assert [g[0] for g in mundo.site.gravou] == [BAN]
+    mundo.site.falha_clique = False
+    saida = executar(smurf())
+    assert saida["executada"] is False and saida["estado"] == "incerto"
+    assert [g[0] for g in mundo.site.gravou] == [BAN]
+
+
+def test_a_mesma_punicao_no_mesmo_dia_nao_repete(mundo):
+    assert executar(smurf())["executada"] is True
+    saida = executar(smurf())
+    assert saida["executada"] is False and saida["estado"] == "feito" and len(mundo.site.gravou) == 2
+
+
+def test_no_dia_seguinte_a_chave_e_outra():
+    hoje = time.mktime((2026, 11, 30, 23, 59, 0, 0, 0, -1))
+    assert classico.chave_manual("smurf", hoje) == "garga-smurf-20261130"
+    assert classico.chave_manual("smurf", hoje + 120) == "garga-smurf-20261201"
+
+
+# ------------------------------------------------------------------ Clássico e app no mesmo tipo
+def test_com_o_dono_no_app_o_classico_e_recusado(mundo):
+    trava = classico.Trava("", [S], tipo=rascunho.SMURF, chave=classico.chave_manual("smurf"))
+    with pytest.raises(classico.Recusado):
+        trava.reservar()
+
+
+def test_o_que_o_classico_fez_hoje_o_app_nao_repete(mundo):
+    mundo.registro.definir_dono(rascunho.SMURF, donos.CLASSICO)
+    trava = classico.Trava("", [S], tipo=rascunho.SMURF, chave=classico.chave_manual("smurf")).reservar()
+    trava.feita(S)
+    mundo.registro.definir_dono(rascunho.SMURF, donos.NOVO)
+    saida = executar(smurf())
+    assert saida["executada"] is False and mundo.site.gravou == []
+
+
+def test_o_fluxo_do_toxi_continua_exigindo_numero_de_report():
+    assert caminho_novo.CAMINHO.chave is None and caminho_novo.CAMINHO.letras_validas == "ABCDEF"
+
+
+@pytest.mark.parametrize("tipo", [rascunho.GARGA, rascunho.SMURF])
+def test_o_app_nao_liga_estes_tipos_ainda(tipo):
+    RegistroAcoes().definir_dono(tipo, donos.NOVO)
+    assert tipo not in donos.PODE_SER_DO_APP
+    assert set(caminho_novo.montar_fluxo(Tokens()).caminhos) == {"toxi.punir"}

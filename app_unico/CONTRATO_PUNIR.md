@@ -71,6 +71,7 @@ Enquanto o `confirmar` não responde, a tela consulta:
  "alvos": [{"letra": "A", "estado": "concluido", "detalhe": "Feito"}]}
 ```
 
+No Alerta, cada conta enviada ganha `"print": "<link>"` (o resumo "Alertas enviados").
 `estado`: `parado`, `executando`, `feito`, `erro`. Por letra: `pendente`, `executando`, `concluido`, `ignorado`,
 `falhou`, `interrompido`.
 

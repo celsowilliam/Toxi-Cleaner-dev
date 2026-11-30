@@ -1646,18 +1646,23 @@ class PortaParou(Exception):
     """A porta de gravação recusou ou falhou: o motor para, sem mais cliques e sem repetir."""
 
 
-MODOS_COM_PORTA = (MODO_TOXICIDADE, MODO_ALERTA, MODO_RESULTADO)     # ver PORTA_8C.md
+# as contas de um Smurf (ou de uma inversão) são uma ação só: pela porta, o primeiro passo que não conclui encerra o plano
+MODOS_LIGADOS = (MODO_SMURF, MODO_SMURF_SEM_PUNICAO, MODO_INVERSAO)
+MODOS_COM_PORTA = (MODO_TOXICIDADE, MODO_ALERTA, MODO_RESULTADO, MODO_COMPARTILHAMENTO, *MODOS_LIGADOS)   # PORTA_8C.md
 
 
 class GargaEnforcer(threading.Thread):
     def __init__(self, modo, main_id, smurfs_ids, obs_principal, obs_smurfs, admin_id,
                  nivel_punicao, main_inativa, fila_eventos, evento_login, invisivel,
                  nivel_por_alvo=None, toxicidade=None, prova="", punir_principal=True, contexto=None,
-                 resultado_final=None, porta=None, report_url=""):
-        if porta is not None and modo not in MODOS_COM_PORTA:     # os outros modos têm cliques que não passam por ela
+                 resultado_final=None, porta=None, report_url="", sem_report=False, ao_terminar=None):
+        if porta is not None and modo not in MODOS_COM_PORTA:     # modo desconhecido: nenhum clique sem a porta
             raise ValueError(f"O modo «{modo}» não grava pela porta")
         super().__init__(daemon=True)
         self.porta = porta
+        self.ao_terminar = ao_terminar       # chamado uma vez quando `run` acaba, de qualquer jeito (trava do registro)
+        self._concluidos = set()
+        self.sem_report = sem_report is True      # punição manual do app: pela porta, mas sem report para conferir
         configurar_logs()
         # Passo extra no fim do plano, na mesma abertura do navegador: {report_id, url, resultado, comentario}
         self.resultado_final = dict(resultado_final) if resultado_final else None
@@ -1694,10 +1699,18 @@ class GargaEnforcer(threading.Thread):
 
     # --- ciclo principal ---
 
+    def _avisar_fim(self):
+        if self.ao_terminar is not None:
+            try:
+                self.ao_terminar(self)
+            except Exception:
+                log.exception("Falha ao fechar o registro desta punição")
+
     def run(self):
         from playwright.sync_api import sync_playwright
 
         if not _tentar_reservar_navegador(self.fila):
+            self._avisar_fim()
             return
         try:
             tem_steam = bool(self._ids_steam())
@@ -1730,8 +1743,14 @@ class GargaEnforcer(threading.Thread):
                 self.fila.put(("erro", str(e)))
         finally:
             _liberar_navegador()
+            self._avisar_fim()
+
+    def concluidos_exibidos(self):
+        return {self._exibir.get(a, a) for a in self._concluidos}
 
     def _alvo(self, id_, estado, detalhe=""):
+        if estado == "concluido":
+            self._concluidos.add(id_)
         self.fila.put(("alvo", self._exibir.get(id_, id_), estado, detalhe))
 
     def _ids_steam(self):
@@ -1797,11 +1816,14 @@ class GargaEnforcer(threading.Thread):
                 log.warning("Resultado do report %s NÃO gravado: %d passo(s) falharam antes", alvo, self._falhas)
                 self._alvo(alvo, "ignorado", "não gravado: houve falha antes")
                 continue
-            self._com_sessao(
+            estado = self._com_sessao(
                 p,
                 lambda a=alvo, c=acoes, i=info, n=atual, t=total: self._executar_alvo(a, c, i, n, t),
                 alvo,
             )
+            if self.porta is not None and self.modo in MODOS_LIGADOS and estado != "concluido":
+                log.warning("Plano encerrado: um passo não concluiu e as contas desta ação são ligadas")
+                return
 
     def _com_sessao(self, p, passo, alvo):
         """Executa o passo para um alvo; se a sessão expirar, faz novo login e tenta de novo.
@@ -1818,7 +1840,7 @@ class GargaEnforcer(threading.Thread):
                     self._falhas += 1
                     log.warning("Passo falhou em %s: %s", alvo, detalhe)
                 self._alvo(alvo, estado, detalhe)
-                return
+                return estado
             except SessaoExpirada as e:
                 self._ctx = self._relogin(p, self._ctx, e.args[0] if e.args else GC_BASE)
 
@@ -1960,9 +1982,16 @@ class GargaEnforcer(threading.Thread):
         self.fila.put(("progresso_ban", f"Aplicando em {alvo}...", atual, total))
         pagina = self._pagina()
         feitas = self._feitas.setdefault((alvo, info["registro"]), set())   # o ID de um jogador pode ser igual ao de um report
+        desbanir_junto = False
         try:
             for i, acao in enumerate(acoes):
                 if i in feitas:     # passo refeito após o relogin: o que já foi feito não se repete
+                    continue
+                if acao["tipo"] == "desbanir" and self.porta is not None:
+                    # a porta aceita uma passagem por conta: o desbanir vai dentro da passagem do cartão que vem a seguir
+                    if [a["tipo"] for a in acoes[i + 1:]] != ["punicao"]:
+                        raise PortaParou("Gravação parada (jogador): desbanir sem o cartão em seguida. Nada foi clicado.")
+                    desbanir_junto = True
                     continue
                 if acao["tipo"] == "desbanir":
                     resultado = self._desbanir(pagina, alvo)
@@ -1974,6 +2003,8 @@ class GargaEnforcer(threading.Thread):
                     resultado = self._salvar_resultado(pagina, alvo, acao)
                 elif acao["tipo"] == "observacao":
                     resultado = self._lancar_observacao(pagina, alvo, acao)
+                elif desbanir_junto:
+                    resultado = self._desbanir_e_punir(pagina, alvo, acao)
                 else:
                     resultado = self._aplicar_punicao(pagina, alvo, acao)
                 if resultado:
@@ -2091,12 +2122,13 @@ class GargaEnforcer(threading.Thread):
     # --- trava "report já resolvido" (entre PCs) ---
 
     def _ligada_a_report(self):
-        """Toxicidade, Alerta (inclui o do denunciante) e Resultado vindos de um report. O Garga manual não tem report."""
+        """Toxicidade, Alerta (inclui o do denunciante) e Resultado vindos de um report. O Garga manual não tem report.
+        Pela porta vale como ligada a report, salvo `sem_report` e NENHUM sinal de report na configuração."""
         if self.modo == MODO_RESULTADO:
             return True
         if self.modo not in (MODO_TOXICIDADE, MODO_ALERTA):
             return False
-        return bool(self.porta is not None or self.resultado_final or self.report_url
+        return bool((self.porta is not None and not self.sem_report) or self.resultado_final or self.report_url
                     or "report_id" in self.contexto or self.contexto.get("origem") == "analise")
 
     def _dados_do_report(self):
@@ -2162,10 +2194,15 @@ class GargaEnforcer(threading.Thread):
             self._alvo(alvo, "ignorado", mensagem)
         raise ReportNaoPendente(mensagem) from causa
 
+    def tocados_exibidos(self):
+        """Contas (como a tela as conhece) em que algum clique que grava já foi tentado."""
+        return {self._exibir.get(a, a) for a in self._tocados}
+
     def _desbanir(self, pagina, alvo):
         self._ir_para(pagina, f"{GC_BASE}/player/{alvo}")
         btn = pagina.locator("#unBan").first
         btn.wait_for(state="attached", timeout=4000)
+        self._tocados.add(alvo)
         _clicar(btn)
         # O desbanimento recarrega a página: espera o botão sumir (ou o prazo antigo de 2 s) para a próxima navegação não
         # esbarrar nesse recarregamento (ERR_ABORTED) e a punição seguinte não ficar sem a tabela.
@@ -2412,12 +2449,22 @@ class GargaEnforcer(threading.Thread):
         _clicar(pagina.locator(SELETOR_OBS_TAB).first)
         pagina.wait_for_timeout(1500)
         _preencher(pagina, SELETOR_OBS_TEXTO, acao["texto"])
-        _clicar(pagina.locator(SELETOR_OBS_ENVIAR).first)
-        pagina.wait_for_timeout(2000)
-        # Só conta como feita se a observação aparecer na lista
-        if acao["texto"][:40] not in pagina.locator(SELETOR_OBS_LISTA).inner_text():
-            raise RuntimeError("A observação não apareceu na lista de observações")
-        _parar(pagina)
+        enviar = pagina.locator(SELETOR_OBS_ENVIAR).first
+
+        def gravar(clique):
+            clique(enviar)
+            pagina.wait_for_timeout(2000)
+            # Só conta como feita se a observação aparecer na lista
+            if acao["texto"][:40] not in pagina.locator(SELETOR_OBS_LISTA).inner_text():
+                raise RuntimeError("A observação não apareceu na lista de observações")
+            _parar(pagina)
+
+        self._tocados.add(alvo)
+        if self.porta is None:
+            gravar(_clicar)
+            return None
+        self._pela_porta(alvo, lambda: _id_do_perfil_aberto(pagina), lambda: gravar(_clicar_gravando),
+                         lambda: self._ir_para(pagina, f"{GC_BASE}/admins/membros/view/{alvo}"))
         return None
 
     def _abrir_punicoes_do_membro(self, pagina, alvo):
@@ -2438,8 +2485,36 @@ class GargaEnforcer(threading.Thread):
                 log.warning("Aba de punições de %s não abriu (tentativa %d/3): %s. Recarregando.", alvo, tentativa, e)
                 pagina.wait_for_timeout(1500)
 
-    def _aplicar_punicao(self, pagina, alvo, acao):
-        self._abrir_punicoes_do_membro(pagina, alvo)
+    def _desbanir_e_punir(self, pagina, alvo, acao):
+        """Inversão pela porta: desbanir e dar o cartão são os dois cliques da MESMA passagem. A página é relida antes de
+        cada um; falha entre os dois deixa a ação incerta."""
+        self._ir_para(pagina, f"{GC_BASE}/player/{alvo}")
+        desbanir = pagina.locator("#unBan").first
+        desbanir.wait_for(state="attached", timeout=4000)
+        self._tocados.add(alvo)
+
+        def clicar():
+            _clicar_gravando(desbanir)
+            try:
+                pagina.wait_for_selector("#unBan", state="detached", timeout=6000)
+                pagina.wait_for_timeout(800)
+            except Exception:
+                pagina.wait_for_timeout(2000)
+            _parar(pagina)
+            self._abrir_punicoes_do_membro(pagina, alvo)
+            self._preencher_punicao(pagina, acao)
+            enviar = _preparar_submit(pagina)
+            if _id_do_perfil_aberto(pagina) != str(alvo):
+                raise RuntimeError("A página aberta não é a do jogador: cartão não aplicado")
+            _clicar_gravando(enviar)
+            pagina.wait_for_timeout(2000)
+            _parar(pagina)
+
+        self._pela_porta(alvo, lambda: _id_do_perfil_aberto(pagina), clicar,
+                         lambda: self._ir_para(pagina, f"{GC_BASE}/admins/membros/view/{alvo}"))
+        return None
+
+    def _preencher_punicao(self, pagina, acao):
         _preencher(pagina, "select#reasonId", acao["reason"])
         _preencher(pagina, "input#reputationDrop", acao["reputacao"])
         _preencher(pagina, "select#punishmentLevel", acao["nivel"])
@@ -2447,6 +2522,10 @@ class GargaEnforcer(threading.Thread):
             _preencher(pagina, "input#matchId", acao["partida"])
         _preencher(pagina, "input#note", acao["nota"])
         _preencher(pagina, "input#reporters", acao["reporters"])
+
+    def _aplicar_punicao(self, pagina, alvo, acao):
+        self._abrir_punicoes_do_membro(pagina, alvo)
+        self._preencher_punicao(pagina, acao)
         if self.porta is None:
             self._exigir_report_pendente(alvo, pagina)
             self._tocados.add(alvo)

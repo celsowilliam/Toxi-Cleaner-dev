@@ -148,6 +148,9 @@ def test_servidor_e_secoes_nao_importam_executor_real():
                 # montar_fluxo). Ligar só depois da revisão do Cyber, que tira esta exceção junto com a ligação.
                 if caminho.endswith(os.path.join("app_unico", "caminho_novo.py")):
                     proibido = False
+                # D1/D2: o adaptador de garga/smurf, que NINGUÉM importa até o Cyber aprovar (teste mais abaixo)
+                if caminho.endswith(os.path.join("app_unico", "caminho_garga.py")):
+                    proibido = False
                 # o formulário de punição usa só listas e validadores (o teste abaixo trava o que ele pode tocar)
                 if os.path.join("secoes", "punir") in caminho and not any(p in m for p in sempre[2:]):
                     proibido &= m.rsplit(".", 1)[-1] not in ("core", "punicao")
@@ -1007,7 +1010,11 @@ def test_so_o_main_importa_o_caminho_real():
                for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
                if n.endswith(".py") and n != "caminho_novo.py"
                and any("caminho_novo" in m for m in _importados(os.path.join(base, n)))]
-    assert achados == ["app_unico/__main__.py"]
+    assert sorted(achados) == ["app_unico/__main__.py", "app_unico/caminho_garga.py"]
+    quem_liga = [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
+                 if n.endswith(".py") and any(m.split(".")[-1] == "caminho_garga"
+                                              for m in _importados(os.path.join(base, n)))]
+    assert quem_liga == []                       # garga.punir e smurf.punir seguem sem caminho no app
     codigo = "import sys, app_unico.__main__ as m; m.montar(8779); assert 'app_unico.caminho_novo' not in sys.modules"
     assert subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, timeout=120).returncode == 0
 

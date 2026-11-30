@@ -74,6 +74,14 @@ def marcar_alvo(letra: str, estado: str, detalhe: str = "") -> None:
                 alvo.update(estado=estado, detalhe=detalhe)
 
 
+def anotar_print(letra: str, link: str) -> None:
+    """Alerta enviado: o link do print daquela conta (a tela mostra o resumo "Alertas enviados")."""
+    with _trava:
+        for alvo in _andamento["alvos"]:
+            if alvo["letra"] == letra:
+                alvo["print"] = str(link)
+
+
 def avisar(mensagem: str) -> None:
     with _trava:
         _andamento["mensagem"] = mensagem

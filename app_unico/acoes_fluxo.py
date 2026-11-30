@@ -38,7 +38,6 @@ JA_PUNIDO_S = 30 * 60     # contas de uma execução aceita: nada novo para elas
 LEITURA_MAX_S = 5 * 60    # confirmar só com a ficha lida há até isto
 _CAMPOS = ("tipo", "caso", "decisao", "letras")
 _CASO = re.compile(r"^c_[A-Za-z0-9_-]{16,64}$")      # opaco: um número de report ou um Steam não passa
-_LETRA = re.compile(r"^[A-F]$")
 _NUMERO = re.compile(r"[0-9]+")
 CONTA_REPORT = "0"                                  # a gravação do Resultado do report disputa esta "conta" no registro
 LIMITE_DADO = 2000
@@ -77,7 +76,10 @@ class Caminho:
     `ler_conta(pedido, letra)`: o ID que a PÁGINA DO JOGADOR mostra agora (sem ele, a letra é conferida por `ler_alvo`).
     `campos`: textos extras que a tela manda em `dados` (entram no resumo e no hash).
     `letra_extra`: conta que não é uma letra do caso e que `montar` pode acrescentar (ex.: "R", o denunciante). É
-    provada, reservada e gravada como as letras; nunca existe numa decisão que só grava o Resultado."""
+    provada, reservada e gravada como as letras; nunca existe numa decisão que só grava o Resultado.
+    `letras_validas`: as letras que a tela pode mandar.
+    `chave(pedido)`: ação SEM report. O pedido vem com `report` vazio e o registro usa esta chave alternativa
+    ([a-z0-9_-]{1,40}) no lugar do número; ela precisa mudar com o tempo, senão a conta fica barrada para sempre."""
     decisoes: Tuple[str, ...]
     espaco: str
     montar: Callable[[str, str, Tuple[str, ...]], Pedido]
@@ -90,6 +92,8 @@ class Caminho:
     campos: Tuple[str, ...] = ()
     letra_extra: str = ""
     montar_com_dados: bool = False     # `montar` recebe `dados=` (a tela manda campos que mudam a montagem, ex.: o denunciante)
+    letras_validas: str = "ABCDEF"
+    chave: Optional[Callable[[Pedido], str]] = None
 
 
 class AlvoMudou(RuntimeError):
@@ -194,6 +198,8 @@ class Fluxo:
         self.caminhos = dict(caminhos or {})
         if any(set(c.decisoes + c.decisoes_report) & set(NAO_AGEM) for c in self.caminhos.values()):
             raise ValueError("caminho com decisão que não age")
+        if any(c.chave is not None and (c.grava_report or c.decisoes_report) for c in self.caminhos.values()):
+            raise ValueError("caminho sem report não grava Resultado")
         self._resolver = resolver_incertos
         self._registro, self._agora = registro, agora
         self._pendentes: Dict[str, dict] = {}
@@ -219,7 +225,8 @@ class Fluxo:
         if not isinstance(caso, str) or not _CASO.match(caso):
             raise ErroDeRota(400, "caso_invalido")
         caminho = self.caminhos[tipo]
-        if (not isinstance(letras, list) or not letras or not all(isinstance(x, str) and _LETRA.match(x) for x in letras)
+        if (not isinstance(letras, list) or not letras
+                or not all(isinstance(x, str) and len(x) == 1 and x in caminho.letras_validas for x in letras)
                 or len(set(letras)) != len(letras)):
             raise ErroDeRota(400, "letras_invalidas")
 
@@ -247,8 +254,11 @@ class Fluxo:
                 p = caminho.montar(e["caso"], e["decisao"], e["letras"])
             if not isinstance(p, Pedido) or not isinstance(p.resumo, dict):
                 raise ValueError
-            # M2: ação sem número de report (chave alternativa) não existe aqui até haver validade decidida
-            if not isinstance(p.report, str) or not _NUMERO.fullmatch(p.report):
+            # M2: sem número de report só o caminho que declara uma chave alternativa, e então o número vem VAZIO
+            if caminho.chave is not None:
+                if p.report != "":
+                    raise ErroDeRota(409, "sem_report")
+            elif not isinstance(p.report, str) or not _NUMERO.fullmatch(p.report):
                 raise ErroDeRota(409, "sem_report")
             contas = dict(p.contas)
             so_report = isinstance(e["decisao"], str) and e["decisao"] in caminho.decisoes_report
@@ -347,9 +357,10 @@ class Fluxo:
         grava_report = caminho.grava_report or (isinstance(decisao, str) and decisao in caminho.decisoes_report)
         reservar = tuple(contas.values()) + ((CONTA_REPORT,) if grava_report else ())
         try:
+            alternativa = None if caminho.chave is None else caminho.chave(_copia(p))
             executou, reserva, _ = self._registro().executar_uma_vez(
-                e["tipo"], p.report, reservar, agir, espaco=caminho.espaco,
-                letras={v: k for k, v in contas.items()})
+                e["tipo"], p.report if alternativa is None else None, reservar, agir, chave_alternativa=alternativa,
+                espaco=caminho.espaco, letras={v: k for k, v in contas.items()})
         except NadaAplicado:
             raise ErroDeRota(409, "nada_aplicado") from None
         except Exception as erro:

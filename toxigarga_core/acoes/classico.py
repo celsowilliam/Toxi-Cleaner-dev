@@ -13,6 +13,7 @@ Log: só o tipo do erro. Nunca report, ID de jogador ou nick aqui.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Callable, Dict, Iterable
 
 from . import donos
@@ -30,6 +31,13 @@ class Recusado(RuntimeError):
     """Nada pode ser feito. A mensagem é a que o staff lê."""
 
 
+def chave_manual(modalidade: str, quando: float = None) -> str:
+    """Punição sem report (Garga e Painel de Smurf): a chave do registro é a modalidade e o DIA. A mesma conta não repete a
+    mesma modalidade no mesmo dia no app novo; o Clássico pode repetir o que ele mesmo fez, como hoje."""
+    dia = time.strftime("%Y%m%d", time.localtime(quando))
+    return f"garga-{modalidade}-{dia}"
+
+
 MENSAGENS = {
     "dono": "Esta ação agora é feita no app novo. Nada foi aplicado.",
     "registro": "Não consegui ler o registro de ações deste PC. Por segurança, nada foi aplicado.",
@@ -42,8 +50,9 @@ MENSAGENS = {
 
 class Trava:
     def __init__(self, report, contas: Iterable, tipo: str = TIPO_TOXI,
-                 registro: Callable[[], RegistroAcoes] = RegistroAcoes):
+                 registro: Callable[[], RegistroAcoes] = RegistroAcoes, chave: str = None, espaco: str = ESPACO):
         self.report, self.tipo = str(report or "").strip(), tipo
+        self.chave, self.espaco = chave, espaco          # `chave`: ação sem report (ver `chave_manual`)
         self.contas = list(dict.fromkeys(str(c).strip() for c in contas))
         self._criar = registro
         self._registro = None
@@ -56,7 +65,8 @@ class Trava:
             if donos.quem_aplica(self.tipo) != donos.CLASSICO or self._registro.dono(self.tipo) != donos.CLASSICO:
                 raise Recusado(MENSAGENS["dono"])
             for conta in self.contas:
-                r = self._registro.reservar(self.tipo, self.report, [conta], espaco=ESPACO, origem="classico")
+                r = self._registro.reservar(self.tipo, None if self.chave else self.report, [conta],
+                                            chave_alternativa=self.chave, espaco=self.espaco, origem="classico")
                 if not r.ok:
                     raise Recusado(MENSAGENS.get(r.estado, MENSAGENS["registro"]))
                 self._abertas[conta] = r

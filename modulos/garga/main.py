@@ -12,7 +12,10 @@ from datetime import datetime
 
 import flet as ft
 
+from toxigarga_core.acoes import classico
+
 from .core import (
+    eh_id_steam,
     GC_BASE,
     MODO_COMPARTILHAMENTO,
     MODO_INVERSAO,
@@ -80,6 +83,9 @@ TXT_BTN_BANIR = {
     MODO_TOXICIDADE: "APLICAR PUNIÇÃO",
     MODO_ALERTA: "ENVIAR ALERTAS",
 }
+# a modalidade de cada modo na chave do registro: os mesmos nomes do app novo (`secoes/punir/rascunho.MODALIDADES`)
+CHAVES_DO_REGISTRO = {MODO_SMURF: "smurf", MODO_SMURF_SEM_PUNICAO: "smurf_sem_punicao", MODO_INVERSAO: "inversao",
+                      MODO_COMPARTILHAMENTO: "compartilhamento", MODO_TOXICIDADE: "toxicidade", MODO_ALERTA: "alerta"}
 PLANILHAS = ["Celso", "Caue", "Bob", "Gui", "Johansson", "Kauê", "Guh"]
 
 OPCOES_NIVEL_TOX = [ft.dropdown.Option(key=NIVEL_BAN, text="Ban permanente")] + [
@@ -120,6 +126,18 @@ def separar_tokens(texto):
 
 def so_digitos(texto):
     return re.sub(r"\D", "", texto or "")
+
+
+def fechar_registro(trava, motor):
+    """Fim do robô, na thread dele (vale mesmo com a janela fechada): conta concluída = feita; clicada sem concluir =
+    incerta; nunca clicada = liberada."""
+    try:
+        tocadas, concluidas = motor.tocados_exibidos(), motor.concluidos_exibidos()
+    except Exception:
+        tocadas, concluidas = set(trava.contas), set()          # sem saber o que foi clicado: tudo vira incerto
+    for conta in concluidas:
+        trava.feita(conta)
+    trava.encerrar(tocadas)
 
 
 class RevelarObs:
@@ -1484,33 +1502,64 @@ class GargaApp:
         )
         self.page.open(dlg)
 
-    def _iniciar_enforcement(self, cfg):
-        self._modo_execucao = cfg["modo"]
-        self.prefs.update(admin_id=cfg["admin_id"], planilha=self.cb_planilha.value)
-        save_local_prefs(self.prefs)
-
-        alvos = cfg["smurfs_ids"]
-        if cfg["modo"] == MODO_INVERSAO:
-            ordem = [cfg["main_id"], *alvos]
-        elif cfg["modo"] in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO):
-            ordem = [*alvos, cfg["main_id"]] if cfg["main_id"] else alvos
-        else:
-            ordem = alvos
-        self.status_alvos = {a: ("pendente", "") for a in ordem}
-        self._renderizar_execucao()
-
-        self.btn_banir.text = "A EXECUTAR..."
-        self.btn_banir.disabled = True
-        self.barra_ban.value = 0
+    def _reservar_no_registro(self, cfg):
+        """Trava compartilhada com o app novo: antes do navegador, as contas desta punição vão para o `registro.db` deste
+        PC. Devolve a trava ou None (recusa: nada é aberto)."""
+        modo = cfg["modo"]
+        tipo = "smurf.punir" if modo in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO, MODO_INVERSAO) else "garga.punir"
+        contas = [c for c in [cfg.get("main_id"), *cfg["smurfs_ids"]] if c]
+        try:
+            return classico.Trava(
+                "", contas, tipo=tipo, chave=classico.chave_manual(CHAVES_DO_REGISTRO[modo]),
+                # Steam64 só vira ID da GC dentro do robô: outro "espaço", e o app novo recusa na dúvida
+                espaco="steam" if any(eh_id_steam(c) for c in contas) else classico.ESPACO).reservar()
+        except classico.Recusado as e:
+            mensagem = str(e)
+        except Exception as e:
+            log.warning("registro de ações falhou (%s)", type(e).__name__)
+            mensagem = classico.MENSAGENS["registro"]
+        if getattr(self, "_ponte_painel", None) is not None:
+            self._ponte_painel.registrar_recusa(mensagem)
+        self.lbl_status_ban.value = mensagem
+        self._toast(mensagem, "error")
         self.page.update()
+        return None
 
-        self._alertas_feitos = []
-        self._enforcer = GargaEnforcer(
-            **cfg,
-            fila_eventos=self.fila,
-            evento_login=self.evento_login,
-        )
-        self._enforcer.start()
+    def _iniciar_enforcement(self, cfg):
+        trava = self._reservar_no_registro(cfg)
+        if trava is None:
+            return
+        try:
+            self._modo_execucao = cfg["modo"]
+            self.prefs.update(admin_id=cfg["admin_id"], planilha=self.cb_planilha.value)
+            save_local_prefs(self.prefs)
+
+            alvos = cfg["smurfs_ids"]
+            if cfg["modo"] == MODO_INVERSAO:
+                ordem = [cfg["main_id"], *alvos]
+            elif cfg["modo"] in (MODO_SMURF, MODO_SMURF_SEM_PUNICAO):
+                ordem = [*alvos, cfg["main_id"]] if cfg["main_id"] else alvos
+            else:
+                ordem = alvos
+            self.status_alvos = {a: ("pendente", "") for a in ordem}
+            self._renderizar_execucao()
+
+            self.btn_banir.text = "A EXECUTAR..."
+            self.btn_banir.disabled = True
+            self.barra_ban.value = 0
+            self.page.update()
+
+            self._alertas_feitos = []
+            self._enforcer = GargaEnforcer(
+                **cfg,
+                fila_eventos=self.fila,
+                evento_login=self.evento_login,
+                ao_terminar=lambda motor: fechar_registro(trava, motor),
+            )
+            self._enforcer.start()
+        except BaseException:
+            trava.encerrar(())     # o robô não começou: nada foi clicado, as contas não ficam presas como incertas
+            raise
 
     def _renderizar_execucao(self):
         self.painel_execucao.controls.clear()

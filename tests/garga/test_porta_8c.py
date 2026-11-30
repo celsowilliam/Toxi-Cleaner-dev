@@ -399,8 +399,7 @@ def test_id_do_perfil_aberto(url, esperado):
     assert core._id_do_perfil_aberto(site) == esperado
 
 
-@pytest.mark.parametrize("modo", [core.MODO_SMURF, core.MODO_SMURF_SEM_PUNICAO, core.MODO_INVERSAO,
-                                  core.MODO_COMPARTILHAMENTO])
+@pytest.mark.parametrize("modo", ["Modo novo", "", None])
 def test_modo_sem_porta_recusa_a_porta(modo):
     with pytest.raises(ValueError):
         _motor(modo, object())
@@ -421,14 +420,16 @@ def test_estatico_todo_clique_do_motor_esta_classificado():
                                                            "check", "keyboard", "mouse"):
                 achados.append((metodo.name, "." + n.attr))
     assert sorted(achados) == sorted([
-        ("_desbanir", "_clicar"),                                   # grava; modo recusado com porta
+        ("_desbanir", "_clicar"),                                   # grava; só sem porta
+        ("_desbanir_e_punir", "_clicar_gravando"), ("_desbanir_e_punir", "_clicar_gravando"),   # só dentro da porta
         ("_aplicar_ban", "_clicar"),                                # abre o formulário
         ("_aplicar_ban", "_clicar"), ("_aplicar_ban", "_clicar_gravando"),                  # sem / com porta
         ("_enviar_mensagem", "_clicar"),                            # envelope (abre)
         ("_enviar_mensagem", "_clicar"), ("_enviar_mensagem", "_clicar_gravando"),          # sem / com porta
         ("_registrar_print", "_clicar"),                            # aba de observações (abre)
         ("_registrar_print", "_clicar"), ("_registrar_print", "_clicar_gravando"),          # sem / com porta
-        ("_lancar_observacao", "_clicar"), ("_lancar_observacao", "_clicar"),     # modo recusado com porta
+        ("_lancar_observacao", "_clicar"),                          # aba de observações (abre)
+        ("_lancar_observacao", "_clicar"), ("_lancar_observacao", "_clicar_gravando"),      # sem / com porta
         ("_salvar_resultado", "_clicar"), ("_salvar_resultado", "_clicar_gravando"),        # sem / com porta
         ("_aplicar_punicao", "_submeter_punicao"), ("_aplicar_punicao", "_clicar_gravando"),
     ])
