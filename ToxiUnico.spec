@@ -18,6 +18,7 @@ datas = [
     ("versao.json", "."),
     ("app/assets", "app/assets"),
     ("app_unico/estatico", "app_unico/estatico"),
+    ("app/assets/logo/app_icone_gc.ico", "app/assets/logo"),
     ("app_unico/placeholder", "app_unico/placeholder"),
     ("modulos/garga/painel_smurf/estatico", "modulos/garga/painel_smurf/estatico"),
 ]

@@ -41,6 +41,8 @@ RAIZ_PACOTE = os.path.dirname(os.path.abspath(__file__))
 PASTA_ESTATICO = os.path.join(RAIZ_PACOTE, "estatico")        # build do front (web/app-unico)
 PASTA_PLACEHOLDER = os.path.join(RAIZ_PACOTE, "placeholder")   # usada só se não houver build
 RAIZ_REPOSITORIO = os.path.dirname(RAIZ_PACOTE)
+ICONE = os.path.join(RAIZ_REPOSITORIO, "app", "assets", "logo", "app_icone_gc.ico")     # janela e barra de tarefas
+ID_NA_BARRA = "ToxiBot.AppNovo"          # sem isso o Windows agrupa a janela no ícone do Python
 
 
 class PastaInvalida(RuntimeError):

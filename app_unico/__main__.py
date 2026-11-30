@@ -55,6 +55,20 @@ def apontar_dados_do_classico(pasta_do_exe: str) -> str:
     return "ok"
 
 
+PASTA_DO_CLASSICO = os.path.join(config.RAIZ_REPOSITORIO, "..", "ToxiBot")      # rodando pelo código, neste PC
+
+
+def apontar_dados_do_codigo() -> str:
+    """Rodando pelo código, os reports, o "já punido", as preferências e o perfil do navegador são os do ToxiBot ao lado,
+    não os da pasta do app (que não tem histórico). Sem essa pasta, ficam na própria."""
+    from modulos.toxi import caminhos
+    pasta = os.path.realpath(PASTA_DO_CLASSICO)
+    if not os.path.isfile(os.path.join(pasta, "config.json")):
+        return "nao_se_aplica"
+    caminhos.definir_raiz_dados(pasta)
+    return "ok"
+
+
 def pode_agir(dados_classico: str) -> bool:
     """No .exe, só com a pasta do Clássico certa: sem ela o "já punido" e as fichas seriam outros arquivos (R1)."""
     return config.ACOES_REAIS_LIGADAS and dados_classico in ("ok", "nao_se_aplica")
@@ -173,6 +187,8 @@ def main(argv=None) -> int:
     dados_classico = "nao_se_aplica"
     if getattr(sys, "frozen", False):                      # antes de carregar qualquer seção
         dados_classico = apontar_dados_do_classico(os.path.dirname(sys.executable))
+    else:
+        dados_classico = apontar_dados_do_codigo()
     if args.toxi_punir:
         return trocar_dono(args.toxi_punir, os.path.join(config.pasta_dados(), "logs"), dados_classico)
     if args.chave:

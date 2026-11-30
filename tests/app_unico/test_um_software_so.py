@@ -136,3 +136,28 @@ def test_nenhuma_tela_manda_abrir_pelo_atalho():
                 if "pelo atalho" in f.read():
                     achados.append(nome)
     assert achados == []
+
+
+def test_pelo_codigo_os_dados_sao_os_do_toxibot_ao_lado(monkeypatch, tmp_path):
+    from app_unico import __main__ as principal
+    from modulos.toxi import caminhos
+    monkeypatch.setattr(caminhos, "_pasta_fixa", None)
+    monkeypatch.setattr(principal, "PASTA_DO_CLASSICO", str(tmp_path))
+    assert principal.apontar_dados_do_codigo() == "nao_se_aplica" and caminhos.raiz_dados() == caminhos.RAIZ_PROJETO
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    assert principal.apontar_dados_do_codigo() == "ok"
+    assert os.path.samefile(caminhos.raiz_dados(), tmp_path) and principal.pode_agir("ok")
+
+
+def test_a_janela_usa_o_icone_do_app(monkeypatch, tmp_path):
+    import sys
+
+    from app_unico import casca, config
+    usado = {}
+    falso = SimpleNamespace(create_window=lambda *a, **k: None, start=lambda **k: usado.update(k))
+    monkeypatch.setitem(sys.modules, "webview", falso)
+    monkeypatch.setattr(config, "pasta_dados", lambda: str(tmp_path))
+    monkeypatch.setattr(casca, "identificar_na_barra", lambda: usado.update(barra=True))
+    casca.Casca().abrir("http://x")
+    assert usado["icon"] == config.ICONE and os.path.isfile(config.ICONE) and usado["barra"] is True
+

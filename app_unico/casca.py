@@ -8,6 +8,15 @@ from typing import Callable, Optional
 from . import config
 
 
+def identificar_na_barra() -> None:
+    """Nome próprio na barra de tarefas, para o ícone ser o do app e não o do Python."""
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(config.ID_NA_BARRA)
+    except (AttributeError, OSError):
+        pass                                             # fora do Windows
+
+
 class Casca:
     def __init__(self, titulo: str = config.TITULO_JANELA):
         self.titulo = titulo
@@ -17,12 +26,14 @@ class Casca:
         """Abre a janela e BLOQUEIA até ela fechar. O armazenamento da página (localStorage) fica em %LOCALAPPDATA%."""
         import webview                                   # pywebview
 
+        identificar_na_barra()
         pasta = os.path.join(config.pasta_dados(), "webview")
         os.makedirs(pasta, exist_ok=True)
         self._janela = webview.create_window(self.titulo, url, width=1360, height=860, min_size=(960, 600))
         if ao_fechar is not None:
             self._janela.events.closed += ao_fechar
-        webview.start(private_mode=False, storage_path=pasta)
+        icone = config.ICONE if os.path.isfile(config.ICONE) else None
+        webview.start(private_mode=False, storage_path=pasta, icon=icone)
 
     def recarregar(self, url: str) -> None:
         """Chamada pela 2ª abertura (instância única): chave nova, mesma janela."""

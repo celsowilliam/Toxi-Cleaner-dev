@@ -170,3 +170,10 @@ def _sem_replay_de_verdade_nem_patch_no_processo(monkeypatch):
     monkeypatch.setattr(replay_servidor, "iniciar", lambda: None)
     monkeypatch.setattr(sem_console, "aplicar", lambda: False)
 
+
+@pytest.fixture(autouse=True)
+def _sem_os_dados_reais_do_classico(monkeypatch, tmp_path):
+    """Chamar o `main` num teste não aponta os dados para o ToxiBot de verdade."""
+    from app_unico import __main__ as principal
+    monkeypatch.setattr(principal, "PASTA_DO_CLASSICO", str(tmp_path / "sem_toxibot"))
+
