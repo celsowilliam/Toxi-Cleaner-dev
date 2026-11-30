@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import re
 import sys
 import threading
 
@@ -99,6 +100,29 @@ GARGA_CLASSICO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os
                               "ToxiBot", "modulos", "garga", "main.py")
 
 
+# a chamada que prova a trava DAQUELE tipo no fonte do programa antigo (caminho a partir da pasta ToxiBot)
+TRAVAS_DAS_ESCRITAS = {
+    "garga.placar": ("modulos/garga/main.py", "escritas_classico.placar("),
+    "garga.planilha": ("modulos/garga/main.py", "escritas_classico.planilha("),
+    "emac.marcar": ("modulos/garga/painel_smurf/servidor.py", "escritas_classico.emac("),
+}
+
+
+def _escrita_antiga_tem_trava(tipo: str) -> bool:
+    raiz = os.path.dirname(os.path.dirname(os.path.dirname(GARGA_CLASSICO)))
+    arquivo, chamada = TRAVAS_DAS_ESCRITAS[tipo]
+    try:
+        with open(os.path.join(raiz, "toxigarga_core", "acoes", "escritas_classico.py"), encoding="utf-8-sig") as f:
+            modulo = f.read()
+        with open(os.path.join(raiz, *arquivo.split("/")), encoding="utf-8-sig") as f:
+            fonte = f.read()
+    except (OSError, UnicodeError):
+        return False
+    # a chamada numa linha de código (comentada não vale) e o tipo no módulo da trava
+    return (f'"{tipo}"' in modulo
+            and re.search(r"^[^#\n]*" + re.escape(chamada), fonte, re.MULTILINE) is not None)
+
+
 def programa_antigo_tem_trava(tipo: str) -> bool:
     """O programa antigo deste tipo consulta o registro NESTE PC? Sem prova, não (Cyber, 30/11)."""
     if tipo == "toxi.punir":
@@ -117,7 +141,10 @@ def programa_antigo_tem_trava(tipo: str) -> bool:
             return motor.estado().get("trava") == 1        # Replay fechado ou antigo: não
         except Exception:
             return False
-    return False                                           # placar, planilha e EMAC: nenhum caminho antigo consulta
+    if tipo in TRAVAS_DAS_ESCRITAS:
+        # no .exe não dá para conferir qual Garga está instalado
+        return not getattr(sys, "frozen", False) and _escrita_antiga_tem_trava(tipo)
+    return False
 
 
 def chave(tipo: str, para: str, dados_classico: str = "nao_se_aplica") -> int:

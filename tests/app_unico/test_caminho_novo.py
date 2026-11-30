@@ -718,3 +718,44 @@ def test_chave_nao_vira_para_o_app_com_as_acoes_desligadas(antigos_com_trava, mo
     monkeypatch.setattr(principal.config, "ACOES_REAIS_LIGADAS", False)
     assert principal.main(["--chave", "garga.punir", "app"]) == 1
     assert RegistroAcoes().dono("garga.punir") == donos.CLASSICO
+
+
+# ------------------------------------------------------------------ marcador por tipo das escritas
+def _antigo(tmp_path, monkeypatch, chamadas, modulo=True, comentada=False):
+    """Um fonte antigo falso com as chamadas pedidas."""
+    raiz = tmp_path / "ToxiBot"
+    (raiz / "modulos" / "garga" / "painel_smurf").mkdir(parents=True)
+    (raiz / "toxigarga_core" / "acoes").mkdir(parents=True)
+    if modulo:
+        (raiz / "toxigarga_core" / "acoes" / "escritas_classico.py").write_text(
+            "".join(f'"{t}"\n' for t in principal.TRAVAS_DAS_ESCRITAS), encoding="utf-8")
+    textos = {}
+    for tipo in principal.TRAVAS_DAS_ESCRITAS:
+        arquivo, chamada = principal.TRAVAS_DAS_ESCRITAS[tipo]
+        textos.setdefault(arquivo, "")
+        if tipo in chamadas:
+            textos[arquivo] += ("    # " if comentada else "    r = ") + chamada + "x)\n"
+    for arquivo, texto in textos.items():
+        (raiz / arquivo).write_text(texto, encoding="utf-8")
+    monkeypatch.setattr(principal, "GARGA_CLASSICO", str(raiz / "modulos" / "garga" / "main.py"))
+
+
+@pytest.mark.parametrize("com", SEM_TRAVA)
+def test_cada_escrita_so_vira_com_a_trava_daquele_tipo(tmp_path, monkeypatch, com):
+    _antigo(tmp_path, monkeypatch, {com})
+    for tipo in SEM_TRAVA:
+        assert principal.main(["--chave", tipo, "app"]) == (0 if tipo == com else 1)
+        assert RegistroAcoes().dono(tipo) == (donos.NOVO if tipo == com else donos.CLASSICO)
+
+
+@pytest.mark.parametrize("opcoes", [{"modulo": False}, {"comentada": True}])
+def test_marcador_sem_o_modulo_ou_comentado_nao_vale(tmp_path, monkeypatch, opcoes):
+    _antigo(tmp_path, monkeypatch, set(SEM_TRAVA), **opcoes)
+    assert [principal.programa_antigo_tem_trava(t) for t in SEM_TRAVA] == [False] * 3
+
+
+def test_no_exe_as_escritas_nao_viram(tmp_path, monkeypatch):
+    _antigo(tmp_path, monkeypatch, set(SEM_TRAVA))
+    assert all(principal.programa_antigo_tem_trava(t) for t in SEM_TRAVA)
+    monkeypatch.setattr(principal.sys, "frozen", True, raising=False)
+    assert not any(principal.programa_antigo_tem_trava(t) for t in SEM_TRAVA)
