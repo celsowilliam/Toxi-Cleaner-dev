@@ -78,7 +78,9 @@ export const SECOES: Secao[] = [
       { id: "fila", titulo: "Fila", apelidos: ["Revisão manual", "Caso aberto", "Veredito", "Decidir"],
         resumo: "A fila de toxicidade e de smurf, sempre em dois passos: resumo e confirmar." },
       { id: "incertas", titulo: "Ações incertas", apelidos: ["Pendências", "Resultado incerto"],
-        resumo: "Ações cujo resultado não foi confirmado e esperam o staff." },
+        resumo: "Ações cujo resultado não foi confirmado e esperam o staff." },
+      { id: "registros", titulo: "Registros", apelidos: ["Placar do dia", "Links punidos"],
+        resumo: "O placar do dia, a sessão e os links do Garga." },
     ],
   },
   {
@@ -108,6 +110,8 @@ export const SECOES: Secao[] = [
     id: "config", titulo: "Configurações", icone: Settings, rodape: true,
     resumo: "Uma página para tudo o que hoje fica espalhado em três telas.",
     subs: [
+      { id: "garga", titulo: "Garga", apelidos: ["Log das punições", "Logs"],
+        resumo: "O log das punições e as preferências do Garga." },
       { id: "logins", titulo: "Logins e navegador", apelidos: ["Login", "EMAC", "Google", "Drive"],
         resumo: "O que já está logado (GC, EMAC, Google, Drive, Metabase, Redash). Quem digita a senha é você." },
       { id: "fantasma", titulo: "Modo fantasma", resumo: "Navegador do robô visível ou escondido." },

@@ -1,0 +1,121 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ErroApi, type ClienteApi } from "../api";
+import { ClienteContexto } from "../contexto";
+import TelaGarga from "../config/TelaGarga";
+import TelaRegistros from "../punir/TelaRegistros";
+
+// Servidor falso no formato de app_unico/CONTRATO_PUNIR.md (registros e log). Só dados inventados.
+type P = Record<string, unknown>;
+type Rotas = Record<string, (p: P) => unknown>;
+
+const linha = (id: string, extra: P = {}) => ({ id, tipo: "Toxicidade", status: "Punida", data: "01/01/2026 10:00:00", nivel: "3 (30 dias)",
+  prova: "https://exemplo.invalid/p", perfil: `https://beta.gamersclub.com.br/player/${id}`, ...extra });
+const dados = (extra: P = {}) => ({
+  admin_id: "123", placar: { smurfs: 3, principais: 1, corrigido: false }, planilhas: ["Alfa", "Beta"], planilha: "Beta", lido_em: "14:05",
+  smurf: { total_links: 40, links: [linha("100001", { tipo: "Smurf", prova: "" })], sessao: [] },
+  toxicidade: { total_links: 1, links: [linha("100002")], sessao: [linha("100002")],
+    resumo: { punidos: 2, banidos: 1, alertas: 4, por_nivel: { "1": 1, "2": 1, "3": 0, "4": 0, "5": 0, ban: 1, sem: 0 } } },
+  ...extra,
+});
+
+function abrir(el: JSX.Element, rotas: Rotas = {}) {
+  const r: Rotas = { "punir/registros": () => dados(), "punir/log": () => ({ texto: "linha um\nlinha dois", existe: true }),
+    "replay/abrir_perfil": () => ({ ok: true }), ...rotas };
+  const chamadas: [string, P][] = [];
+  const agir = vi.fn();
+  const cliente = {
+    abrirSessao: async () => true, temSessao: () => true, sair: () => {},
+    ler: vi.fn(async (rota: string, params: P = {}) => {
+      const nome = rota.replace("/api/", "");
+      chamadas.push([nome, params]);
+      return r[nome](params);
+    }),
+    agir,
+  } as unknown as ClienteApi;
+  const tela = render(<ClienteContexto.Provider value={cliente}>{el}</ClienteContexto.Provider>);
+  return { chamadas, agir, ...tela };
+}
+const aba = (nome: string) => fireEvent.click(screen.getByRole("tab", { name: nome }));
+const botao = (nome: string) => screen.getByRole("button", { name: nome }) as HTMLButtonElement;
+const erro = (status: number, codigo: string) => () => { throw new ErroApi(status, codigo); };
+const escrever = vi.fn(async (_t: string) => {});
+
+beforeEach(() => { localStorage.clear(); escrever.mockClear(); Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: escrever } }); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("Punir > Registros (F1, F7)", () => {
+  it("placar do dia; atualizar, corrigir e enviar ficam desligados e nada é escrito", async () => {
+    const f = abrir(<TelaRegistros />);
+    const placar = await screen.findByRole("region", { name: "Smurf: Placar do dia" });
+    expect([...placar.querySelectorAll(".kpi")].map((k) => k.textContent)).toEqual(["Smurfs banidas3", "Principais punidas1"]);
+    for (const n of ["Atualizar com a nuvem", "Corrigir número", "Enviar"]) { expect(botao(n).disabled).toBe(true); fireEvent.click(botao(n)); }
+    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
+    expect(f.chamadas).toEqual([["punir/registros", {}]]);
+    expect(f.agir).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("links e sessão por grupo; abre o perfil pelo app, copia o resto e não há link na tela", async () => {
+    const f = abrir(<TelaRegistros />);
+    await screen.findByRole("tab", { name: "Placar do dia" });
+    aba("Sessão");
+    expect(screen.getByText("Nada registrado desde que o app abriu.")).toBeTruthy();
+    aba("Links");
+    expect(screen.getByText("Mostrando os 1 mais novos de 40.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Copiar a prova/ })).toBeNull();
+    aba("Toxicidade"); aba("Links");
+    fireEvent.click(botao("Copiar a prova de 100002"));
+    fireEvent.click(botao("Abrir o perfil de 100002"));
+    await waitFor(() => expect(f.chamadas[f.chamadas.length - 1]).toEqual(["replay/abrir_perfil", { jogador: "100002" }]));
+    expect(escrever.mock.calls.map((c) => c[0])).toEqual(["https://exemplo.invalid/p"]);
+    expect(f.container.querySelector("a")).toBeNull();
+  });
+
+  it("resumo de toxicidade só com os níveis que tiveram punição", async () => {
+    abrir(<TelaRegistros />);
+    await screen.findByRole("tab", { name: "Placar do dia" });
+    aba("Toxicidade");
+    const t = screen.getByRole("table", { name: "Por nível" });
+    expect(within(t).getAllByRole("row").slice(1).map((l) => l.textContent)).toEqual(["Cartão 11", "Cartão 21", "Ban1"]);
+  });
+
+  it("sem ID de admin não mostra zero", async () => {
+    abrir(<TelaRegistros />, { "punir/registros": () => dados({ placar: null }) });
+    expect(await screen.findByText(/Sem ID de admin salvo/)).toBeTruthy();
+    expect(document.querySelector(".kpi")).toBeNull();
+  });
+
+  it.each<[string, () => unknown, RegExp]>([
+    ["503", erro(503, "nao_consegui_ler"), /Não consegui ler os registros/],
+    ["sem o placar", () => dados({ placar: {} }), /Erro de leitura/],
+    ["prova que não é link", () => dados({ smurf: { total_links: 1, links: [linha("1", { prova: "javascript:x" })], sessao: [] } }), /Erro de leitura/],
+    ["sem a toxicidade", () => dados({ toxicidade: null }), /Erro de leitura/],
+  ])("%s: erro, nunca zero nem lista vazia", async (_n, resposta, frase) => {
+    abrir(<TelaRegistros />, { "punir/registros": resposta });
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(document.querySelector(".kpi")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+});
+
+describe("Configurações > Garga (F8)", () => {
+  it("mostra e copia o log; o que escreve está desligado", async () => {
+    const f = abrir(<TelaGarga />);
+    expect(await screen.findByText(/linha um/)).toBeTruthy();
+    fireEvent.click(botao("Copiar o log"));
+    expect(escrever.mock.calls[0][0]).toBe("linha um\nlinha dois");
+    for (const n of ["Abrir a pasta dos logs", "Salvar o código"]) expect(botao(n).disabled).toBe(true);
+    expect((screen.getByRole("checkbox", { name: "Modo fantasma ao abrir" }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Código da equipe") as HTMLInputElement).disabled).toBe(true);
+    expect(f.chamadas).toEqual([["punir/log", { linhas: 200 }]]);
+  });
+
+  it.each<[string, () => unknown, RegExp]>([
+    ["sem log", () => ({ texto: "", existe: false }), /Ainda não há log/],
+    ["erro", erro(503, "nao_consegui_ler"), /Não consegui ler os registros/],
+  ])("%s", async (_n, log, frase) => {
+    abrir(<TelaGarga />, { "punir/log": log });
+    expect(await screen.findByText(frase)).toBeTruthy();
+  });
+});

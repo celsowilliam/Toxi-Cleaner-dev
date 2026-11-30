@@ -18,6 +18,8 @@ import TelaScanner from "../ferramentas/TelaScanner";
 import { TelaReplay } from "../historico/Telas";
 import TelaMeuHistorico from "../historico/MeuHistorico";
 import TelaInicio, { ATALHOS } from "../inicio/TelaInicio";
+import TelaGarga from "../config/TelaGarga";
+import TelaRegistros from "../punir/TelaRegistros";
 import TelaLimparToxi from "../toxi/TelaLimparToxi";
 import TelaDevolverRp from "../toxi/TelaDevolverRp";
 import TelaFila from "../punir/TelaFila";
@@ -46,7 +48,7 @@ describe("menu do app único", () => {
     expect(subs("toxi")).toEqual(["Limpar Toxi", "Devolver RP", "Meu histórico"]);
     expect(SECOES[1].subs[2].abas!.map((a) => a.titulo)).toEqual(["Meu trabalho", "Equipe", "Punições do Garga", "Placar", "Limpezas por dia"]);
     expect(subs("smurf")).toEqual(["Comparar contas", "Scanner", "Vozes do Smurf", "Pares do EMAC"]);
-    expect(subs("punir")).toEqual(["Punição", "Fila", "Ações incertas"]);
+    expect(subs("punir")).toEqual(["Punição", "Fila", "Ações incertas", "Registros"]);
     expect(subs("replay")).toEqual(["Semana", "Partida", "Voz", "Chat", "Arquivos antigos", "Demos da semana", "Diagnóstico de voz", "Histórico do Replay"]);
   });
 
@@ -76,7 +78,7 @@ describe("menu do app único", () => {
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
     expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar, TelaScanner,
       TelaIncertas, TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
-      TelaLimparToxi, TelaDevolverRp, TelaFila, TelaPunir, TelaVoz, TelaChat]));
+      TelaLimparToxi, TelaDevolverRp, TelaFila, TelaPunir, TelaVoz, TelaChat, TelaGarga, TelaRegistros]));
     for (const chave of Object.keys(TELAS)) {
       const [s, x] = chave.split("/");
       const sec = SECOES.find((y) => y.id === s)!;
@@ -165,7 +167,7 @@ describe("menu do app único", () => {
   });
 
   it("as telas por construir não têm botão de ação", () => {
-    window.location.hash = "#/config";
+    window.location.hash = "#/config/logins";
     render(<App />);
     const pagina = screen.getByRole("main");
     expect(within(pagina).getByText(/ainda está sendo construída/)).toBeTruthy();
