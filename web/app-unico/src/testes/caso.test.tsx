@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
-import TelaCaso from "../smurf/TelaCaso";
 import TelaComparar from "../smurf/TelaComparar";
 import { problemaEntradas } from "../smurf/dados";
 
@@ -60,10 +59,10 @@ const com = (c: ClienteApi, el: JSX.Element) => render(<ClienteContexto.Provider
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-describe("Smurf > Caso de smurf", () => {
+describe("Smurf > Comparar contas: o caso já aberto no app", () => {
   it("mostra as contas em cima e as 3 faixas lado a lado com força e porquê", async () => {
     const { cliente } = falso();
-    com(cliente, <TelaCaso intervaloMs={5} />);
+    com(cliente, <TelaComparar intervaloMs={5} />);
     const contas = await screen.findByLabelText("Contas do caso");
     expect(within(contas).getByText("Principal")).toBeTruthy();
     expect(within(contas).getByText("Segunda")).toBeTruthy();
@@ -76,34 +75,69 @@ describe("Smurf > Caso de smurf", () => {
 
   it("HWID forte avisa que basta para abrir o caso", async () => {
     const { cliente } = falso();
-    com(cliente, <TelaCaso intervaloMs={5} />);
+    com(cliente, <TelaComparar intervaloMs={5} />);
     expect(await screen.findByText(/HWID forte entre A e B/)).toBeTruthy();
   });
 
   it("mesmo horário em partidas diferentes vira COMPARTILHAMENTO, separado de smurf", async () => {
     const { cliente } = falso();
-    com(cliente, <TelaCaso intervaloMs={5} />);
+    com(cliente, <TelaComparar intervaloMs={5} />);
     expect(await screen.findByText("Compartilhamento de conta, não smurf.")).toBeTruthy();
     expect(within(screen.getByLabelText("Faixa Jogo")).getByText("Compartilhamento")).toBeTruthy();
   });
 
   it("sem HWID forte nem horário sobreposto, nada de destaque", async () => {
     const { cliente } = falso({ "smurf/conta_faixa": () => faixaConta([["A", "B"]]), "smurf/jogo_faixa": () => faixaJogo([["A", "B"]]) });
-    com(cliente, <TelaCaso intervaloMs={5} />);
+    com(cliente, <TelaComparar intervaloMs={5} />);
     await screen.findByText("Jogo A×B");
     expect(screen.queryByText(/HWID forte/)).toBeNull();
     expect(screen.queryByText(/Compartilhamento de conta/)).toBeNull();
   });
 
-  it("sem caso aberto diz de onde abrir", async () => {
-    const { cliente } = falso({ "smurf/par_estado": () => ({ estado: "parado", contas: {} }) });
-    com(cliente, <TelaCaso intervaloMs={5} />);
-    expect(await screen.findByText("Nenhum caso aberto")).toBeTruthy();
+  it("sem caso aberto mostra só o formulário", async () => {
+    const { cliente, chamadas } = falso({ "smurf/par_estado": () => ({ estado: "parado", contas: {} }) });
+    com(cliente, <TelaComparar intervaloMs={5} />);
+    await waitFor(() => expect(chamadas).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByLabelText("Contas do caso")).toBeNull();
+    expect(screen.queryByText(/Último caso aberto/)).toBeNull();
+    expect(screen.getByLabelText("Conta A")).toBeTruthy();
+    expect(chamadas.map(([n]) => n)).toEqual(["smurf/par_estado"]);          // abrir a tela não abre conta nova
+  });
+
+  it("caso ainda sendo lido aparece quando fica pronto, avisando que é o anterior", async () => {
+    let vez = 0;
+    const pronto = { estado: "pronto", id: 7, steams: S.slice(0, 2), contas: { A: conta("Principal", S[0]), B: conta("Segunda", S[1]) } };
+    const { cliente } = falso({ "smurf/par_estado": () => (++vez < 3 ? { estado: "buscando" } : pronto) });
+    com(cliente, <TelaComparar intervaloMs={5} />);
+    expect(within(await screen.findByLabelText("Contas do caso")).getByText("Principal")).toBeTruthy();
+    expect(screen.getByText(/Último caso aberto no app/)).toBeTruthy();
+  });
+
+  it("falha ao ler o caso aberto é dita, sem inventar caso", async () => {
+    const { cliente } = falso({ "smurf/par_estado": () => { throw new ErroApi(500, "x"); } });
+    com(cliente, <TelaComparar intervaloMs={5} />);
+    expect((await screen.findByRole("alert")).textContent).toBe("Não consegui ler o caso já aberto.");
+    expect(screen.queryByLabelText("Contas do caso")).toBeNull();
+  });
+
+  it("pediu outra comparação: o caso anterior, que chega atrasado, não aparece", async () => {
+    let soltar: (v: unknown) => void = () => {};
+    let vez = 0;
+    const { cliente } = falso({ "smurf/comparar_abrir": () => ({ ok: true }),
+      "smurf/par_estado": () => (++vez === 1 ? new Promise((r) => { soltar = r; }) : { estado: "buscando" }) });
+    com(cliente, <TelaComparar intervaloMs={5} />);
+    fireEvent.change(screen.getByLabelText("Conta A"), { target: { value: S[1] } });
+    fireEvent.change(screen.getByLabelText("Conta B"), { target: { value: S[2] } });
+    fireEvent.click(screen.getByRole("button", { name: /Comparar/ }));
+    soltar({ estado: "pronto", id: 7, steams: S.slice(0, 2), contas: { A: conta("Principal", S[0]), B: conta("Segunda", S[1]) } });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByLabelText("Contas do caso")).toBeNull();
   });
 
   it("Punir desligado, sem Sim/Não e nenhuma ação chamada", async () => {
     const { cliente, chamadas } = falso();
-    com(cliente, <TelaCaso intervaloMs={5} />);
+    com(cliente, <TelaComparar intervaloMs={5} />);
     await screen.findByText("Jogo A×B");
     expect((screen.getByRole("button", { name: /Punir/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Use a janela Clássica por enquanto.")).toBeTruthy();
@@ -121,7 +155,7 @@ describe("Faixa de voz", () => {
 
   it("sem comparação diz que criar chega no passo 8", async () => {
     const { cliente } = falso();
-    com(cliente, <TelaCaso intervaloMs={5} />);
+    com(cliente, <TelaComparar intervaloMs={5} />);
     expect(await screen.findByText(/Nenhuma comparação de voz destas contas/)).toBeTruthy();
   });
 
@@ -130,7 +164,7 @@ describe("Faixa de voz", () => {
       "smurf_voz/estado": () => ({ comparacoes: [cmp] }),
       "smurf_voz/audio": () => ({ arquivo: "abcdefgh12", caso: "c1", url: "/arquivo/abcdefgh12?t=tok-arquivo", expira_em: 1 }),
     });
-    const { container } = com(cliente, <TelaCaso intervaloMs={5} />);
+    const { container } = com(cliente, <TelaComparar intervaloMs={5} />);
     const a = await screen.findByLabelText("Voz A");
     expect(within(screen.getByLabelText("Voz B")).getByText("Passou dos 7 dias")).toBeTruthy();
     expect(screen.getByText(/Apaga sozinha em 60 min/)).toBeTruthy();
@@ -145,7 +179,7 @@ describe("Faixa de voz", () => {
       "smurf_voz/estado": () => ({ comparacoes: [cmp] }),
       "smurf_voz/audio": () => ({ url: "https://evil.example/a.mp3" }),
     });
-    const { container } = com(cliente, <TelaCaso intervaloMs={5} />);
+    const { container } = com(cliente, <TelaComparar intervaloMs={5} />);
     fireEvent.click(within(await screen.findByLabelText("Voz A")).getByRole("button", { name: /Ouvir/ }));
     expect(await screen.findByText("Não consegui abrir o áudio.")).toBeTruthy();
     expect(container.querySelector("audio")).toBeNull();
@@ -213,10 +247,10 @@ describe("Smurf > Comparar contas", () => {
   });
 });
 
-describe("Caso de smurf: seletor de punição desligado", () => {
-  it("é o mesmo seletor da Revisão manual, por conta, desligado: clicar não marca nem pede nada", async () => {
+describe("Smurf: seletor de punição desligado", () => {
+  it("é o mesmo seletor de decisão do report, por conta, desligado: clicar não marca nem pede nada", async () => {
     const { cliente, chamadas } = falso();
-    com(cliente, <TelaCaso intervaloMs={5} />);
+    com(cliente, <TelaComparar intervaloMs={5} />);
     await screen.findByLabelText("Contas do caso");
     const grupo = screen.getByRole("radiogroup", { name: "Punição da conta A" });
     expect(screen.getByRole("radiogroup", { name: "Punição da conta B" })).toBeTruthy();

@@ -1,3 +1,4 @@
+import { ArrowLeftRight, CalendarDays, Clapperboard, Flag, Gavel, GitCompareArrows, History, ScanSearch, type LucideIcon } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { lerPendentes } from "../punir/TelaIncertas";
@@ -5,14 +6,31 @@ import { RespostaEstranha, mensagemErro, useLeituraDaChave } from "../reports/da
 import { smurf } from "../smurf/dados";
 import { toxicidade } from "../toxi/dados";
 
-// Início, SÓ LEITURA: três contagens. Número só aparece quando a fonte foi lida por inteiro; qualquer outra coisa é
-// "não consegui ler" (nunca zero no lugar do que não se sabe).
+// Início: atalhos para as tarefas do dia (só abrem telas) e três contagens, SÓ LEITURA. Número só aparece quando a fonte
+// foi lida por inteiro; qualquer outra coisa é "não consegui ler" (nunca zero no lugar do que não se sabe).
+
+type Atalho = { titulo: string; ajuda: string; href: string; icone: LucideIcon };
+
+export const ATALHOS: { grupo: string; itens: Atalho[] }[] = [
+  { grupo: "Trabalho do dia", itens: [
+    { titulo: "Limpar Toxi", ajuda: "Os reports do dia", href: "#/toxi/toxicidade", icone: Flag },
+    { titulo: "Devolver RP", ajuda: "Por partida ou por jogador", href: "#/toxi/rp", icone: ArrowLeftRight },
+    { titulo: "Smurf", ajuda: "Comparar contas", href: "#/smurf/comparar", icone: GitCompareArrows },
+    { titulo: "Punir", ajuda: "Fila de casos", href: "#/punir/fila", icone: Gavel },
+  ] },
+  { grupo: "Replay e consulta", itens: [
+    { titulo: "Reports da semana", ajuda: "Planilha e demos", href: "#/replay/semana", icone: CalendarDays },
+    { titulo: "Partidas", ajuda: "Replay 2D, voz e chat", href: "#/replay/partida", icone: Clapperboard },
+    { titulo: "Scanner", ajuda: "OSINT e hardware", href: "#/smurf/scanner", icone: ScanSearch },
+    { titulo: "Meu histórico", ajuda: "Seu trabalho e a equipe", href: "#/toxi/historico", icone: History },
+  ] },
+];
 
 type Contador = { titulo: string; href: string; ler: (c: ClienteApi) => Promise<number>; semLeitura?: string };
 
 const CONTADORES: Contador[] = [
   {
-    titulo: "Reports em revisão manual", href: "#/toxi/revisao",
+    titulo: "Reports em revisão manual", href: "#/punir/fila",
     // toxicidade_dia/fila responde 503 sem o CSV; caso_aberto/casos responderia lista vazia (um zero falso)
     // caso sem número legível continua em revisão: entra na contagem
     ler: async (c) => { const f = await toxicidade(c).fila(); return f.casos.length + f.semNumero; },
@@ -32,6 +50,22 @@ export default function TelaInicio() {
   const cliente = useCliente();
   return (
     <div className="tela-hist">
+      {ATALHOS.map((g) => (
+        <nav key={g.grupo} aria-label={g.grupo}>
+          <h3 className="hist-titulo">{g.grupo}</h3>
+          <ul className="atalhos">
+            {g.itens.map(({ titulo, ajuda, href, icone: Icone }) => (
+              <li key={href}>
+                <a className="atalho" href={href}>
+                  <span className="pagina-icone" aria-hidden="true"><Icone size={18} /></span>
+                  <span><b>{titulo}</b><small className="texto-3">{ajuda}</small></span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ))}
+      <h3 className="hist-titulo">Pendências</h3>
       {!cliente && <p className="aviso-fonte" role="status">Abra pelo app para ver os números.</p>}
       <div className="contadores">
         {CONTADORES.map((x) => <Cartao key={x.titulo} x={x} cliente={cliente} />)}

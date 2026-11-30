@@ -6,7 +6,7 @@ import { AcaoIndisponivel, ErroApi, SemSessao, criarCliente, type ClienteApi } f
 import { ClienteContexto } from "../contexto";
 import { ALERTAS, MOTIVOS, montarCorpo, type Corpo } from "../reports/acaoReal";
 import { DECISOES, type Caso } from "../reports/casoAberto";
-import TelaCasoAberto from "../reports/TelaCasoAberto";
+import Bancada from "./bancada";
 
 // Servidor falso no formato de app_unico/CONTRATO_8C.md. Só dados inventados.
 type P = Record<string, unknown>;
@@ -37,6 +37,7 @@ function falso(o: Opcoes = {}) {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, p: P = {}) => {
       if (rota.includes("/presenca")) return { caso: p.caso, aviso: "" };
+      if (rota === "/api/toxicidade_dia/fila") return { casos: casos.map((c) => ({ ...c, data: "20/11/2026" })) };
       chamadas.push([rota, p]);
       if (rota === "/api/caso_aberto/casos") return { casos };
       if (rota === "/api/caso_aberto/caso") {
@@ -50,7 +51,7 @@ function falso(o: Opcoes = {}) {
   return { cliente, chamadas, agir, preparos: () => chamadas.filter(([r]) => r === "/api/acao/preparar") };
 }
 
-const abrir = (c: ClienteApi) => render(<ClienteContexto.Provider value={c}><TelaCasoAberto /></ClienteContexto.Provider>);
+const abrir = (c: ClienteApi) => render(<ClienteContexto.Provider value={c}><Bancada casos={casos} /></ClienteContexto.Provider>);
 const escolher = async (numero = "9100001") => {
   fireEvent.click(await screen.findByRole("option", { name: new RegExp(numero) }));
   await screen.findByRole("region", { name: "Ação real" });
@@ -596,9 +597,10 @@ describe("Ação real: avisar o denunciante", () => {
 describe("Ação real: o que nunca dispara e o que não vaza", () => {
   it("Enter, Ctrl+Enter e Ctrl+K não preparam nem confirmam", async () => {
     const f = falso();
-    window.location.hash = "#/toxi/revisao";
+    window.location.hash = "#/punir/fila";                // a ação real vive onde o report é resolvido
     render(<App cliente={f.cliente} />);
-    await escolher();
+    fireEvent.click(await screen.findByRole("button", { name: "Resolver o caso 9100001" }));
+    await screen.findByRole("region", { name: "Ação real" });
     preencher();
     const teclar = () => {
       for (const el of [window, texto("Staff"), texto("Prova"), lista("Motivo"), ...within(grupo("A")!).getAllByRole("radio")]) {

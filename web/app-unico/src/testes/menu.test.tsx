@@ -5,20 +5,17 @@ import App, { lerRota } from "../App";
 import { buscarTelas } from "../Busca";
 import Pagina, { TELAS } from "../Pagina";
 import { ROTAS_ANTIGAS, SECOES } from "../secoes";
-import TelaCaso from "../smurf/TelaCaso";
 import TelaComparar from "../smurf/TelaComparar";
 import TelaPares from "../smurf/TelaPares";
 import TelaSemana from "../reports/TelaSemana";
-import TelaCasoAberto from "../reports/TelaCasoAberto";
 import TelaIncertas from "../punir/TelaIncertas";
 import TelaPartidas from "../partida/TelaPartidas";
 import { TelaArquivos, TelaDemos, TelaDiagnostico } from "../ferramentas/Telas";
 import TelaScanner from "../ferramentas/TelaScanner";
 import { TelaReplay } from "../historico/Telas";
 import TelaMeuHistorico from "../historico/MeuHistorico";
-import TelaInicio from "../inicio/TelaInicio";
+import TelaInicio, { ATALHOS } from "../inicio/TelaInicio";
 import TelaLimparToxi from "../toxi/TelaLimparToxi";
-import TelaLimpeza from "../toxi/TelaLimpeza";
 import TelaDevolverRp from "../toxi/TelaDevolverRp";
 import TelaFila from "../punir/TelaFila";
 
@@ -42,9 +39,9 @@ describe("menu do app único", () => {
   });
 
   it("cada grupo tem as telas decididas", () => {
-    expect(subs("toxi")).toEqual(["Limpar Toxi", "Revisão manual", "Devolver RP", "Limpeza", "Meu histórico"]);
-    expect(SECOES[1].subs[4].abas!.map((a) => a.titulo)).toEqual(["Meu trabalho", "Equipe", "Placar", "Limpezas por dia"]);
-    expect(subs("smurf")).toEqual(["Pares do EMAC", "Caso de smurf", "Comparar contas", "Scanner"]);
+    expect(subs("toxi")).toEqual(["Limpar Toxi", "Devolver RP", "Meu histórico"]);
+    expect(SECOES[1].subs[2].abas!.map((a) => a.titulo)).toEqual(["Meu trabalho", "Equipe", "Placar", "Limpezas por dia"]);
+    expect(subs("smurf")).toEqual(["Comparar contas", "Scanner", "Pares do EMAC"]);
     expect(subs("punir")).toEqual(["Fila", "Ações incertas"]);
     expect(subs("replay")).toEqual(["Semana", "Partida", "Arquivos antigos", "Demos da semana", "Diagnóstico de voz", "Histórico do Replay"]);
   });
@@ -73,9 +70,9 @@ describe("menu do app único", () => {
   });
 
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
-    expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaCaso, TelaComparar, TelaScanner,
-      TelaIncertas, TelaCasoAberto, TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
-      TelaLimparToxi, TelaLimpeza, TelaDevolverRp, TelaFila]));
+    expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaComparar, TelaScanner,
+      TelaIncertas, TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
+      TelaLimparToxi, TelaDevolverRp, TelaFila]));
     for (const chave of Object.keys(TELAS)) {
       const [s, x] = chave.split("/");
       const sec = SECOES.find((y) => y.id === s)!;
@@ -176,8 +173,8 @@ describe("menu do app único", () => {
 const ANTIGAS: [string, string][] = [
   ["#/inicio", "#/inicio"], ["#/inicio/hoje", "#/inicio/hoje"], ["#/inicio/avisos", "#/inicio/avisos"],
   ["#/reports", "#/toxi"], ["#/reports/toxicidade", "#/toxi/toxicidade"], ["#/reports/semana", "#/replay/semana"],
-  ["#/reports/caso", "#/toxi/revisao"], ["#/partida", "#/replay/partida"], ["#/partida/replay", "#/replay/partida"],
-  ["#/smurf/pares", "#/smurf/pares"], ["#/smurf/caso", "#/smurf/caso"], ["#/smurf/comparar", "#/smurf/comparar"],
+  ["#/reports/caso", "#/punir/fila"], ["#/toxi/revisao", "#/punir/fila"], ["#/toxi/limpeza", "#/toxi/toxicidade"], ["#/partida", "#/replay/partida"], ["#/partida/replay", "#/replay/partida"],
+  ["#/smurf/pares", "#/smurf/pares"], ["#/smurf/caso", "#/smurf/comparar"], ["#/smurf/comparar", "#/smurf/comparar"],
   ["#/punir/fila", "#/punir/fila"], ["#/punir/rp", "#/toxi/rp"], ["#/punir/incertas", "#/punir/incertas"],
   ["#/historico", "#/toxi/historico"], ["#/historico/meu", "#/toxi/historico/meu"],
   ["#/historico/equipe", "#/toxi/historico/equipe"], ["#/historico/placar", "#/toxi/historico/placar"],
@@ -202,8 +199,8 @@ describe("endereços antigos", () => {
     render(<App />);
     window.location.hash = "#/reports/caso";
     fireEvent(window, new HashChangeEvent("hashchange"));
-    expect(await screen.findByRole("heading", { level: 2, name: "Revisão manual" })).toBeTruthy();
-    expect(window.location.hash).toBe("#/toxi/revisao");
+    expect(await screen.findByRole("heading", { level: 2, name: "Fila" })).toBeTruthy();
+    expect(window.location.hash).toBe("#/punir/fila");
   });
 
   it("todo destino de redirecionamento existe", () => {
@@ -230,8 +227,8 @@ describe("o Ctrl+K acha pelos nomes antigos", () => {
 
   it.each<[string, string]>([
     ["Limpar Toxi", "toxi/toxicidade"], ["Toxicidade do dia", "toxi/toxicidade"], ["Reports", "toxi/toxicidade"],
-    ["Caso aberto", "toxi/revisao"], ["Veredito", "toxi/revisao"], ["Revisão manual", "toxi/revisao"], ["Devolver RP", "toxi/rp"],
-    ["Devolver RP por jogador", "toxi/rp/jogador"], ["RP partida", "toxi/rp/partida"], ["Limpeza", "toxi/limpeza"], ["Histórico", "toxi/historico"],
+    ["Caso aberto", "punir/fila"], ["Veredito", "punir/fila"], ["Revisão manual", "punir/fila"], ["Caso de smurf", "smurf/comparar"], ["Devolver RP", "toxi/rp"],
+    ["Devolver RP por jogador", "toxi/rp/jogador"], ["RP partida", "toxi/rp/partida"], ["Limpeza", "toxi/toxicidade"], ["Histórico", "toxi/historico"],
     ["Meu trabalho", "toxi/historico/meu"], ["Reports GC", "toxi/historico/meu"], ["Equipe", "toxi/historico/equipe"],
     ["Placar", "toxi/historico/placar"], ["Limpezas por dia", "toxi/historico/limpezas"], ["Histórico GC", "toxi/historico/limpezas"],
     ["Início", "inicio/painel"], ["Painel de Smurf", "smurf/pares"], ["OSINT", "smurf/scanner"], ["Ferramentas", "smurf/scanner"],
@@ -277,6 +274,31 @@ describe("Início: contagens", () => {
     "smurf/pares_estado": () => ({ estado: "pronto", pares: [{}, {}] }),
     "acoes_pendentes/lista": () => ({ pendentes: [pend(1)] }),
   };
+
+  it("tem atalho para as tarefas do dia e para o Replay, e cada um abre uma tela que existe", () => {
+    const { c } = cliente(bom);
+    const atalhos = ATALHOS.flatMap((g) => g.itens);
+    expect(atalhos.map((a) => a.titulo)).toEqual(["Limpar Toxi", "Devolver RP", "Smurf", "Punir",
+      "Reports da semana", "Partidas", "Scanner", "Meu histórico"]);
+    for (const g of ATALHOS) {
+      const links = within(within(screen.getByRole("main")).getByRole("navigation", { name: g.grupo })).getAllByRole("link");
+      expect(links.map((l) => l.getAttribute("href"))).toEqual(g.itens.map((a) => a.href));
+    }
+    for (const a of atalhos) {
+      const rota = lerRota(a.href);
+      expect(TELAS[`${rota.secao}/${rota.sub}`], a.titulo).toBeTruthy();
+      expect(ROTAS_ANTIGAS[`${rota.secao}/${rota.sub}`], a.titulo).toBeUndefined();
+    }
+    expect(c.agir).not.toHaveBeenCalled();
+  });
+
+  it("clicar num atalho abre a tela", async () => {
+    cliente(bom);
+    const grupo = within(screen.getByRole("main")).getByRole("navigation", { name: "Trabalho do dia" });
+    window.location.hash = within(grupo).getByRole("link", { name: /Devolver RP/ }).getAttribute("href")!;
+    fireEvent(window, new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("heading", { level: 2, name: "Devolver RP" })).toBeTruthy();
+  });
 
   it("mostra os três números, só com leituras", async () => {
     const { c, chamadas } = cliente(bom);

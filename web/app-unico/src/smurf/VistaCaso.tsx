@@ -8,7 +8,7 @@ import VozCaso from "./VozCaso";
 import { ehCompartilhamento, hwidForte, LETRAS, type FotoPar, type Voz } from "./dados";
 import type { Faixas3 } from "./leitura";
 
-// Um caso de smurf numa tela (passo 2): as contas em cima, as faixas Conta / Jogo / Voz lado a lado para o par
+// Um caso de smurf numa tela: as contas em cima, as faixas Conta / Jogo / Voz lado a lado para o par
 // escolhido (A×B, A×C... no Comparar contas), os destaques e as fichas. Só leitura: Punir desligado e sem Sim/Não.
 type Props = { foto: FotoPar; faixas: Faixas3; voz?: Voz | null; compacto?: boolean };
 

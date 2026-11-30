@@ -1,12 +1,10 @@
 /// <reference types="vite/client" />
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "../App";
 import { ErroApi, SemSessao, criarCliente, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
-import { TELAS } from "../Pagina";
 import { DECISOES } from "../reports/casoAberto";
-import TelaCasoAberto from "../reports/TelaCasoAberto";
+import Bancada from "./bancada";
 
 // Servidor falso no formato do LEIAME de app_unico/secoes/caso_aberto. Só dados inventados.
 type P = Record<string, unknown>;
@@ -59,7 +57,7 @@ function falso(rotas: Rotas = {}) {
   return { cliente, chamadas, presencas, agir, rotas: () => chamadas.map(([n]) => n) };
 }
 
-const abrirTela = (c: ClienteApi) => render(<ClienteContexto.Provider value={c}><TelaCasoAberto /></ClienteContexto.Provider>);
+const abrirTela = (c: ClienteApi) => render(<ClienteContexto.Provider value={c}><Bancada casos={todos} /></ClienteContexto.Provider>);
 const erro = (status: number, codigo: string) => () => { throw new ErroApi(status, codigo); };
 const escolher = async (numero = "9100001") => fireEvent.click(await screen.findByRole("option", { name: new RegExp(numero) }));
 const botaoDecidir = () => screen.getByRole("button", { name: "Decidir (simular)" }) as HTMLButtonElement;
@@ -79,34 +77,15 @@ beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Caso aberto: só lê e simula", () => {
-  it("está no menu em ToxiCleaner > Revisão manual", () => {
-    expect(TELAS["toxi/revisao"]).toBe(TelaCasoAberto);
-  });
-
-  it("abrir lê só a lista e escolher um caso lê só o detalhe", async () => {
+  it("antes de escolher não pede nada; escolher confere o caso na lista e lê só o detalhe dele", async () => {
     const f = falso();
     abrirTela(f.cliente);
     await screen.findByRole("option", { name: /9100001/ });
-    expect(f.chamadas).toEqual([["/api/caso_aberto/casos", {}]]);
+    expect(f.chamadas).toEqual([]);
     expect(screen.queryByRole("radiogroup")).toBeNull();
     await escolher();
     await screen.findByRole("radiogroup", { name: "Decisão" });
-    expect(f.chamadas.slice(1)).toEqual([["/api/caso_aberto/caso", { caso: ID1 }]]);
-    expect(f.agir).not.toHaveBeenCalled();
-  });
-
-  it("Ctrl+K leva à tela e só lê a lista", async () => {
-    const f = falso();
-    window.location.hash = "#/config";                    // parte de uma tela que não lê nada
-    render(<App cliente={f.cliente} />);
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    const campo = screen.getByRole("textbox", { name: "Ir para uma tela" });
-    fireEvent.change(campo, { target: { value: "caso aberto" } });
-    expect(f.chamadas).toEqual([]);
-    fireEvent.keyDown(campo, { key: "Enter" });
-    await screen.findByRole("option", { name: /9100001/ });
-    expect(window.location.hash).toBe("#/toxi/revisao");
-    expect(f.rotas()).toEqual(["/api/caso_aberto/casos"]);
+    expect(f.chamadas).toEqual([["/api/caso_aberto/casos", {}], ["/api/caso_aberto/caso", { caso: ID1 }]]);
     expect(f.agir).not.toHaveBeenCalled();
   });
 
@@ -202,11 +181,9 @@ describe("Caso aberto: só lê e simula", () => {
     expect(await screen.findByText("Reportado: receberia a devolução")).toBeTruthy();
   });
 
-  it("caso que não foi lido diz isso na lista e no detalhe, sem formulário", async () => {
+  it("caso que não foi lido diz isso, sem formulário", async () => {
     abrirTela(falso().cliente);
-    const opcao = await screen.findByRole("option", { name: /9100003/ });
-    expect(opcao.textContent).toContain("Não consegui ler os jogadores");
-    fireEvent.click(opcao);
+    await escolher("9100003");
     expect(await screen.findByText(/Não consegui ler os jogadores deste caso/)).toBeTruthy();
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.queryByRole("button", { name: "Decidir (simular)" })).toBeNull();
@@ -218,16 +195,29 @@ describe("Caso aberto: só lê e simula", () => {
     [erro(500, "erro_interno"), /Erro de leitura/],
     [() => { throw new SemSessao(); }, /A sessão terminou/],
     [() => { throw new TypeError("rede"); }, /Não consegui falar com o app/],
-  ])("erro na lista é erro, nunca lista vazia", async (casos, frase) => {
-    abrirTela(falso({ casos }).cliente);
+  ])("erro ao conferir a lista é erro e não abre o caso", async (casos, frase) => {
+    const f = falso({ casos });
+    abrirTela(f.cliente);
+    await escolher();
     expect((await screen.findByRole("alert")).textContent).toMatch(frase);
-    expect(screen.queryByText("Nenhum caso em revisão manual.")).toBeNull();
-    expect(screen.getByRole("button", { name: "Atualizar" })).toBeTruthy();
+    expect(f.rotas()).toEqual(["/api/caso_aberto/casos"]);
+    expect(f.presencas).toEqual([]);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
-  it("lista vazia de verdade diz que não há caso", async () => {
-    abrirTela(falso({ casos: () => ({ casos: [] }) }).cliente);
-    expect(await screen.findByText("Nenhum caso em revisão manual.")).toBeTruthy();
+  it.each([
+    ["a lista ficou vazia", []],
+    ["o caso saiu da lista", [c2]],
+    ["o id é o mesmo mas o número é outro (186184)", [{ ...c1, numero: "9100099" }]],
+    ["o número é o mesmo mas o id é outro", [{ ...c1, caso: ID2 }]],
+  ])("quando %s: avisa e não abre caso nenhum", async (_n, casos) => {
+    const f = falso({ casos: () => ({ casos }) });
+    abrirTela(f.cliente);
+    await escolher();
+    expect((await screen.findByRole("alert")).textContent).toContain("Não achei o report 9100001");
+    expect(f.rotas()).not.toContain("/api/caso_aberto/caso");
+    expect(f.presencas).toEqual([]);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
   it.each([
@@ -243,9 +233,12 @@ describe("Caso aberto: só lê e simula", () => {
     ["estado desconhecido", { casos: [{ ...c1, estado: "talvez" }] }],
     ["caso repetido", { casos: [c1, c1] }],
   ])("lista inesperada é erro: %s", async (_nome, resposta) => {
-    abrirTela(falso({ casos: () => resposta }).cliente);
+    const f = falso({ casos: () => resposta });
+    abrirTela(f.cliente);
+    await escolher();
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
-    expect(screen.queryByRole("option")).toBeNull();
+    expect(f.rotas()).not.toContain("/api/caso_aberto/caso");
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(document.body.textContent).not.toContain("Jogador Falso");
   });
 
@@ -347,9 +340,10 @@ describe("Caso aberto: só lê e simula", () => {
     await escolher();
     await screen.findByRole("radiogroup", { name: "Decisão" });
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
-    await screen.findByText("Escolha um caso.");
-    expect(f.rotas().filter((r) => r.endsWith("/casos"))).toHaveLength(2);
     expect(screen.queryByRole("radiogroup")).toBeNull();
+    await escolher();
+    await screen.findByRole("radiogroup", { name: "Decisão" });
+    expect(f.rotas().filter((r) => r.endsWith("/casos"))).toHaveLength(2);
   });
 
   it("nada de caso vai para o localStorage", async () => {
@@ -363,7 +357,7 @@ describe("Caso aberto: só lê e simula", () => {
   });
 
   it("o código da tela não tem ação, HTML cru, eval, armazenamento nem endereço de fora", () => {
-    const fontes = import.meta.glob(["../reports/casoAberto.ts", "../reports/TelaCasoAberto.tsx", "../reports/Escolha.tsx"],
+    const fontes = import.meta.glob(["../reports/casoAberto.ts", "../reports/Resolver.tsx", "../reports/Escolha.tsx"],
       { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     expect(Object.keys(fontes)).toHaveLength(3);
     for (const texto of Object.values(fontes)) {
@@ -398,24 +392,13 @@ describe("Caso aberto: a decisão em botões", () => {
 describe("Caso aberto: número de report não numérico", () => {
   const ruim = (numero: string) => ({ ...c2, numero });
 
-  it.each(["abc-123", "Jogador Falso", "", "9100002 ", "1234567890123"])("a linha com número %j sai sozinha; as outras abrem", async (numero) => {
+  it.each(["abc-123", "Jogador Falso", "", "9100002 ", "1234567890123"])("outra linha com número %j não impede abrir a certa", async (numero) => {
     const f = falso({ casos: () => ({ casos: [c1, ruim(numero), c3] }) });
     abrirTela(f.cliente);
-    await screen.findByRole("option", { name: /9100001/ });
-    expect(screen.getAllByRole("option").map((o) => o.querySelector(".item-titulo")!.textContent))
-      .toEqual(["Caso 9100001", "Caso 9100003"]);
-    expect(screen.getByRole("alert").textContent).toMatch(/^1 caso ficou fora da lista: não li o número do report/);
-    expect(document.body.textContent).not.toMatch(/abc-123|Jogador Falso/);
     await escolher();
     await screen.findByRole("radiogroup", { name: "Decisão" });
+    expect(document.body.textContent).not.toMatch(/abc-123|Jogador Falso/);
     expect(f.agir).not.toHaveBeenCalled();
-  });
-
-  it("só linhas ruins não vira 'Nenhum caso'", async () => {
-    abrirTela(falso({ casos: () => ({ casos: [{ ...c1, numero: "x" }, ruim("y")] }) }).cliente);
-    expect((await screen.findByRole("alert")).textContent).toMatch(/^2 casos ficaram fora da lista/);
-    expect(screen.queryByText(/Nenhum caso/)).toBeNull();
-    expect(screen.queryByRole("option")).toBeNull();
   });
 
   it.each([
@@ -426,9 +409,9 @@ describe("Caso aberto: número de report não numérico", () => {
     ["id repetido", { ...c2, numero: "x", caso: ID1 }],
   ])("outro defeito (%s) continua recusando a lista inteira", async (_n, linha) => {
     abrirTela(falso({ casos: () => ({ casos: [c1, linha] }) }).cliente);
-    await screen.findByRole("alert");
-    expect(screen.queryByRole("option")).toBeNull();
-    expect(screen.queryByText(/fora da lista/)).toBeNull();
+    await escolher();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 });
 
@@ -534,6 +517,7 @@ describe("Caso aberto: presença (só aviso)", () => {
   it("linha sem número de report não abre e não chama a presença", async () => {
     const f = falso({ ...normal, casos: () => ({ casos: [{ ...c1, numero: "" }] }) });
     abrirTela(f.cliente);
+    await escolher();
     await screen.findByRole("alert");
     expect(f.presencas).toEqual([]);
   });

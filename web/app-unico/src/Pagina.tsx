@@ -1,12 +1,10 @@
 import type { ComponentType } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Secao, Subsecao } from "./secoes";
-import TelaCaso from "./smurf/TelaCaso";
 import TelaComparar from "./smurf/TelaComparar";
 import TelaPares from "./smurf/TelaPares";
 import TelaSemana from "./reports/TelaSemana";
 import TelaIncertas from "./punir/TelaIncertas";
-import TelaCasoAberto from "./reports/TelaCasoAberto";
 import TelaPartidas from "./partida/TelaPartidas";
 import { TelaArquivos, TelaDemos, TelaDiagnostico } from "./ferramentas/Telas";
 import TelaScanner from "./ferramentas/TelaScanner";
@@ -14,7 +12,6 @@ import { TelaReplay } from "./historico/Telas";
 import TelaMeuHistorico from "./historico/MeuHistorico";
 import TelaInicio from "./inicio/TelaInicio";
 import TelaLimparToxi from "./toxi/TelaLimparToxi";
-import TelaLimpeza from "./toxi/TelaLimpeza";
 import TelaDevolverRp from "./toxi/TelaDevolverRp";
 import TelaFila from "./punir/TelaFila";
 
@@ -22,9 +19,9 @@ import TelaFila from "./punir/TelaFila";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const TELAS: Record<string, ComponentType<any>> = {
   "inicio/painel": TelaInicio,
-  "toxi/toxicidade": TelaLimparToxi, "toxi/revisao": TelaCasoAberto, "toxi/rp": TelaDevolverRp, "toxi/limpeza": TelaLimpeza,
+  "toxi/toxicidade": TelaLimparToxi, "toxi/rp": TelaDevolverRp,
   "toxi/historico": TelaMeuHistorico,
-  "smurf/pares": TelaPares, "smurf/caso": TelaCaso, "smurf/comparar": TelaComparar, "smurf/scanner": TelaScanner,
+  "smurf/comparar": TelaComparar, "smurf/scanner": TelaScanner, "smurf/pares": TelaPares,
   "punir/fila": TelaFila, "punir/incertas": TelaIncertas,
   "replay/semana": TelaSemana, "replay/partida": TelaPartidas, "replay/arquivos": TelaArquivos, "replay/demos": TelaDemos,
   "replay/diagnostico": TelaDiagnostico, "replay/historico": TelaReplay,

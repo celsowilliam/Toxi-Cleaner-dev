@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
-import { casosPedidos, diasPedidos } from "../reports/pedidos";
+import Resolver from "../reports/Resolver";
 import { Atualizar, BotoesLimpeza, Dias, Erro, Lendo } from "./comum";
 import { CATEGORIAS, mensagemToxi, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
 
 // ToxiCleaner > Limpar Toxi, SÓ LEITURA: o que o robô já salvou, dia a dia, como a lista "Reports da sessão" antiga.
-// Nada aqui limpa, analisa ou abre navegador. O report em revisão tem atalho para a Revisão manual.
+// Nada aqui limpa, analisa ou abre navegador. O report em revisão se resolve aqui mesmo, um de cada vez (Resolver).
 
 type Api = ReturnType<typeof toxicidade>;
 
@@ -25,8 +25,7 @@ export default function TelaLimparToxi() {
 
 function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
   const [vez, setVez] = useState(0);
-  const [escolhido, setEscolhido] = useState(() => diasPedidos.get(cliente) ?? "");
-  useEffect(() => { diasPedidos.delete(cliente); }, [cliente]);
+  const [escolhido, setEscolhido] = useState("");
   const lidos = useLeituraDaChave(() => api.dias(), `dias|${vez}`, mensagemToxi);
   const atualizar = <Atualizar aoClicar={() => setVez((v) => v + 1)} />;
 
@@ -52,6 +51,7 @@ function DoDiaEscolhido({ api, cliente, data }: { api: Api; cliente: ClienteApi;
 
 function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
   const [filtro, setFiltro] = useState<Categoria | "todos">("todos");
+  const [aberto, setAberto] = useState("");                // id do caso que está sendo resolvido
   const n = (c: Categoria) => d.porCategoria[c] ?? 0;
   // placar do antigo: "passou" = válidos + revisão manual (o robô não invalidou)
   const passou = n("valido") + n("revisao");
@@ -68,24 +68,29 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
       <div className="abas filtros" role="tablist" aria-label="Categoria">
         {filtros.map(([c, t, q]) => (
           <button key={c} type="button" role="tab" aria-selected={c === filtro} className={c === filtro ? "aba atual" : "aba"}
-                  onClick={() => setFiltro(c)}>{t} {q}</button>
+                  onClick={() => { setAberto(""); setFiltro(c); }}>{t} {q}</button>
         ))}
       </div>
       {d.semNumero > 0 && <Erro texto={`${d.semNumero === 1 ? "1 report ficou" : `${d.semNumero} reports ficaram`} fora da lista (as contagens incluem): não li o número. Confira no Clássico.`} />}
       {mostrar.length === 0 ? (filtro === "todos" ? d.total : n(filtro)) === 0 && <p className="texto-3">Nenhum report nesta categoria.</p> : (
         <ul className="cards-report">
-          {mostrar.map((r) => <Cartao key={r.numero} r={r} cliente={cliente} />)}
+          {mostrar.map((r) => (
+            <Fragment key={r.numero}>
+              <Cartao r={r} aberto={!!r.caso && r.caso === aberto} aoResolver={() => setAberto((a) => (a === r.caso ? "" : r.caso!))} />
+              {r.caso && r.caso === aberto && (
+                <li className="card-resolver">
+                  <Resolver key={r.caso} cliente={cliente} pedido={{ caso: r.caso, numero: r.numero }} aoFechar={() => setAberto("")} />
+                </li>
+              )}
+            </Fragment>
+          ))}
         </ul>
       )}
     </section>
   );
 }
 
-function Cartao({ r, cliente }: { r: Report; cliente: ClienteApi }) {
-  const abrir = () => {
-    casosPedidos.set(cliente, { caso: r.caso!, numero: r.numero });
-    window.location.hash = "#/toxi/revisao";
-  };
+function Cartao({ r, aberto, aoResolver }: { r: Report; aberto: boolean; aoResolver: () => void }) {
   return (
     <li className={`card-report cat-${r.categoria}`}>
       <span className="ponto" aria-hidden="true" />
@@ -95,8 +100,8 @@ function Cartao({ r, cliente }: { r: Report; cliente: ClienteApi }) {
       </div>
       {r.hora && <span className="texto-3 pequeno mono">{r.hora}</span>}
       {r.em_revisao && (
-        <button type="button" className="botao" aria-label={`Abrir o report ${r.numero} na Revisão manual`} onClick={abrir}>
-          Revisão manual
+        <button type="button" className="botao" aria-label={`Resolver o report ${r.numero}`} aria-expanded={aberto} onClick={aoResolver}>
+          Resolver
         </button>
       )}
     </li>

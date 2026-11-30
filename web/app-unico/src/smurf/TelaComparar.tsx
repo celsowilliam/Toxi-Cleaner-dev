@@ -6,7 +6,8 @@ import VistaCaso from "./VistaCaso";
 import { LETRAS, MAX_CONTAS, problemaEntradas, smurf, type FotoPar, type Voz } from "./dados";
 import { carregarDepoisDaFicha, dormir, LIMITE_MS, type Faixas3 } from "./leitura";
 
-// Smurf > Comparar contas (passo 2): de 2 a 6 contas (Steam, link do perfil ou ID da GC, como no Painel). Só leitura.
+// Smurf > Comparar contas: de 2 a 6 contas (Steam, link do perfil ou ID da GC, como no Painel). Só leitura.
+// Ao abrir, mostra o último caso aberto no app (um par da lista ou a comparação anterior), sem abrir conta nova.
 // O que foi digitado fica só nesta tela (nada no localStorage) e vai para o app, que resolve e confere cada conta.
 
 export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: number }) {
@@ -21,7 +22,36 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
   const vivo = useRef(true);
   const geracao = useRef(0);
 
-  useEffect(() => () => { vivo.current = false; }, []);
+  const [anterior, setAnterior] = useState(false);          // o que está na tela é o caso que já estava aberto no app
+
+  useEffect(() => {
+    vivo.current = true;
+    return () => { vivo.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!api) return undefined;
+    let montada = true;
+    const minha = geracao.current;                         // o staff pediu outra comparação: esta leitura não vale mais
+    const atual = () => montada && vivo.current && geracao.current === minha;
+    (async () => {
+      const inicio = Date.now();
+      let f: FotoPar;
+      for (;;) {
+        f = await api.estadoPar();
+        if (!atual()) return;
+        if (f?.estado !== "buscando" || Date.now() - inicio > LIMITE_MS) break;
+        await dormir(intervaloMs);
+      }
+      if (f?.estado !== "pronto" || (f.steams ?? []).filter(Boolean).length < 2) return;
+      setFoto(f); setAnterior(true);
+      carregarDepoisDaFicha(api, f, atual, intervaloMs, (n, x) => setFaixas((v) => ({ ...v, [n]: x })), setVoz);
+    })().catch((e) => {
+      if (!atual()) return;
+      setErro(e instanceof SemSessao ? "A sessão terminou. Abra o app de novo pelo atalho." : "Não consegui ler o caso já aberto.");
+    });
+    return () => { montada = false; };
+  }, [api, intervaloMs]);
 
   const problema = problemaEntradas(entradas);
   const comparar = async () => {
@@ -29,7 +59,7 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
     const cheias = entradas.map((x) => x.trim()).filter(Boolean);
     const minha = ++geracao.current;
     const atual = () => vivo.current && geracao.current === minha;
-    setErro(""); setFoto(null); setFaixas({}); setVoz(null); setLendo(true);
+    setErro(""); setFoto(null); setAnterior(false); setFaixas({}); setVoz(null); setLendo(true);
     try {
       await api.abrirComparar(cheias);
       const inicio = Date.now();
@@ -87,6 +117,7 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
         </div>
       </form>
       {erro && <p className="faixa-erro" role="alert">{erro}</p>}
+      {foto && anterior && <p className="texto-2 pequeno">Último caso aberto no app. Preencha as contas para comparar outras.</p>}
       {foto && foto.estado === "pronto" && <div className="detalhe caso-cheio"><VistaCaso foto={foto} faixas={faixas} voz={voz} /></div>}
       {foto && foto.estado === "erro" && <p className="faixa-erro">{foto.mensagem || "Não consegui ler as contas."}</p>}
     </div>

@@ -34,20 +34,16 @@ export const SECOES: Secao[] = [
   },
   {
     id: "toxi", titulo: "ToxiCleaner", icone: Flag, destaque: true,
-    resumo: "O trabalho do dia: limpar a toxicidade, a revisão manual, a devolução de RP, a limpeza e o seu histórico.",
+    resumo: "O trabalho do dia: limpar a toxicidade, a devolução de RP e o seu histórico.",
     subs: [
-      { id: "toxicidade", titulo: "Limpar Toxi", apelidos: ["Toxicidade do dia", "Triagem", "Análise", "Reports"],
+      { id: "toxicidade", titulo: "Limpar Toxi", apelidos: ["Toxicidade do dia", "Triagem", "Análise", "Reports", "Limpeza", "Limpar reports"],
         resumo: "Toxicidade do dia: os reports do dia com análise, antecedentes e nick, como o Limpar Toxi de hoje." },
-      { id: "revisao", titulo: "Revisão manual", apelidos: ["Caso aberto", "Veredito", "Decidir", "Reports"],
-        resumo: "Analisar, decidir, punir e devolver RP num fluxo só. O alvo é sempre reconferido no app antes de gravar." },
       { id: "rp", titulo: "Devolver RP", apelidos: ["RP"],
         resumo: "Devolver ou retirar RP, por partida ou por jogador.",
         abas: [
           { id: "partida", titulo: "Por partida", apelidos: ["RP partida", "Devolver RP por partida"] },
           { id: "jogador", titulo: "Por jogador", apelidos: ["RP jogador", "Devolver RP por jogador"] },
         ] },
-      { id: "limpeza", titulo: "Limpeza", apelidos: ["Limpar reports", "ToxiCleaner"],
-        resumo: "A limpeza dos reports, como no ToxiCleaner de hoje." },
       { id: "historico", titulo: "Meu histórico", apelidos: ["Histórico"],
         resumo: "O seu trabalho, o da equipe, o placar e as limpezas por dia.",
         abas: [
@@ -60,23 +56,21 @@ export const SECOES: Secao[] = [
   },
   {
     id: "smurf", titulo: "Smurf", icone: UserSearch,
-    resumo: "Um caso de smurf numa tela: os pares, o caso (conta, jogo e voz), a comparação e a varredura.",
+    resumo: "A comparação de contas (conta, jogo e voz), a varredura e os pares do EMAC.",
     subs: [
-      { id: "pares", titulo: "Pares do EMAC", apelidos: ["Painel de Smurf", "Suspeitos"],
-        resumo: "Os pares de voz do EMAC por intervalo, com vistos, pré-leitura e o cartão do mouse." },
-      { id: "caso", titulo: "Caso de smurf", apelidos: ["Ficha", "Sinais", "Smurf de voz"],
-        resumo: "Faixas Conta, Jogo e Voz (forte, médio, fraco ou nenhum). Sinal sem prova aparece como \"não consegui ler\"." },
-      { id: "comparar", titulo: "Comparar contas", apelidos: ["Comparar vozes", "Jogam juntos"],
+      { id: "comparar", titulo: "Comparar contas", apelidos: ["Comparar vozes", "Jogam juntos", "Caso de smurf", "Ficha", "Sinais"],
         resumo: "De 2 a 6 contas com o cruzamento de partidas e as vozes, pelas letras da ficha." },
       { id: "scanner", titulo: "Scanner", apelidos: ["OSINT", "Hardware", "Ferramentas"],
         resumo: "Varredura OSINT e de hardware." },
+      { id: "pares", titulo: "Pares do EMAC", apelidos: ["Painel de Smurf", "Suspeitos"],
+        resumo: "Os pares de voz do EMAC por intervalo, com vistos, pré-leitura e o cartão do mouse." },
     ],
   },
   {
     id: "punir", titulo: "Punir", icone: Gavel,
     resumo: "A fila de punições numa tela. Cada execução segue com a sua conferência de alvo.",
     subs: [
-      { id: "fila", titulo: "Fila", apelidos: ["Punição", "Aplicar punições", "Enforcement"],
+      { id: "fila", titulo: "Fila", apelidos: ["Punição", "Aplicar punições", "Enforcement", "Revisão manual", "Caso aberto", "Veredito", "Decidir"],
         resumo: "A fila de toxicidade e de smurf, sempre em dois passos: resumo e confirmar." },
       { id: "incertas", titulo: "Ações incertas", apelidos: ["Pendências", "Resultado incerto"],
         resumo: "Ações cujo resultado não foi confirmado e esperam o staff." },
@@ -132,9 +126,10 @@ export const SECAO_INICIAL = "toxi";
 
 // Endereços dos menus anteriores -> onde a tela está agora. Tela que mudar de lugar entra aqui.
 export const ROTAS_ANTIGAS: Record<string, string> = {
-  "reports": "toxi", "reports/toxicidade": "toxi/toxicidade", "reports/semana": "replay/semana", "reports/caso": "toxi/revisao",
+  "reports": "toxi", "reports/toxicidade": "toxi/toxicidade", "reports/semana": "replay/semana", "reports/caso": "punir/fila",
   "partida": "replay/partida", "partida/replay": "replay/partida",
   "punir/rp": "toxi/rp",
+  "toxi/revisao": "punir/fila", "toxi/limpeza": "toxi/toxicidade", "smurf/caso": "smurf/comparar",
   "historico": "toxi/historico", "historico/meu": "toxi/historico/meu", "historico/equipe": "toxi/historico/equipe",
   "historico/placar": "toxi/historico/placar", "historico/limpezas": "toxi/historico/limpezas",
   "historico/replay": "replay/historico",
