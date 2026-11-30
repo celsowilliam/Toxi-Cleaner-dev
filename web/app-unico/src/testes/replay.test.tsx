@@ -217,6 +217,17 @@ describe("Semana (E1)", () => {
     expect(f.agir).not.toHaveBeenCalled();
   });
 
+  it("abre a planilha e o perfil pelo app, sem montar endereço na tela", async () => {
+    const f = falso(rotas({ "replay/abrir_planilha": ok, "replay/abrir_perfil": erro(502, "navegador_nao_abriu") }));
+    const { container } = com(f.cliente, <TelaSemana />);
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir a planilha" }));
+    await abrirJogador();
+    fireEvent.click(botao("Abrir perfil na GC"));
+    expect(await screen.findByText("Não consegui abrir o navegador deste PC.")).toBeTruthy();
+    expect(f.escritas()).toEqual([["replay/abrir_planilha", {}], ["replay/abrir_perfil", { jogador: "111" }]]);
+    expect(container.querySelector("a")).toBeNull();
+  });
+
   it("veredito: avisa do quadro do time antes de gravar, nada vem escolhido, e relê a semana", async () => {
     const f = falso(rotas());
     com(f.cliente, <TelaSemana />);

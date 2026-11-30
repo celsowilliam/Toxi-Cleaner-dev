@@ -45,6 +45,8 @@ const MENSAGENS: Record<string, string> = {
   replay_falhou: "O Replay GC falhou ao fazer isso. Confira a fila antes de repetir.",
   replay_recusou: "O Replay GC recusou o pedido.",
   perfis_repetidos: "Há um perfil repetido.",
+  navegador_nao_abriu: "Não consegui abrir o navegador deste PC.",
+  planilha_desconhecida: "O Replay GC não sabe qual é a planilha dos reports.",
   tela_desatualizada: "O que está na tela mudou no Replay GC. Leia de novo e marque outra vez.",
   jogador_inexistente: "Este jogador não está mais na lista. Leia de novo.",
   nao_existe: "O Replay GC não tem isso. Confira o número ou gere a partida antes.",

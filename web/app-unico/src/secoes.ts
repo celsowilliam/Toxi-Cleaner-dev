@@ -49,6 +49,7 @@ export const SECOES: Secao[] = [
         abas: [
           { id: "meu", titulo: "Meu trabalho", apelidos: ["Reports GC", "Estatísticas"] },
           { id: "equipe", titulo: "Equipe" },
+          { id: "garga", titulo: "Punições do Garga", apelidos: ["Histórico do Garga"] },
           { id: "placar", titulo: "Placar" },
           { id: "limpezas", titulo: "Limpezas por dia", apelidos: ["Histórico GC"] },
         ] },

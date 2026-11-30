@@ -3,6 +3,7 @@ import { FolderOpen, Play, RefreshCw } from "lucide-react";
 import { ErroApi, type ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
+import { AbrirPerfil } from "./Abrir";
 import ArquivosPc from "./ArquivosPc";
 import { mensagemReplay, replay, useFila, usePedido } from "./dados";
 import Fila, { Aviso } from "./Fila";
@@ -84,6 +85,7 @@ function Jogadores({ api, partida, depois, reler }: { api: ApiVozChat; partida: 
           <div className="caso-decidir">
             {j.tem_audio ? <Ouvir api={api} corpo={{ partida, ref: j.ref }} /> : <span className="texto-3">Sem áudio.</span>}
             <button type="button" className="botao" disabled={ocupado} onClick={() => pedir(() => api.extrair({ partida, ref: j.ref }), "Pedido enviado. Acompanhe na fila.")}>Extrair a voz de novo</button>
+            <AbrirPerfil jogador={j.id_gc} />
           </div>
           <Aviso aviso={aviso} />
           <Frases api={api} frases={j.frases} tipo="partida" alvo={partida} corpo={{ partida, ref: j.ref }} />

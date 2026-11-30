@@ -82,6 +82,22 @@ describe("Ferramentas > Demos da semana", () => {
     bloqueadas_sem_resumo: [], sem_veredito: 1, ocupadas: 0, mb_decididas: 500, mb_sem_veredito: 350, soltas: 2, mb_soltas: 80,
     com_sem_veredito: p.com_sem_veredito, com_soltas: p.com_soltas });
 
+  it("escolher a semana na lista já mostra a prévia; mostra a demo e baixa as que faltam pelo Replay", async () => {
+    const { cliente, chamadas } = falso({ "ferramentas_replay/semana_previa": previa,
+      "reports_semana/semanas": () => ({ ok: true, semanas: [{ nome: "Semana 98", situacao: null, jogadores: 1, partidas: 2, reports: 3, sem_veredito: 1, ignorados: 0 }] }),
+      "replay/mostrar_demo": () => ({ ok: true }), "replay/preparar": () => ({ ok: true, novas: 1, buscar_links: 0 }) });
+    com(cliente, <TelaDemos />);
+    fireEvent.click(await screen.findByRole("option", { name: "Semana 98 · 2" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mostrar a demo da partida 9000001" }));
+    fireEvent.click(screen.getByRole("button", { name: "Baixar as demos que faltam" }));
+    expect(await screen.findByText("1 partida entrou na fila.")).toBeTruthy();
+    expect(screen.getByText(/abrir o navegador dele/)).toBeTruthy();
+    expect(chamadas.filter(([n]) => n !== "reports_semana/semanas")).toEqual([
+      ["ferramentas_replay/semana_previa", { semana: "Semana 98", com_sem_veredito: false, com_soltas: false }],
+      ["replay/mostrar_demo", { partida: "9000001" }], ["replay/preparar", { semana: "Semana 98" }]]);
+    expect(cliente.agir).not.toHaveBeenCalled();
+  });
+
   it("trocar uma opção refaz a prévia; o limpar manda as opções e o previa_id da prévia mostrada", async () => {
     const { cliente, chamadas } = falso({ "ferramentas_replay/semana_previa": previa });
     com(cliente, <TelaDemos />);

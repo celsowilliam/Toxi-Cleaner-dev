@@ -85,7 +85,7 @@ describe("Replay GC > Semana: o que aparece", () => {
     await abrirJogador();
     await screen.findByRole("button", { name: "Copiar report" });
     const nomes = screen.getAllByRole("button").map((b) => b.textContent);
-    expect(nomes.sort()).toEqual(["Atualizar", "Atualizar a fila", "Baixar as demos da semana", "Baixar as demos deste jogador",
+    expect(nomes.sort()).toEqual(["Abrir a planilha", "Abrir perfil na GC", "Atualizar", "Atualizar a fila", "Baixar as demos da semana", "Baixar as demos deste jogador",
       "Copiar report", "Extrair", "Finalizar jogador", "Gravar na planilha", "Mudar veredito", "Ver resumo"]);
     expect((screen.getByRole("button", { name: "Gravar na planilha" }) as HTMLButtonElement).disabled).toBe(true);
     expect(container.querySelector("a, iframe")).toBeNull();

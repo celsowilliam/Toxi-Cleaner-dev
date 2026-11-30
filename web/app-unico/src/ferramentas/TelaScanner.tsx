@@ -1,6 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { LoaderCircle, Search } from "lucide-react";
 import { ErroApi } from "../api";
+import Copiar from "../Copiar";
+import { AbrirPerfil } from "../replay/Abrir";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import {
@@ -151,6 +153,13 @@ function TabelaContas({ contas }: { contas: Conta[] }) {
     ["Nick", (c) => c.nick || "—"],
     ["Steam64", (c) => <span className="mono">{c.steam_id || "—"}</span>],
     ["ID da GC", (c) => <span className="mono">{c.gc_id || "—"}</span>],
+    // abre no navegador do PC (a tela não navega para fora); o link também pode ser copiado
+    ["Perfil na GC", (c) => /^\d{1,12}$/.test(c.gc_id)
+      ? <div className="caso-decidir">
+          <AbrirPerfil jogador={c.gc_id} nome={`Abrir o perfil da conta ${c.letra}`} />
+          <Copiar texto={`https://gamersclub.com.br/player/${c.gc_id}`} rotulo="Copiar link" nome={`Copiar o link do perfil da conta ${c.letra}`} />
+        </div>
+      : "—"],
     ["Login Steam", (c) => c.login_steam || "—"],
     ["Criada em", (c) => c.criado_em || "—"],
     ["Horas de CS", (c) => c.horas_cs || "—"],
@@ -237,6 +246,7 @@ function VistaResumo({ r }: { r: Resumo }) {
           <li key={`${v.a}|${v.b}`}>{v.a} e {v.b}: Windows {v.windows} · hardware {v.hardware} · nome do PC {v.pcs}</li>
         ))}</ul>
       )}
+      <div><Copiar texto={r.texto} rotulo="Copiar resumo" /></div>
       <pre className="texto-cru scanner-texto">{r.texto}</pre>
     </>
   );

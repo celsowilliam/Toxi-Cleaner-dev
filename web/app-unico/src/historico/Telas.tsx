@@ -170,13 +170,13 @@ function limparEmoji(t: string) {
 }
 
 // ------------------------------------------------------------------ Equipe: quem baniu e quem puniu quem
-export function TelaEquipe() {
+export function TelaEquipe({ modulo = "todos" }: { modulo?: "todos" | "garga" }) {
   const api = useApi();
   const [acao, setAcao] = useState("todos");
   const [texto, setTexto] = useState("");
   const [busca, setBusca] = useState("");
   const [vez, setVez] = useState(0);
-  const r = useLeitura(api ? () => api.equipe(acao, busca) : null, `${acao}|${busca}|${vez}`);
+  const r = useLeitura(api ? () => api.equipe(acao, busca, modulo) : null, `${modulo}|${acao}|${busca}|${vez}`);
   const [aberto, setAberto] = useState<RegistroEquipe | null>(null);
   return (
     <div className="tela-hist">

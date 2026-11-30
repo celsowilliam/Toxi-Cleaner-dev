@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LoaderCircle, RefreshCw, Search, Trash2, TriangleAlert } from "lucide-react";
 import { useCliente } from "../contexto";
+import type { ClienteApi } from "../api";
+import { reportsSemana, useLeituraDaChave } from "../reports/dados";
+import { ABRE_NAVEGADOR, Preparar } from "../replay/AcoesSemana";
+import { replay, usePedido } from "../replay/dados";
+import { Aviso } from "../replay/Fila";
 import { ferramentas, mb, mensagemFerramenta, type Diagnostico, type EstadoReplay, type PreviaAntigos, type PreviaSemana } from "./dados";
 
 // Ferramentas (passo 4). Quem apaga segue SEMPRE: prévia -> escolha -> confirmação na tela ("Entendo que não dá para
@@ -134,10 +139,14 @@ export function TelaDemos() {
   const [msg, setMsg] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
-  const verPrevia = async (sv = semVeredito, so = soltas) => {
-    if (!api || !semana.trim()) return;
+  const cliente = useCliente();
+  const motor = useMemo(() => (cliente ? replay(cliente) : null), [cliente]);
+  const mostrar = usePedido();
+
+  const verPrevia = async (sv = semVeredito, so = soltas, nome = semana) => {
+    if (!api || !nome.trim()) return;
     setEtapa("lendo"); setMsg("");
-    try { setPrevia(await api.semanaPrevia(semana.trim(), sv, so)); setEtapa("escolha"); }
+    try { setPrevia(await api.semanaPrevia(nome.trim(), sv, so)); setEtapa("escolha"); }
     catch (e) { setPrevia(null); setMsg(mensagemFerramenta(e)); setEtapa("fim"); }
   };
   // trocar uma opção muda o que sai: a prévia é refeita (o previa_id vale só para as opções com que foi feita)
@@ -157,6 +166,10 @@ export function TelaDemos() {
   const sai = previa?.partidas.filter((p) => p.apagara) ?? [];
   return (
     <div className="tela-hist">
+      <p className="texto-2 pequeno">Escolha a semana para ver o que cada partida ocupa neste PC e o que pode sair. Limpar tira só a
+        demo e o replay pesado: o resumo, as provas e os vereditos ficam.</p>
+      {cliente && <SemanasDaPlanilha cliente={cliente} escolhida={semana}
+                                     aoEscolher={(n) => { setSemana(n); verPrevia(semVeredito, soltas, n); }} />}
       <form className="barra-busca" onSubmit={(e) => { e.preventDefault(); verPrevia(); }}>
         <label>Semana<input className="campo" value={semana} onChange={(e) => setSemana(e.target.value)} placeholder="Semana 98" maxLength={20} /></label>
         <label className="marcar"><input type="checkbox" checked={semVeredito} onChange={(e) => opcao(e.target.checked, soltas)} />Incluir sem veredito</label>
@@ -172,7 +185,7 @@ export function TelaDemos() {
             <p className="texto-2">{sai.length} partidas saem ({mb(previa.mb_total)}). Decididas: {mb(previa.mb_decididas)} ·
               sem veredito: {previa.sem_veredito} ({mb(previa.mb_sem_veredito)}) · soltas: {previa.soltas} ({mb(previa.mb_soltas)}) · em uso: {previa.ocupadas}</p>
             <table className="tabela">
-              <thead><tr><th>Partida</th><th>Situação</th><th className="num">Demo</th><th className="num">Replay</th><th>Sai?</th></tr></thead>
+              <thead><tr><th>Partida</th><th>Situação</th><th className="num">Demo</th><th className="num">Replay</th><th>Sai?</th><th></th></tr></thead>
               <tbody>
                 {previa.partidas.map((p) => (
                   <tr key={p.id} className={p.apagara ? "" : "texto-3"}>
@@ -180,10 +193,21 @@ export function TelaDemos() {
                     <td>{p.ocupada ? "Em uso no Replay" : p.decidida ? "Decidida" : "Sem veredito"}</td>
                     <td className="num">{mb(p.demo_mb)}</td><td className="num">{mb(p.replay_mb)}</td>
                     <td>{p.apagara ? "Sai" : "Fica"}</td>
+                    <td>{p.demo_mb > 0 && motor && (
+                      <button type="button" className="botao" disabled={mostrar.ocupado} aria-label={`Mostrar a demo da partida ${p.id}`}
+                              onClick={() => mostrar.pedir(() => motor.mandar("mostrar_demo", { partida: p.id }))}>Mostrar a demo</button>
+                    )}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            <Aviso aviso={mostrar.aviso} />
+            {motor && (
+              <>
+                <Preparar key={previa.semana} api={motor} semana={previa.semana} rotulo="Baixar as demos que faltam" depois={() => {}} />
+                <p className="texto-3 pequeno">{ABRE_NAVEGADOR}</p>
+              </>
+            )}
             {previa.bloqueadas_sem_resumo.length > 0 && (
               <p className="ficha-falha">Ficam (ainda sem resumo guardado): {previa.bloqueadas_sem_resumo.map((i) => `#${i}`).join(", ")}.</p>
             )}
@@ -201,6 +225,22 @@ export function TelaDemos() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** As semanas da planilha, para não ter de digitar o nome. Se não der para ler, o campo continua valendo. */
+function SemanasDaPlanilha({ cliente, escolhida, aoEscolher }: { cliente: ClienteApi; escolhida: string; aoEscolher: (n: string) => void }) {
+  const api = useMemo(() => reportsSemana(cliente), [cliente]);
+  const lido = useLeituraDaChave(() => api.semanas(), "semanas");
+  if (lido.carregando) return <p className="texto-3 pequeno">Lendo as semanas...</p>;
+  if (lido.erro || !lido.dados) return <p className="texto-3 pequeno">Não li as semanas da planilha: digite o nome abaixo.</p>;
+  return (
+    <div className="pilulas" role="listbox" aria-label="Semanas da planilha">
+      {lido.dados.semanas.map((s) => (
+        <button key={s.nome} type="button" role="option" aria-selected={s.nome === escolhida} className={s.nome === escolhida ? "pilula atual" : "pilula"}
+                onClick={() => aoEscolher(s.nome)}>{s.nome} · {s.partidas}</button>
+      ))}
     </div>
   );
 }

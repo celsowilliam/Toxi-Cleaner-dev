@@ -332,3 +332,25 @@ describe("Scanner: resultados", () => {
     expect(campo().getAttribute("autocomplete")).toBe("off");
   });
 });
+
+describe("Scanner: copiar o resumo e o link do perfil", () => {
+  it("copia o texto do resumo e o endereço do perfil, sem abrir site nenhum", async () => {
+    const escrever = vi.fn(async (_t: string) => {});
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: escrever } });
+    const abre = vi.spyOn(window, "open");
+    const t = abrir(padrao({ estado: () => est("pronto") }));
+    fireEvent.click(await screen.findByRole("button", { name: "Copiar resumo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copiar o link do perfil da conta A" }));
+    expect(escrever.mock.calls.map((c) => c[0])).toEqual(["texto do resumo", "https://gamersclub.com.br/player/7770001"]);
+    expect(t.container.querySelector("a")).toBeNull();
+    expect(abre).not.toHaveBeenCalled();
+  });
+
+  it("se a cópia falhar, não diz Copiado e mostra o texto", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("negado"); } } });
+    abrir(padrao({ estado: () => est("pronto") }));
+    fireEvent.click(await screen.findByRole("button", { name: "Copiar resumo" }));
+    expect((await screen.findByRole("textbox", { name: /Não consegui copiar/ }) as HTMLTextAreaElement).value).toBe("texto do resumo");
+    expect(screen.queryByRole("button", { name: "Copiado" })).toBeNull();
+  });
+});

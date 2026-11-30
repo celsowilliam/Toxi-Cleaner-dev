@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
+import TelaMeuHistorico from "../historico/MeuHistorico";
 import { contarDecisoes, somarPorPessoa, TelaEquipe, TelaLimpezas, TelaMeuTrabalho, TelaPlacar, TelaReplay } from "../historico/Telas";
 
 // Servidor falso nos formatos do Toxi (historico) e do Replay (historico_replay). Jogador falso: JogadorTeste / 9000001.
@@ -85,6 +86,16 @@ describe("Histórico > Equipe", () => {
     fireEvent.click(within(lista).getByText("Ban · StaffTeste"));
     expect(screen.getByRole("heading", { name: "Baniu JogadorTeste" })).toBeTruthy();
     expect(screen.getByText("Report #187312")).toBeTruthy();
+  });
+
+  it("Punições do Garga pede só o módulo garga; a Equipe segue sem filtro", async () => {
+    const { cliente, chamadas } = falso({ "historico/equipe": () => regs });
+    const { unmount } = com(cliente, <TelaMeuHistorico aba="garga" />);
+    await screen.findByRole("listbox", { name: "Registros da equipe" });
+    unmount();
+    com(cliente, <TelaMeuHistorico aba="equipe" />);
+    await screen.findByRole("listbox", { name: "Registros da equipe" });
+    expect(chamadas.map(([, p]) => p)).toEqual([{ acao: "todos", limite: 300, modulo: "garga" }, { acao: "todos", limite: 300 }]);
   });
 
   it("busca no app e Atualizar lê de novo", async () => {

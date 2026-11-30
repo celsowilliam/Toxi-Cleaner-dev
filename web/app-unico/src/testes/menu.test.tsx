@@ -44,7 +44,7 @@ describe("menu do app único", () => {
 
   it("cada grupo tem as telas decididas", () => {
     expect(subs("toxi")).toEqual(["Limpar Toxi", "Devolver RP", "Meu histórico"]);
-    expect(SECOES[1].subs[2].abas!.map((a) => a.titulo)).toEqual(["Meu trabalho", "Equipe", "Placar", "Limpezas por dia"]);
+    expect(SECOES[1].subs[2].abas!.map((a) => a.titulo)).toEqual(["Meu trabalho", "Equipe", "Punições do Garga", "Placar", "Limpezas por dia"]);
     expect(subs("smurf")).toEqual(["Comparar contas", "Scanner", "Vozes do Smurf", "Pares do EMAC"]);
     expect(subs("punir")).toEqual(["Punição", "Fila", "Ações incertas"]);
     expect(subs("replay")).toEqual(["Semana", "Partida", "Voz", "Chat", "Arquivos antigos", "Demos da semana", "Diagnóstico de voz", "Histórico do Replay"]);

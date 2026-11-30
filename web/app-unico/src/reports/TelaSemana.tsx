@@ -4,6 +4,7 @@ import { useCliente } from "../contexto";
 import { ExtrairSemana, Preparar } from "../replay/AcoesSemana";
 import Fila from "../replay/Fila";
 import { Fechamento, FormVeredito } from "../replay/Julgar";
+import { AbrirPerfil, AbrirPlanilha } from "../replay/Abrir";
 import { replay, useFila, type ApiReplay } from "../replay/dados";
 import {
   ENDERECO_CLASSICO, mapaTela, reportsSemana, roundTela, situacaoDemo, tempo, textoReport, tomDaDecisao, useLeituraDaChave,
@@ -80,6 +81,7 @@ function Semanas({ api, motor, depois }: { api: Api; motor: ApiReplay; depois: (
       <div className="caso-decidir">
         <Preparar key={semana.nome} api={motor} semana={semana.nome} rotulo="Baixar as demos da semana" depois={depois} />
         <button type="button" className="botao" disabled>Gravar na planilha</button>
+        <AbrirPlanilha />
       </div>
       {linhas.carregando ? <Lendo /> : linhas.erro ? <Erro texto={linhas.erro} /> : (
         <>
@@ -128,6 +130,7 @@ function Detalhe({ api, jogador: j, vereditos, preparar, motor, semana, gravar }
         <div className="detalhe-topo"><h2>{j.nick}</h2><span className="selo selo-neutro">Nº {j.num}</span></div>
         <p className="texto-3 pequeno">ID GC <span className="mono">{j.id_gc}</span> · {j.total} {j.total === 1 ? "report" : "reports"} de {j.reporters} {j.reporters === 1 ? "pessoa" : "pessoas"}
           {" · "}{j.toxi} de toxicidade · {j.anti} de antijogo</p>
+        <div className="caso-decidir"><AbrirPerfil jogador={j.id_gc} /></div>
       </div>
       {j.partidas.length > 0 && preparar}
       {j.finalizado && (
