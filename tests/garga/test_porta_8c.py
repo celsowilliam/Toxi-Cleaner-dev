@@ -58,6 +58,7 @@ class Aba:
     def goto(self, url, **k): self.url = url
     def wait_for_timeout(self, ms): pass
     def close(self): pass
+    def locator(self, seletor): return Loc(None, seletor)       # o select do resultado está na página
 
     def inner_text(self, seletor, timeout=0):
         return "\n".join([f"ANALISANDO REPORT ID: {REPORT}", "Resultado da analise:", "Salvar"])

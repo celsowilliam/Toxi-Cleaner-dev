@@ -1,0 +1,18 @@
+Toxicidade
+Analise
+ANALISANDO REPORT ID: 9000200
+Provas
+https://exemplo.invalid/prova
+Descrição do Report
+Texto de exemplo
+Jogadores reportados
+Jogador A
+Notificar report inválido
+Resultado da analise:
+
+Inválido
+Banido
+Cartão 3
+Comentários da Staff:
+
+Salvar

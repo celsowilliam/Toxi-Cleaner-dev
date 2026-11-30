@@ -10,6 +10,9 @@ from selenium.webdriver.support import expected_conditions as EC
 # Serve apenas para guardar a memória do app.py (não apague)
 MEMORIA_REPORTS_VISTOS = set()
 
+SELECT_DO_RESULTADO = ("//select[@id='reportResult'] | //*[contains(text(),'Resultado da analise') or "
+                       "contains(text(),'Resultado da análise')]/following::select[1]")
+
 def _norm(texto):
     return " ".join((texto or "").split()).lower()
 
@@ -101,8 +104,12 @@ class SemNumeroDoReport(RuntimeError):
 def _conferir_pendente(driver, report_id):
     """Trava entre PCs: só segue se o report estiver PENDENTE no site (duas leituras seguidas). Roda antes de cada clique
     que grava. Resolvido ou dúvida levanta resolvido.NaoPendente, sem clicar em nada."""
-    resolvido.exigir_pendente(lambda: driver.find_element(By.TAG_NAME, "body").text, report_id,
-                              esperar=lambda s: time.sleep(s))
+    def ler():
+        if not driver.find_elements(By.XPATH, SELECT_DO_RESULTADO):
+            raise RuntimeError("página sem o select do resultado")
+        return driver.find_element(By.TAG_NAME, "body").text
+
+    resolvido.exigir_pendente(ler, report_id, esperar=lambda s: time.sleep(s))
 
 
 def _conferir_em_aba_nova(driver, config, report_id):

@@ -2124,6 +2124,8 @@ class GargaEnforcer(threading.Thread):
             def ler():
                 if urlsplit(str(aba.url)).netloc.lower() != HOST_DO_REPORT:
                     raise RuntimeError("a aba saiu do host do report")
+                if not aba.locator("#reportResult").count():
+                    raise RuntimeError("página sem o select do resultado")
                 return aba.inner_text("body", timeout=3000)     # com as quebras de linha
 
             resolvido.exigir_pendente(ler, numero, esperar=lambda s: aba.wait_for_timeout(int(s * 1000)))

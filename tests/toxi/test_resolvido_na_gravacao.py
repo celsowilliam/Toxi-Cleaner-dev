@@ -201,3 +201,13 @@ def test_sem_aba_nova_depois_do_notificar_nao_salva_e_fica_incerto():
     with pytest.raises(RuntimeError, match="aba nova"):
         _notificar_e_salvar(site)
     assert site.cliques == ["notificar"] and estado() == "incerto"
+
+
+def test_sem_o_select_na_pagina_nao_clica_em_nada():
+    """O texto parece pendente, mas a página não terminou de carregar: sem o select, é dúvida."""
+    site = _Site(grava_no_clique=1)
+    site.sem_select = True
+    with pytest.raises(resolvido.NaoPendente) as e:
+        _invalidar(site)
+    assert e.value.motivo == resolvido.DUVIDA
+    assert site.cliques == [] and estado() == "falhou"

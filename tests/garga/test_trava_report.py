@@ -39,6 +39,7 @@ class Site:
         self.na_aba = None                  # troca o texto lido na aba (ou levanta)
         self.url_da_aba = None              # redirecionamento da aba
         self.ao_conferir = lambda: None
+        self.sem_select = False
 
     # contexto
     def new_page(self):
@@ -76,6 +77,10 @@ class Aba:
         self.url = self.site.url_da_aba or url
 
     def wait_for_timeout(self, ms): pass
+
+    def locator(self, seletor):
+        assert seletor == "#reportResult"
+        return type("Select", (), {"count": lambda _: 0 if self.site.sem_select else 1})()
 
     def inner_text(self, seletor, timeout=0):
         if self.site.na_aba is not None:
@@ -340,3 +345,10 @@ def test_conta_ja_tocada_fica_incerta_e_as_outras_sao_liberadas(site):
     _aplicar(_payload(jogadores=[{"id": "111", "acao": "alerta"}, {"id": "222", "acao": "alerta"}]))
     assert site.gravou == [MENSAGEM]
     assert (_estado("111"), _estado("222"), _estado(classico.CONTA_REPORT)) == ("incerto", "falhou", "falhou")
+
+
+def test_sem_o_select_na_aba_nao_grava(site):
+    """O texto parece pendente, mas a página não terminou de carregar: sem o select, é dúvida."""
+    site.sem_select = True
+    _parou_sem(_rodar(_motor(core.MODO_TOXICIDADE)), resolvido.DUVIDA)
+    assert site.gravou == []

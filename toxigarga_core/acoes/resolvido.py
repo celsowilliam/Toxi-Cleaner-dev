@@ -1,11 +1,12 @@
 """Antes de gravar: o report ainda está pendente no site? (trava entre PCs, ponto único dos dois apps)
 
-Regra do Celso (29/11), da página Toxicidade > Analise: no bloco "Resultado do Report", `Resultado:` com valor = já
-resolvido; sem o bloco, ou com o valor vazio = pendente. O formulário de baixo ("Resultado da analise", comentário e
-Salvar) existe nos dois casos e não prova nada.
+Regra do Celso (29/11), da página Toxicidade > Analise: só o report resolvido tem o bloco "Resultado do Report".
+Pendente = página carregada (cabeçalho com o ID certo e o select "Resultado da analise") E sem esse título. O formulário
+de baixo existe nos dois casos; "Notificar report inválido" não preenche nada.
 
-Na dúvida, parar: sem o cabeçalho "ANALISANDO REPORT ID: n" deste report, sem o formulário (página pela metade), bloco
-sem o rótulo `Resultado:` ou erro de leitura contam como "não pode gravar". Só duas leituras seguidas "pendente"
+Na dúvida, parar: sem o cabeçalho "ANALISANDO REPORT ID: n" deste report, sem o formulário (página pela metade), com o
+título do bloco (mesmo sem valor) ou erro de leitura contam como "não pode gravar". Quem lê a página levanta erro se o
+select não estiver nela. Só duas leituras seguidas "pendente"
 liberam, porque o bloco pode aparecer depois do resto. Nada aqui clica, navega ou registra texto da página.
 """
 from __future__ import annotations
@@ -51,12 +52,10 @@ def situacao(texto, report) -> str:
     linhas = _linhas(texto)
     if set(_CABECALHO.findall(" ".join(linhas))) != {numero}:
         return DUVIDA
-    rotulos = 0
     for i, linha in enumerate(linhas):
         achado = _VALOR.match(linha)
         if not achado:
             continue
-        rotulos += 1
         valor = achado.group(1).strip()
         if not valor and i + 1 < len(linhas):
             valor = linhas[i + 1]
@@ -64,7 +63,7 @@ def situacao(texto, report) -> str:
             return RESOLVIDO
     if not any(l.startswith("resultado da analise") for l in linhas):
         return DUVIDA
-    if not rotulos and any("resultado do report" in l for l in linhas):
+    if any("resultado do report" in l for l in linhas):
         return DUVIDA
     return PENDENTE
 
