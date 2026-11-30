@@ -187,7 +187,13 @@ def montar_config(payload, admin_id="", invisivel=False, staff=""):
     if (partida and not _ID.fullmatch(partida)) or (reportante and not _ID.fullmatch(reportante)):
         raise ErroAplicacao("ID de partida ou de reportante inválido (use só números).")
     descricao = ((payload.get("descricao") or "").strip() or (payload.get("motivo") or "").strip() or "Toxicidade")[:LIMITE_TEXTO]
+    # só o app novo manda o motivo do banimento; sem ele (Clássico) vale o padrão do motor
+    motivo_ban = str(payload.get("motivo_ban") or "")
+    if motivo_ban and motivo_ban not in dict(core.MOTIVOS_BAN):
+        raise ErroAplicacao("Motivo de banimento desconhecido.")
+    extra = {"motivo_ban": motivo_ban} if motivo_ban and NIVEL_BAN in niveis.values() else {}
     return dict(
+        **extra,
         modo=core.MODO_TOXICIDADE, main_id="", smurfs_ids=[jid for jid, _ in alvos], obs_principal="", obs_smurfs="",
         admin_id=str(admin_id or ""), nivel_punicao=core.NIVEL_PADRAO, main_inativa=False, invisivel=bool(invisivel),
         nivel_por_alvo=niveis, prova=prova,

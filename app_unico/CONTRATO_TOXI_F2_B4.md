@@ -36,7 +36,7 @@ o que está marcado **plano** ainda não tem código e não pode ser usado pela 
 - Decisões por letra (`"A": "2"`) ou para todas (`"ban"`). Só o resultado do report: `"invalido"` ou `"insuficiente"`
   (grava o Resultado, sem punir). `"nada"` não entra em decisão: a letra que fica de fora não vai em `letras`.
 - Válido e "Sem decisão" **não geram ação**: a tela só mostra o estado. (Confirmar com o Garga antes de ligar.)
-- Motivo, prova, descrição, staff e alerta vêm de `dados` (seis campos de texto). `staff` é obrigatório: sem ele nada sai.
+- Motivo, prova, descrição, staff e alerta vêm de `dados` (oito campos de texto, com `motivo_ban`; ver CONTRATO_8C). `staff` é obrigatório: sem ele nada sai.
 - **Limpar em lote**: um report por confirmação (`preparar` + `confirmar` por report). O lote para no **primeiro erro ou
   dúvida** e a tela mostra qual report parou. Nada de confirmar vários de uma vez.
 - Motivos e tipos vêm do catálogo do motor: `POST /api/punir/catalogo` (níveis 1..5 e `ban`, tipos da lista fechada
@@ -65,3 +65,44 @@ o que está marcado **plano** ainda não tem código e não pode ser usado pela 
 - **Não existe ainda (não usar na tela):** rota de Limpar/lote, `config_toxi/*`, leitura ao vivo do report (do Garga) e
   `toxi.resultado` (do Garga). Nenhum deles está ligado nem chamado.
 - Testes: `tests/app_unico/test_lote_limpar.py` (F2 e B4, cada um falha sem a proteção).
+
+## Limpar em lote (rota criada em 30/11, DESLIGADA)
+
+Seção `limpar_lote` (`secoes/limpar_lote/api.py`). Todas `POST` JSON em `/api/limpar_lote/<rota>`, com o token `ler`
+(planejar) ou `acao` (rodar), como as demais rotas.
+
+### `planejar` (ler, só leitura) — ATIVA
+- Corpo: `{"quantidade_maxima": null}` ou `{"quantidade_maxima": 1..1000}`. Campo a mais ou a menos = 400 `campos_invalidos`.
+- `null`, vazio ou ausente = todos. Qualquer outro valor (0, 1001, texto, `true`, decimal) = 400 `quantidade_invalida`.
+- Resposta 200:
+  `{"quantidade_maxima": null|n, "total": n, "nao_consegui_ler": n, "fila": [{"caso": "c_...", "numero": "186184", "letras": ["A","B"]}]}`
+  - `fila` está na ordem da lista de casos em revisão e já cortada pela quantidade.
+  - `total` conta só os casos lidos; `nao_consegui_ler` conta os que não têm jogadores de 1 a 6. Esses ficam fora da fila.
+  - Sem nick, ID de jogador, Steam ou link.
+- Não age, não grava, não lê o site ao vivo.
+
+### `rodar` (ação) — DESLIGADA (501)
+- Corpo: `{"quantidade_maxima": ...}` (mesma validação do `planejar`; a validação vem antes do 501).
+- Sempre `501 acao_real_desligada` enquanto o Cyber não liberar e a chave por PC não estiver ligada. A função não age.
+- Mesmo com a chave, o lote **não** é executado pelo servidor. Motivo: cada report tem a sua confirmação do staff.
+
+### Como a tela percorre o lote (quando liberado)
+1. `planejar` com a quantidade escolhida. Mostrar a `fila`.
+2. Para cada `caso` da fila, na ordem: `POST /api/acao/preparar` (toxi.punir, CONTRATO_8C.md), mostrar o resumo e pedir
+   a confirmação do staff; depois `POST /api/acao/confirmar` com o texto exato.
+3. Parar no **primeiro** erro ou dúvida: qualquer `4xx`/`5xx` (exceto `pedido_vencido`/`ficha_velha`/`ficha_mudou`,
+   que pedem preparar de novo para esse mesmo report), `bloqueado: true`, `502 resultado_incerto`, `501`, ou o staff
+   cancelar. Os reports seguintes **não** são chamados. Mostrar qual `caso` parou e o motivo.
+4. Nunca reaproveitar um `ok` de um report em outro. Cada report tem o seu `preparar` e o seu `confirmar`.
+
+### Erros desta seção
+| Status | Código | Quando |
+|---|---|---|
+| 400 | `campos_invalidos` | campo a mais, a menos ou corpo que não é objeto |
+| 400 | `quantidade_invalida` | fora de null ou 1..1000 |
+| 501 | `acao_real_desligada` | `rodar` (sempre, por enquanto) |
+| 503 | `nao_consegui_ler` | leitura dos reports falhou (vem de `caso_aberto`) |
+
+### Testes
+`tests/app_unico/test_limpar_lote_rota.py` (planejar, quantidade, campos, `rodar` 501 sem agir) e
+`tests/app_unico/test_lote_limpar.py` (validação e parada do lote). Ambos com fontes falsas, sem navegador nem GC.

@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 import { Eye, Gavel, LoaderCircle } from "lucide-react";
+import { useCliente } from "../contexto";
+import ConfirmarPunir, { PUNIR_DESLIGADO } from "./ConfirmarPunir";
 import { mensagemPunir, type Rascunho, type punir } from "./dados";
 
-// "Ver o que vai acontecer": pede o rascunho ao app e mostra conta por conta. Nada é feito: o botão de punir fica desligado
-// até a ação real ser ligada. Qualquer campo mudado descarta o que estava na tela.
+// "Ver o que vai acontecer": pede o rascunho ao app e mostra conta por conta; embaixo, com `confirmar`, a confirmação em
+// dois passos (ConfirmarPunir, desligada no servidor); sem ele, o botão desligado. Qualquer campo mudado descarta tudo.
 
-export const PUNIR_DESLIGADO = "Punir ainda está desligado no app novo: use o Clássico.";
+export { PUNIR_DESLIGADO };
 
 type Estado = { lendo?: boolean; r?: Rascunho; erro?: string };
 
@@ -26,10 +28,11 @@ const PAPEIS: Record<string, string> = { smurf: "Smurf", principal: "Principal",
 const TEXTOS: Record<string, string> = {
   obs_principal: "Observação da principal", obs_smurfs: "Observação das smurfs", observacao: "Observação", motivo: "Motivo",
   descricao: "O que aconteceu", prova: "Prova", reportante: "Quem denunciou", partida: "Partida", mensagem: "Mensagem",
-  assunto: "Assunto", texto: "Texto",
+  assunto: "Assunto", texto: "Texto", motivo_ban: "Motivo do banimento",
 };
 
-export function Simulacao({ estado, falta }: { estado: Estado; falta?: string }) {
+export function Simulacao({ estado, falta, confirmar }: { estado: Estado; falta?: string; confirmar?: boolean }) {
+  const cliente = useCliente();
   return (
     <>
       {falta && <p className="texto-3 pequeno">{falta}</p>}
@@ -52,10 +55,12 @@ export function Simulacao({ estado, falta }: { estado: Estado; falta?: string })
               <div key={k}><dt className="texto-3 pequeno">{TEXTOS[k] ?? k}</dt><dd className="texto-cru">{v}</dd></div>
             ))}
           </dl>
-          <div className="caso-decidir">
-            <button type="button" className="botao perigo" disabled><Gavel size={15} aria-hidden="true" />Confirmar e punir</button>
-            <span className="texto-2">{PUNIR_DESLIGADO}</span>
-          </div>
+          {confirmar && cliente ? <ConfirmarPunir key={estado.r.caso} cliente={cliente} r={estado.r} /> : (
+            <div className="caso-decidir">
+              <button type="button" className="botao perigo" disabled><Gavel size={15} aria-hidden="true" />Confirmar e punir</button>
+              <span className="texto-2">{PUNIR_DESLIGADO}</span>
+            </div>
+          )}
         </div>
       )}
     </>

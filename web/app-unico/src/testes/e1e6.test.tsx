@@ -100,6 +100,8 @@ const VEREDITOS = {
 const catalogo = {
   modalidades: [], niveis: [{ valor: "1", rotulo: "1 (3 dias)" }], nivel_ban: "ban", nivel_padrao: "1",
   motivos: [{ valor: "23", rotulo: "Voz" }], alertas: [], admin_id: "7", max_contas: 12,
+  motivos_ban: [{ valor: "Comportamento Tóxico", rotulo: "Comportamento Tóxico" }, { valor: "Outro motivo", rotulo: "Outro motivo" }],
+  motivo_ban_padrao: { toxicidade: "Comportamento Tóxico" },
 };
 
 describe("Punir a partir da semana", () => {
@@ -130,6 +132,40 @@ describe("Punir a partir da semana", () => {
     expect((screen.getByLabelText("O que o jogador disse ou fez") as HTMLTextAreaElement).value).toBe("");
     expect((screen.getByLabelText("Punição") as HTMLSelectElement).value).toBe("");
     expect((screen.getByLabelText("Quem denunciou") as HTMLSelectElement).value).toBe("502");
+  });
+
+  it("ban leva o motivo, com o padrão da toxicidade; sem ban o campo não vai", async () => {
+    const f = abrir(<PunirDali jogador={JOGADOR} vereditos={VEREDITOS} />, {
+      "punir/catalogo": () => catalogo,
+      "punir/rascunho": (p) => ({ caso: CASO, modalidade: "toxicidade", decisao: "aplicar", letras: ["A"],
+        contas: [{ letra: "A", papel: "jogador", entrada: "111", acao: "Ban" }],
+        textos: p.motivo_ban ? { motivo_ban: p.motivo_ban } : {}, avisos: [] }),
+    });
+    fireEvent.click(botao("Punir este jogador"));
+    await screen.findByRole("form", { name: "Punir a partir da semana" });
+    expect(screen.queryByLabelText("Motivo do banimento")).toBeNull();
+    mudar("Punição", "ban");
+    mudar("Motivo", "23");
+    expect((screen.getByLabelText("Motivo do banimento") as HTMLSelectElement).value).toBe("Comportamento Tóxico");
+    mudar("Motivo do banimento", "Outro motivo");
+    fireEvent.click(botao("Ver o que vai acontecer"));
+    await screen.findByRole("region", { name: "O que vai acontecer" });
+    mudar("Punição", "1");
+    expect(screen.queryByLabelText("Motivo do banimento")).toBeNull();
+    fireEvent.click(botao("Ver o que vai acontecer"));
+    await screen.findByRole("region", { name: "O que vai acontecer" });
+    expect(f.pedidos("punir/rascunho").map((p) => p.motivo_ban)).toEqual(["Outro motivo", undefined]);
+    expect("motivo_ban" in f.pedidos("punir/rascunho")[1]).toBe(false);
+  });
+
+  it("sem a lista de motivos não dá para pedir ban", async () => {
+    abrir(<PunirDali jogador={JOGADOR} vereditos={VEREDITOS} />, { "punir/catalogo": () => ({ ...catalogo, motivos_ban: [], motivo_ban_padrao: {} }) });
+    fireEvent.click(botao("Punir este jogador"));
+    await screen.findByRole("form", { name: "Punir a partir da semana" });
+    mudar("Punição", "ban");
+    mudar("Motivo", "23");
+    expect(screen.getByRole("alert").textContent).toMatch(/não dá para pedir um ban/);
+    expect(botao("Ver o que vai acontecer").disabled).toBe(true);
   });
 
   it("jogador banido não tem o botão", () => {

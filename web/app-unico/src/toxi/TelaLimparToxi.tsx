@@ -5,7 +5,8 @@ import { useLeituraDaChave } from "../reports/dados";
 import Resolver from "../reports/Resolver";
 import Analisar from "../reports/Analisar";
 import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
-import { Atualizar, BotoesLimpeza, Erro, Lendo } from "./comum";
+import { Atualizar, Erro, Lendo } from "./comum";
+import Lote from "./Lote";
 import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
 
 // ToxiCleaner > Limpar Toxi, SÓ LEITURA: o último dia limpo da equipe, o seletor de dia e os cards de UM dia (o que o
@@ -20,7 +21,7 @@ export default function TelaLimparToxi() {
   const api = useMemo(() => (cliente ? toxicidade(cliente) : null), [cliente]);
   return (
     <div className="tela-hist">
-      <BotoesLimpeza />
+      <Lote cliente={cliente} />
       {api && cliente ? <Conteudo api={api} cliente={cliente} />
         : <p className="aviso-fonte" role="status">Abra pelo app para ver os reports.</p>}
     </div>

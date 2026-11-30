@@ -2,16 +2,19 @@ import { ErroApi, type ClienteApi } from "../api";
 import { RespostaEstranha, mensagemErro } from "../reports/dados";
 
 // Punir: app_unico/secoes/punir (CONTRATO_PUNIR.md). SÓ LEITURA: o catálogo das opções e o rascunho (o que aconteceria).
-// A ação real (/api/acao/preparar e confirmar) ainda responde 501 e esta tela não a chama.
+// A ação real fica em acaoPunir.ts (/api/acao/*), que hoje responde 501.
 
 export type Modalidade = { id: string; nome: string; explicacao: string; tipo: string };
 export type Catalogo = {
   modalidades: Modalidade[]; niveis: { valor: string; rotulo: string }[]; nivel_ban: string; nivel_padrao: string;
   motivos: { valor: string; rotulo: string }[]; alertas: { chave: string; nome: string; assunto: string; texto: string }[];
   admin_id: string; max_contas: number;
+  motivos_ban: { valor: string; rotulo: string }[]; motivo_ban_padrao: Record<string, string>;
 };
 export type Linha = { letra: string; papel: string; entrada: string; acao: string };
-export type Rascunho = { modalidade: string; contas: Linha[]; textos: Record<string, string>; avisos: string[] };
+export type Rascunho = {
+  caso: string; tipo: string; modalidade: string; contas: Linha[]; textos: Record<string, string>; avisos: string[];
+};
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -55,7 +58,11 @@ export function punir(cliente: ClienteApi) {
           || !lista(r.motivos, ["valor", "rotulo"]) || !lista(r.alertas, ["chave", "nome", "assunto", "texto"])
           || typeof r.nivel_ban !== "string" || typeof r.nivel_padrao !== "string" || typeof r.admin_id !== "string"
           || typeof r.max_contas !== "number") throw new RespostaEstranha();
-      return r as unknown as Catalogo;
+      // sem a lista (app mais antigo) fica vazia e nenhuma tela deixa pedir ban; lista ou padrão estranhos são erro
+      const bans = r.motivos_ban ?? [], padrao = r.motivo_ban_padrao ?? {};
+      if (!lista(bans, ["valor", "rotulo"]) || !obj(padrao)
+          || !Object.values(padrao).every((v) => (bans as { valor: string }[]).some((m) => m.valor === v))) throw new RespostaEstranha();
+      return { ...r, motivos_ban: bans, motivo_ban_padrao: padrao } as unknown as Catalogo;
     },
     /** Valida e devolve o que aconteceria. A modalidade da resposta pode ser "sem punir" quando o par pede só observação. */
     rascunho: async (corpo: Obj): Promise<Rascunho> => {
@@ -66,7 +73,9 @@ export function punir(cliente: ClienteApi) {
           || r.decisao !== "aplicar" || !lista(r.contas, ["letra", "papel", "entrada", "acao"]) || !(r.contas as Linha[]).length
           || !Array.isArray(r.letras) || r.letras.join() !== (r.contas as Linha[]).map((c) => c.letra).join()
           || !obj(r.textos) || !Object.values(r.textos).every((t) => typeof t === "string")
-          || !Array.isArray(r.avisos) || !r.avisos.every((a) => typeof a === "string")) throw new RespostaEstranha();
+          || !Array.isArray(r.avisos) || !r.avisos.every((a) => typeof a === "string")
+          // o motivo do banimento volta igual ao que foi pedido
+          || (r.textos as Obj).motivo_ban !== corpo.motivo_ban) throw new RespostaEstranha();
       return r as unknown as Rascunho;
     },
   };
@@ -114,6 +123,9 @@ const MENSAGENS: Record<string, string> = {
   nao_consegui_ler: "Não consegui ler os dados deste PC.",
   placar_corrigido: "O número de hoje foi corrigido à mão: a nuvem não é consultada.",
   mesma_steam: "Duas contas do pedido têm a mesma Steam. Pare e confira no site.",
+  motivo_ban_obrigatorio: "Escolha o motivo do banimento.",
+  motivo_ban_invalido: "O motivo do banimento não é aceito. Leia as opções de novo.",
+  motivo_ban_sem_ban: "Não há ban neste pedido: o motivo do banimento foi recusado.",
 };
 
 export function mensagemPunir(e: unknown): string {

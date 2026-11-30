@@ -395,7 +395,7 @@ describe("Punir > Fila", () => {
   it("o código das telas novas não age, não grava e não sai do app", () => {
     const fontes = import.meta.glob(["../toxi/*.{ts,tsx}", "../punir/TelaFila.tsx", "../reports/Resolver.tsx"],
       { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    expect(Object.keys(fontes)).toHaveLength(6);
+    expect(Object.keys(fontes)).toHaveLength(7);
     for (const t of Object.values(fontes)) {
       expect(t).not.toMatch(/\.agir\b|\/api\/acao|innerHTML|dangerouslySetInnerHTML|\beval\(|localStorage|sessionStorage|indexedDB|\bfetch\(/);
     }

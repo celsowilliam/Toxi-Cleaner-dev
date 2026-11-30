@@ -14,12 +14,3 @@ export function Atualizar({ aoClicar }: { aoClicar: () => void }) {
   );
 }
 
-/** A limpeza em lote: sempre desligada aqui (nenhum clique faz nada). Analisar é por report, no card. */
-export function BotoesLimpeza() {
-  return (
-    <div className="caso-decidir">
-      <button type="button" className="botao primario" disabled>Limpar</button>
-      <span className="texto-2">Limpar o dia inteiro está desligado no app novo: use o Clássico.</span>
-    </div>
-  );
-}

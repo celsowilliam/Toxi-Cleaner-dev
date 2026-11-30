@@ -30,14 +30,16 @@ def corpo(modalidade, **campos):
 
 EXEMPLOS = {
     "smurf": corpo("smurf", principal="100001", smurfs="100002, 100003", obs_principal="op", obs_smurfs="os",
-                   nivel="3", principal_inativa=True),
-    "smurf_sem_punicao": corpo("smurf_sem_punicao", principal="100001", smurfs="100002", obs_principal="", obs_smurfs=""),
+                   nivel="3", principal_inativa=True, motivo_ban=core.MOTIVO_SMURF),
+    "smurf_sem_punicao": corpo("smurf_sem_punicao", principal="100001", smurfs="100002", obs_principal="", obs_smurfs="",
+                               motivo_ban=core.MOTIVO_SMURF),
     "inversao": corpo("inversao", conta_atual="100001", contas_novas="100002", observacao="troca", nivel="2",
-                      principal_inativa=False),
+                      principal_inativa=False, motivo_ban=core.MOTIVO_SMURF),
     "compartilhamento": corpo("compartilhamento", contas="100001 100002", observacao="mesma conta", nivel="4"),
     "toxicidade": corpo("toxicidade", reportante="100009", partida="https://x/partida/555", motivo_id="23",
                         descricao="xingou", prova="https://x/prova",
-                        jogadores=[{"conta": "100001", "nivel": "1"}, {"conta": "100002", "nivel": "ban"}]),
+                        jogadores=[{"conta": "100001", "nivel": "1"}, {"conta": "100002", "nivel": "ban"}],
+                        motivo_ban=core.MOTIVO_TOXICIDADE_BAN),
     "alerta": corpo("alerta", alerta="padrao", assunto="", texto="", contas="100001 100002 100001"),
 }
 
@@ -152,7 +154,8 @@ def foto(monkeypatch):
 
 
 def do_par(foto, modalidade="smurf", **troca):
-    c = corpo(modalidade, origem="par", marca=smurf.rota_par_estado({})["marca"], principal="A", smurfs=["B"], nivel="2")
+    c = corpo(modalidade, origem="par", marca=smurf.rota_par_estado({})["marca"], principal="A", smurfs=["B"], nivel="2",
+              motivo_ban=core.MOTIVO_SMURF)
     return api.rota_rascunho({**c, **troca})
 
 
@@ -218,3 +221,63 @@ def test_andamento_fecha_o_que_ficou_aberto():
     foto = api.rota_andamento({})
     assert [x["estado"] for x in foto["alvos"]] == ["concluido", "interrompido", "ignorado"]
     assert foto["estado"] == "erro" and foto["mensagem"] == "parou"
+
+
+# ------------------------------------------------------------------ motivo do banimento
+def _recusa(c, codigo):
+    with pytest.raises(ErroDeRota) as e:
+        rascunho.criar(c)
+    assert (e.value.status, e.value.codigo) == (400, codigo) and not rascunho._rascunhos
+
+
+def test_a_lista_de_motivos_e_a_do_site_e_o_catalogo_traz_os_padroes():
+    catalogo = api.rota_catalogo({})
+    assert [x["valor"] for x in catalogo["motivos_ban"]] == [
+        "Comportamento Tóxico", "Entrar em contato com a administração",
+        "Entrar em contato com a administração - Chargeback", "Infração das Regras de Campeonato",
+        "Conta banida por violação dos Termos de Uso",
+        "Usuário suspenso por uso de conta secundária ou smurf na Gamers Club"]
+    padrao = catalogo["motivo_ban_padrao"]
+    assert padrao["toxicidade"] == "Comportamento Tóxico"
+    assert padrao["smurf"] == padrao["smurf_sem_punicao"] == padrao["inversao"] == core.MOTIVO_SMURF
+
+
+@pytest.mark.parametrize("modalidade", ["smurf", "smurf_sem_punicao", "inversao", "toxicidade"])
+@pytest.mark.parametrize("motivo,codigo", [("", "motivo_ban_obrigatorio"), ("Outro", "motivo_ban_invalido"),
+                                           (32, "motivo_ban_invalido")])
+def test_ban_exige_motivo_da_lista(modalidade, motivo, codigo):
+    _recusa({**EXEMPLOS[modalidade], "motivo_ban": motivo}, codigo)
+
+
+@pytest.mark.parametrize("modalidade", ["smurf", "smurf_sem_punicao", "inversao", "toxicidade"])
+def test_o_motor_bane_com_o_escolhido(modalidade):
+    escolhido = "Infração das Regras de Campeonato"
+    r = rascunho.criar({**EXEMPLOS[modalidade], "motivo_ban": escolhido})
+    bans = [a["motivo"] for _, acoes, _ in motor(dict(r.cfg))._montar_plano() for a in acoes if a["tipo"] == "ban"]
+    assert bans and set(bans) == {escolhido} and r.textos["motivo_ban"] == escolhido
+
+
+def test_toxicidade_sem_ban_nao_leva_motivo():
+    c = {**EXEMPLOS["toxicidade"], "jogadores": [{"conta": "100001", "nivel": "1"}]}
+    _recusa(c, "motivo_ban_sem_ban")
+    r = rascunho.criar({**c, "motivo_ban": ""})
+    assert "motivo_ban" not in r.cfg and "motivo_ban" not in r.textos
+
+
+@pytest.mark.parametrize("modalidade", ["compartilhamento", "alerta"])
+def test_modalidade_sem_ban_nao_tem_o_campo(modalidade):
+    _recusa({**EXEMPLOS[modalidade], "motivo_ban": core.MOTIVO_SMURF}, "campos_invalidos")
+
+
+def test_do_par_exige_o_motivo(foto):
+    with pytest.raises(ErroDeRota) as e:
+        do_par(foto, motivo_ban="")
+    assert e.value.codigo == "motivo_ban_obrigatorio" and not rascunho._rascunhos
+
+
+def test_motor_recusa_motivo_fora_da_lista_e_o_antigo_segue_com_o_padrao():
+    cfg = dict(rascunho.criar(EXEMPLOS["smurf"]).cfg)
+    with pytest.raises(ValueError):
+        motor({**cfg, "motivo_ban": "Outro"})
+    del cfg["motivo_ban"]
+    assert motor(cfg)._montar_plano()[0][1][0]["motivo"] == core.MOTIVO_SMURF

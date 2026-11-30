@@ -1,5 +1,7 @@
 """Porta nos modos Smurf, Inversão e Compartilhamento: nenhum clique que grava sai fora dela; as contas ligadas param
 juntas; a punição manual do app não pede report. Simulador em memória: nada abre navegador nem toca a GC."""
+from types import SimpleNamespace
+
 import pytest
 
 from modulos.garga import core
@@ -129,3 +131,39 @@ def test_porta_sem_a_marca_continua_exigindo_o_report(monkeypatch):
     with pytest.raises(core.ReportNaoPendente):
         _rodar(monkeypatch, m, site)
     assert site.gravou == []
+
+
+def test_motivo_que_a_pagina_nao_tem_nao_clica_no_ban():
+    class SemOpcao:
+        url, cliques = "", []
+
+        def evaluate(self, js, arg=None):
+            return False if js == core.JS_VALOR_ESCOLHIDO else True
+
+        def inner_text(self, *a, **k):
+            return ""
+
+        def locator(self, seletor):
+            pagina = self
+
+            class L:
+                first = property(lambda s: s)
+
+                def count(s):
+                    return 0
+
+                def wait_for(s, **k):
+                    pass
+
+                def click(s, **k):
+                    pagina.cliques.append(seletor)
+
+            return L()
+
+    pagina = SemOpcao()
+    motor = SimpleNamespace(_ir_para=lambda *a: None, porta=None)
+    import unittest.mock as mock
+    with mock.patch.object(core, "_clicar", lambda b: None), mock.patch.object(core, "_esperar_campo", lambda *a: None):
+        with pytest.raises(RuntimeError, match="motivo do banimento"):
+            core.GargaEnforcer._aplicar_ban(motor, pagina, "1", {"motivo": "x", "nota": ""})
+    assert pagina.cliques == []

@@ -3,6 +3,9 @@ import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import type { Caso } from "./casoAberto";
 import Escolha from "./Escolha";
+import { useLeituraDaChave } from "./dados";
+import { mensagemPunir, punir } from "../punir/dados";
+import { ROTULO_BAN, SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
 import {
   ALERTAS, CONFIRMACAO, DENUNCIANTE, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confere, confirmar, erroAoPreparar,
   faltaPreparar, montarCorpo, preparar, type Conta, type Dados, type Desfecho, type Preparado,
@@ -22,7 +25,7 @@ export function travasDe(cliente: ClienteApi): Map<string, Desfecho> {
 }
 export const ENVIADA: Desfecho = { texto: "Confirmação enviada. Sem resposta, confira no site, não repita.", erro: false, trava: true };
 const OPCOES_LETRA: readonly (readonly [string, string])[] = [["", "Fora"], ...PUNICOES];
-const VAZIOS: Dados = { motivo_id: "", prova: "", descricao: "", staff: "", alerta: "", avisar_denunciante: "" };
+const VAZIOS: Dados = { motivo_id: "", prova: "", descricao: "", staff: "", alerta: "", avisar_denunciante: "", motivo_ban: "" };
 
 export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; caso: Caso }) {
   const [resultado, setResultado] = useState("");
@@ -35,6 +38,11 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
   const vez = useRef(0);                                   // mudou um campo: o que foi (ou está sendo) preparado não vale
   const enviou = useRef(false);
   const idFalta = useId();
+  const comBan = !resultado && caso.letras.some((l) => porLetra[l] === "ban");
+  // a lista só é lida quando alguém escolhe Ban
+  const lidos = useLeituraDaChave(() => punir(cliente).catalogo(), comBan ? "motivos_ban" : null, mensagemPunir);
+  const cat = comBan ? lidos.dados : undefined;
+  const ban = comBan ? motivoBan(cat, "toxicidade", dados.motivo_ban) : "";
 
   const minhas = travasDe(cliente);
   const trava = minhas.get(caso.caso);
@@ -50,8 +58,9 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
     value: dados[nome],
     onChange: (e: { target: { value: string } }) => { descartar(); setDados((d) => ({ ...d, [nome]: e.target.value })); },
   });
-  const corpo = montarCorpo(caso, resultado, porLetra, dados);
-  const falta = faltaPreparar(caso, resultado, porLetra, dados);
+  const comMotivo = { ...dados, motivo_ban: ban };
+  const corpo = montarCorpo(caso, resultado, porLetra, comMotivo);
+  const falta = faltaPreparar(caso, resultado, porLetra, comMotivo);
 
   const pedir = () => {
     if (!corpo) return;
@@ -108,6 +117,10 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
             {ALERTAS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
           </select>
         </label>
+        {comBan && (cat ? <SelecaoMotivoBan cat={cat} valor={ban}
+                                             aoMudar={(v) => { descartar(); setDados((d) => ({ ...d, motivo_ban: v })); }} />
+          : lidos.erro ? <span className="faixa-erro" role="alert">{lidos.erro}</span>
+          : <span className="texto-3">Lendo os motivos de banimento...</span>)}
         {!resultado && (
           <label>
             <input type="checkbox" checked={dados.avisar_denunciante === "sim"} onChange={(e) => {
@@ -178,6 +191,7 @@ function Conferencia({ p }: { p: Preparado }) {
       </table>
       <p className="texto-2 pequeno texto-cru">
         Motivo: {d.motivo_id ? rotulo(MOTIVOS, d.motivo_id) : "nenhum"} · Prova: {d.prova || "nenhuma"} · Descrição: {d.descricao || "Toxicidade (padrão)"}
+        {d.motivo_ban ? ` · ${ROTULO_BAN}: ${d.motivo_ban}` : ""}
         {" · "}Staff: {d.staff}{typeof corpo.decisao !== "string" && Object.values(corpo.decisao).includes("alerta")
           ? ` · Alerta: ${d.alerta ? rotulo(ALERTAS, d.alerta) : "padrão do motivo"}` : ""}
       </p>

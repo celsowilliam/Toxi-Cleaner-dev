@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useCliente } from "../contexto";
 import { mensagemPunir, punir, type Catalogo } from "../punir/dados";
+import { SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
 import { BotaoSimular, PUNIR_DESLIGADO, Simulacao, useSimulacao } from "../punir/Simulacao";
 import { useLeituraDaChave, type Jogador, type Vereditos } from "../reports/dados";
 
@@ -43,22 +44,27 @@ function doReport(jogador: Jogador, vereditos: Vereditos, id: string) {
 function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo }) {
   const inicio = jogador.partidas[0].id;
   const [partida, setPartida] = useState(inicio);
-  const [v, setV] = useState(() => ({ ...doReport(jogador, vereditos, inicio), motivo: "", nivel: "", admin: cat.admin_id }));
+  const [v, setV] = useState(() => ({ ...doReport(jogador, vereditos, inicio), motivo: "", nivel: "", motivoBan: "", admin: cat.admin_id }));
   const { estado, descartar, simular } = useSimulacao(api);
-  const mudar = (campo: "reportante" | "prova" | "descricao" | "motivo" | "nivel" | "admin", valor: string) => {
+  const mudar = (campo: "reportante" | "prova" | "descricao" | "motivo" | "nivel" | "motivoBan" | "admin", valor: string) => {
     descartar(); setV((x) => ({ ...x, [campo]: valor }));
   };
   const trocar = (id: string) => {            // outra partida: nada da anterior fica, nem o motivo nem a punição
-    descartar(); setPartida(id); setV((x) => ({ ...doReport(jogador, vereditos, id), motivo: "", nivel: "", admin: x.admin }));
+    descartar(); setPartida(id); setV((x) => ({ ...doReport(jogador, vereditos, id), motivo: "", nivel: "", motivoBan: "", admin: x.admin }));
   };
   const dados = doReport(jogador, vereditos, partida);
+  // só o ban leva motivo; sem escolha vale o padrão da toxicidade, e sem lista do app não se pede ban
+  const bane = v.nivel === cat.nivel_ban;
+  const ban = bane ? motivoBan(cat, "toxicidade", v.motivoBan) : "";
   const falta = !/^\d{1,12}$/.test(v.admin.trim()) ? "Falta o seu ID de admin."
     : !v.nivel || !v.motivo || !v.prova.trim() || !v.reportante || !v.descricao.trim()
       ? "Falta: a punição, o motivo, a prova, quem denunciou e o que aconteceu."
+    : bane && !ban ? "Falta o motivo do banimento."
     : v.descricao.trim().length > 1000 ? "O texto passa de 1000 caracteres: encurte."
     : "";
   const enviar = () => simular({ modalidade: "toxicidade", admin_id: v.admin.trim(), reportante: v.reportante, partida,
-    motivo_id: v.motivo, descricao: v.descricao.trim(), prova: v.prova.trim(), jogadores: [{ conta: jogador.id_gc, nivel: v.nivel }] });
+    motivo_id: v.motivo, descricao: v.descricao.trim(), prova: v.prova.trim(), jogadores: [{ conta: jogador.id_gc, nivel: v.nivel }],
+    ...(bane ? { motivo_ban: ban } : {}) });
   return (
     <form className="punir-campos detalhe" aria-label="Punir a partir da semana" onSubmit={(e) => { e.preventDefault(); if (!falta) enviar(); }}>
       <p className="texto-2 pequeno">{PUNIR_DESLIGADO}</p>
@@ -83,6 +89,7 @@ function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo })
             {cat.motivos.map((x) => <option key={x.valor} value={x.valor}>{x.rotulo}</option>)}
           </select></label>
       </div>
+      {bane && <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(x) => mudar("motivoBan", x)} />}
       <label className="punir-campo"><span>Link da prova</span>
         <input className="campo" value={v.prova} maxLength={500} autoComplete="off" onChange={(e) => mudar("prova", e.target.value)} /></label>
       <label className="punir-campo"><span>O que o jogador disse ou fez</span>

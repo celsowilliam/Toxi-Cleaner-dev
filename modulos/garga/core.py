@@ -138,6 +138,15 @@ MOTIVO_SMURF_ID = "32"
 MOTIVO_COMPARTILHAMENTO_ID = "29"
 MOTIVO_SMURF = "Usuário suspenso por uso de conta secundária ou smurf na Gamers Club"
 MOTIVO_TOXICIDADE_BAN = "Comportamento Tóxico"
+# Lista fechada do select#pMotivoBan da página do jogador (captura de 10/11/2026). O valor é o próprio texto.
+MOTIVOS_BAN = [(m, m) for m in (
+    MOTIVO_TOXICIDADE_BAN,
+    "Entrar em contato com a administração",
+    "Entrar em contato com a administração - Chargeback",
+    "Infração das Regras de Campeonato",
+    "Conta banida por violação dos Termos de Uso",
+    MOTIVO_SMURF,
+)]
 TEMPO_PERMABAN = "99999"
 
 # O perfil do navegador é único: só uma automação pode usá-lo por vez
@@ -666,6 +675,8 @@ JS_PREENCHER = """([sel, val]) => {
     el.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
 }"""
+
+JS_VALOR_ESCOLHIDO = "([sel, val]) => { const el = document.querySelector(sel); return !!el && el.value === val; }"
 
 JS_REMOVER_MODAIS = "() => document.querySelectorAll('.modal, .modal-backdrop, .sweet-alert').forEach(el => el.remove())"
 # Só as camadas que cobrem os botões (sem o .modal, que pode ser o próprio formulário): usado antes de clicar
@@ -1664,11 +1675,14 @@ class GargaEnforcer(threading.Thread):
     def __init__(self, modo, main_id, smurfs_ids, obs_principal, obs_smurfs, admin_id,
                  nivel_punicao, main_inativa, fila_eventos, evento_login, invisivel,
                  nivel_por_alvo=None, toxicidade=None, prova="", punir_principal=True, contexto=None,
-                 resultado_final=None, porta=None, report_url="", sem_report=False, ao_terminar=None):
+                 resultado_final=None, porta=None, report_url="", sem_report=False, ao_terminar=None, motivo_ban=""):
+        if motivo_ban and motivo_ban not in dict(MOTIVOS_BAN):     # valor fora da lista: nada começa
+            raise ValueError("Motivo de banimento desconhecido")
         if porta is not None and modo not in MODOS_COM_PORTA:     # modo desconhecido: nenhum clique sem a porta
             raise ValueError(f"O modo «{modo}» não grava pela porta")
         super().__init__(daemon=True)
         self.porta = porta
+        self.motivo_ban = motivo_ban         # escolhido pelo staff; vazio = o padrão de cada modo (Garga antigo)
         self.ao_terminar = ao_terminar       # chamado uma vez quando `run` acaba, de qualquer jeito (trava do registro)
         self._concluidos = set()
         self.sem_report = sem_report is True      # punição manual do app: pela porta, mas sem report para conferir
@@ -1862,7 +1876,7 @@ class GargaEnforcer(threading.Thread):
         return f"{self.prova} - {nota}" if self.prova else nota
 
     def _ban(self, motivo, nota):
-        return {"tipo": "ban", "motivo": motivo, "nota": self._com_prova(nota)}
+        return {"tipo": "ban", "motivo": self.motivo_ban or motivo, "nota": self._com_prova(nota)}
 
     def _punicao(self, alvo, motivo_id, nota, reporters, partida="", principal=False):
         nivel, reputacao = self._nivel(alvo), "-15"
@@ -2237,6 +2251,9 @@ class GargaEnforcer(threading.Thread):
         _esperar_campo(pagina, "select#pMotivoBan", 4000)
 
         _preencher(pagina, "select#pMotivoBan", acao["motivo"])
+        # valor que o site não tem deixa o select vazio sem erro: não banir com o motivo errado
+        if not pagina.evaluate(JS_VALOR_ESCOLHIDO, ["select#pMotivoBan", acao["motivo"]]):
+            raise RuntimeError("O motivo do banimento não existe na página. Nada foi clicado")
         _preencher(pagina, "input#pTempoBan", TEMPO_PERMABAN)
         _preencher(pagina, "input#pOBSBan", acao["nota"])
         pagina.evaluate(JS_REMOVER_SOBREPOSICOES)

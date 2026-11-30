@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
 import TelaPunir from "../punir/TelaPunir";
+import { motivoBan } from "../punir/MotivoBan";
+import type { Catalogo } from "../punir/dados";
 import TelaComparar from "../smurf/TelaComparar";
 
 // Servidor falso no formato de app_unico/CONTRATO_PUNIR.md. Só dados inventados.
@@ -19,18 +21,23 @@ const catalogo = {
   admin_id: "123", max_contas: 3,
 };
 const CASO = "c_" + "a".repeat(24);
+const BANS = ["Comportamento Tóxico", "Entrar em contato com a administração",
+  "Usuário suspenso por uso de conta secundária ou smurf na Gamers Club"];
+const SMURF = BANS[2];
+const motivos = { motivos_ban: BANS.map((v) => ({ valor: v, rotulo: v })),
+  motivo_ban_padrao: { smurf: SMURF, smurf_sem_punicao: SMURF, inversao: SMURF, toxicidade: BANS[0] } };
 const simulado = (p: P, extra: P = {}) => ({
   caso: CASO, tipo: "smurf.punir", modalidade: p.so_observacao ? "smurf_sem_punicao" : p.modalidade, decisao: "aplicar", letras: ["A", "B"],
   contas: [{ letra: "A", papel: "smurf", entrada: "100002", acao: "Banir (permaban automático)" },
     { letra: "B", papel: "principal", entrada: "100001", acao: "Cartão 2 (10 dias)" }],
-  textos: { obs_principal: "nota" }, avisos: [], validade_s: 1800, ...extra,
+  textos: { obs_principal: "nota", ...(p.motivo_ban ? { motivo_ban: p.motivo_ban as string } : {}) }, avisos: [], validade_s: 1800, ...extra,
 });
 
 const salvo = (invisivel: boolean) => ({ invisivel, admin_id: "123", planilha: "Alfa", planilhas: ["Alfa"],
   equipe: { conectada: false, gcid: "", nome: "" } });
 
 function falso(rotas: Rotas = {}) {
-  const r: Rotas = { "punir/catalogo": () => catalogo, "punir/rascunho": (p) => simulado(p),
+  const r: Rotas = { "punir/catalogo": () => ({ ...catalogo, ...motivos }), "punir/rascunho": (p) => simulado(p),
     "config_garga/ler": () => salvo(false), ...rotas };
   const chamadas: [string, P][] = [];
   const agir = vi.fn(async () => { throw new Error("nada de ação"); });
@@ -89,14 +96,13 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     const f = await abrir();
     smurfPreenchido();
     expect(await enviar(f)).toEqual({ modalidade: "smurf", admin_id: "123", principal: "100001", smurfs: "100002\n100003",
-      obs_principal: "", obs_smurfs: "", nivel: "2", principal_inativa: false });
+      obs_principal: "", obs_smurfs: "", nivel: "2", principal_inativa: false, motivo_ban: SMURF });
     const r = await screen.findByRole("region", { name: "O que vai acontecer" });
     expect(r.textContent).toContain("Simulação: nada foi feito.");
     expect(within(r).getAllByRole("row").slice(1).map((l) => l.textContent)).toEqual(
       ["ASmurf100002Banir (permaban automático)", "BPrincipal100001Cartão 2 (10 dias)"]);
-    const botao = within(r).getByRole("button", { name: "Confirmar e punir" }) as HTMLButtonElement;
-    expect(botao.disabled).toBe(true);
-    fireEvent.click(botao);
+    expect(within(r).queryByRole("button", { name: "Confirmar e punir" })).toBeNull();      // antes do preparar não há o que confirmar
+    expect(within(r).getByRole("button", { name: "Preparar a punição" })).toBeTruthy();
     expect(f.agir).not.toHaveBeenCalled();
     expect(f.chamadas.map(([n]) => n)).toEqual(["punir/catalogo", "punir/rascunho"]);
   });
@@ -128,6 +134,60 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     expect(await screen.findByText("Não li o modo fantasma salvo.")).toBeTruthy();
   });
 
+  const doBan = () => screen.queryByLabelText("Motivo do banimento") as HTMLSelectElement | null;
+
+  it("smurf: a lista do app vem inteira, com Smurf pré-escolhido, e vai o que o staff escolher", async () => {
+    const f = await abrir();
+    expect(doBan()!.value).toBe(SMURF);
+    expect([...doBan()!.options].map((o) => o.value)).toEqual(BANS);
+    smurfPreenchido();
+    mudar("Motivo do banimento", BANS[1]);
+    expect((await enviar(f)).motivo_ban).toBe(BANS[1]);
+  });
+
+  it("toxicidade: o motivo só aparece com Ban, em Comportamento Tóxico; sem Ban não vai", async () => {
+    const f = await abrir();
+    aba("Toxicidade");
+    expect(doBan()).toBeNull();
+    mudar("Jogador 1", "100001"); mudar("Motivo da punição", "23"); mudar("Link da prova", "https://exemplo.invalid/p");
+    mudar("Quem denunciou", "100009"); mudar("O que o jogador disse ou fez", "xingou"); mudar("Punição do jogador 1", "ban");
+    expect(doBan()!.value).toBe(BANS[0]);
+    expect((await enviar(f)).motivo_ban).toBe(BANS[0]);
+    mudar("Punição do jogador 1", "1");
+    expect(doBan()).toBeNull();
+    expect("motivo_ban" in (await enviar(f))).toBe(false);
+  });
+
+  it("valor fora da lista não é motivo", () => {
+    const cat = { ...catalogo, ...motivos } as unknown as Catalogo;
+    expect(motivoBan(cat, "smurf", "Inventado")).toBe("");
+    expect(motivoBan(cat, "smurf", "")).toBe(SMURF);
+    expect(motivoBan(undefined, "smurf", SMURF)).toBe("");
+  });
+
+  it("sem a lista do app não há ban: nada é pedido", async () => {
+    await abrir({ "punir/catalogo": () => catalogo });
+    smurfPreenchido();
+    expect(screen.getByRole("alert").textContent).toMatch(/Não li os motivos de banimento/);
+    expect(ver().disabled).toBe(true);
+  });
+
+  it.each<[string, P]>([["padrão fora da lista", { motivo_ban_padrao: { smurf: "Outro" } }], ["lista sem rótulo", { motivos_ban: BANS.map((v) => ({ valor: v })) }]])(
+    "catálogo com %s é erro", async (_n, extra) => {
+      const f = falso({ "punir/catalogo": () => ({ ...catalogo, ...motivos, ...extra }) });
+      com(f.cliente, <TelaPunir />);
+      expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    });
+
+  it.each<[string, P]>([["outro motivo", { motivo_ban: BANS[0] }], ["sem o motivo", {}]])(
+    "rascunho que volta com %s é erro", async (_n, textos) => {
+      const f = await abrir({ "punir/rascunho": (p) => simulado(p, { textos }) });
+      smurfPreenchido();
+      await enviar(f);
+      expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+      expect(simulacao()).toBeNull();
+    });
+
   it("sem punir a principal: nem nível nem inativa vão; mudar de opção apaga o que estava digitado", async () => {
     const f = await abrir();
     smurfPreenchido();
@@ -135,7 +195,7 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     expect(campo(/^Conta principal/).value).toBe("");
     expect(screen.queryByLabelText("Nível da punição")).toBeNull();
     smurfPreenchido();
-    expect(Object.keys(await enviar(f)).sort()).toEqual(["admin_id", "modalidade", "obs_principal", "obs_smurfs", "principal", "smurfs"]);
+    expect(Object.keys(await enviar(f)).sort()).toEqual(["admin_id", "modalidade", "motivo_ban", "obs_principal", "obs_smurfs", "principal", "smurfs"]);
   });
 
   it("inverter e compartilhamento mandam os próprios campos", async () => {
@@ -143,8 +203,9 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     escolherRadio(/Inverter/);
     mudar(/^Conta punida hoje/, "100001"); mudar(/^Contas que serão banidas/, "100002");
     expect(await enviar(f)).toEqual({ modalidade: "inversao", admin_id: "123", conta_atual: "100001", contas_novas: "100002", observacao: "",
-      nivel: "2", principal_inativa: false });
+      nivel: "2", principal_inativa: false, motivo_ban: SMURF });
     aba("Compartilhamento");
+    expect(screen.queryByLabelText("Motivo do banimento")).toBeNull();
     mudar("Contas que compartilharam", "100001 100002"); mudar("Nível da punição", "1");
     fireEvent.click(screen.getByRole("checkbox", { name: "Navegador escondido" }));
     expect(await enviar(f)).toEqual({ modalidade: "compartilhamento", admin_id: "123", invisivel: true, contas: "100001 100002", observacao: "", nivel: "1" });
@@ -164,7 +225,8 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     expect(ver().disabled).toBe(true);                                 // falta a punição do segundo
     mudar("Punição do jogador 2", "1");
     expect(await enviar(f)).toEqual({ modalidade: "toxicidade", admin_id: "123", reportante: "100009", partida: "", motivo_id: "23",
-      descricao: "xingou", prova: "https://exemplo.invalid/p", jogadores: [{ conta: "100001", nivel: "ban" }, { conta: "100002", nivel: "1" }] });
+      descricao: "xingou", prova: "https://exemplo.invalid/p", jogadores: [{ conta: "100001", nivel: "ban" }, { conta: "100002", nivel: "1" }],
+      motivo_ban: BANS[0] });
   });
 
   it("alerta: mensagem padrão vai vazia; editada vai com assunto e texto", async () => {
@@ -228,7 +290,7 @@ describe("Punir a partir do par do Smurf", () => {
     await screen.findByRole("form", { name: "Punir a partir do par" });
     return f;
   }
-  const base = { origem: "par", admin_id: "123", marca: "marca-1", principal: "A", smurfs: ["B"] };
+  const base = { origem: "par", admin_id: "123", marca: "marca-1", principal: "A", smurfs: ["B"], motivo_ban: SMURF };
 
   it.each<[RegExp, P]>([
     [/punir a principal$/, { ...base, modalidade: "smurf", nivel: "2", principal_inativa: false }],

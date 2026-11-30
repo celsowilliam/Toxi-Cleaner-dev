@@ -40,7 +40,8 @@ TIPO = "toxi.punir"
 ESPACO = "gc"
 DECISOES = ("alerta", "1", "2", "3", "4", "5", "ban")               # o que a Análise sabe punir (por letra ou todas)
 DECISOES_REPORT = ("invalido", "insuficiente")                       # só gravam o Resultado do report
-CAMPOS = ("motivo_id", "prova", "descricao", "staff", "alerta", "avisar_denunciante")  # "alerta" só para alerta; "avisar_denunciante": "sim" ou ""
+# "alerta" só para alerta; "avisar_denunciante": "sim" ou ""; "motivo_ban" só com ban (lista `core.MOTIVOS_BAN`), senão ""
+CAMPOS = ("motivo_id", "prova", "descricao", "staff", "alerta", "avisar_denunciante", "motivo_ban")
 LETRA_DENUNCIANTE = "R"                                              # conta extra: o denunciante (só com avisar_denunciante = sim)
 _ACAO = {"alerta": "alerta", "ban": "ban", "1": 1, "2": 2, "3": 3, "4": 4, "5": 5}
 _RESULTADO = {"invalido": "Inválido", "insuficiente": "Insuficiente"}
@@ -125,11 +126,26 @@ def _lendo(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]], Tuple[str
 
 
 # ----------------------------------------------------------------- montagem (1)
+def _conferir_motivo_ban(decisao, dados: dict) -> None:
+    """Ban exige um motivo da lista fechada; sem ban o campo vem vazio. Nunca há padrão silencioso."""
+    from modulos.garga import core
+    valores = decisao.values() if isinstance(decisao, dict) else (decisao,)
+    motivo = dados.get("motivo_ban", "")
+    if "ban" not in valores:
+        if motivo:
+            raise ErroDeRota(400, "motivo_ban_sem_ban")
+    elif not motivo:
+        raise ErroDeRota(400, "motivo_ban_obrigatorio")
+    elif motivo not in dict(core.MOTIVOS_BAN):
+        raise ErroDeRota(400, "motivo_ban_invalido")
+
+
 def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dict] = None) -> af.Pedido:
     dados = dados or {}
     avisar = dados.get("avisar_denunciante", "")
     if avisar not in ("", "sim"):
         raise ErroDeRota(400, "dados_invalidos")
+    _conferir_motivo_ban(decisao, dados)
     base = acoes_caso.montar_do_caso(caso, decisao, letras)          # recusas da ficha salva (400/409)
     numero = base.report
     item = casos._achar(caso)
@@ -209,7 +225,7 @@ def _payload(pedido: af.Pedido, decisao, dados: dict) -> dict:
     return {"report_id": pedido.report, "aplicavel": True, "nome": dados["staff"], "motivo_id": dados["motivo_id"],
             "motivo": "", "prova": dados["prova"], "descricao": dados["descricao"], "partida": "", "reportante_id": reportante,
             "alertar_reportante": bool(reportante), "reportante_ja_alertado": False, "resultado_sem_punicao": sem_punicao,
-            "obs_resultado": "", "jogadores": jogadores}
+            "obs_resultado": "", "jogadores": jogadores, "motivo_ban": dados.get("motivo_ban", "")}
 
 
 def _admin_id() -> str:

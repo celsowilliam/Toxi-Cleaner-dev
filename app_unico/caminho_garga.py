@@ -223,7 +223,7 @@ def _consumir(fila: queue.Queue, letra_de: Dict[str, str]) -> bool:
             elif nome == "registro_salvo":
                 _salvar_registro(*evento[1:])
             elif nome == "alerta_feito" and evento[1] in letra_de:
-                secao.anotar_print(letra_de[evento[1]], evento[3])
+                secao.anotar_print(letra_de[evento[1]], evento[3], evento[2])
         except Exception as falha:                       # o registro local não pode mudar o resultado da ação
             log.warning("evento do motor não tratado (%s)", type(falha).__name__)
     return erro

@@ -4,11 +4,12 @@ import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import { mensagemPunir, punir, type Catalogo, type Modalidade } from "./dados";
-import { BotaoSimular, PUNIR_DESLIGADO, Simulacao, useSimulacao } from "./Simulacao";
+import { SelecaoMotivoBan, motivoBan, type ModalidadeBan } from "./MotivoBan";
+import { BotaoSimular, Simulacao, useSimulacao } from "./Simulacao";
 import { SEM_FANTASMA, useFantasma } from "../config/garga";
 
-// Punir > Punição (D1, D2): o formulário do Garga por modalidade, como no app antigo. Monta o pedido e mostra o que
-// aconteceria. Nada é punido daqui. O que foi digitado fica só nesta tela.
+// Punir > Punição (D1, D2, F5): o formulário do Garga por modalidade, como no app antigo. Monta o pedido, mostra o que
+// aconteceria e confirma em dois passos (hoje desligado). O que foi digitado fica só nesta tela.
 
 export default function TelaPunir() {
   const cliente = useCliente();
@@ -44,7 +45,7 @@ function Punicao({ cliente, api, cat }: { cliente: ClienteApi; api: Api; cat: Ca
   if (!atual || !grupo) return <p className="faixa-erro" role="alert">O app não mandou nenhuma modalidade conhecida.</p>;
   return (
     <div className="tela-hist tela-punir">
-      <p className="texto-2 pequeno">{PUNIR_DESLIGADO} Aqui você monta o pedido e confere o que aconteceria.</p>
+      <p className="texto-2 pequeno">Punir está desligado no app novo (use o Clássico). Aqui você monta o pedido e confere o que aconteceria.</p>
       <div className="abas filtros" role="tablist" aria-label="Tipo de punição">
         {grupos.map(([nome, ids]) => (
           <button key={nome} type="button" role="tab" aria-selected={nome === grupo[0]} className={nome === grupo[0] ? "aba atual" : "aba"}
@@ -113,6 +114,12 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
       </select>
     </Campo>
   );
+  // modalidades que banem; na toxicidade, só com algum jogador em Ban
+  const bane = m === "smurf" || m === "smurf_sem_punicao" || m === "inversao"
+    || (m === "toxicidade" && jogadores.some((j) => j.nivel === cat.nivel_ban));
+  const ban = bane ? motivoBan(cat, m as ModalidadeBan, val("motivo_ban")) : "";
+  const doBan = bane ? { motivo_ban: ban } : {};
+  const selecaoBan = bane && <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(v) => mudar("motivo_ban", v)} />;
   const principalInativa = (
     <label className="marcar"><input type="checkbox" checked={inativa} onChange={(e) => { descartar(); setInativa(e.target.checked); }} />Principal inativa há mais de 1 mês (vira alerta: cartão 1 sem tirar reputação)</label>
   );
@@ -125,13 +132,14 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
     const base = { modalidade: m, admin_id: admin.trim(), ...(invisivel ? { invisivel: true } : {}) };
     switch (m) {
       case "smurf": return { ...base, principal: t("principal"), smurfs: t("smurfs"), obs_principal: t("obs_principal"),
-        obs_smurfs: t("obs_smurfs"), nivel: val("nivel"), principal_inativa: inativa };
-      case "smurf_sem_punicao": return { ...base, principal: t("principal"), smurfs: t("smurfs"), obs_principal: t("obs_principal"), obs_smurfs: t("obs_smurfs") };
+        obs_smurfs: t("obs_smurfs"), nivel: val("nivel"), principal_inativa: inativa, ...doBan };
+      case "smurf_sem_punicao": return { ...base, principal: t("principal"), smurfs: t("smurfs"), obs_principal: t("obs_principal"),
+        obs_smurfs: t("obs_smurfs"), ...doBan };
       case "inversao": return { ...base, conta_atual: t("conta_atual"), contas_novas: t("contas_novas"), observacao: t("observacao"),
-        nivel: val("nivel"), principal_inativa: inativa };
+        nivel: val("nivel"), principal_inativa: inativa, ...doBan };
       case "compartilhamento": return { ...base, contas: t("contas"), observacao: t("observacao"), nivel: val("nivel") };
       case "toxicidade": return { ...base, reportante: t("reportante"), partida: t("partida"), motivo_id: val("motivo_id"),
-        descricao: t("descricao"), prova: t("prova"), jogadores: jogadores.map((j) => ({ conta: j.conta.trim(), nivel: j.nivel })) };
+        descricao: t("descricao"), prova: t("prova"), jogadores: jogadores.map((j) => ({ conta: j.conta.trim(), nivel: j.nivel })), ...doBan };
       default: {
         // mensagem igual à padrão vai vazia (o app usa a dele); editada vai com os dois campos
         const igual = !!padrao && assunto === padrao.assunto && mensagem === padrao.texto;
@@ -147,6 +155,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
     : m === "toxicidade" && (jogadores.some((j) => !j.conta.trim() || !j.nivel) || !val("motivo_id") || !t("prova") || !t("reportante") || !t("descricao"))
       ? "Falta: cada jogador com a punição, o motivo, a prova, quem denunciou e o que aconteceu."
     : m === "alerta" && (!val("alerta") || !t("contas") || !assunto.trim() || !mensagem.trim()) ? "Falta o tipo de alerta, a mensagem e pelo menos uma conta."
+    : bane && !ban ? "Falta o motivo do banimento."
     : "";
   const conta = "ID, Steam64 ou link do perfil";
   const varias = "Um ID ou link por linha";
@@ -209,9 +218,10 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
         </>}
         {area("Jogadores que recebem", "contas", varias, 600)}
       </>}
+      {selecaoBan}
       {children(descartar)}
       <div className="caso-decidir"><BotaoSimular desligado={Boolean(falta) || !!estado.lendo} /></div>
-      <Simulacao estado={estado} falta={falta} />
+      <Simulacao estado={estado} falta={falta} confirmar />
     </form>
   );
 }

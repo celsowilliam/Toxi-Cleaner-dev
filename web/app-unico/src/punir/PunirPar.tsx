@@ -5,6 +5,7 @@ import { mensagemPunir, punir, type Catalogo } from "./dados";
 import { BotaoSimular, Simulacao, useSimulacao } from "./Simulacao";
 import { useEscrita, VistaEscrita } from "./Escrita";
 import { SEM_FANTASMA, useFantasma } from "../config/garga";
+import { SelecaoMotivoBan, motivoBan } from "./MotivoBan";
 
 // Punir a partir do par aberto no Smurf (F6, D2), como o Painel: principal e smurfs por LETRA. Nenhum Steam vai no
 // pedido: só a marca do par que o app leu. "Não punir" é marcar "Não" no EMAC (só simulação).
@@ -46,15 +47,18 @@ function Decidir({ api, cat, marca, letras, invisivel }: {
   const [nivel, setNivel] = useState(cat.nivel_padrao);
   const [inativa, setInativa] = useState(false);
   const [admin, setAdmin] = useState(cat.admin_id);
+  const [escolhidoBan, setEscolhidoBan] = useState("");
+  const ban = motivoBan(cat, opcao === "sem" ? "smurf_sem_punicao" : "smurf", escolhidoBan);     // as três opções banem a smurf
   const { estado, descartar, simular } = useSimulacao(api);
   useEffect(() => { descartar(); }, [invisivel]);   // eslint-disable-line react-hooks/exhaustive-deps
   const falta = !opcao ? "Escolha o que fazer." : !principal ? "Escolha a conta principal."
-    : !smurfs.length ? "Marque pelo menos uma smurf." : !/^\d{1,12}$/.test(admin.trim()) ? "Falta o seu ID de admin." : "";
+    : !smurfs.length ? "Marque pelo menos uma smurf." : !/^\d{1,12}$/.test(admin.trim()) ? "Falta o seu ID de admin."
+    : !ban ? "Falta o motivo do banimento." : "";
   const enviar = () => {
     if (falta) return;
     simular({
       modalidade: opcao === "sem" ? "smurf_sem_punicao" : "smurf", origem: "par", admin_id: admin.trim(), marca, principal,
-      smurfs: letras.filter((l) => smurfs.includes(l)),
+      smurfs: letras.filter((l) => smurfs.includes(l)), motivo_ban: ban,
       ...(opcao === "punir" ? { nivel, principal_inativa: inativa } : {}),
       ...(opcao === "observacao" ? { so_observacao: true } : {}),
       ...(invisivel ? { invisivel: true } : {}),
@@ -94,13 +98,14 @@ function Decidir({ api, cat, marca, letras, invisivel }: {
           <label className="marcar"><input type="checkbox" checked={inativa} onChange={(e) => { descartar(); setInativa(e.target.checked); }} />Principal inativa (vira alerta)</label>
         </div>
       )}
+      <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(v) => { descartar(); setEscolhidoBan(v); }} />
       <label className="punir-campo"><span>Seu ID de admin</span>
         <input className="campo mono" inputMode="numeric" maxLength={12} value={admin} onChange={(e) => { descartar(); setAdmin(e.target.value); }} />
       </label>
       <div className="caso-decidir">
         <BotaoSimular desligado={Boolean(falta) || !!estado.lendo} />
       </div>
-      <Simulacao estado={estado} falta={falta} />
+      <Simulacao estado={estado} falta={falta} confirmar />
     </form>
   );
 }

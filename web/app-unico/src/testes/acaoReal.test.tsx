@@ -11,6 +11,9 @@ import Bancada from "./bancada";
 // Servidor falso no formato de app_unico/CONTRATO_8C.md. Só dados inventados.
 type P = Record<string, unknown>;
 const ID1 = "c_" + "a".repeat(22);
+const BANS = ["Comportamento Tóxico", "Entrar em contato com a administração"];
+const catalogoBan = { modalidades: [], niveis: [], motivos: [], alertas: [], nivel_ban: "ban", nivel_padrao: "2", admin_id: "", max_contas: 12,
+  motivos_ban: BANS.map((v) => ({ valor: v, rotulo: v })), motivo_ban_padrao: { toxicidade: BANS[0] } };
 const ID2 = "c_" + "b".repeat(22);
 const casos = [
   { caso: ID1, numero: "9100001", estado: "ok", letras: ["A", "B"] },
@@ -28,7 +31,7 @@ const resumo = (p: Corpo, extra: P = {}) => {
 const preparado = (p: Corpo, extra: P = {}) => ({ token: "t-acao", expira_em: 1234567890, resumo: resumo(p), ...extra });
 const feito = { executada: true, estado: "feito" };
 
-type Opcoes = { preparar?: (p: Corpo) => unknown; confirmar?: () => unknown };
+type Opcoes = { preparar?: (p: Corpo) => unknown; confirmar?: () => unknown; catalogo?: () => unknown };
 
 function falso(o: Opcoes = {}) {
   const chamadas: [string, P][] = [];
@@ -37,6 +40,7 @@ function falso(o: Opcoes = {}) {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, p: P = {}) => {
       if (rota.includes("/presenca")) return { caso: p.caso, aviso: "" };
+      if (rota === "/api/punir/catalogo") return (o.catalogo ?? (() => catalogoBan))();
       if (rota === "/api/toxicidade_dia/fila") return { casos: casos.map((c) => ({ ...c, data: "20/11/2026" })) };
       chamadas.push([rota, p]);
       if (rota === "/api/caso_aberto/casos") return { casos };
@@ -74,10 +78,13 @@ function preencher(acoes: Record<string, string> = { A: "2" }) {
   mudar(texto("Prova"), "https://exemplo.invalid/prova");
   mudar(texto("Staff"), "Staff Falso");
 }
+// o Ban só prepara depois de a lista de motivos chegar
+const temMotivoDoBan = () => screen.findByRole("combobox", { name: "Motivo do banimento" });
 async function atePreparar(f: ReturnType<typeof falso>, acoes?: Record<string, string>) {
   abrir(f.cliente);
   await escolher();
   preencher(acoes);
+  if (Object.values(acoes ?? {}).includes("ban")) await temMotivoDoBan();
   fireEvent.click(botao("Preparar")!);
 }
 async function ateConfirmar(f: ReturnType<typeof falso>) {
@@ -89,7 +96,8 @@ async function ateConfirmar(f: ReturnType<typeof falso>) {
 const pausa = () => new Promise((r) => setTimeout(r, 20));
 const corpoEsperado = {
   tipo: "toxi.punir", caso: ID1, decisao: { A: "2", B: "ban" }, letras: ["A", "B"],
-  dados: { motivo_id: "5", prova: "https://exemplo.invalid/prova", descricao: "", staff: "Staff Falso", alerta: "", avisar_denunciante: "" },
+  dados: { motivo_id: "5", prova: "https://exemplo.invalid/prova", descricao: "", staff: "Staff Falso", alerta: "", avisar_denunciante: "",
+    motivo_ban: BANS[0] },
 };
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
@@ -107,7 +115,7 @@ describe("Ação real: passo 1, preparar", () => {
     expect(secao().textContent).not.toMatch(/Falso Alfa|7000001/);
   });
 
-  it("manda só o contrato: letras, decisão por letra e os 6 campos", async () => {
+  it("manda só o contrato: letras, decisão por letra e os 7 campos", async () => {
     const f = falso();
     await atePreparar(f, { B: "ban", A: "2" });
     await screen.findByRole("region", { name: "Conferência" });
@@ -158,8 +166,9 @@ describe("Ação real: passo 1, preparar", () => {
     }
     acao("A", "");                 // todos "Fora": não há o que preparar
     expect(ligado()).toBe(false);
-    acao("A", "ban");              // o ban não usa motivo
-    mudar(lista("Motivo"), "");
+    acao("A", "ban");              // o ban não usa o motivo da punição, só o do banimento
+    await temMotivoDoBan();
+    mudar(within(secao()).getByRole("combobox", { name: "Motivo" }), "");
     expect(ligado()).toBe(true);
   });
 
@@ -175,7 +184,8 @@ describe("Ação real: passo 1, preparar", () => {
     expect(dito()).toBe("Falta: o motivo, a prova (link), o staff.");
     mudar(texto("Prova"), "solto");
     expect(dito()).toBe("Falta: o motivo, a prova só com links http:// ou https://, o staff.");
-    acao("A", "ban");              // o ban não pede motivo
+    acao("A", "ban");              // o ban não pede o motivo da punição
+    await temMotivoDoBan();
     mudar(texto("Prova"), "https://exemplo.invalid/prova");
     expect(dito()).toBe("Falta: o staff.");
     mudar(texto("Staff"), "Staff Falso");
@@ -523,7 +533,7 @@ describe("Ação real: avisar o denunciante", () => {
   });
 
   it("o corpo do Inválido nunca leva o aviso, mesmo que os dados o tragam", () => {
-    const d = { motivo_id: "", prova: "", descricao: "", staff: "Staff Falso", alerta: "", avisar_denunciante: "sim" as const };
+    const d = { motivo_id: "", prova: "", descricao: "", staff: "Staff Falso", alerta: "", avisar_denunciante: "sim" as const, motivo_ban: "" };
     expect(montarCorpo(casos[0] as Caso, "invalido", {}, d)!.dados.avisar_denunciante).toBe("");
   });
 
@@ -691,5 +701,52 @@ describe("Ação real: as listas da tela são as do motor (CONTRATO_TOXI_F2_B4.m
     const doMotor = [...alertas.matchAll(/"chave": "([^"]+)",\s*"nome": "([^"]*)"/g)].map((m) => [m[1], m[2]]);
     expect(doMotor.length).toBeGreaterThan(0);
     expect(ALERTAS.map(([v, t]) => [v, t])).toEqual(doMotor);
+  });
+});
+
+describe("Motivo do banimento no Resolver", () => {
+  const doBan = () => screen.queryByRole("combobox", { name: "Motivo do banimento" }) as HTMLSelectElement | null;
+  const corpos = (f: ReturnType<typeof falso>) => f.preparos().map(([, p]) => (p as unknown as Corpo).dados);
+
+  it("só com Ban a lista é lida; vem Comportamento Tóxico, vai o escolhido e aparece na conferência", async () => {
+    const f = falso();
+    abrir(f.cliente);
+    await escolher();
+    preencher({ A: "2" });
+    expect(doBan()).toBeNull();
+    expect(f.chamadas.some(([r]) => r === "/api/punir/catalogo")).toBe(false);
+    acao("B", "ban");
+    await waitFor(() => expect(doBan()!.value).toBe(BANS[0]));
+    mudar(doBan()!, BANS[1]);
+    fireEvent.click(botao("Preparar")!);
+    await waitFor(() => expect(conferencia()).toBeTruthy());
+    expect(corpos(f)[0].motivo_ban).toBe(BANS[1]);
+    expect(conferencia()!.textContent).toContain(`Motivo do banimento: ${BANS[1]}`);
+    mudar(doBan()!, BANS[0]);                      // trocar o motivo descarta o que foi conferido
+    expect(conferencia()).toBeNull();
+    acao("B", "1");
+    expect(conferencia()).toBeNull();
+    fireEvent.click(botao("Preparar")!);
+    await waitFor(() => expect(corpos(f)).toHaveLength(2));
+    expect(corpos(f)[1].motivo_ban).toBe("");
+  });
+
+  it("sem a lista, o Ban não pode ser preparado", async () => {
+    const f = falso({ catalogo: () => { throw new ErroApi(503, "nao_consegui_ler"); } });
+    abrir(f.cliente);
+    await escolher();
+    preencher({ A: "ban" });
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Não consegui ler/);
+    expect(botao("Preparar")!.disabled).toBe(true);
+    expect(secao().textContent).toContain("o motivo do banimento");
+  });
+
+  it("montarCorpo: Resultado nunca leva motivo de ban", () => {
+    const caso = casos[0] as Caso;
+    const d = { motivo_id: "5", prova: "https://exemplo.invalid/p", descricao: "", staff: "x", alerta: "", avisar_denunciante: "" as const,
+      motivo_ban: BANS[0] };
+    expect(montarCorpo(caso, "invalido", {}, d)!.dados.motivo_ban).toBe("");
+    expect(montarCorpo(caso, "", { A: "1" }, d)!.dados.motivo_ban).toBe("");
+    expect(montarCorpo(caso, "", { A: "ban" }, { ...d, motivo_ban: "" })).toBeNull();
   });
 });

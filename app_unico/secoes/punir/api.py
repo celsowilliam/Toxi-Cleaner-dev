@@ -21,8 +21,8 @@ from modulos.garga.alertas import ALERTAS
 
 log = logging.getLogger("app_unico.punir")
 
-_PARADO = {"estado": "parado", "caso": "", "mensagem": "", "alvos": []}
-_andamento = dict(_PARADO)
+_PARADO = {"estado": "parado", "caso": "", "mensagem": "", "alvos": [], "alertas": []}
+_andamento = copy.deepcopy(_PARADO)
 _trava = threading.Lock()
 
 
@@ -46,6 +46,8 @@ def rota_catalogo(params: dict) -> dict:
         "nivel_ban": core.NIVEL_BAN,
         "nivel_padrao": core.NIVEL_PADRAO,
         "motivos": [{"valor": v, "rotulo": r} for v, r in core.MOTIVOS_PUNICAO],
+        "motivos_ban": [{"valor": v, "rotulo": r} for v, r in core.MOTIVOS_BAN],
+        "motivo_ban_padrao": dict(rascunho.MOTIVO_BAN_PADRAO),
         "alertas": [{"chave": a["chave"], "nome": a["nome"], "assunto": a["assunto"], "texto": a["texto"]}
                     for a in ALERTAS],
         "admin_id": _admin_salvo(),
@@ -69,7 +71,7 @@ def iniciar_andamento(caso: str, letras) -> None:
     global _andamento
     with _trava:
         _andamento = {"estado": "executando", "caso": caso, "mensagem": "",
-                      "alvos": [{"letra": x, "estado": "pendente", "detalhe": ""} for x in letras]}
+                      "alvos": [{"letra": x, "estado": "pendente", "detalhe": ""} for x in letras], "alertas": []}
 
 
 def marcar_alvo(letra: str, estado: str, detalhe: str = "") -> None:
@@ -79,12 +81,13 @@ def marcar_alvo(letra: str, estado: str, detalhe: str = "") -> None:
                 alvo.update(estado=estado, detalhe=detalhe)
 
 
-def anotar_print(letra: str, link: str) -> None:
-    """Alerta enviado: o link do print daquela conta (a tela mostra o resumo "Alertas enviados")."""
+def anotar_print(letra: str, link: str, nome: str = "") -> None:
+    """Alerta enviado: o link do print daquela conta e a linha do resumo "Alertas enviados" (na ordem de envio)."""
     with _trava:
         for alvo in _andamento["alvos"]:
             if alvo["letra"] == letra:
                 alvo["print"] = str(link)
+                _andamento["alertas"].append({"letra": letra, "nome": str(nome), "print": str(link)})
 
 
 def avisar(mensagem: str) -> None:

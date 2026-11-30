@@ -36,7 +36,7 @@ TIPO = "toxi.punir"
 REPORT = "100"
 CASO = api._caso_id(REPORT)
 DADOS = {"motivo_id": "4", "prova": "https://youtu.be/x", "descricao": "xingou", "staff": "Celso", "alerta": "",
-         "avisar_denunciante": ""}
+         "avisar_denunciante": "", "motivo_ban": ""}
 DENUNCIANTE = "555"                     # o reportante salvo no registro (só o ID)
 CLIQUES = []
 
@@ -99,8 +99,11 @@ def mundo(monkeypatch):
 
 
 def corpo(decisao, letras=("A", "B"), dados=None):
-    return {"tipo": TIPO, "caso": CASO, "decisao": decisao, "letras": list(letras),
-            "dados": dict(DADOS) if dados is None else dados}
+    dados = dict(DADOS if dados is None else dados)
+    valores = decisao.values() if isinstance(decisao, dict) else (decisao,)
+    if "ban" in valores and dados.get("motivo_ban") == "":
+        dados["motivo_ban"] = core.MOTIVO_TOXICIDADE_BAN          # o que a tela pré-seleciona
+    return {"tipo": TIPO, "caso": CASO, "decisao": decisao, "letras": list(letras), "dados": dados}
 
 
 def executa(decisao, letras=("A", "B"), dados=None):
@@ -584,3 +587,50 @@ def test_r1_abrir_o_exe_so_liga_a_acao_com_a_pasta_do_classico(pc_do_classico, t
     monkeypatch.setattr(principal.config, "IMPORTAR_REPLAY_AO_ABRIR", False)
     assert principal.main([]) == 0
     assert (vistos[0] is not None) is liga
+
+
+# ------------------------------------------------------------------ motivo do banimento
+def _preparar(decisao, motivo, **fora):
+    c = {"tipo": TIPO, "caso": CASO, "decisao": decisao, "letras": ["A", "B"],
+         "dados": {**DADOS, "motivo_ban": motivo, **fora}}
+    return cn.montar_fluxo(Tokens()).preparar(c)
+
+
+@pytest.mark.parametrize("decisao,motivo,codigo", [
+    ("ban", "", "motivo_ban_obrigatorio"), ({"A": "1", "B": "ban"}, "", "motivo_ban_obrigatorio"),
+    ("ban", "Outro motivo", "motivo_ban_invalido"), ("ban", "comportamento tóxico", "motivo_ban_invalido"),
+    ("1", core.MOTIVO_TOXICIDADE_BAN, "motivo_ban_sem_ban"),
+    ("invalido", core.MOTIVO_TOXICIDADE_BAN, "motivo_ban_sem_ban"),
+])
+def test_motivo_do_ban_e_exigido_e_fechado(mundo, decisao, motivo, codigo):
+    with pytest.raises(ErroDeRota) as e:
+        _preparar(decisao, motivo)
+    assert (e.value.status, e.value.codigo) == (400, codigo) and mundo.cliques == []
+
+
+def test_sem_a_chave_do_motivo_o_pedido_e_recusado(mundo):
+    c = corpo("1")
+    del c["dados"]["motivo_ban"]
+    with pytest.raises(ErroDeRota) as e:
+        cn.montar_fluxo(Tokens()).preparar(c)
+    assert e.value.codigo == "dados_invalidos"
+
+
+@pytest.mark.parametrize("motivo", [v for v, _ in core.MOTIVOS_BAN])
+def test_o_motor_recebe_o_motivo_escolhido(mundo, motivo):
+    assert executa({"A": "2", "B": "ban"}, dados={**DADOS, "motivo_ban": motivo})["executada"] is True
+    punicao = next(c for c in mundo.motor.criados if c["modo"] == core.MODO_TOXICIDADE)
+    assert punicao["motivo_ban"] == motivo
+
+
+def test_o_motivo_aparece_no_resumo_e_trocar_entre_os_passos_e_outro_pedido(mundo):
+    tokens = Tokens()
+    f = cn.montar_fluxo(tokens)
+    c = corpo("ban")
+    r = f.preparar(c)
+    assert r["resumo"]["dados"]["motivo_ban"] == core.MOTIVO_TOXICIDADE_BAN
+    ident = tokens.validar(r["token"], "acao")[1]["pedido"]
+    outro = {**c, "dados": {**c["dados"], "motivo_ban": core.MOTIVO_SMURF}}
+    with pytest.raises(ErroDeRota) as e:
+        f.confirmar({**outro, "confirmacao": af.TEXTO_CONFIRMACAO}, ident)
+    assert e.value.codigo == "pedido_diferente" and mundo.cliques == []

@@ -57,6 +57,7 @@ def mundo(monkeypatch, tmp_path):
 
 def smurf(modalidade="smurf", **k):
     extra = {"nivel": "2"} if modalidade == "smurf" else {}
+    extra["motivo_ban"] = core.MOTIVO_SMURF
     return rascunho.criar({"modalidade": modalidade, "admin_id": "42", "principal": P, "smurfs": S, **extra, **k})
 
 
@@ -229,3 +230,44 @@ def test_duas_contas_com_a_mesma_steam_param(mundo):
         mundo.vivas[conta] = {"steam": "76561198000000001"}
     recusa("mesma_steam", lambda: executar(smurf()))
     assert mundo.site.gravou == []
+
+
+def _dois_alertas():
+    return rascunho.criar({"modalidade": "alerta", "admin_id": "42", "alerta": "padrao", "assunto": "", "texto": "",
+                           "contas": f"{S} {P}"})
+
+
+def test_andamento_por_conta_e_resumo_dos_alertas_enviados(mundo):
+    r = _dois_alertas()
+    assert executar(r) == {"executada": True, "estado": "feito"}
+    foto = secao.rota_andamento({})
+    assert foto["estado"] == "feito" and foto["caso"] == r.caso
+    assert [(a["letra"], a["estado"], a["print"]) for a in foto["alvos"]] == [
+        ("A", "concluido", "https://drive/print"), ("B", "concluido", "https://drive/print")]
+    nome = foto["alertas"][0]["nome"]
+    assert nome and foto["alertas"] == [{"letra": x, "nome": nome, "print": "https://drive/print"} for x in "AB"]
+
+
+def test_alerta_que_falha_no_segundo_so_lista_o_enviado(mundo, monkeypatch):
+    prints = []
+
+    def drive(_):
+        prints.append(1)
+        if len(prints) == 2:
+            raise RuntimeError("x")
+        return "https://drive/print"
+
+    monkeypatch.setattr(core, "_enviar_drive", drive)
+    r = _dois_alertas()
+    recusa("resultado_incerto", lambda: executar(r))
+    foto = secao.rota_andamento({})
+    assert foto["estado"] == "erro" and foto["caso"] == r.caso
+    assert [a["letra"] for a in foto["alertas"]] == ["A"]
+    assert foto["alvos"][0]["estado"] == "concluido" and foto["alvos"][1]["estado"] != "concluido"
+    assert "print" not in foto["alvos"][1] and foto["alvos"][1]["estado"] not in ("pendente", "executando")
+
+
+def test_uma_nova_execucao_nao_herda_os_alertas_da_anterior(mundo):
+    executar(_dois_alertas())
+    secao.iniciar_andamento("c_outro", ["A"])
+    assert secao.rota_andamento({})["alertas"] == []

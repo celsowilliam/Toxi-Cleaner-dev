@@ -35,12 +35,15 @@ Nenhum campo a mais é aceito. Campo desconhecido (ex.: `report`, `steam`, `alvo
   - Valores de punição: `"alerta"`, `"1"` a `"5"` (C1 a C5), `"ban"`. **`"nada"` não entra em decisão**: a letra que fica
     de fora simplesmente não vai em `letras`.
 - `letras`: lista sem repetição, só letras do caso (`A` a `F`).
-- `dados`: obrigatório, exatamente estes seis campos, todos texto (até 2000 caracteres):
+- `dados`: obrigatório, exatamente estes oito campos, todos texto (até 2000 caracteres):
   - `motivo_id`: motivo da punição (id do site). Obrigatório para cartão ou alerta; o ban não usa.
   - `prova`: um ou mais links `http(s)://` separados por espaço. Obrigatório para punição; não é usado no Inválido.
   - `descricao`: texto da punição. Pode ir vazio (vira "Toxicidade").
   - `staff`: nome de quem decide. **Obrigatório**: sem ele o Resultado não sai e nada é aplicado.
   - `alerta`: tipo da mensagem de alerta (chave de `alertas.ALERTAS`). Só para letra em `alerta`. Vazio = o padrão do motivo.
+  - `motivo_ban` (sétimo campo, sempre presente): com `"ban"` na decisão, um valor de `motivos_ban` do
+    `punir/catalogo` (padrão da tela: `Comportamento Tóxico`); sem ban, `""`. Erros 400: `motivo_ban_obrigatorio`,
+    `motivo_ban_invalido`, `motivo_ban_sem_ban`. Detalhe no fim do `CONTRATO_PUNIR.md`.
   - `avisar_denunciante`: `"sim"` ou `""` (vazio = não avisar). Com `"sim"`, o denunciante entra como conta extra `R`
     (ver "Alerta ao denunciante" abaixo). Qualquer outro valor é `400 dados_invalidos`.
 

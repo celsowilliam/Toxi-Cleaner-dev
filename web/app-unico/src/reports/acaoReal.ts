@@ -34,7 +34,10 @@ export const ALERTAS: readonly (readonly [string, string])[] = [
   ["chat_partida", "Uso indevido do chat da partida"],
 ];
 
-export type Dados = { motivo_id: string; prova: string; descricao: string; staff: string; alerta: string; avisar_denunciante: "" | "sim" };
+export type Dados = {
+  motivo_id: string; prova: string; descricao: string; staff: string; alerta: string; avisar_denunciante: "" | "sim";
+  motivo_ban: string;          // só com ban na decisão; sem ban vai "" (a chave vai sempre)
+};
 export type Corpo = { tipo: "toxi.punir"; caso: string; decisao: string | Record<string, string>; letras: string[]; dados: Dados };
 export type Conta = { id: string; nick: string };
 export type Linha = { letra: string; salvo: Conta; pagina: Conta; bate: boolean };
@@ -48,6 +51,7 @@ export function faltaPreparar(caso: Caso, resultado: string, porLetra: Record<st
     const valores = caso.letras.map((l) => porLetra[l]).filter(Boolean);
     if (!valores.length) falta.push("a ação de pelo menos um jogador");
     if (valores.some((v) => v !== "ban") && !dados.motivo_id) falta.push("o motivo");
+    if (valores.includes("ban") && !dados.motivo_ban) falta.push("o motivo do banimento");
     const links = dados.prova.trim().split(/\s+/);
     if (!dados.prova.trim()) falta.push("a prova (link)");
     else if (!links.every((u) => /^https?:\/\/\S+$/.test(u))) falta.push("a prova só com links http:// ou https://");
@@ -61,13 +65,13 @@ export function montarCorpo(caso: Caso, resultado: string, porLetra: Record<stri
   if (faltaPreparar(caso, resultado, porLetra, dados).length) return null;
   const base = { tipo: "toxi.punir" as const, caso: caso.caso };
   if (resultado) {
-    return { ...base, decisao: resultado, letras: [...caso.letras], dados: { ...dados, alerta: "", avisar_denunciante: "" } };
+    return { ...base, decisao: resultado, letras: [...caso.letras], dados: { ...dados, alerta: "", avisar_denunciante: "", motivo_ban: "" } };
   }
   const letras = caso.letras.filter((l) => porLetra[l]);
   const valores = letras.map((l) => porLetra[l]);
   return {
     ...base, decisao: Object.fromEntries(letras.map((l) => [l, porLetra[l]])), letras,
-    dados: { ...dados, alerta: valores.includes("alerta") ? dados.alerta : "" },
+    dados: { ...dados, alerta: valores.includes("alerta") ? dados.alerta : "", motivo_ban: valores.includes("ban") ? dados.motivo_ban : "" },
   };
 }
 
@@ -164,6 +168,17 @@ const NADA_FEITO: Record<string, string> = {
   report_em_duvida: "Não deu para ter certeza de que o report está pendente. Confira no site.",
   report_nao_confere: "A página aberta é de outro report. Confira no site.",
   resultado_recusado: "O Resultado foi recusado.",
+  motivo_ban_obrigatorio: "Escolha o motivo do banimento.",
+  motivo_ban_invalido: "O motivo do banimento não é aceito. Prepare de novo.",
+  motivo_ban_sem_ban: "Não há ban na decisão: o motivo do banimento foi recusado.",
+  // garga.punir e smurf.punir (F5)
+  rascunho_vencido: "O pedido venceu. Clique em \"Ver o que vai acontecer\" de novo.",
+  tipo_diferente: "O pedido foi recusado.",
+  smurf_ja_banida: "Uma das smurfs já está banida.",
+  conta_nao_lida: "Não consegui ler uma das contas no site.",
+  admin_nao_lido: "Não li o Admin GC de uma conta.",
+  conta_repetida: "Há uma conta repetida.",
+  mesma_steam: "Duas contas do pedido têm a mesma Steam. Pare e confira no site.",
 };
 
 /** Erro do passo 1: nada é gravado ao preparar. */

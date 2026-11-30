@@ -46,14 +46,17 @@ MODALIDADES = (
     ("alerta", "Alerta", "Manda uma mensagem ao jogador, sem punição.", GARGA, core.MODO_ALERTA),
 )
 CAMPOS = {                            # campos do corpo, além de modalidade, admin_id e invisivel
-    "smurf": ("principal", "smurfs", "obs_principal", "obs_smurfs", "nivel", "principal_inativa"),
-    "smurf_sem_punicao": ("principal", "smurfs", "obs_principal", "obs_smurfs"),
-    "inversao": ("conta_atual", "contas_novas", "observacao", "nivel", "principal_inativa"),
+    "smurf": ("principal", "smurfs", "obs_principal", "obs_smurfs", "nivel", "principal_inativa", "motivo_ban"),
+    "smurf_sem_punicao": ("principal", "smurfs", "obs_principal", "obs_smurfs", "motivo_ban"),
+    "inversao": ("conta_atual", "contas_novas", "observacao", "nivel", "principal_inativa", "motivo_ban"),
     "compartilhamento": ("contas", "observacao", "nivel"),
-    "toxicidade": ("reportante", "partida", "motivo_id", "descricao", "prova", "jogadores"),
+    "toxicidade": ("reportante", "partida", "motivo_id", "descricao", "prova", "jogadores", "motivo_ban"),
     "alerta": ("alerta", "assunto", "texto", "contas"),
 }
-CAMPOS_PAR = ("marca", "principal", "smurfs", "nivel", "principal_inativa", "so_observacao")
+CAMPOS_PAR = ("marca", "principal", "smurfs", "nivel", "principal_inativa", "so_observacao", "motivo_ban")
+# o que a tela pré-seleciona em cada modalidade que bane; o pedido sempre manda o escolhido
+MOTIVO_BAN_PADRAO = {"smurf": core.MOTIVO_SMURF, "smurf_sem_punicao": core.MOTIVO_SMURF, "inversao": core.MOTIVO_SMURF,
+                     "toxicidade": core.MOTIVO_TOXICIDADE_BAN}
 
 
 @dataclass(frozen=True)
@@ -128,6 +131,15 @@ def _rotulo_nivel(nivel) -> str:
     if nivel == core.NIVEL_BAN:
         return "Ban permanente"
     return "Cartão " + dict(core.NIVEIS_PUNICAO)[nivel]
+
+
+def _motivo_ban(corpo) -> str:
+    v = corpo.get("motivo_ban", "")
+    if v == "":
+        _erro("motivo_ban_obrigatorio")
+    if not isinstance(v, str) or v not in dict(core.MOTIVOS_BAN):
+        _erro("motivo_ban_invalido")
+    return v
 
 
 def _base(modo, admin_id, invisivel) -> dict:
@@ -205,11 +217,17 @@ def _toxicidade(corpo, cfg):
             _erro("conta_repetida")
         alvos.append(alvo)
         niveis[alvo] = _nivel(j["nivel"], com_ban=True)
+    ban = {}
+    if core.NIVEL_BAN in niveis.values():
+        ban = {"motivo_ban": _motivo_ban(corpo)}
+    elif corpo.get("motivo_ban", "") != "":
+        _erro("motivo_ban_sem_ban")
+    cfg.update(ban)
     cfg.update(smurfs_ids=alvos, nivel_por_alvo=niveis, prova=prova, toxicidade={
         "motivo_id": motivo, "descricao": descricao, "partida_id": numeros[-1] if partida_txt else "",
         "partida_txt": partida_txt, "reportante_id": reportante, "reportante_txt": reportante_txt})
     textos = {"motivo": dict(core.MOTIVOS_PUNICAO)[motivo], "descricao": descricao, "prova": prova,
-              "reportante": reportante, "partida": cfg["toxicidade"]["partida_id"]}
+              "reportante": reportante, "partida": cfg["toxicidade"]["partida_id"], **ban}
     return cfg, [(a, "jogador", _rotulo_nivel(niveis[a])) for a in alvos], textos, []
 
 
@@ -308,6 +326,9 @@ def criar(corpo: dict, foto_do_par=None) -> Rascunho:
         monta = {"inversao": _inversao, "compartilhamento": _compartilhamento, "toxicidade": _toxicidade,
                  "alerta": _alerta}[modalidade]
         cfg, linhas, textos, avisos = monta(corpo, cfg)
+    if modalidade in ("smurf", "smurf_sem_punicao", "inversao"):        # as três banem
+        cfg["motivo_ban"] = _motivo_ban(corpo)
+        textos = {**textos, "motivo_ban": cfg["motivo_ban"]}
     if len(linhas) > len(LETRAS):
         _erro("contas_demais")
     # o modo do par pode ser "sem punir" (só observação) mesmo pedido pela modalidade "smurf": vale o que será feito

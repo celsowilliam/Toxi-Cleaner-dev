@@ -60,7 +60,7 @@ Erros 409 (do par): `par_mudou`, `leitura_em_andamento`, `leitura_velha`, `conta
 `preparar`: `{"tipo": <tipo do rascunho>, "caso": <caso>, "decisao": "aplicar", "letras": <letras do rascunho>}`.
 `confirmar`: o mesmo + `"confirmacao": "Entendo que não pode ser desfeita"`. Mesmas respostas e erros do
 `CONTRATO_8C.md`. O `resumo` do preparar traz, por letra, o nick e o ID **lidos ao vivo**, a ação e a modalidade;
-`bloqueado: true` quando algo não bate. `409 mesma_steam`: duas contas do pedido têm a mesma Steam (parar). O formato final do `resumo` entra neste arquivo junto com o caminho de ação.
+estes dois tipos nunca respondem `bloqueado` (o que não bate vira erro). `409 mesma_steam`: duas contas do pedido têm a mesma Steam (parar). Formato exato no fim deste arquivo.
 
 ## `andamento` (corpo `{}`)
 
@@ -68,10 +68,10 @@ Enquanto o `confirmar` não responde, a tela consulta:
 
 ```json
 {"estado": "executando", "caso": "c_...", "mensagem": "",
- "alvos": [{"letra": "A", "estado": "concluido", "detalhe": "Feito"}]}
+ "alvos": [{"letra": "A", "estado": "concluido", "detalhe": "Feito"}], "alertas": []}
 ```
 
-No Alerta, cada conta enviada ganha `"print": "<link>"` (o resumo "Alertas enviados").
+No Alerta, cada conta enviada ganha `"print": "<link>"` no alvo e uma linha em `alertas` (formato no fim).
 `estado`: `parado`, `executando`, `feito`, `erro`. Por letra: `pendente`, `executando`, `concluido`, `ignorado`,
 `falhou`, `interrompido`.
 
@@ -166,3 +166,109 @@ Erros: 400 `campos_invalidos`, `data_invalida`, `caso_invalido`; 404 `caso_nao_e
 `report_em_duvida`, `report_nao_confere`, `resultado_recusado`, mais os do fluxo. Não clica em "Notificar report
 inválido". **Punir** a partir daqui continua em `toxi.punir` (`CONTRATO_8C.md`), que hoje só aceita casos em Revisão
 manual: num report `aprovados` ele responde 404 `caso_nao_encontrado`.
+
+# `garga.punir` e `smurf.punir`: formato exato de preparar, confirmar e andamento (`caminho_garga.py`)
+
+Hoje os dois respondem `501 acao_real_desligada`. Tokens e cabeçalhos: como no `CONTRATO_8C.md`.
+
+## `POST /api/acao/preparar` (token `ler`)
+
+Corpo, sem nenhum campo a mais (não há `dados`): `{"tipo": str, "caso": str, "decisao": "aplicar", "letras": [str]}`,
+com TODAS as letras do rascunho. Abre o navegador para ler as contas (pode demorar e esperar login).
+
+Resposta 200: `{"token": str, "expira_em": número, "resumo": RESUMO}`. Não existe `bloqueado` nestes tipos.
+
+`RESUMO`:
+
+| chave | tipo | valor |
+|---|---|---|
+| `modalidade` | str | `smurf`, `smurf_sem_punicao`, `inversao` (smurf.punir); `compartilhamento`, `toxicidade`, `alerta` (garga.punir) |
+| `nome` | str | nome da modalidade para mostrar |
+| `rascunho` | str | o mesmo `caso` (`c_...`) |
+| `admin_id` | str | dígitos |
+| `avisos` | lista de str | pode vir vazia |
+| `textos` | objeto de str | `smurf` e `smurf_sem_punicao`: `obs_principal`, `obs_smurfs` (do par aberto: `{}`); `inversao` e `compartilhamento`: `observacao`; `toxicidade`: `motivo`, `descricao`, `prova`, `reportante`, `partida`; `alerta`: `mensagem`, `assunto`, `texto` |
+| `linhas` | lista | uma por letra, na ordem em que o robô grava |
+
+Cada item de `linhas`:
+
+| chave | tipo | valor |
+|---|---|---|
+| `letra` | str | `A` a `L` |
+| `papel` | str | `smurf`, `principal`, `compartilhou` ou `jogador` |
+| `entrada` | str | o que foi digitado (ID da GC ou Steam64; do par aberto é a Steam64) |
+| `acao` | str | o que será feito nessa conta |
+| `id` | str | ID da GC lido ao vivo |
+| `nick` | str | lido ao vivo (pode ser vazio) |
+| `banido` | bool | lido ao vivo |
+
+## `POST /api/acao/confirmar` (token `acao` devolvido pelo preparar, uso único)
+
+Corpo: o mesmo do preparar mais `"confirmacao": "Entendo que não pode ser desfeita"`. Relê as contas e só responde no fim.
+
+- `{"executada": true, "estado": "feito"}`: aplicado.
+- `{"executada": false, "estado": "feito" | "incerto" | "em_andamento", "hora": "HH:MM"}`: já havia registro destas
+  contas para esta modalidade hoje; **nada foi feito agora**. Só `feito` é "já aplicado"; os outros pedem conferir no site.
+- A resposta não traz andamento nem prints: ler `punir/andamento`, inclusive depois de erro.
+
+## Erros (`{"erro": "<código>"}`)
+
+| status | código | quando / o que a tela faz |
+|---|---|---|
+| 501 | `acao_real_desligada` | desligada neste PC; não repetir |
+| 400 | `campos_invalidos`, `caso_invalido`, `letras_invalidas`, `decisao_invalida`, `dados_invalidos` | pedido errado |
+| 400 | `confirmacao_ausente` | confirmar sem o texto exato |
+| 401 | `nao_autenticado`, `pedido_vencido` | token ou pedido venceu: preparar de novo |
+| 403 | `token_ja_usado`, `escopo_invalido`, `pedido_diferente` | preparar de novo |
+| 404 | `rascunho_vencido` | refazer o rascunho |
+| 409 | `tipo_diferente` | `tipo` não é o do rascunho |
+| 409 | `conta_nao_lida`, `admin_nao_lido`, `smurf_ja_banida`, `conta_repetida`, `mesma_steam`, `conta_sem_identificador` | a leitura ao vivo recusou: mostrar e parar |
+| 409 | `sem_ficha` | não deu para montar: preparar de novo |
+| 409 | `ficha_mudou`, `ficha_velha`, `alvo_nao_conferido` | (confirmar) o site mudou ou não conferiu: preparar de novo |
+| 409 | `aguarde_15s`, `outra_acao_em_andamento`, `conta_punida_ha_pouco` | (confirmar) esperar; a última vale 30 min por conta |
+| 409 | `nada_aplicado` | parou antes do primeiro clique: pode tentar de novo |
+| 502 | `resultado_incerto` | houve clique sem confirmação: **não repetir**, mostrar o andamento e conferir no site |
+| 503 | `leitura_indisponivel`, `registro_indisponivel` | nada foi feito |
+
+## `POST /api/punir/andamento` (token `ler`, corpo `{}`)
+
+```json
+{"estado": "feito", "caso": "c_...", "mensagem": "",
+ "alvos": [{"letra": "A", "estado": "concluido", "detalhe": "", "print": "https://..."}],
+ "alertas": [{"letra": "A", "nome": "<texto da observação do alerta>", "print": "https://..."}]}
+```
+
+- Só vale se `caso` for o do pedido em curso: recusa antes de executar deixa o andamento anterior (ou `parado`).
+- `estado`: `parado`, `executando`, `feito`, `erro`. Por letra: `pendente`, `executando`, `concluido`, `ignorado`,
+  `falhou`, `interrompido`. `print` no alvo só existe em conta com alerta registrado.
+- **Alertas enviados**: a lista `alertas`, na ordem de envio, vazia nas outras modalidades. ID e nick vêm de
+  `resumo.linhas` pela `letra`. Entra na lista só a conta com mensagem enviada **e** observação com o print conferida:
+  numa conta que parou no meio, a mensagem pode ter ido sem aparecer aqui (mostrar "confira no site").
+- A lista fica na memória do app até a próxima execução.
+
+# Motivo do banimento (`select#pMotivoBan`): Analisar (B4), Punir (F5) e Painel
+
+**Lista** em `POST /api/punir/catalogo`: `motivos_ban: [{"valor", "rotulo"}]` (o valor é o próprio texto) e
+`motivo_ban_padrao: {"smurf", "smurf_sem_punicao", "inversao", "toxicidade"}`.
+
+1. `Comportamento Tóxico` (padrão de `toxicidade` e do ban no Analisar)
+2. `Entrar em contato com a administração`
+3. `Entrar em contato com a administração - Chargeback`
+4. `Infração das Regras de Campeonato`
+5. `Conta banida por violação dos Termos de Uso`
+6. `Usuário suspenso por uso de conta secundária ou smurf na Gamers Club` (padrão de `smurf`, `smurf_sem_punicao` e
+   `inversao`)
+
+A tela pré-seleciona o padrão e **sempre manda o escolhido**: o Python não completa. Um motivo por pedido (vale para
+todas as contas banidas nele).
+
+| onde | campo | quando |
+|---|---|---|
+| `punir/rascunho` `smurf`, `smurf_sem_punicao`, `inversao`, inclusive `origem: "par"` | `motivo_ban` no corpo | obrigatório |
+| `punir/rascunho` `toxicidade` | `motivo_ban` no corpo | obrigatório se algum jogador tem `nivel: "ban"`; sem ban, ausente ou `""` |
+| `punir/rascunho` `compartilhamento`, `alerta` | não existe | mandar é `campos_invalidos` |
+| `acao/preparar` e `confirmar` de `toxi.punir` (Analisar) | `dados.motivo_ban` | a chave **vai sempre** (sétimo campo de `dados`): o motivo se a decisão tem `ban`, senão `""` |
+
+O rascunho devolve o escolhido em `textos.motivo_ban` (e o `resumo` do preparar de garga/smurf também); no `toxi.punir`
+ele vem em `resumo.dados.motivo_ban`. Erros 400: `motivo_ban_obrigatorio`, `motivo_ban_invalido`,
+`motivo_ban_sem_ban`; sem a chave em `dados` do `toxi.punir`: `dados_invalidos`.
