@@ -13,6 +13,12 @@ DONOS = MappingProxyType({
     "toxi.devolver_rp": CLASSICO,
     "garga.punir": CLASSICO,
     "smurf.punir": CLASSICO,
+    "garga.placar": CLASSICO,          # Corrigir número do placar (local e nuvem)
+    "garga.planilha": CLASSICO,        # Enviar para a planilha
+    "emac.marcar": CLASSICO,           # Sim/Não do par no EMAC
+    "replay.planilha": CLASSICO,       # gravar a semana na planilha
+    "replay.drive": CLASSICO,          # provas e áudio no Drive
+    "replay.apagar": CLASSICO,         # excluir demos, áudio e comparação
 })
 
 

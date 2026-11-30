@@ -106,6 +106,23 @@ Toxicidade tem Resumo, Sessão e Links.
 
 ## Ainda não existem (a tela mostra desligado)
 
-Todas escrevem e passam pela revisão do Cyber antes: "Atualizar" com a nuvem, "Corrigir número" (placar local e
-nuvem), "Enviar" para a planilha, modo fantasma salvo, abrir a pasta dos logs e salvar o código da equipe. No antigo, o
+Todas escrevem e passam pela revisão do Cyber antes: "Atualizar" com a nuvem, modo fantasma salvo, abrir a pasta dos logs e salvar o código da equipe. No antigo, o
 modo fantasma vale ligado ao abrir; a tela de punição já manda `invisivel` no rascunho.
+
+# Corrigir número, Enviar e Marcar no EMAC (hoje `501` na ação: mostrar como simulação)
+
+`POST /api/punir/rascunho_escrita` (só valida e lê):
+
+| corpo | `foto` na resposta |
+|---|---|
+| `{"acao": "placar", "admin_id": "123", "smurfs": 5}` | `{"atual": 7, "novo": 5}` |
+| `{"acao": "planilha", "admin_id": "123", "planilha": "Celso"}` | `{"planilha", "total", "ja_enviado": int ou null}` |
+| `{"acao": "emac", "marca": "<de /api/smurf/par_estado>", "resposta": "sim" ou "nao", "invisivel": false}` | `{"steam_a", "steam_b", "resposta", "rotulo"}` |
+
+Resposta: `{"caso", "tipo": "garga.placar" | "garga.planilha" | "emac.marcar", "decisao": "aplicar", "letras": ["A"],
+"foto"}`. Depois, o mesmo `preparar` e `confirmar`; o `andamento` traz a mensagem final. Erros: `acao_invalida`,
+`campos_invalidos`, `admin_invalido`, `numero_invalido`, `planilha_invalida`, `resposta_invalida` (400);
+`nada_para_enviar`, `par_mudou`, `sem_par_do_emac`, `par_ja_decidido` (409).
+
+"Não punir" do Painel = ação `emac` com `"nao"`. No antigo, depois de punir um par com todas as smurfs concluídas, o
+app marca "Sim" sozinho; no app novo ainda não (o staff pede a marcação).

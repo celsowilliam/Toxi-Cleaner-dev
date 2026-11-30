@@ -149,7 +149,8 @@ def test_servidor_e_secoes_nao_importam_executor_real():
                 if caminho.endswith(os.path.join("app_unico", "caminho_novo.py")):
                     proibido = False
                 # D1/D2: o adaptador de garga/smurf, que NINGUÉM importa até o Cyber aprovar (teste mais abaixo)
-                if caminho.endswith(os.path.join("app_unico", "caminho_garga.py")):
+                if caminho.endswith((os.path.join("app_unico", "caminho_garga.py"),
+                                     os.path.join("app_unico", "caminho_escritas.py"))):
                     proibido = False
                 # o formulário de punição usa só listas e validadores (o teste abaixo trava o que ele pode tocar)
                 if os.path.join("secoes", "punir") in caminho and not any(p in m for p in sempre[2:]):
@@ -162,7 +163,7 @@ def test_servidor_e_secoes_nao_importam_executor_real():
 def test_o_formulario_de_punicao_so_toca_listas_e_validadores():
     permitido = {"security": {"carregar_criptografado"},
                  "core": {"extrair_id_limpo", "load_local_prefs", "APP_DIR", "LOCAL_PREFS_FILE", "LOCAL_HISTORY_FILE",
-                          "LOCAL_DATA_FILE", "LOG_PATH", "GC_BASE", "ultimas_linhas_do_log",
+                          "LOCAL_DATA_FILE", "LOG_PATH", "GC_BASE", "ultimas_linhas_do_log", "get_planilha_enviado",
                           "NIVEIS_PUNICAO", "NIVEL_BAN", "NIVEL_PADRAO",
                           "MOTIVOS_PUNICAO", "MODO_SMURF", "MODO_SMURF_SEM_PUNICAO", "MODO_INVERSAO",
                           "MODO_COMPARTILHAMENTO", "MODO_TOXICIDADE", "MODO_ALERTA"},
@@ -1011,6 +1012,9 @@ def test_so_o_main_importa_o_caminho_real():
                if n.endswith(".py") and n != "caminho_novo.py"
                and any("caminho_novo" in m for m in _importados(os.path.join(base, n)))]
     assert sorted(achados) == ["app_unico/__main__.py", "app_unico/caminho_garga.py"]
+    assert not [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
+                if n.endswith(".py") and any(m.split(".")[-1] == "caminho_escritas"
+                                             for m in _importados(os.path.join(base, n)))]
     quem_liga = [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
                  if n.endswith(".py") and any(m.split(".")[-1] == "caminho_garga"
                                               for m in _importados(os.path.join(base, n)))]

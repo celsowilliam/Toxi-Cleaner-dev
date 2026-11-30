@@ -4,7 +4,8 @@ Rotas (contrato em `app_unico/CONTRATO_PUNIR.md`):
 - `catalogo`: modalidades, níveis, motivos, mensagens de alerta e o ID Admin salvo neste PC;
 - `rascunho`: valida o formulário e devolve o identificador opaco que vai para `/api/acao/preparar`;
 - `andamento`: o estado por letra da execução em curso (ou da última);
-- `registros` e `log`: Garga > Registros e o fim do log das punições (`registros.py`).
+- `registros` e `log`: Garga > Registros e o fim do log das punições (`registros.py`);
+- `rascunho_escrita`: o pedido de Corrigir número, Enviar ou Marcar no EMAC (`escritas.py`), sem gravar nada.
 
 Aqui nada pune, abre navegador ou grava: a ação real é só por `/api/acao/*`. Nada de dado de jogador em log.
 """
@@ -13,7 +14,7 @@ import logging
 import threading
 
 from app_unico.contrato import ErroDeRota
-from app_unico.secoes.punir import rascunho, registros
+from app_unico.secoes.punir import escritas, rascunho, registros
 from app_unico.secoes.smurf import api as smurf
 from modulos.garga import core
 from modulos.garga.alertas import ALERTAS
@@ -57,6 +58,10 @@ def rota_rascunho(params: dict) -> dict:
     return {"caso": r.caso, "tipo": r.tipo, "modalidade": r.modalidade, "decisao": rascunho.DECISAO,
             "letras": [x["letra"] for x in r.linhas], "contas": [dict(x) for x in r.linhas],
             "textos": dict(r.textos), "avisos": list(r.avisos), "validade_s": rascunho.VALIDADE_S}
+
+
+def rota_rascunho_escrita(params: dict) -> dict:
+    return escritas.criar(params)
 
 
 # ----------------------------------------------------------------- andamento (quem escreve é o caminho de ação)
@@ -107,5 +112,5 @@ def rota_andamento(params: dict) -> dict:
 
 
 ROTAS_LER = {"catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento,
-             "registros": registros.registros, "log": registros.log}
+             "registros": registros.registros, "log": registros.log, "rascunho_escrita": rota_rascunho_escrita}
 ROTAS_AGIR = {}
