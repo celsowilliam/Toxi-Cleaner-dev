@@ -32,6 +32,8 @@ export type DoDia = {
   data: string; total: number; revisao: number; porCategoria: Partial<Record<Categoria, number>>; reports: Report[]; semNumero: number;
 };
 export type CasoDaFila = Caso & { data: string };
+/** O último dia com limpeza completa da EQUIPE (nuvem). `dia` null = a nuvem respondeu que não há nenhum. */
+export type Ultimo = { dia: string; por: string; quando: string | null } | { dia: null };
 export type Fila = { casos: CasoDaFila[]; semNumero: number };
 
 type Obj = Record<string, unknown>;
@@ -59,8 +61,20 @@ function reportValido(r: unknown): r is Report {
 }
 
 export function toxicidade(cliente: ClienteApi) {
-  const ler = (rota: "dias" | "dia" | "fila", p: Obj = {}) => cliente.ler<unknown>(`/api/toxicidade_dia/${rota}`, p);
+  const ler = (rota: "dias" | "dia" | "fila" | "ultimo", p: Obj = {}) => cliente.ler<unknown>(`/api/toxicidade_dia/${rota}`, p);
   return {
+    ultimo: async (): Promise<Ultimo> => {
+      const r = await ler("ultimo");
+      if (!exato(r, ["limpo", "dia", "por", "quando"]) || typeof r.limpo !== "boolean" || typeof r.por !== "string"
+          || SENSIVEL.test(r.por)) throw new RespostaEstranha();
+      if (!r.limpo) {
+        if (r.dia !== null) throw new RespostaEstranha();
+        return { dia: null };
+      }
+      if (typeof r.dia !== "string" || !DATA.test(r.dia)
+          || !(r.quando === null || (typeof r.quando === "string" && /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(r.quando)))) throw new RespostaEstranha();
+      return { dia: r.dia, por: r.por, quando: r.quando };
+    },
     dias: async (): Promise<Dia[]> => {
       const r = await ler("dias");
       if (!exato(r, ["dias"]) || !Array.isArray(r.dias) || !r.dias.every((d) => exato(d, ["data", "quantidade"])
@@ -101,6 +115,15 @@ export function toxicidade(cliente: ClienteApi) {
       return { casos, semNumero: todos.length - casos.length };
     },
   };
+}
+
+const DA_EQUIPE: Record<string, string> = {
+  equipe_nao_conectada: "Este PC não está conectado à equipe: não sei qual foi o último dia limpo.",
+  limite_de_leituras: "A nuvem da equipe atingiu o limite de leituras: não consegui ler o último dia limpo. Tente mais tarde.",
+};
+export function mensagemUltimo(e: unknown): string {
+  if (e instanceof ErroApi) return DA_EQUIPE[e.codigo] ?? "Não consegui ler o último dia limpo.";
+  return mensagemErro(e);
 }
 
 export function mensagemToxi(e: unknown): string {

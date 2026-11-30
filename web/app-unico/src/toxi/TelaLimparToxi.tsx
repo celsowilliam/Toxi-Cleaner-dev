@@ -3,10 +3,11 @@ import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import Resolver from "../reports/Resolver";
-import { Atualizar, BotoesLimpeza, Dias, Erro, Lendo } from "./comum";
-import { CATEGORIAS, mensagemToxi, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
+import { Atualizar, BotoesLimpeza, Erro, Lendo } from "./comum";
+import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
 
-// ToxiCleaner > Limpar Toxi, SÓ LEITURA: o que o robô já salvou, dia a dia, como a lista "Reports da sessão" antiga.
+// ToxiCleaner > Limpar Toxi, SÓ LEITURA: o último dia limpo da equipe, o seletor de dia e os cards de UM dia (o que o
+// robô já salvou), como a lista "Reports da sessão" antiga.
 // Nada aqui limpa, analisa ou abre navegador. O report em revisão se resolve aqui mesmo, um de cada vez (Resolver).
 
 type Api = ReturnType<typeof toxicidade>;
@@ -23,21 +24,46 @@ export default function TelaLimparToxi() {
   );
 }
 
+/** "21/11/2026" <-> o valor do campo de data ("2026-11-21"). */
+const paraCampo = (d: string) => d.split("/").reverse().join("-");
+const doCampo = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join("/") : "");
+
+function UltimoLimpo({ api, aoVer }: { api: Api; aoVer: (d: string) => void }) {
+  const lido = useLeituraDaChave(() => api.ultimo(), "ultimo", mensagemUltimo);
+  if (lido.carregando) return <p className="texto-3">Lendo o último dia limpo da equipe...</p>;
+  // falha nunca vira "não limpo": é o erro na tela
+  if (lido.erro || !lido.dados) return <Erro texto={lido.erro ?? "Não consegui ler o último dia limpo."} />;
+  const u = lido.dados;
+  if (u.dia === null) return <p className="ultimo-limpo texto-2" role="status">A equipe ainda não registrou nenhum dia limpo.</p>;
+  return (
+    <div className="ultimo-limpo" role="status" aria-label="Último dia limpo">
+      <span className="texto-2">Último dia limpo da equipe</span>
+      <b>{u.dia}</b>
+      <span className="texto-3 pequeno">{[u.por && `por ${u.por}`, u.quando && `em ${u.quando}`].filter(Boolean).join(" ")}</span>
+      <button type="button" className="botao" onClick={() => aoVer(u.dia)}>Ver este dia</button>
+    </div>
+  );
+}
+
 function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
   const [vez, setVez] = useState(0);
   const [escolhido, setEscolhido] = useState("");
   const lidos = useLeituraDaChave(() => api.dias(), `dias|${vez}`, mensagemToxi);
-  const atualizar = <Atualizar aoClicar={() => setVez((v) => v + 1)} />;
-
-  if (lidos.carregando) return <Lendo />;
-  if (lidos.erro || !lidos.dados) return <><Erro texto={lidos.erro ?? "Não consegui ler."} /><div>{atualizar}</div></>;
-  if (!lidos.dados.length) return <><p className="aviso-fonte" role="status">Nenhuma limpeza salva ainda.</p><div>{atualizar}</div></>;
-  // sem escolha (ou o dia escolhido saiu da lista): o mais recente
-  const dia = lidos.dados.some((d) => d.data === escolhido) ? escolhido : lidos.dados[0].data;
+  // sem escolha do staff: o dia mais recente deste PC
+  const dia = escolhido || lidos.dados?.[0]?.data || "";
   return (
     <>
-      <div className="linha-dias"><Dias dias={lidos.dados} escolhido={dia} aoEscolher={setEscolhido} />{atualizar}</div>
-      <DoDiaEscolhido key={`${dia}|${vez}`} api={api} cliente={cliente} data={dia} />
+      <UltimoLimpo key={vez} api={api} aoVer={setEscolhido} />
+      <div className="linha-dia">
+        <label>Dia
+          <input type="date" className="campo" value={dia ? paraCampo(dia) : ""} onChange={(e) => setEscolhido(doCampo(e.target.value))} />
+        </label>
+        <Atualizar aoClicar={() => setVez((v) => v + 1)} />
+      </div>
+      {lidos.carregando ? <Lendo />
+        : lidos.erro || !lidos.dados ? <Erro texto={lidos.erro ?? "Não consegui ler."} />
+        : !dia ? <p className="aviso-fonte" role="status">Nenhuma limpeza salva neste PC. Escolha um dia.</p>
+        : <DoDiaEscolhido key={`${dia}|${vez}`} api={api} cliente={cliente} data={dia} />}
     </>
   );
 }
@@ -52,6 +78,7 @@ function DoDiaEscolhido({ api, cliente, data }: { api: Api; cliente: ClienteApi;
 function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
   const [filtro, setFiltro] = useState<Categoria | "todos">("todos");
   const [aberto, setAberto] = useState("");                // id do caso que está sendo resolvido
+  const [recolhida, setRecolhida] = useState(false);
   const n = (c: Categoria) => d.porCategoria[c] ?? 0;
   // placar do antigo: "passou" = válidos + revisão manual (o robô não invalidou)
   const passou = n("valido") + n("revisao");
@@ -59,13 +86,21 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
   const filtros: [Categoria | "todos", string, number][] = [["todos", "Todos", d.total],
     ...CATEGORIAS.filter(([c]) => c !== "erro" || n(c)).map(([c, t]): [Categoria, string, number] => [c, t, n(c)])];
   const mostrar = filtro === "todos" ? d.reports : d.reports.filter((r) => r.categoria === filtro);
+  if (!d.total) return <p className="aviso-fonte" role="status">Nenhum report salvo em {d.data} neste PC.</p>;
   return (
     <section className="toxi-dia" aria-label={`Reports de ${d.data}`}>
       <div className="placar">
         <div title="Reports que passaram: válidos e revisão manual"><span className="texto-2">Válidos</span><b className="cat-valido">{passou}</b></div>
         <div title="Todos os reports invalidados pelo robô"><span className="texto-2">Inválidos</span><b className="cat-hack">{invalidos}</b></div>
       </div>
-      <div className="abas filtros" role="tablist" aria-label="Categoria">
+      <div className="detalhe-topo">
+        <h3 className="hist-titulo">Reports do dia</h3>
+        <button type="button" className="botao" aria-expanded={!recolhida} onClick={() => { setAberto(""); setRecolhida((r) => !r); }}>
+          {recolhida ? "Mostrar a lista" : "Recolher a lista"}
+        </button>
+      </div>
+      {!recolhida && <>
+      <div className="abas filtros" role="tablist" aria-label="Mostrar somente">
         {filtros.map(([c, t, q]) => (
           <button key={c} type="button" role="tab" aria-selected={c === filtro} className={c === filtro ? "aba atual" : "aba"}
                   onClick={() => { setAberto(""); setFiltro(c); }}>{t} {q}</button>
@@ -86,6 +121,7 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
           ))}
         </ul>
       )}
+      </>}
     </section>
   );
 }

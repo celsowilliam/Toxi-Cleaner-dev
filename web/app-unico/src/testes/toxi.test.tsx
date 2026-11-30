@@ -30,7 +30,10 @@ const DIAS = { dias: [{ data: "21/11/2026", quantidade: 4 }, { data: "20/11/2026
 const naFila = (caso = C1, numero = "9100001", extra: P = {}) => ({ caso, numero, data: "21/11/2026", estado: "ok", letras: ["A", "B"], ...extra });
 const doCaso = { caso: C1, numero: "9100001", estado: "ok", letras: ["A", "B"] };
 
+const ultimo = { limpo: true, dia: "20/11/2026", por: "Admin Inventado", quando: "21/11/2026 09:30" };
+const escolherDia = (iso: string) => fireEvent.change(screen.getByLabelText("Dia"), { target: { value: iso } });
 const normais: Rotas = {
+  "toxicidade_dia/ultimo": () => ultimo,
   "toxicidade_dia/dias": () => DIAS,
   "toxicidade_dia/dia": (p) => p.data === "21/11/2026" ? doDia("21/11/2026") : doDia("20/11/2026", [report("9000009", "válido ✅", "valido", "aprovados")]),
   "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, "9000008", { data: "", estado: "nao_consegui_ler", letras: [] })] }),
@@ -49,6 +52,7 @@ function abrir(hash: string, rotas: Rotas = {}) {
     ler: vi.fn(async (rota: string, params: P = {}) => {
       const nome = rota.replace("/api/", "");
       if (nome.startsWith("caso_aberto/presenca")) return { caso: params.caso, aviso: "" };
+      if (nome === "toxicidade_dia/ultimo") return r[nome](params);      // lida à parte; tem os testes dela
       chamadas.push([nome, params]);
       if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
       return r[nome](params);
@@ -86,7 +90,7 @@ describe("Limpar Toxi", () => {
     await screen.findByRole("region", { name: "Reports de 21/11/2026" });
     fireEvent.click(screen.getByRole("tab", { name: "Smurf 1" }));
     expect(cards().map((c) => c.querySelector("b")!.textContent)).toEqual(["#9100003"]);
-    fireEvent.click(screen.getByRole("option", { name: "20/11/2026 · 1" }));
+    escolherDia("2026-11-20");
     await screen.findByRole("region", { name: "Reports de 20/11/2026" });
     expect(cards().map((c) => c.querySelector("b")!.textContent)).toEqual(["#9000009"]);   // o filtro volta a "Todos"
   });
@@ -121,7 +125,7 @@ describe("Limpar Toxi", () => {
 
   it.each<[string, () => void]>([
     ["trocar de filtro", () => fireEvent.click(screen.getByRole("tab", { name: "Revisão 1" }))],
-    ["trocar de dia", () => fireEvent.click(screen.getByRole("option", { name: "20/11/2026 · 1" }))],
+    ["trocar de dia", () => escolherDia("2026-11-20")],
     ["Atualizar", () => fireEvent.click(botao("Atualizar"))],
     ["clicar de novo em Resolver", () => fireEvent.click(resolver())],
   ])("%s fecha o caso aberto", async (_n, fazer) => {
@@ -162,7 +166,7 @@ describe("Limpar Toxi", () => {
 
   it("lista de dias vazia, lida, diz que não há limpeza", async () => {
     abrir("#/toxi/toxicidade", { "toxicidade_dia/dias": () => ({ dias: [] }) });
-    expect(await screen.findByText("Nenhuma limpeza salva ainda.")).toBeTruthy();
+    expect(await screen.findByText("Nenhuma limpeza salva neste PC. Escolha um dia.")).toBeTruthy();
   });
 
   it.each<[string, unknown]>([
@@ -207,6 +211,65 @@ describe("Limpar Toxi", () => {
     await naoLeu();
     expect(cards()).toHaveLength(0);
     expect(document.body.textContent).not.toMatch(/NickInventado|76561190000000001|exemplo/);
+  });
+});
+
+describe("Limpar Toxi: último dia limpo e seletor de dia", () => {
+  it("mostra só o último dia limpo da equipe, sem listar os outros, e leva até ele", async () => {
+    abrir("#/toxi/toxicidade");
+    const u = await screen.findByRole("status", { name: "Último dia limpo" });
+    expect(u.textContent).toBe("Último dia limpo da equipe20/11/2026por Admin Inventado em 21/11/2026 09:30Ver este dia");
+    expect(screen.queryByRole("listbox", { name: "Dia" })).toBeNull();
+    expect(screen.queryByRole("option")).toBeNull();
+    await screen.findByRole("region", { name: "Reports de 21/11/2026" });
+    fireEvent.click(botao("Ver este dia"));
+    expect(await screen.findByRole("region", { name: "Reports de 20/11/2026" })).toBeTruthy();
+    expect((screen.getByLabelText("Dia") as HTMLInputElement).value).toBe("2026-11-20");
+    expect(screen.queryByRole("region", { name: "Reports de 21/11/2026" })).toBeNull();      // um dia por vez
+  });
+
+  it.each<[string, () => unknown, RegExp]>([
+    ["sem equipe", erro(409, "equipe_nao_conectada"), /não está conectado à equipe/],
+    ["limite", erro(503, "limite_de_leituras"), /limite de leituras/],
+    ["falha", erro(503, "nao_consegui_ler"), /Não consegui ler o último dia limpo/],
+    ["campo a mais", () => ({ ...ultimo, ip: "x" }), /Erro de leitura/],
+    ["limpo sem dia", () => ({ ...ultimo, dia: null }), /Erro de leitura/],
+    ["texto no dia", () => ({ ...ultimo, dia: "ontem" }), /Erro de leitura/],
+    ["link no nome", () => ({ ...ultimo, por: "https://exemplo.invalid" }), /Erro de leitura/],
+  ])("%s: mostra o erro, nunca 'não limpo', e o dia continua lendo", async (_n, resposta, frase) => {
+    abrir("#/toxi/toxicidade", { "toxicidade_dia/ultimo": resposta });
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(principal().textContent).not.toMatch(/ainda não registrou|exemplo\.invalid/);
+    expect(await screen.findByRole("region", { name: "Reports de 21/11/2026" })).toBeTruthy();
+  });
+
+  it("a nuvem respondeu que não há nenhum: diz isso", async () => {
+    abrir("#/toxi/toxicidade", { "toxicidade_dia/ultimo": () => ({ limpo: false, dia: null, por: "", quando: null }) });
+    expect(await screen.findByText("A equipe ainda não registrou nenhum dia limpo.")).toBeTruthy();
+  });
+
+  it("escolher um dia sem report diz isso; dá para escolher mesmo sem nenhum dia salvo", async () => {
+    const f = abrir("#/toxi/toxicidade", {
+      "toxicidade_dia/dias": () => ({ dias: [] }),
+      "toxicidade_dia/dia": (p) => ({ data: p.data, contagens: { total: 0, revisao: 0, por_categoria: {} }, reports: [] }),
+    });
+    expect(await screen.findByText("Nenhuma limpeza salva neste PC. Escolha um dia.")).toBeTruthy();
+    escolherDia("2026-11-05");
+    expect(await screen.findByText("Nenhum report salvo em 05/11/2026 neste PC.")).toBeTruthy();
+    expect(f.chamadas[f.chamadas.length - 1]).toEqual(["toxicidade_dia/dia", { data: "05/11/2026" }]);
+  });
+
+  it("recolher a lista esconde filtros e cards, e fecha o caso aberto", async () => {
+    abrir("#/toxi/toxicidade");
+    await screen.findByRole("region", { name: "Reports de 21/11/2026" });
+    fireEvent.click(botao("Resolver o report 9100001"));
+    await screen.findByRole("radiogroup", { name: "Decisão" });
+    fireEvent.click(botao("Recolher a lista"));
+    expect(cards()).toHaveLength(0);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("tablist", { name: "Mostrar somente" })).toBeNull();
+    fireEvent.click(botao("Mostrar a lista"));
+    expect(cards()).toHaveLength(4);
   });
 });
 

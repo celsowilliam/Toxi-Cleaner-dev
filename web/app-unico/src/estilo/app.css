@@ -471,3 +471,9 @@ kbd {
 .julgar .campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; }
 .julgar textarea.campo { resize: vertical; }
 .voz-comum { display: flex; flex-wrap: wrap; gap: var(--e2); list-style: none; margin: 0; padding: 0; }
+.ultimo-limpo { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--e3); max-width: 880px; padding: var(--e3) var(--e4); background: var(--sup); border: 1px solid var(--borda); border-radius: var(--raio); }
+.ultimo-limpo b { font-size: 20px; }
+.linha-dia { display: flex; align-items: flex-end; gap: var(--e3); }
+.linha-dia label { display: flex; flex-direction: column; gap: 4px; }
+.linha-dia .campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; color-scheme: dark; }
+.toxi-dia .detalhe-topo { max-width: 880px; }
