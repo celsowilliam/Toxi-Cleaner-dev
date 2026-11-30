@@ -110,6 +110,8 @@ export const SECOES: Secao[] = [
     id: "config", titulo: "Configurações", icone: Settings, rodape: true,
     resumo: "Uma página para tudo o que hoje fica espalhado em três telas.",
     subs: [
+      { id: "toxi", titulo: "ToxiCleaner", apelidos: ["Limite de pontos", "Limite por jogador"],
+        resumo: "O limite de pontos por jogador do Devolver RP." },
       { id: "garga", titulo: "Garga", apelidos: ["Log das punições", "Logs"],
         resumo: "O log das punições e as preferências do Garga." },
       { id: "logins", titulo: "Logins e navegador", apelidos: ["Login", "EMAC", "Google", "Drive"],

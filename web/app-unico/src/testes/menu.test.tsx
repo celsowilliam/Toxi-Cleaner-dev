@@ -18,6 +18,7 @@ import TelaScanner from "../ferramentas/TelaScanner";
 import { TelaReplay } from "../historico/Telas";
 import TelaMeuHistorico from "../historico/MeuHistorico";
 import TelaInicio, { ATALHOS } from "../inicio/TelaInicio";
+import TelaToxi from "../config/TelaToxi";
 import TelaGarga from "../config/TelaGarga";
 import TelaRegistros from "../punir/TelaRegistros";
 import TelaLimparToxi from "../toxi/TelaLimparToxi";
@@ -78,7 +79,7 @@ describe("menu do app único", () => {
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
     expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar, TelaScanner,
       TelaIncertas, TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
-      TelaLimparToxi, TelaDevolverRp, TelaFila, TelaPunir, TelaVoz, TelaChat, TelaGarga, TelaRegistros]));
+      TelaLimparToxi, TelaDevolverRp, TelaFila, TelaPunir, TelaVoz, TelaChat, TelaToxi, TelaGarga, TelaRegistros]));
     for (const chave of Object.keys(TELAS)) {
       const [s, x] = chave.split("/");
       const sec = SECOES.find((y) => y.id === s)!;

@@ -14,6 +14,7 @@ import TelaScanner from "./ferramentas/TelaScanner";
 import { TelaReplay } from "./historico/Telas";
 import TelaMeuHistorico from "./historico/MeuHistorico";
 import TelaInicio from "./inicio/TelaInicio";
+import TelaToxi from "./config/TelaToxi";
 import TelaGarga from "./config/TelaGarga";
 import TelaRegistros from "./punir/TelaRegistros";
 import TelaLimparToxi from "./toxi/TelaLimparToxi";
@@ -30,7 +31,7 @@ export const TELAS: Record<string, ComponentType<any>> = {
   "smurf/comparar": TelaComparar, "smurf/scanner": TelaScanner, "smurf/vozes": TelaVozes, "smurf/pares": TelaPares,
   "punir/aplicar": TelaPunir, "punir/fila": TelaFila, "punir/incertas": TelaIncertas,
   "replay/semana": TelaSemana, "replay/partida": TelaPartidas, "replay/voz": TelaVoz, "replay/chat": TelaChat, "replay/arquivos": TelaArquivos, "replay/demos": TelaDemos,
-  "replay/diagnostico": TelaDiagnostico, "replay/historico": TelaReplay, "config/garga": TelaGarga, "punir/registros": TelaRegistros,
+  "replay/diagnostico": TelaDiagnostico, "replay/historico": TelaReplay, "config/toxi": TelaToxi, "config/garga": TelaGarga, "punir/registros": TelaRegistros,
 };
 
 // Página de uma seção no padrão lista + detalhe: à esquerda as telas da seção, à direita o que vai na escolhida.
