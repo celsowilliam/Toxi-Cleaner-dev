@@ -2,7 +2,7 @@
 
 Seção `app_unico/secoes/caso_aberto/`. Contrato geral: `app_unico/LEIAME.md`.
 
-**Nada aqui age.** Não pune, não grava, não envia, não devolve RP e não chama o registro de ações nem o fluxo do 8a.
+**Nada aqui age sobre jogador ou report.** Não pune, não grava, não devolve RP (a presença, abaixo, é o único envio) e não chama o registro de ações nem o fluxo do 8a.
 `ROTAS_AGIR = {}`. A ação real é o passo 8c, em `app_unico/acoes_fluxo.py`, só depois da revisão do Cyber.
 
 ## O que é um caso aberto
@@ -28,6 +28,19 @@ Se o CSV não existir, a seção NÃO o cria (o `storage` criaria). Sem config: 
 - `letras`: `["A", "B"]` etc. Nada além disso identifica o jogador.
 - `decisoes`: `[{valor, texto}]`: `nada`, `alerta`, `1`..`5` (C1..C5), `ban`, `sem_decisao`.
 - `decisao` (na simulação): um dos `valor` acima. `letras`: lista sem repetição, só letras do caso.
+
+### Presença (só aviso)
+
+| Rota | Corpo | Resposta |
+|---|---|---|
+| `POST /api/caso_aberto/presenca` | `{"caso": "c_..."}` | `{caso, aviso}` |
+| `POST /api/caso_aberto/presenca_sair` | `{"caso": "c_..."}` | `{caso}` |
+
+Marca/tira a presença deste admin no report (`toxigarga_core/history/presenca.py`). O servidor tira o número do caso; sem
+número de report não chama. `aviso` vazio só quando a nuvem respondeu que não há mais ninguém; falha é "não deu para
+saber". Nunca libera nem bloqueia nada. O nome do outro admin só vai para a tela, nunca em log. A tela bate ao abrir o
+caso e a cada 45 s, e sai ao trocar de caso ou tela; ao parar, o servidor tira o que sobrou (até 3 s). Melhor esforço: no
+que falhar, a presença vence em 150 s.
 
 ### Itens da simulação
 

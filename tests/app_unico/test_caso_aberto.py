@@ -45,7 +45,8 @@ def test_so_leitura_e_nenhuma_acao_real():
     reg = Registro()
     reg.adicionar("caso_aberto", ler=api.ROTAS_LER, agir=api.ROTAS_AGIR)
     assert api.ROTAS_AGIR == {}
-    assert sorted(r for s, r, e in reg.listar() if e == "ler") == ["caso", "casos", "simular"]
+    assert sorted(r for s, r, e in reg.listar() if e == "ler") == [
+        "caso", "casos", "presenca", "presenca_sair", "simular"]
     assert all(e == "ler" for _s, _r, e in reg.listar())
 
 
@@ -327,3 +328,144 @@ def test_falha_na_leitura_vira_503_sem_mensagem_da_excecao(caplog):
 def test_fonte_desconhecida_e_recusada():
     with pytest.raises(ValueError):
         api.definir_fontes(acao=lambda: None)
+
+
+# ------------------------------------------------------------------ presença (só aviso), com nuvem FALSA
+NOME_OUTRO = "Admin Falso Outro"
+
+
+class _Nuvem:
+    def __init__(self, linhas=(), erro=None, durante=None):
+        self.linhas, self.erro, self.durante, self.pedidos = list(linhas), erro, durante, []
+
+    def presenca_bater(self, report):
+        self.pedidos.append(("bater", report))
+        if self.durante:
+            self.durante()
+        if self.erro:
+            raise self.erro
+        return self.linhas
+
+    def presenca_sair(self, report):
+        self.pedidos.append(("sair", report))
+
+
+@pytest.fixture
+def nuvem(monkeypatch):
+    from toxigarga_core.history import presenca as nucleo
+    monkeypatch.setattr(api, "_presentes", {})
+
+    def ligar(**kw):
+        falsa = _Nuvem(**kw)
+        monkeypatch.setattr(nucleo, "_cliente_padrao", lambda: falsa)
+        return falsa
+    return ligar
+
+
+def test_conftest_impede_a_nuvem_real(monkeypatch):
+    from toxigarga_core.history import conexao, presenca as nucleo
+    chamou = []
+    monkeypatch.setattr(conexao, "cliente_equipe", lambda *a, **k: chamou.append(1))
+    monkeypatch.setattr(api, "_presentes", {})
+    _com(_caso())
+    assert api.presenca({"caso": _id_do()})["aviso"] == nucleo.INDISPONIVEL
+    api.presenca_sair({"caso": _id_do()})
+    assert chamou == []
+
+
+def test_presenca_resolve_o_numero_no_servidor_e_devolve_so_o_aviso(nuvem):
+    falsa = nuvem(linhas=[{"nome": NOME_OUTRO}])
+    _com(_caso())
+    r = api.presenca({"caso": _id_do()})
+    assert r == {"caso": _id_do(), "aviso": f"Outro admin está neste report agora: {NOME_OUTRO}."}
+    assert api.presenca_sair({"caso": _id_do()}) == {"caso": _id_do()}
+    assert falsa.pedidos == [("bater", NUMERO), ("sair", NUMERO)]
+
+
+def test_ninguem_so_quando_a_nuvem_responde_e_falha_nao_e_ninguem(nuvem):
+    _com(_caso())
+    nuvem(linhas=[])
+    assert api.presenca({"caso": _id_do()})["aviso"] == ""
+    nuvem(erro=RuntimeError("rede"))
+    assert "não deu para saber" in api.presenca({"caso": _id_do()})["aviso"]
+
+
+@pytest.mark.parametrize("corpo", [{"caso": NUMERO}, {"numero": NUMERO}, {"caso": None}, {}])
+@pytest.mark.parametrize("rota", ["presenca", "presenca_sair"])
+def test_presenca_nao_aceita_numero_da_tela(nuvem, rota, corpo):
+    falsa = nuvem()
+    _com(_caso())
+    with pytest.raises(ErroDeRota) as e:
+        getattr(api, rota)(corpo)
+    assert e.value.status == 400 and falsa.pedidos == []
+    with pytest.raises(ErroDeRota):
+        getattr(api, rota)({"caso": _id_do(), "numero": NUMERO})
+    assert falsa.pedidos == []
+
+
+def test_caso_sem_numero_de_report_nao_chama_a_nuvem(nuvem):
+    falsa = nuvem()
+    _com(_caso(numero="sem numero"))
+    assert "não deu para saber" in api.presenca({"caso": _id_do("sem numero")})["aviso"]
+    api.presenca_sair({"caso": _id_do("sem numero")})
+    assert falsa.pedidos == []
+
+
+def test_sair_vale_mesmo_com_o_caso_ja_fora_da_revisao(nuvem):
+    falsa = nuvem()
+    _com(_caso())
+    api.presenca({"caso": _id_do()})
+    _com()
+    api.presenca_sair({"caso": _id_do()})
+    assert falsa.pedidos[-1] == ("sair", NUMERO)
+
+
+def test_fechou_durante_a_batida_a_presenca_nao_fica(nuvem):
+    falsa = nuvem(linhas=[{"nome": NOME_OUTRO}], durante=lambda: api.presenca_sair({"caso": _id_do()}))
+    _com(_caso())
+    r = api.presenca({"caso": _id_do()})
+    assert falsa.pedidos == [("bater", NUMERO), ("sair", NUMERO), ("sair", NUMERO)]
+    assert NOME_OUTRO not in r["aviso"]
+
+
+def test_parar_o_servidor_tira_as_presencas_que_sobraram(nuvem, tmp_path):
+    from app_unico.servidor import Servidor
+    from app_unico.tokens import Tokens
+    from conftest import porta_livre_qualquer
+    falsa = nuvem()
+    _com(_caso(), _caso(NUMERO_2))
+    api.presenca({"caso": _id_do()})
+    api.presenca({"caso": _id_do(NUMERO_2)})
+    reg = Registro()
+    reg.adicionar("caso_aberto", ler=api.ROTAS_LER)
+    reg.modulos["caso_aberto"] = api
+    srv = Servidor(porta_livre_qualquer(), reg, Tokens(), None, pasta_estatico=str(tmp_path))
+    srv.iniciar()
+    srv.parar()
+    assert sorted(p for p in falsa.pedidos if p[0] == "sair") == [("sair", NUMERO), ("sair", NUMERO_2)]
+
+
+def test_fechar_o_app_nao_fica_preso_numa_nuvem_parada(nuvem, monkeypatch):
+    import threading
+    import time
+    falsa = nuvem()
+    _com(_caso())
+    api.presenca({"caso": _id_do()})
+    solta = threading.Event()
+    monkeypatch.setattr(falsa, "presenca_sair", lambda report: solta.wait(10))
+    inicio = time.monotonic()
+    api.encerrar(esperar=0.2)
+    solta.set()
+    assert time.monotonic() - inicio < 5
+
+
+def test_nome_do_outro_admin_e_numero_nunca_vao_para_o_log(nuvem, caplog):
+    caplog.set_level(logging.DEBUG)
+    _com(_caso())
+    nuvem(linhas=[{"nome": NOME_OUTRO}])
+    api.presenca({"caso": _id_do()})
+    nuvem(erro=RuntimeError(f"{NOME_OUTRO} {NUMERO}"))
+    api.presenca({"caso": _id_do()})
+    api.presenca_sair({"caso": _id_do()})
+    texto = " ".join(r.getMessage() for r in caplog.records)
+    assert NOME_OUTRO not in texto and NUMERO not in texto

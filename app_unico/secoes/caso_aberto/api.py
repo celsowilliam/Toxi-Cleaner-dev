@@ -11,6 +11,10 @@ e a regra da Análise em `modulos/toxi/decisao.py` (ações e papel no Devolver 
 
 Leitura sem criar nada: `storage.garantir_arquivo` CRIA o CSV se faltar, então só chamo as leituras quando o arquivo existe.
 
+Presença (`presenca` / `presenca_sair`): a única coisa que sai do PC. Só marca "este admin está neste report" na nuvem da
+equipe e devolve a frase de aviso. É SÓ AVISO: não libera nem bloqueia nada. O nome do outro admin só vai na resposta para a
+tela, nunca em log. O número do report sai do caso aberto aqui; a tela só manda o id `c_`.
+
 ROTAS_AGIR fica vazio de propósito. A ação real (passo 8c) fica em `app_unico/acoes_fluxo.py`, depois da revisão do Cyber.
 Nunca importa Selenium, navegador, perfil, mutex nem motor de punição (há um teste que confere os módulos carregados).
 """
@@ -22,6 +26,8 @@ import logging
 import os
 import re
 import secrets
+import threading
+import time
 from typing import Callable
 
 from app_unico.contrato import ErroDeRota
@@ -45,6 +51,10 @@ _VALORES_DECISAO = {v for v, _ in _DECISOES}
 _ROTULO_ACAO = dict(decisao.ACOES)
 
 _SEGREDO = secrets.token_bytes(32)                       # o id muda a cada abertura do app (de propósito)
+
+_NUMERO_REPORT = re.compile(r"[0-9]{1,12}")
+_presentes: dict = {}                                    # id do caso -> número com presença marcada (só neste processo)
+_trava_presenca = threading.Lock()
 
 _fontes = {"itens": None}                                 # () -> lista no formato de arquivo_reports.combinar; None = real
 
@@ -178,5 +188,59 @@ def simular(params: dict) -> dict:
             "aviso": AVISO_SIMULACAO, "quem_decide": AVISO_QUEM_DECIDE}
 
 
-ROTAS_LER = {"casos": casos, "caso": caso, "simular": simular}
+# ------------------------------------------------------------------ presença (só aviso)
+def _nucleo_presenca():
+    from toxigarga_core.history import presenca as nucleo       # só quando usada: a leitura dos casos não carrega a nuvem
+    return nucleo
+
+
+def presenca(params: dict) -> dict:
+    """Uma batida no report do caso. Aviso vazio = a nuvem respondeu que não há mais ninguém."""
+    _so_campos(params, {"caso"})
+    item = _achar(params["caso"])
+    opaco, numero = params["caso"], str(item.get("id", ""))
+    nucleo = _nucleo_presenca()
+    if not _NUMERO_REPORT.fullmatch(numero):                    # sem número de report: não chama
+        return {"caso": opaco, "aviso": nucleo.INDISPONIVEL}
+    with _trava_presenca:
+        _presentes[opaco] = numero
+    aviso = nucleo.bater(numero).aviso                          # fora da trava: a rede não segura as outras rotas
+    with _trava_presenca:
+        saiu = opaco not in _presentes
+    if saiu:                                                    # fechou durante a batida: tira o que ela recolocou
+        nucleo.sair(numero)
+        return {"caso": opaco, "aviso": nucleo.INDISPONIVEL}
+    return {"caso": opaco, "aviso": aviso}
+
+
+def presenca_sair(params: dict) -> dict:
+    """Melhor esforço. Não relê os reports: o caso pode já ter saído da revisão."""
+    _so_campos(params, {"caso"})
+    opaco = params["caso"]
+    if not isinstance(opaco, str) or not _CASO.match(opaco):
+        raise ErroDeRota(400, "caso_invalido")
+    with _trava_presenca:
+        numero = _presentes.pop(opaco, None)
+    if numero is not None:
+        _nucleo_presenca().sair(numero)
+    return {"caso": opaco}
+
+
+def encerrar(esperar: float = 3.0) -> None:
+    """Ao fechar o app: tira as presenças que sobraram, sem passar de `esperar` segundos (o servidor vence o resto)."""
+    with _trava_presenca:
+        numeros = set(_presentes.values())
+        _presentes.clear()
+    if not numeros:
+        return
+    nucleo = _nucleo_presenca()
+    saidas = [threading.Thread(target=nucleo.sair, args=(n,), daemon=True) for n in numeros]
+    for t in saidas:
+        t.start()
+    limite = time.monotonic() + esperar
+    for t in saidas:
+        t.join(max(0.0, limite - time.monotonic()))
+
+
+ROTAS_LER = {"casos": casos, "caso": caso, "simular": simular, "presenca": presenca, "presenca_sair": presenca_sair}
 ROTAS_AGIR = {}      # passo 8b: nenhuma ação real aqui. O 8c entra em acoes_fluxo.py, depois da revisão do Cyber

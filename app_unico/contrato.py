@@ -50,6 +50,17 @@ class Registro:
                 log.warning("seção %s recusou o índice de arquivos (%s)", secao, type(e).__name__)
         return ligadas
 
+    def encerrar(self) -> None:
+        """Gancho opcional: toda seção cujo `api.py` tem `encerrar()` é chamada quando o servidor para."""
+        for secao, modulo in self.modulos.items():
+            gancho = getattr(modulo, "encerrar", None)
+            if not callable(gancho):
+                continue
+            try:
+                gancho()
+            except Exception as e:
+                log.warning("seção %s não encerrou (%s)", secao, type(e).__name__)
+
     def adicionar(self, secao: str, ler: Optional[dict] = None, agir: Optional[dict] = None) -> None:
         if not NOME_VALIDO.match(secao):
             raise ValueError("nome de seção inválido")

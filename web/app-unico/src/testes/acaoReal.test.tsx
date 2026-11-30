@@ -36,6 +36,7 @@ function falso(o: Opcoes = {}) {
   const cliente: ClienteApi = {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, p: P = {}) => {
+      if (rota.includes("/presenca")) return { caso: p.caso, aviso: "" };
       chamadas.push([rota, p]);
       if (rota === "/api/caso_aberto/casos") return { casos };
       if (rota === "/api/caso_aberto/caso") {
@@ -634,8 +635,11 @@ describe("Ação real: o que nunca dispara e o que não vaza", () => {
   it("com o cliente real: rotas certas, token de ação só no confirmar e 401 dele não derruba a sessão", async () => {
     const pedidos: [string, string][] = [];
     const rede = vi.fn(async (url: RequestInfo | URL, op?: RequestInit) => {
-      pedidos.push([String(url), (op!.headers as Record<string, string>).Authorization]);
       const p = JSON.parse(String(op!.body));
+      if (String(url).includes("/presenca")) {
+        return new Response(JSON.stringify({ caso: p.caso, aviso: "" }), { headers: { "Content-Type": "application/json" } });
+      }
+      pedidos.push([String(url), (op!.headers as Record<string, string>).Authorization]);
       const ok = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
       if (String(url).endsWith("/casos")) return ok({ casos });
       if (String(url).endsWith("/caso")) return ok({ ...casos[0], decisoes: DECISOES.map(([valor, texto]) => ({ valor, texto })), quem_decide: quem });

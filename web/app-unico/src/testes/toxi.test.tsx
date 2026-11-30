@@ -48,6 +48,7 @@ function abrir(hash: string, rotas: Rotas = {}) {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, params: P = {}) => {
       const nome = rota.replace("/api/", "");
+      if (nome.startsWith("caso_aberto/presenca")) return { caso: params.caso, aviso: "" };
       chamadas.push([nome, params]);
       if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
       return r[nome](params);

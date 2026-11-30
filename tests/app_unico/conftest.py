@@ -46,6 +46,14 @@ def _nunca_acao_real(monkeypatch):
     monkeypatch.setattr(core.GargaEnforcer, "_abrir", proibido)      # o único jeito de o motor abrir o navegador
 
 
+@pytest.fixture(autouse=True)
+def _presenca_nunca_na_nuvem(monkeypatch):
+    """Nenhum teste daqui fala com a nuvem da equipe: sem cliente de mentira passado de propósito, é "não deu para saber"."""
+    from toxigarga_core.history import presenca
+
+    monkeypatch.setattr(presenca, "_cliente_padrao", lambda: None)
+
+
 @pytest.fixture
 def relogio():
     return Relogio()

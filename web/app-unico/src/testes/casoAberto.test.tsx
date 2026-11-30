@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { ErroApi, SemSessao, criarCliente, type ClienteApi } from "../api";
@@ -44,18 +44,19 @@ const normais: Rotas = { casos: () => ({ casos: todos }), caso: (p) => detalhe(p
 function falso(rotas: Rotas = {}) {
   const r = { ...normais, ...rotas };
   const chamadas: [string, P][] = [];
+  const presencas: [string, P][] = [];                    // a presença corre em paralelo: contada à parte
   const agir = vi.fn(async () => { throw new Error("nada de ação"); });
   const cliente: ClienteApi = {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, params: P = {}) => {
-      chamadas.push([rota, params]);
+      (rota.includes("/presenca") ? presencas : chamadas).push([rota, params]);
       const f = r[rota.replace("/api/caso_aberto/", "")];
       if (!f) throw new ErroApi(404, "nao_encontrado");
       return f(params);
     }) as ClienteApi["ler"],
     agir: agir as unknown as ClienteApi["agir"],
   };
-  return { cliente, chamadas, agir, rotas: () => chamadas.map(([n]) => n) };
+  return { cliente, chamadas, presencas, agir, rotas: () => chamadas.map(([n]) => n) };
 }
 
 const abrirTela = (c: ClienteApi) => render(<ClienteContexto.Provider value={c}><TelaCasoAberto /></ClienteContexto.Provider>);
@@ -127,6 +128,10 @@ describe("Caso aberto: só lê e simula", () => {
   it("com o cliente real, nenhum pedido vai a /api/acao nem para fora da seção", async () => {
     const urls: string[] = [];
     const rede = vi.fn(async (url: RequestInfo | URL, op?: RequestInit) => {
+      if (String(url) === "/api/caso_aberto/presenca" || String(url) === "/api/caso_aberto/presenca_sair") {
+        expect((op!.headers as Record<string, string>).Authorization).toBe("Bearer sessao-falsa");   // token `ler`
+        return new Response(JSON.stringify({ caso: ID1, aviso: "" }), { headers: { "Content-Type": "application/json" } });
+      }
       urls.push(String(url));
       const nome = String(url).split("/").pop()!;
       return new Response(JSON.stringify(normais[nome](JSON.parse(String(op!.body)))), { headers: { "Content-Type": "application/json" } });
@@ -424,5 +429,112 @@ describe("Caso aberto: número de report não numérico", () => {
     await screen.findByRole("alert");
     expect(screen.queryByRole("option")).toBeNull();
     expect(screen.queryByText(/fora da lista/)).toBeNull();
+  });
+});
+
+describe("Caso aberto: presença (só aviso)", () => {
+  const outro = "Outro admin está neste report agora: Admin Falso.";
+  const normal: Rotas = { presenca: (p) => ({ caso: p.caso, aviso: "" }), presenca_sair: (p) => ({ caso: p.caso }) };
+  const bater = (id: string) => ["/api/caso_aberto/presenca", { caso: id }];
+  const saida = (id: string) => ["/api/caso_aberto/presenca_sair", { caso: id }];
+  const passar = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const aviso = () => document.querySelector("[data-presenca]")?.textContent ?? null;
+  afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+  async function abrirCaso(rotas: Rotas = {}) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const f = falso({ ...normal, ...rotas });
+    const tela = abrirTela(f.cliente);
+    await screen.findByRole("option", { name: /9100001/ });
+    expect(f.presencas).toEqual([]);
+    await escolher();
+    await passar(0);
+    return { ...f, tela };
+  }
+
+  it("pede ao abrir o caso (só o id) e a cada 45 s", async () => {
+    const f = await abrirCaso();
+    expect(f.presencas).toEqual([bater(ID1)]);
+    await passar(44_000);
+    expect(f.presencas).toHaveLength(1);
+    await passar(1_500);
+    expect(f.presencas).toEqual([bater(ID1), bater(ID1)]);
+    expect(aviso()).toBeNull();
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("mostra o aviso, não bloqueia nada e não guarda nem escreve o nome", async () => {
+    const grava = vi.spyOn(Storage.prototype, "setItem");
+    const logs = (["log", "info", "warn", "error", "debug"] as const).map((n) => vi.spyOn(console, n).mockImplementation(() => {}));
+    await abrirCaso({ presenca: (p) => ({ caso: p.caso, aviso: outro }) });
+    expect(aviso()).toBe(outro);
+    await simularNoCaso();
+    expect(await screen.findByRole("region", { name: "Simulação" })).toBeTruthy();
+    expect(grava).not.toHaveBeenCalled();
+    expect(logs.flatMap((l) => l.mock.calls).join(" ")).not.toContain("Admin Falso");
+  });
+
+  it.each<[string, (p: P) => unknown]>([
+    ["erro do app", erro(503, "dados_ilegiveis")],
+    ["resposta sem aviso", (p) => ({ caso: p.caso })],
+    ["aviso de outro caso", () => ({ caso: ID2, aviso: "" })],
+    ["resposta que não volta", () => new Promise(() => {})],
+  ])("%s nunca vira 'ninguém'", async (nome, presenca) => {
+    await abrirCaso({ presenca });
+    if (nome === "resposta que não volta") { expect(aviso()).toMatch(/^Conferindo/); await passar(45_000); }
+    expect(aviso()).toMatch(/não deu para saber/);
+    expect(await screen.findByRole("radiogroup", { name: "Decisão" })).toBeTruthy();
+  });
+
+  it("falha depois de 'ninguém' passa a avisar", async () => {
+    let vez = 0;
+    await abrirCaso({ presenca: (p) => { if (++vez > 1) throw new ErroApi(500, "x"); return { caso: p.caso, aviso: "" }; } });
+    expect(aviso()).toBeNull();
+    await passar(45_000);
+    expect(aviso()).toMatch(/não deu para saber/);
+  });
+
+  it("trocar de caso sai do anterior e o aviso dele não passa para o outro", async () => {
+    const f = await abrirCaso({ presenca: (p) => (p.caso === ID1 ? { caso: ID1, aviso: outro } : new Promise(() => {})) });
+    await escolher("9100002");
+    await passar(0);
+    expect(f.presencas.slice(1).sort()).toEqual([bater(ID2), saida(ID1)].sort());
+    expect(aviso()).toMatch(/^Conferindo/);
+    await passar(90_000);
+    expect(f.presencas.filter(([r, p]) => r.endsWith("/presenca") && p.caso === ID1)).toHaveLength(1);
+  });
+
+  it.each<[string, () => void]>([
+    ["Atualizar", () => fireEvent.click(screen.getByRole("button", { name: "Atualizar" }))],
+    ["trocar de tela", () => cleanup()],
+  ])("%s sai e para de bater", async (_n, fazer) => {
+    const f = await abrirCaso();
+    fazer();
+    await passar(100_000);
+    expect(f.presencas).toEqual([bater(ID1), saida(ID1)]);
+  });
+
+  it("sair espera a batida pendente", async () => {
+    let soltar: (v: unknown) => void = () => {};
+    const f = await abrirCaso({ presenca: () => new Promise((r) => { soltar = r; }) });
+    cleanup();
+    await passar(0);
+    expect(f.presencas).toEqual([bater(ID1)]);
+    soltar({ caso: ID1, aviso: "" });
+    await passar(0);
+    expect(f.presencas).toEqual([bater(ID1), saida(ID1)]);
+  });
+
+  it("fechar a página sai (melhor esforço)", async () => {
+    const f = await abrirCaso();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(f.presencas).toEqual([bater(ID1), saida(ID1)]);
+  });
+
+  it("linha sem número de report não abre e não chama a presença", async () => {
+    const f = falso({ ...normal, casos: () => ({ casos: [{ ...c1, numero: "" }] }) });
+    abrirTela(f.cliente);
+    await screen.findByRole("alert");
+    expect(f.presencas).toEqual([]);
   });
 });

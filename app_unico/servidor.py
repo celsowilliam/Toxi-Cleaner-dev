@@ -79,6 +79,7 @@ class Servidor:
             self._http.shutdown()
             self._http.server_close()
             self._http = None
+            self.registro.encerrar()              # depois de fechar a porta: nada novo entra
 
     def url_abertura(self, chave: str) -> str:
         return f"{self.origem_exata}/#k={chave}"

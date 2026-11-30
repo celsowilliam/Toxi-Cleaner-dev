@@ -6,6 +6,8 @@ import { RespostaEstranha, mensagemErro } from "./dados";
 // exemplo), texto fora da lista ou caso diferente do pedido é erro, nunca é mostrado.
 
 export const QUEM_DECIDE = "Quem decide é o staff.";
+// a mesma frase de toxigarga_core/history/presenca.py: sem resposta, nunca "ninguém"
+export const PRESENCA_INDISPONIVEL = "Presença indisponível: não deu para saber se outro admin está neste report.";
 
 // (valor, rótulo) do servidor (modulos/toxi/decisao.py + "Sem decisão"). Mudou lá, muda aqui: senão a tela recusa.
 export const DECISOES: readonly (readonly [string, string])[] = [
@@ -53,7 +55,7 @@ function itemValido(i: unknown, letra: string, valor: string, rotulo: string): b
 }
 
 export function casoAberto(cliente: ClienteApi) {
-  const ler = (rota: "casos" | "caso" | "simular", p: Obj) => cliente.ler<unknown>(`/api/caso_aberto/${rota}`, p);
+  const ler = (rota: "casos" | "caso" | "simular" | "presenca" | "presenca_sair", p: Obj) => cliente.ler<unknown>(`/api/caso_aberto/${rota}`, p);
   return {
     /** `semNumero`: quantas linhas ficaram de fora pelo número. Qualquer outro defeito recusa a lista inteira. */
     casos: async (): Promise<{ casos: Caso[]; semNumero: number }> => {
@@ -77,6 +79,13 @@ export function casoAberto(cliente: ClienteApi) {
       }
       return pedido;
     },
+    /** Só aviso. Frase vazia = ninguém mais; resposta fora do formato é erro (vira "não deu para saber" na tela). */
+    presenca: async (pedido: Caso): Promise<string> => {
+      const r = await ler("presenca", { caso: pedido.caso });
+      if (!exato(r, ["caso", "aviso"]) || r.caso !== pedido.caso || typeof r.aviso !== "string") throw new RespostaEstranha();
+      return r.aviso;
+    },
+    sairPresenca: async (pedido: Caso): Promise<void> => { await ler("presenca_sair", { caso: pedido.caso }); },
     /** Só simula: o corpo leva o id opaco do caso, a decisão e as letras. */
     simular: async (pedido: Caso, decisao: string, letras: string[]): Promise<Item[]> => {
       const rotulo = DECISOES.find(([v]) => v === decisao)?.[1];

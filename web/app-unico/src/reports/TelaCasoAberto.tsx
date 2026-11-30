@@ -5,6 +5,7 @@ import type { ClienteApi } from "../api";
 import PassosReais from "./PassosReais";
 import { casosPedidos } from "./pedidos";
 import Escolha from "./Escolha";
+import Presenca from "./Presenca";
 import { useLeituraDaChave } from "./dados";
 import { DECISOES, QUEM_DECIDE, casoAberto, mensagemCaso, type Caso, type Item } from "./casoAberto";
 
@@ -86,6 +87,8 @@ function Detalhe({ api, cliente, pedido }: { api: Api; cliente: ClienteApi; pedi
   const lido = useLeituraDaChave(() => api.caso(pedido), pedido.caso, mensagemCaso);
   return (
     <article className="detalhe" aria-label="Caso aberto">
+      {/* fora da leitura do detalhe: um não espera o outro. key: nada do aviso passa de um caso para outro */}
+      <Presenca key={pedido.caso} api={api} caso={pedido} />
       {lido.carregando ? <Lendo />
         : lido.erro || !lido.dados ? <Erro texto={lido.erro ?? "Erro de leitura."} />
         : (
