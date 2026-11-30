@@ -73,3 +73,34 @@ Enquanto o `confirmar` não responde, a tela consulta:
 
 `estado`: `parado`, `executando`, `feito`, `erro`. Por letra: `pendente`, `executando`, `concluido`, `ignorado`,
 `falhou`, `interrompido`.
+
+# Garga > Registros (F1/F7) e Configurações do Garga (F8)
+
+## `registros` (corpo `{}`), só leitura dos arquivos deste PC
+
+```json
+{"admin_id": "123", "placar": {"smurfs": 3, "principais": 1, "corrigido": false},
+ "planilhas": ["Celso", "..."], "planilha": "Celso", "lido_em": "14:05",
+ "smurf": {"total_links": 40, "links": [LINHA], "sessao": [LINHA]},
+ "toxicidade": {"total_links": 12, "links": [LINHA], "sessao": [LINHA],
+                "resumo": {"punidos": 2, "banidos": 1, "alertas": 4,
+                           "por_nivel": {"1": 1, "2": 1, "3": 0, "4": 0, "5": 0, "ban": 1, "sem": 0}}}}
+```
+
+`LINHA`: `{"id", "tipo", "status", "data": "dd/mm/aaaa hh:mm:ss", "nivel": "3 (30 dias)" | "Banido" | "",
+"prova": "https://..." | "", "perfil": "https://beta.gamersclub.com.br/player/<id>"}`. Mais novo primeiro; `links` traz
+no máximo 500. `sessao` = desde que o app abriu. `placar: null` = sem ID Admin salvo. Erro `503 nao_consegui_ler`:
+mostrar o erro, nunca zero.
+
+Tela antiga: Smurf tem as abas Nuvem (placar, atualizar, Corrigir número, planilha e Enviar), Sessão e Links;
+Toxicidade tem Resumo, Sessão e Links.
+
+## `log` (corpo `{}` ou `{"linhas": 1 a 500}`)
+
+`{"texto": "...", "existe": true}`: fim do `garga_system.log`, com os segredos mascarados.
+
+## Ainda não existem (a tela mostra desligado)
+
+Todas escrevem e passam pela revisão do Cyber antes: "Atualizar" com a nuvem, "Corrigir número" (placar local e
+nuvem), "Enviar" para a planilha, modo fantasma salvo, abrir a pasta dos logs e salvar o código da equipe. No antigo, o
+modo fantasma vale ligado ao abrir; a tela de punição já manda `invisivel` no rascunho.

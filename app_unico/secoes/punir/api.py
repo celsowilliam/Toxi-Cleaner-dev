@@ -3,7 +3,8 @@
 Rotas (contrato em `app_unico/CONTRATO_PUNIR.md`):
 - `catalogo`: modalidades, níveis, motivos, mensagens de alerta e o ID Admin salvo neste PC;
 - `rascunho`: valida o formulário e devolve o identificador opaco que vai para `/api/acao/preparar`;
-- `andamento`: o estado por letra da execução em curso (ou da última).
+- `andamento`: o estado por letra da execução em curso (ou da última);
+- `registros` e `log`: Garga > Registros e o fim do log das punições (`registros.py`).
 
 Aqui nada pune, abre navegador ou grava: a ação real é só por `/api/acao/*`. Nada de dado de jogador em log.
 """
@@ -12,7 +13,7 @@ import logging
 import threading
 
 from app_unico.contrato import ErroDeRota
-from app_unico.secoes.punir import rascunho
+from app_unico.secoes.punir import rascunho, registros
 from app_unico.secoes.smurf import api as smurf
 from modulos.garga import core
 from modulos.garga.alertas import ALERTAS
@@ -97,5 +98,6 @@ def rota_andamento(params: dict) -> dict:
         return copy.deepcopy(_andamento)
 
 
-ROTAS_LER = {"catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento}
+ROTAS_LER = {"catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento,
+             "registros": registros.registros, "log": registros.log}
 ROTAS_AGIR = {}

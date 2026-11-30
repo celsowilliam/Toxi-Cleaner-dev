@@ -157,7 +157,10 @@ def test_servidor_e_secoes_nao_importam_executor_real():
 
 
 def test_o_formulario_de_punicao_so_toca_listas_e_validadores():
-    permitido = {"core": {"extrair_id_limpo", "load_local_prefs", "NIVEIS_PUNICAO", "NIVEL_BAN", "NIVEL_PADRAO",
+    permitido = {"security": {"carregar_criptografado"},
+                 "core": {"extrair_id_limpo", "load_local_prefs", "APP_DIR", "LOCAL_PREFS_FILE", "LOCAL_HISTORY_FILE",
+                          "LOCAL_DATA_FILE", "LOG_PATH", "GC_BASE", "ultimas_linhas_do_log",
+                          "NIVEIS_PUNICAO", "NIVEL_BAN", "NIVEL_PADRAO",
                           "MOTIVOS_PUNICAO", "MODO_SMURF", "MODO_SMURF_SEM_PUNICAO", "MODO_INVERSAO",
                           "MODO_COMPARTILHAMENTO", "MODO_TOXICIDADE", "MODO_ALERTA"},
                  "punicao": {"montar_pedido", "idade_leitura", "LETRAS", "LEITURA_MAX_SEG"}}
