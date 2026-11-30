@@ -4,6 +4,9 @@ Cada seção é uma pasta `app_unico/secoes/<secao>/` com um `api.py` que expõe
 
     ROTAS_LER  = {"nome_da_rota": funcao}     # leitura; token de escopo `ler`
     ROTAS_AGIR = {"nome_da_rota": funcao}     # AÇÃO REAL; até o passo 8 o servidor responde 501 e NÃO chama a função
+    ROTAS_LOCAIS = {"nome_da_rota": funcao}   # escrita SÓ NESTE PC (fila, demo, veredito, voz); token `ler`, sem chave.
+                                              # Só as seções de SECOES_COM_ESCRITA_LOCAL. GC, planilha, Drive, apagar e punir NÃO.
+                                              # Exceção conhecida: o `replay/veredito` também vai ao quadro do time, como no Clássico.
 
 e cada função tem a forma `def rota_x(params: dict) -> dict` (puras: sem HTTP, sem token, sem log de dado de jogador).
 URL: POST /api/<secao>/<nome_da_rota> com JSON no corpo (o objeto vira `params`).
@@ -19,6 +22,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 log = logging.getLogger("app_unico.contrato")
 
 NOME_VALIDO = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
+SECOES_COM_ESCRITA_LOCAL = frozenset({"replay"})      # lista fechada: seção nova aqui passa pelo Cyber
 
 
 class ErroDeRota(Exception):
@@ -61,16 +65,21 @@ class Registro:
             except Exception as e:
                 log.warning("seção %s não encerrou (%s)", secao, type(e).__name__)
 
-    def adicionar(self, secao: str, ler: Optional[dict] = None, agir: Optional[dict] = None) -> None:
+    def adicionar(self, secao: str, ler: Optional[dict] = None, agir: Optional[dict] = None,
+                  locais: Optional[dict] = None) -> None:
         if not NOME_VALIDO.match(secao):
             raise ValueError("nome de seção inválido")
-        for escopo, rotas in (("ler", ler or {}), ("agir", agir or {})):
+        if locais and secao not in SECOES_COM_ESCRITA_LOCAL:
+            raise ValueError("seção sem escrita local")
+        novas = {}                       # tudo ou nada: seção recusada não deixa rota pela metade
+        for escopo, rotas in (("ler", ler or {}), ("agir", agir or {}), ("local", locais or {})):
             for nome, funcao in rotas.items():
                 if not NOME_VALIDO.match(str(nome)) or not callable(funcao):
                     raise ValueError("rota inválida")
-                if (secao, nome) in self._rotas:
+                if (secao, nome) in self._rotas or (secao, nome) in novas:
                     raise ValueError("rota duplicada")
-                self._rotas[(secao, nome)] = (escopo, funcao)
+                novas[(secao, nome)] = (escopo, funcao)
+        self._rotas.update(novas)
 
     def buscar(self, secao: str, rota: str) -> Optional[Tuple[str, Callable]]:
         return self._rotas.get((secao, rota))
@@ -99,7 +108,8 @@ def carregar_secoes(pacote: str = "app_unico.secoes") -> Registro:
             log.warning("seção %s não carregou (%s)", info.name, type(e).__name__)
             continue
         try:
-            reg.adicionar(info.name, getattr(api, "ROTAS_LER", None), getattr(api, "ROTAS_AGIR", None))
+            reg.adicionar(info.name, getattr(api, "ROTAS_LER", None), getattr(api, "ROTAS_AGIR", None),
+                          getattr(api, "ROTAS_LOCAIS", None))
             reg.modulos[info.name] = api
         except ValueError as e:
             reg.falhas.append(info.name)

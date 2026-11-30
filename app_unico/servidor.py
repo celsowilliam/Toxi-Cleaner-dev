@@ -3,7 +3,7 @@
 - Só 127.0.0.1; Host EXATO `127.0.0.1:<porta>` (421); Origin exato nos POST (403); POST só com JSON de até 64 KB (413/415);
   sem CORS (nenhum `Access-Control-*`, OPTIONS não existe); CSP `'self'`; `no-store`.
 - `/api/sessao`  : troca a chave de abertura (uso único) por um token `ler`.
-- `/api/<secao>/<rota>` : POST JSON. ROTAS_LER pedem token `ler`; ROTAS_AGIR (ação real) pedem token `acao` (uso único) e, até
+- `/api/<secao>/<rota>` : POST JSON. ROTAS_LER e ROTAS_LOCAIS (escrita só neste PC) pedem token `ler`; ROTAS_AGIR (ação real) pedem token `acao` (uso único) e, até
   o passo 8, respondem 501 SEM chamar a função da seção.
 - `/api/acao/preparar` (token `ler`) e `/api/acao/confirmar` (token `acao`): reservadas para o passo 8; hoje 501.
 - `/arquivo/<id>?t=<token arquivo>`: arquivos registrados (regra B).
@@ -263,6 +263,9 @@ class _Manipulador(BaseHTTPRequestHandler):
             if self._exigir("acao", rota) is None:
                 return
             return self._erro(501, "acao_real_desligada", rota)           # a função NÃO é chamada (passo 8)
+        # "ler" e "local" (escrita só neste PC, contrato.py) pedem o token `ler`; a Origin exata já foi conferida no corpo
+        if escopo not in ("ler", "local"):
+            return self._erro(501, "acao_real_desligada", rota)
         if self._exigir("ler", rota) is None:
             return
         self._responder(rota, lambda: self._com_url_de_arquivo_se_dict(funcao(corpo)))

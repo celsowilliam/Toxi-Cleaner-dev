@@ -1,0 +1,186 @@
+"""Escrita só neste PC (ROTAS_LOCAIS) e a seção `replay`. O motor é um servidor de mentira: nada vai ao Replay, à GC ou à rede."""
+import json
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+
+import pytest
+
+from app_unico.contrato import ErroDeRota, Registro, carregar_secoes
+from app_unico.secoes.replay import api, motor
+
+
+def porta_livre_qualquer():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+ESTADO = {"versao": "abc", "pausada": False, "limpas": ["9000009"], "disco": {"replays": 1.0, "demos": 2.0},
+          "biblioteca": [{"id": "9000001", "falas": 3, "jogadores": "NickFalso"}],
+          "atual": {"id": "9000002", "etapa": "Baixando", "pct": 10, "erro": None, "aviso": r"C:\Users\fulano\x.dem",
+                    "log": ["NickFalso entrou"]},
+          "fila": [{"id": "9000003", "alvo": "111"}], "feitas": [], "time": {"nome": "Fulano"}}
+
+
+# ---------------------------------------------------------------- motor de mentira
+@pytest.fixture
+def replay(monkeypatch):
+    m = SimpleNamespace(pedidos=[], estado=dict(ESTADO), status=200, resposta="ok")
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _responde(self, status, corpo):
+            dados = json.dumps(corpo).encode()
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(dados)))
+            self.end_headers()
+            self.wfile.write(dados)
+
+        def do_GET(self):
+            self._responde(200, m.estado)
+
+        def do_POST(self):
+            corpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            m.pedidos.append((self.path, corpo, self.headers.get("Origin")))
+            self._responde(m.status, m.resposta)
+
+    porta = porta_livre_qualquer()
+    srv = ThreadingHTTPServer(("127.0.0.1", porta), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("APP_UNICO_REPLAY_PORTA", str(porta))
+    m.porta = porta
+    yield m
+    srv.shutdown()
+    srv.server_close()
+
+
+def _erro(funcao, params):
+    with pytest.raises(ErroDeRota) as e:
+        funcao(params)
+    return e.value.status, e.value.codigo
+
+
+# ---------------------------------------------------------------- contrato e servidor
+def test_escrita_local_so_na_secao_da_lista_e_sem_deixar_rota_pela_metade():
+    reg = Registro()
+    with pytest.raises(ValueError):
+        reg.adicionar("punir", ler={"a": lambda p: {}}, locais={"punir": lambda p: {}})
+    assert reg.listar() == []
+
+
+def test_as_secoes_de_verdade_registram_so_o_replay_como_local():
+    reg = carregar_secoes()
+    locais = {(s, r) for s, r, e in reg.listar() if e == "local"}
+    assert locais and {s for s, _ in locais} == {"replay"} and "replay" not in reg.falhas
+    assert {r for _, r in locais} == set(api.ROTAS_LOCAIS)
+
+
+def test_rota_local_pede_token_ler_e_origin_e_o_agir_continua_501(app, pedir, sessao, tokens, registro, chamadas):
+    registro.adicionar("replay", locais={"x": lambda p: chamadas.append(("local", p)) or {"ok": True}})
+    assert pedir("POST", "/api/replay/x", {}).status == 401
+    assert pedir("POST", "/api/replay/x", {}, token=sessao, origem="http://127.0.0.1:9").status == 403
+    assert pedir("POST", "/api/replay/x", {}, token=sessao, host="exemplo.test").status == 421
+    assert chamadas == []
+    assert pedir("POST", "/api/replay/x", {"a": 1}, token=sessao).status == 200 and chamadas == [("local", {"a": 1})]
+    acao, _ = tokens.emitir_acao("pedido")
+    assert pedir("POST", "/api/teste/punir", {}, token=acao).status == 501 and [c for c in chamadas if c[0] == "agir"] == []
+
+
+# ---------------------------------------------------------------- motor: lista fechada
+def test_a_lista_do_motor_nao_alcanca_planilha_drive_apagar_nem_sair():
+    caminhos = {c for c, _ in motor.ROTAS.values()}
+    for proibido in ("gravar", "link_prova", "drive", "limpeza", "apagar", "chave", "sair", "enviar", "nome"):
+        assert not any(proibido in c for c in caminhos), proibido
+
+
+def test_nenhum_pedido_leva_o_campo_drive_nem_caminho_livre(replay):
+    for rota, params in (("gerar", {"partidas": ["9000001"]}), ("preparar", {"semana": "Semana 98"}),
+                         ("parar", {"alcance": "atual"})):
+        api.ROTAS_LOCAIS[rota](params)
+    assert [c for c, _, _ in replay.pedidos] == ["/api/gerar", "/api/preparar", "/api/parar"]
+    assert all("drive" not in corpo and origem == f"http://127.0.0.1:{replay.porta}" for _, corpo, origem in replay.pedidos)
+    assert replay.pedidos[0][1] == {"ids": "9000001", "alvo": "", "modelo": "large-v3-turbo", "abrir": False}
+
+
+@pytest.mark.parametrize("rota, params", [
+    ("gerar", {"partidas": ["9000001"], "drive": "G:\\Meu Drive"}), ("gerar", {"partidas": ["../x"]}),
+    ("gerar", {"partidas": "9000001"}), ("gerar", {"partidas": []}), ("preparar", {"semana": "Semana 98; x"}),
+    ("preparar", {"semana": "Semana 98", "modo": "tudo"}), ("extrair", {"semana": "Semana 98", "dias": "15"}),
+    ("extrair", {"semana": "Semana 98", "limite": 5000}), ("parar", {"alcance": "tudo"}), ("pausa", {"pausar": "sim"}),
+    ("veredito", {"semana": "Semana 98", "jogador": "1|2", "partida": "9000001", "decisao": "Nada"}),
+    ("veredito", {"semana": "Semana 98", "jogador": "1", "partida": "9000001", "decisao": "Nada", "prova": "file:///c:/x"}),
+    ("veredito", {"semana": "Semana 98", "jogador": "1", "partida": "9000001"}),
+    ("final", {"semana": "Semana 98", "jogador": "1", "decisao": "x" * 121}),
+    ("smurf_nova", {"perfis": [{"perfil": "111"}]}), ("smurf_nova", {"perfis": [{"perfil": "111"}] * 5}),
+    ("smurf_nova", {"perfis": [{"perfil": "111"}, {"perfil": "111"}]}),
+    ("smurf_nova", {"perfis": [{"perfil": "111"}, {"perfil": "https://mal.test/player/222"}]}),
+    ("smurf_nova", {"perfis": [{"perfil": "111"}, {"perfil": "222", "gc": "333"}]}),
+])
+def test_valor_fora_da_regra_nao_chega_ao_motor(replay, rota, params):
+    assert _erro(api.ROTAS_LOCAIS[rota], params)[0] == 400
+    assert replay.pedidos == []
+
+
+def test_replay_fechado_e_aviso_claro(monkeypatch):
+    monkeypatch.setenv("APP_UNICO_REPLAY_PORTA", str(porta_livre_qualquer()))
+    assert _erro(api.rota_estado, {}) == (503, "replay_fechado")
+    assert _erro(api.rota_gerar, {"partidas": ["9000001"]}) == (503, "replay_fechado")
+
+
+def test_quem_nao_e_o_replay_nao_recebe_escrita(replay):
+    replay.estado = {"outro": "programa"}
+    assert _erro(api.rota_gerar, {"partidas": ["9000001"]}) == (502, "nao_e_o_replay")
+    assert replay.pedidos == []
+
+
+@pytest.mark.parametrize("status, esperado", [(400, (409, "replay_recusou")), (500, (502, "replay_falhou"))])
+def test_erro_do_replay_vira_codigo_sem_o_texto(replay, status, esperado):
+    replay.status, replay.resposta = status, "NickFalso em C:\\Users\\fulano"
+    assert _erro(api.rota_gerar, {"partidas": ["9000001"]}) == esperado
+
+
+def test_estado_sai_sem_nick_log_caminho_ou_time(replay):
+    r = api.rota_estado({})
+    texto = json.dumps(r, ensure_ascii=False)
+    for proibido in ("NickFalso", "fulano", "Fulano", "111", ".dem", "log", "time"):
+        assert proibido not in texto, proibido
+    assert r["prontas"] == {"9000001": {"com_falas": True}} and r["fila"] == [{"id": "9000003", "tipo": "partida"}]
+    assert r["atual"]["aviso"] == "Veja o registro no Replay GC."
+
+
+# ---------------------------------------------------------------- smurf: a tela manda letra, nunca o ID
+@pytest.fixture
+def comparacao(monkeypatch):
+    pedidos = []
+    falso = SimpleNamespace(valido=lambda c: c == "smurf_0123abcd")
+    monkeypatch.setattr(api.smurf_voz, "_backend", lambda: falso)
+    monkeypatch.setattr(api.smurf_voz, "_ler", lambda b, c: {"id": c, "perfis": [{"gc": "111"}, {"gc": "222"}]})
+    monkeypatch.setattr(api.smurf_voz, "_letras_da", lambda b, c, d=None: {"111": "A", "222": "B"})
+    return pedidos
+
+
+def test_a_letra_vira_o_id_no_python(replay, comparacao):
+    api.rota_smurf_refazer({"comparacao": "smurf_0123abcd", "letra": "B", "partida": "9000001"})
+    api.rota_smurf_mais({"comparacao": "smurf_0123abcd"})
+    assert replay.pedidos[0][1] == {"id": "smurf_0123abcd", "gc": "222", "lobby": "9000001"}
+    assert replay.pedidos[1][1] == {"id": "smurf_0123abcd"}
+
+
+@pytest.mark.parametrize("params", [{"comparacao": "smurf_0123abcd", "letra": "Z"},
+                                    {"comparacao": "smurf_0123abcd", "letra": "A", "gc": "999"},
+                                    {"comparacao": "../x", "letra": "A"}, {"comparacao": "smurf_0123abcd"}])
+def test_smurf_recusa_id_solto_letra_ou_comparacao_errada(replay, comparacao, params):
+    assert _erro(api.rota_smurf_reler, params)[0] in (400, 404)
+    assert replay.pedidos == []
+
+
+def test_smurf_nova_manda_so_o_formulario_conferido(replay):
+    replay.resposta = {"id": "smurf_0123abcd", "perfis": [{"gc": "111", "nick": "NickFalso"}]}
+    r = api.rota_smurf_nova({"perfis": [{"perfil": "111"}, {"perfil": "https://gamersclub.com.br/player/222", "partidas": " 9000001 "}]})
+    assert r == {"ok": True, "comparacao": "smurf_0123abcd"}
+    assert replay.pedidos[0][1] == {"perfis": [{"gc": "111", "partidas": ""},
+                                               {"gc": "https://gamersclub.com.br/player/222", "partidas": "9000001"}]}
