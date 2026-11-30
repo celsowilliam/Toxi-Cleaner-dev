@@ -1,4 +1,6 @@
 """Trava "report já resolvido" no app novo, com o motor DE VERDADE, a porta e a Guarda. Página falsa; nada na GC."""
+from types import SimpleNamespace
+
 import pytest
 
 from app_unico import caminho_novo as cn
@@ -46,3 +48,26 @@ def test_resolvido_depois_de_algum_clique_fica_incerto_e_nao_grava_mais(pagina, 
         executa({"A": "2", "B": "ban"})
     assert (e.value.status, e.value.codigo) == (502, "resultado_incerto")
     assert pagina.gravou == [CARTAO, BAN][:apos] and estado() == "incerto"
+
+
+@pytest.mark.parametrize("apos", [None, 1])
+def test_depois_da_porta_nao_sobra_a_pagina_do_motor_na_thread(pagina, apos):
+    pagina.resolve_apos = apos
+    try:
+        executa({"A": "2", "B": "ban"})
+    except ErroDeRota:
+        pass
+    assert getattr(cn._atual, "ler", None) is None
+
+
+def test_porta_que_falha_dentro_da_guarda_tambem_limpa():
+    class Guarda:
+        dados = {}
+
+        def gravar(self, letra, clicar, assentar):
+            raise RuntimeError("recusado")
+
+    porta = cn._Porta(Guarda(), SimpleNamespace(report=REPORT, contas={"A": "111"}))
+    with pytest.raises(RuntimeError):
+        porta.conta("111", lambda: "111", None, None)
+    assert getattr(cn._atual, "ler", None) is None

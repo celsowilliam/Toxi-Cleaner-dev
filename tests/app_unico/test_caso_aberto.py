@@ -431,7 +431,7 @@ def test_fechou_durante_a_batida_a_presenca_nao_fica(nuvem):
 def test_parar_o_servidor_tira_as_presencas_que_sobraram(nuvem, tmp_path):
     from app_unico.servidor import Servidor
     from app_unico.tokens import Tokens
-    from conftest import porta_livre_qualquer
+    from tests.app_unico.test_caminho_novo import porta_livre_qualquer   # "conftest" muda conforme a suíte
     falsa = nuvem()
     _com(_caso(), _caso(NUMERO_2))
     api.presenca({"caso": _id_do()})

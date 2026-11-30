@@ -249,7 +249,10 @@ class _Porta:
         if letra is None:
             raise RuntimeError("conta fora do pedido")
         _atual.ler = ler                             # ler_conta (dentro da Guarda) relê a página deste motor
-        resultado = self._guarda.gravar(letra, clicar, assentar)
+        try:
+            resultado = self._guarda.gravar(letra, clicar, assentar)
+        finally:
+            _atual.ler = None                        # fora da porta não há página para ler: nada vaza para a próxima
         # só depois de provada, como no Clássico: o "já aplicado" dos dois apps (inclusive o aviso ao denunciante)
         punicoes_aplicadas.registrar(self._report, str(alvo_id), self._rotulos.get(str(alvo_id), "Aplicada"),
                                      quem=self._guarda.dados.get("staff", ""))
