@@ -8,7 +8,7 @@ Escrita responde `{"ok": true}` (mais o indicado). Erros: `{"erro": codigo}`.
 - 409 `replay_recusou`. 400 `campo_nao_aceito`, `campo_faltando`, `<campo>_invalido`.
 
 ## Leitura
-`estado {}` -> `{ok, versao, pausada, atual|null, fila:[{id,tipo}], feitas:[andamento], prontas:{id:{com_falas}}, limpas:[id], disco:{replays,demos}}`
+`estado {}` -> `{ok, versao, pausada, atual|null, fila:[{id,tipo}], feitas:[andamento], prontas:{id:{com_falas, sem_log}}, limpas:[id], disco:{replays,demos}}`
 - `andamento` = `{id, tipo, etapa, pct, pronto, fim, erro|null, aviso|null}`; `tipo`: `partida`, `extrair`, `planilha`, `voz`.
 - Consultar a cada 2 s enquanto houver `atual` ou `fila`.
 
@@ -63,7 +63,19 @@ O jogador de partida ou demo é um `ref` opaco. Frase e mensagem se marcam por `
 | `chat_prova` | `{partida, mensagens:[{i,hora}]}` -> `{jogadores:[{nome,titulo,erro}]}` (abre o admin para o print) |
 | `voz_abrir_prova` | `{tipo:"partida"|"avulsa"|"chat", ref: partida ou item, titulo}` (abre no Explorer) |
 
-Ainda não vêm pelo app: enviar áudio/demo do PC, sugestão da IA e a chave dela, excluir áudio.
+Ainda não vêm pelo app: sugestão da IA e a chave dela, excluir áudio.
+
+`sem_log: true` em `estado.prontas` = mostrar "Sem log do admin".
+
+## Partida pela demo e áudio do PC (E2)
+| rota | corpo -> resposta |
+|---|---|
+| `arquivos` (leitura) | `{}` -> `{arquivos:[{ref, nome, pasta:"Downloads" ou "Demos_GC", demo, bytes, quando}]}` (100 mais novos) |
+| `arquivo_enviar` | `{ref, nome?: nick até 32, partida?: ID}` -> `{item}`; depois acompanhar `estado` e abrir `voz_item {item}` |
+
+Demo: o Replay separa a voz de cada jogador (`voz_item.jogadores`; `voz_da_demo` cria o áudio de um). Áudio: transcreve.
+A tela não escolhe caminho: se o arquivo não está na lista, a pessoa põe em Downloads. Pode demorar: 502 `motor_sem_resposta`
+= reler `vozes`. Partida só pelo ID: `gerar`.
 
 **`veredito` NÃO fica só neste PC:** como no Replay clássico, a decisão e o texto (até 6000 caracteres) são publicados no
 quadro do time. A tela avisa isso ANTES de gravar. `final` só grava neste PC (e a cópia de segurança, numa pasta daqui).

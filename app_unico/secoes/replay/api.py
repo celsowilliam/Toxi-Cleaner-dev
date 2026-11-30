@@ -7,7 +7,7 @@ import re
 
 from app_unico.contrato import ErroDeRota
 
-from . import audios, motor, smurf, voz
+from . import arquivos, audios, motor, smurf, voz
 from .campos import (RE_JOGADOR, RE_PARTIDA, RE_SEMANA, campos as _campos, livre as _livre, ok as _ok, texto as _texto,
                      texto_seguro as _texto_seguro, um_de as _um_de)
 
@@ -39,7 +39,8 @@ def rota_estado(params):
     return _ok(versao=str(e.get("versao", "")), pausada=bool(e.get("pausada")),
                atual=_andamento(e["atual"]) if e.get("atual") else None,
                fila=[_item(x) for x in e["fila"]], feitas=[_andamento(x) for x in e.get("feitas", [])],
-               prontas={str(b.get("id")): {"com_falas": bool(b.get("falas"))} for b in e["biblioteca"]},
+               prontas={str(b.get("id")): {"com_falas": bool(b.get("falas")), "sem_log": bool(b.get("sem_log"))}
+                        for b in e["biblioteca"]},
                limpas=[str(i) for i in e.get("limpas", [])], disco=e.get("disco", {}))
 
 
@@ -135,10 +136,11 @@ def rota_frente(params):
     return _ok(movidas=int(motor.mandar("frente", {"ids": _lista(p["partidas"])}).get("movidas", 0)))
 
 
-ROTAS_LER = {"estado": rota_estado, **voz.ROTAS_LER, **smurf.ROTAS_LER}
+ROTAS_LER = {"estado": rota_estado, **voz.ROTAS_LER, **smurf.ROTAS_LER, **arquivos.ROTAS_LER}
 ROTAS_LOCAIS = {"gerar": rota_gerar, "preparar": rota_preparar, "extrair": rota_extrair, "veredito": rota_veredito,
                 "final": rota_final, "parar": rota_parar, "cancelar": rota_cancelar, "pausa": rota_pausa, "frente": rota_frente,
-                "abrir_replay": rota_abrir_replay, "mostrar_demo": rota_mostrar_demo, **voz.ROTAS_LOCAIS, **smurf.ROTAS_LOCAIS}
+                "abrir_replay": rota_abrir_replay, "mostrar_demo": rota_mostrar_demo, **voz.ROTAS_LOCAIS, **smurf.ROTAS_LOCAIS,
+                **arquivos.ROTAS_LOCAIS}
 
 
 def definir_indice(indice):

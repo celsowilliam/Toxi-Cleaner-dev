@@ -54,7 +54,11 @@ def replay(monkeypatch):
             self._responde(200 if self.path in m.leituras else 404, m.leituras.get(self.path, "não existe"))
 
         def do_POST(self):
-            corpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            dados = self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path == "/api/voz/enviar":
+                corpo = {"dados": dados, **{k: self.headers[k] for k in ("X-Nome", "X-Arquivo", "X-Partida")}}
+            else:
+                corpo = json.loads(dados)
             m.pedidos.append((self.path, corpo, self.headers.get("Origin")))
             self._responde(m.status, m.resposta)
 
@@ -156,9 +160,9 @@ def test_erro_do_replay_vira_codigo_sem_o_texto(replay, status, esperado):
 def test_estado_sai_sem_nick_log_caminho_ou_time(replay):
     r = api.rota_estado({})
     texto = json.dumps(r, ensure_ascii=False)
-    for proibido in ("NickFalso", "fulano", "Fulano", "111", ".dem", "log", "time"):
+    for proibido in ("NickFalso", "fulano", "Fulano", "111", ".dem", "\"log\"", "\"time\""):
         assert proibido not in texto, proibido
-    assert r["prontas"] == {"9000001": {"com_falas": True}} and r["fila"] == [{"id": "9000003", "tipo": "partida"}]
+    assert r["prontas"] == {"9000001": {"com_falas": True, "sem_log": False}} and r["fila"] == [{"id": "9000003", "tipo": "partida"}]
     assert r["atual"]["aviso"] == "Veja o registro no Replay GC."
 
 
@@ -306,3 +310,60 @@ def test_audio_so_de_caminho_da_lista(replay, arquivos):
     for pedacos in (("../x",), ("voz_0123abcd/../..",)):
         with pytest.raises(ErroDeRota):
             motor.baixar_audio("voz_avulsa", pedacos, os.path.join(arquivos.audios.pasta(), "x.mp3"))
+
+
+# ---------------------------------------------------------------- partida pela demo (E2)
+@pytest.fixture
+def baixados(tmp_path, monkeypatch):
+    downloads, demos = tmp_path / "Downloads", tmp_path / "Demos_GC"
+    (downloads / "sub").mkdir(parents=True)
+    (demos / "Replay").mkdir(parents=True)
+    (downloads / "partida ç.dem").write_bytes(b"D" * (3 * (1 << 20) + 7))
+    (downloads / "voz.mp3").write_bytes(b"som")
+    (downloads / "senhas.txt").write_text("x")
+    (downloads / "vazio.dem").write_bytes(b"")
+    (downloads / "sub" / "fundo.dem").write_bytes(b"x")
+    (demos / "Replay" / "gc.dem").write_bytes(b"gc")
+    (demos / "Replay" / "gravacao.mp3").write_bytes(b"x")
+    monkeypatch.setenv("APP_UNICO_DOWNLOADS", str(downloads))
+    monkeypatch.setenv("APP_UNICO_REPLAY_DEMOS", str(demos))
+    return {a["nome"]: a for a in api.ROTAS_LER["arquivos"]({})["arquivos"]}
+
+
+def test_lista_so_demo_e_audio_das_duas_pastas_sem_caminho(baixados, tmp_path):
+    assert set(baixados) == {"partida ç.dem", "voz.mp3", "gc.dem"}
+    assert str(tmp_path) not in json.dumps(list(baixados.values()))
+
+
+def test_a_demo_escolhida_chega_inteira_ao_replay_e_o_original_fica(replay, baixados, tmp_path):
+    replay.resposta = {"id": "voz_0123abcd"}
+    r = api.ROTAS_LOCAIS["arquivo_enviar"]({"ref": baixados["partida ç.dem"]["ref"], "partida": "9000001"})
+    caminho, corpo, origem = replay.pedidos[0]
+    original = (tmp_path / "Downloads" / "partida ç.dem").read_bytes()
+    assert r == {"ok": True, "item": "voz_0123abcd"} and caminho == "/api/voz/enviar" and corpo["dados"] == original
+    assert corpo["X-Nome"] == "partida%20%C3%A7" and corpo["X-Partida"] == "9000001" and origem.endswith(str(replay.porta))
+
+
+@pytest.mark.parametrize("params", [{"ref": "0" * 16}, {"ref": "../../x"}, {"caminho": "C:/x.dem"},
+                                    {"ref": "0" * 16, "caminho": "C:/x.dem"}])
+def test_so_vai_arquivo_da_lista(replay, baixados, params):
+    assert _erro(api.ROTAS_LOCAIS["arquivo_enviar"], params)[0] in (400, 404)
+    assert replay.pedidos == []
+
+
+def test_envio_nao_vai_para_quem_nao_e_o_replay(replay, baixados):
+    replay.estado = {"outro": 1}
+    assert _erro(api.ROTAS_LOCAIS["arquivo_enviar"], {"ref": baixados["voz.mp3"]["ref"]}) == (502, "nao_e_o_replay")
+    assert replay.pedidos == []
+
+
+@pytest.mark.skipif(os.name != "nt", reason="junção é do Windows")
+def test_juncao_dentro_de_demos_nao_entra_e_o_nome_sai_sem_steam(tmp_path, baixados):
+    import _winapi
+    fora = tmp_path / "fora"
+    fora.mkdir()
+    (fora / "alheia.dem").write_bytes(b"x")
+    _winapi.CreateJunction(str(fora), str(tmp_path / "Demos_GC" / "atalho"))
+    (tmp_path / "Downloads" / f"{STEAM}.dem").write_bytes(b"x")
+    nomes = [a["nome"] for a in api.ROTAS_LER["arquivos"]({})["arquivos"]]
+    assert "alheia.dem" not in nomes and "[steam].dem" in nomes and STEAM not in json.dumps(nomes)

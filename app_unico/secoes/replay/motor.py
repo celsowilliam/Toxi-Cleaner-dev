@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import re
+import urllib.parse
 
 from app_unico import replay_exe
 from app_unico.contrato import ErroDeRota
@@ -148,3 +149,44 @@ def baixar_audio(nome, pedacos, destino):
                 os.remove(temp)
             except OSError:
                 pass
+
+
+def enviar_arquivo(caminho, nome, arquivo, partida):
+    """O `/api/voz/enviar` do Replay (o "Escolher arquivo" da aba Voz): o conteúdo vai em pedaços, sem passar pela memória."""
+    estado()                                      # só escreve se for mesmo o Replay
+    p = porta()
+    con = http.client.HTTPConnection(HOST, p, timeout=10 * 60)
+    try:
+        try:
+            tamanho = os.path.getsize(caminho)
+            f = open(caminho, "rb")
+        except OSError:
+            raise ErroDeRota(409, "arquivo_ilegivel") from None
+        with f:
+            try:
+                con.connect()
+            except OSError:
+                raise ErroDeRota(503, "replay_fechado") from None
+            try:
+                con.putrequest("POST", "/api/voz/enviar")
+                for chave, valor in (("Origin", f"http://{HOST}:{p}"), ("Content-Type", "application/octet-stream"),
+                                     ("Content-Length", str(tamanho)), ("X-Nome", urllib.parse.quote(nome)),
+                                     ("X-Arquivo", urllib.parse.quote(arquivo)), ("X-Partida", partida)):
+                    con.putheader(chave, valor)
+                con.endheaders()
+                falta = tamanho
+                while falta:
+                    bloco = f.read(min(falta, 1 << 20))
+                    if not bloco:
+                        raise ValueError("arquivo mudou")     # conexão fechada pela metade: o Replay descarta
+                    con.send(bloco)
+                    falta -= len(bloco)
+                r = con.getresponse()
+                obj = json.loads(r.read(LIMITE_RESPOSTA).decode("utf-8"))
+            except (OSError, ValueError, http.client.HTTPException):
+                raise ErroDeRota(502, "motor_sem_resposta") from None
+        if r.status != 200 or not isinstance(obj, dict):
+            raise ErroDeRota(409, "replay_recusou") if r.status < 500 else ErroDeRota(502, "replay_falhou")
+        return obj
+    finally:
+        con.close()
