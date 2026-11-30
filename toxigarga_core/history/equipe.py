@@ -111,6 +111,17 @@ class ClienteEquipe:
     def registrar_eventos(self, eventos: Iterable[Mapping[str, Any]]) -> int:
         return int(self._rpc("registrar_eventos", p_eventos=list(eventos)).get("recebidos", 0))
 
+    # -- presença por report (migration 0006) ----------------------------------------------
+    def definir_timeout(self, segundos: float) -> None:
+        self._timeout = segundos
+
+    def presenca_bater(self, report: str) -> List[Dict[str, Any]]:
+        """Marca este admin no report e devolve os outros: [{nome, ha_segundos}]. A hora é a do servidor."""
+        return self._rpc("presenca_bater", p_report=str(report)).get("outros")
+
+    def presenca_sair(self, report: str) -> None:
+        self._rpc("presenca_sair", p_report=str(report))
+
     # -- limpezas -------------------------------------------------------------------------
     def registrar_execucoes(self, execucoes: Iterable[Mapping[str, Any]]) -> int:
         """Cada item: id, dia, status (incompleto|completo), iniciada_em, finalizada_em, numeros, app_versao."""
