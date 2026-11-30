@@ -3,9 +3,10 @@ import type { ClienteApi } from "../api";
 import { useLeituraDaChave } from "../reports/dados";
 import { mensagemPunir, punir, type Catalogo } from "./dados";
 import { BotaoSimular, Simulacao, useSimulacao } from "./Simulacao";
+import { useEscrita, VistaEscrita } from "./Escrita";
 
 // Punir a partir do par aberto no Smurf (F6, D2), como o Painel: principal e smurfs por LETRA. Nenhum Steam vai no
-// pedido: só a marca do par que o app leu. "Não punir" (marcar Não no EMAC) é outra ação, ainda não existe.
+// pedido: só a marca do par que o app leu. "Não punir" é marcar "Não" no EMAC (só simulação).
 
 const OPCOES = [
   ["punir", "Banir a smurf e punir a principal"],
@@ -18,7 +19,12 @@ export default function PunirPar({ cliente, marca, letras }: { cliente: ClienteA
   const cat = useLeituraDaChave(() => api.catalogo(), "catalogo", mensagemPunir);
   if (cat.carregando) return <p className="texto-3">Lendo as opções...</p>;
   if (cat.erro || !cat.dados) return <p className="faixa-erro" role="alert">{cat.erro ?? "Não consegui ler as opções."}</p>;
-  return <Decidir api={api} cat={cat.dados} marca={marca} letras={letras} />;
+  return (
+    <>
+      <Decidir api={api} cat={cat.dados} marca={marca} letras={letras} />
+      <Marcar cliente={cliente} marca={marca} />
+    </>
+  );
 }
 
 function Decidir({ api, cat, marca, letras }: { api: ReturnType<typeof punir>; cat: Catalogo; marca: string; letras: string[] }) {
@@ -79,9 +85,23 @@ function Decidir({ api, cat, marca, letras }: { api: ReturnType<typeof punir>; c
       </label>
       <div className="caso-decidir">
         <BotaoSimular desligado={Boolean(falta) || !!estado.lendo} />
-        <button type="button" className="botao" disabled title="Marcar no EMAC ainda não vem pelo app: use o Clássico">Não punir (marcar Não)</button>
       </div>
       <Simulacao estado={estado} falta={falta} />
     </form>
+  );
+}
+
+/** Marcar o par no EMAC (Sim/Não): o app confere se é um par da busca e diz o que marcaria. */
+function Marcar({ cliente, marca }: { cliente: ClienteApi; marca: string }) {
+  const { estado, simular } = useEscrita(cliente);
+  const pedir = (resposta: "sim" | "nao") => simular({ acao: "emac", marca, resposta, invisivel: false });
+  return (
+    <div className="punir-campos" role="group" aria-label="Marcar no EMAC">
+      <div className="caso-decidir">
+        <button type="button" className="botao" disabled={!!estado.lendo} onClick={() => pedir("nao")}>Não punir (marcar Não)</button>
+        <button type="button" className="botao" disabled={!!estado.lendo} onClick={() => pedir("sim")}>Marcar Sim no EMAC</button>
+      </div>
+      <VistaEscrita estado={estado} />
+    </div>
   );
 }

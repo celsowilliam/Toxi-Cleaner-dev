@@ -45,15 +45,56 @@ beforeEach(() => { localStorage.clear(); escrever.mockClear(); Object.defineProp
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Punir > Registros (F1, F7)", () => {
-  it("placar do dia; atualizar, corrigir e enviar ficam desligados e nada é escrito", async () => {
-    const f = abrir(<TelaRegistros />);
+  const CASO = "c_" + "a".repeat(24);
+  const escrita = (p: P, foto: P, extra: P = {}) => ({ caso: CASO, tipo: p.acao === "placar" ? "garga.placar" : "garga.planilha",
+    decisao: "aplicar", letras: ["A"], foto, ...extra });
+  const rascunhos: Rotas = { "punir/rascunho_escrita": (p) => escrita(p, p.acao === "placar" ? { atual: 3, novo: p.smurfs }
+    : { planilha: p.planilha, total: 3, ja_enviado: null }) };
+
+  it("abrir só lê; corrigir e enviar mostram o que mudaria, com confirmar desligado", async () => {
+    const f = abrir(<TelaRegistros />, rascunhos);
     const placar = await screen.findByRole("region", { name: "Smurf: Placar do dia" });
     expect([...placar.querySelectorAll(".kpi")].map((k) => k.textContent)).toEqual(["Smurfs banidas3", "Principais punidas1"]);
-    for (const n of ["Atualizar com a nuvem", "Corrigir número", "Enviar"]) { expect(botao(n).disabled).toBe(true); fireEvent.click(botao(n)); }
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
     expect(f.chamadas).toEqual([["punir/registros", {}]]);
+    expect(botao("Atualizar com a nuvem").disabled).toBe(true);
+    expect(botao("Corrigir número").disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Número certo de smurfs"), { target: { value: "5" } });
+    fireEvent.click(botao("Corrigir número"));
+    const s = await screen.findByRole("region", { name: "O que vai mudar" });
+    expect(s.textContent).toContain("Smurfs de hoje: de 3 para 5.");
+    expect(botao("Confirmar").disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Planilha"), { target: { value: "Alfa" } });
+    expect(screen.queryByRole("region", { name: "O que vai mudar" })).toBeNull();      // mudou: a simulação anterior sai
+    fireEvent.click(botao("Enviar"));
+    expect((await screen.findByRole("region", { name: "O que vai mudar" })).textContent).toContain("enviar o total de 3. Ainda não foi enviado hoje.");
+    expect(f.chamadas.slice(1)).toEqual([["punir/rascunho_escrita", { acao: "placar", admin_id: "123", smurfs: 5 }],
+      ["punir/rascunho_escrita", { acao: "planilha", admin_id: "123", planilha: "Alfa" }]]);
     expect(f.agir).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
+  });
+
+  it.each(["", "-1", "1.5", "100001", "abc"])("número %j não é pedido", async (v) => {
+    abrir(<TelaRegistros />, rascunhos);
+    fireEvent.change(await screen.findByLabelText("Número certo de smurfs"), { target: { value: v } });
+    expect(botao("Corrigir número").disabled).toBe(true);
+  });
+
+  it("sem ID de admin salvo, corrigir e enviar ficam desligados", async () => {
+    abrir(<TelaRegistros />, { "punir/registros": () => dados({ admin_id: "", placar: null }) });
+    fireEvent.change(await screen.findByLabelText("Número certo de smurfs"), { target: { value: "5" } });
+    expect(botao("Corrigir número").disabled && botao("Enviar").disabled).toBe(true);
+  });
+
+  it.each<[string, (p: P) => unknown, RegExp]>([
+    ["nada para enviar", erro(409, "nada_para_enviar"), /nada para enviar/],
+    ["outra planilha", (p) => escrita(p, { planilha: "Outra", total: 3, ja_enviado: null }), /Erro de leitura/],
+    ["outro tipo", (p) => escrita(p, { planilha: p.planilha, total: 3, ja_enviado: null }, { tipo: "garga.punir" }), /Erro de leitura/],
+  ])("%s: erro, sem simulação", async (_n, resposta, frase) => {
+    abrir(<TelaRegistros />, { "punir/rascunho_escrita": resposta });
+    await screen.findByLabelText("Planilha");
+    fireEvent.click(botao("Enviar"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(screen.queryByRole("region", { name: "O que vai mudar" })).toBeNull();
   });
 
   it("links e sessão por grupo; abre o perfil pelo app, copia o resto e não há link na tela", async () => {

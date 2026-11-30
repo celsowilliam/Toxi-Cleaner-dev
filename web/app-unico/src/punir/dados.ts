@@ -17,8 +17,35 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
 const lista = (v: unknown, campos: string[]) => Array.isArray(v) && v.every((x) => obj(x) && campos.every((c) => typeof x[c] === "string"));
 
+export type PedidoEscrita =
+  | { acao: "placar"; admin_id: string; smurfs: number }
+  | { acao: "planilha"; admin_id: string; planilha: string }
+  | { acao: "emac"; marca: string; resposta: "sim" | "nao"; invisivel: boolean };
+export type RascunhoEscrita =
+  | { acao: "placar"; foto: { atual: number; novo: number } }
+  | { acao: "planilha"; foto: { planilha: string; total: number; ja_enviado: number | null } }
+  | { acao: "emac"; foto: { steam_a: string; steam_b: string; rotulo: string } };
+
+const TIPO_DA_ESCRITA = { placar: "garga.placar", planilha: "garga.planilha", emac: "emac.marcar" } as const;
+
+/** A foto tem de ser do que foi pedido: outro número, outra planilha ou outra resposta é erro. */
+function fotoConfere(p: PedidoEscrita, f: Obj): boolean {
+  if (p.acao === "placar") return Number.isInteger(f.atual) && f.novo === p.smurfs;
+  if (p.acao === "planilha") return f.planilha === p.planilha && Number.isInteger(f.total) && (f.ja_enviado === null || Number.isInteger(f.ja_enviado));
+  return typeof f.steam_a === "string" && typeof f.steam_b === "string" && f.resposta === p.resposta && typeof f.rotulo === "string";
+}
+
 export function punir(cliente: ClienteApi) {
   return {
+    /** Confere o pedido de uma escrita e devolve o que mudaria. Não grava. */
+    rascunhoEscrita: async (pedido: PedidoEscrita): Promise<RascunhoEscrita> => {
+      const r = await cliente.ler<unknown>("/api/punir/rascunho_escrita", pedido);
+      if (!obj(r) || typeof r.caso !== "string" || !/^c_[A-Za-z0-9_-]{16,64}$/.test(r.caso)
+          || r.tipo !== TIPO_DA_ESCRITA[pedido.acao] || r.decisao !== "aplicar" || !obj(r.foto) || !fotoConfere(pedido, r.foto)) {
+        throw new RespostaEstranha();
+      }
+      return { acao: pedido.acao, foto: r.foto } as unknown as RascunhoEscrita;
+    },
     catalogo: async (): Promise<Catalogo> => {
       const r = await cliente.ler<unknown>("/api/punir/catalogo", {});
       if (!obj(r) || !lista(r.modalidades, ["id", "nome", "explicacao", "tipo"]) || !lista(r.niveis, ["valor", "rotulo"])
@@ -74,6 +101,14 @@ const MENSAGENS: Record<string, string> = {
   smurf_ja_banida: "Uma das smurfs já está banida.",
   modalidade_nao_confere: "A opção escolhida não bate com o que o par permite.",
   pedido_invalido: "O pedido foi recusado.",
+  acao_invalida: "O pedido foi recusado.",
+  numero_invalido: "Use um número de 0 a 100000.",
+  planilha_invalida: "Escolha uma planilha da lista.",
+  resposta_invalida: "O pedido foi recusado.",
+  nada_para_enviar: "Não há nada para enviar hoje.",
+  sem_par_do_emac: "Só dá para marcar um par da busca em Pares do EMAC.",
+  par_ja_decidido: "Este par já foi decidido.",
+  nao_consegui_ler: "Não consegui ler os dados deste PC.",
 };
 
 export function mensagemPunir(e: unknown): string {

@@ -218,8 +218,27 @@ describe("Punir a partir do par do Smurf", () => {
     expect(f.agir).not.toHaveBeenCalled();
   });
 
-  it("Não punir (marcar no EMAC) fica desligado", async () => {
-    await abrirPar();
-    expect((screen.getByRole("button", { name: "Não punir (marcar Não)" }) as HTMLButtonElement).disabled).toBe(true);
+  it.each<[string, string, string]>([["Não punir (marcar Não)", "nao", "Não (não é smurf)"], ["Marcar Sim no EMAC", "sim", "Sim (é smurf)"]])(
+    "%s: confere pela marca e só mostra o que marcaria", async (nome, resposta, rotulo) => {
+      const f = falso({ ...par, "punir/rascunho_escrita": (p) => ({ caso: CASO, tipo: "emac.marcar", decisao: "aplicar", letras: ["A"],
+        foto: { steam_a: S[0], steam_b: S[1], resposta: p.resposta, rotulo } }) });
+      com(f.cliente, <TelaComparar intervaloMs={5} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Punir" }));
+      fireEvent.click(await screen.findByRole("button", { name: nome }));
+      const s = await screen.findByRole("region", { name: "O que vai mudar" });
+      expect(s.textContent).toContain(rotulo);
+      expect((within(s).getByRole("button", { name: "Confirmar" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(f.chamadas.filter(([n]) => n === "punir/rascunho_escrita").map(([, p]) => p))
+        .toEqual([{ acao: "emac", marca: "marca-1", resposta, invisivel: false }]);
+      expect(f.agir).not.toHaveBeenCalled();
+    });
+
+  it("par que não é da busca do EMAC: diz por quê, sem simulação", async () => {
+    const f = falso({ ...par, "punir/rascunho_escrita": erro(409, "sem_par_do_emac") });
+    com(f.cliente, <TelaComparar intervaloMs={5} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Punir" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Não punir (marcar Não)" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/par da busca/);
+    expect(screen.queryByRole("region", { name: "O que vai mudar" })).toBeNull();
   });
 });

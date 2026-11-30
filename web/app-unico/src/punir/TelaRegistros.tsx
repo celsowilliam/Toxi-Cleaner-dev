@@ -3,12 +3,13 @@ import { LoaderCircle, RefreshCw } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import Copiar from "../Copiar";
+import { useEscrita, VistaEscrita } from "./Escrita";
 import { AbrirPerfil } from "../replay/Abrir";
 import { useLeituraDaChave } from "../reports/dados";
 import { mensagemRegistros, registros, type Linha, type Registros } from "./registros";
 
-// Punir > Registros (F1, F7), como no Garga: o placar do dia, a sessão e os links, só dos arquivos deste PC. Tudo o que
-// escreve (atualizar com a nuvem, corrigir número, enviar para a planilha) segue desligado.
+// Punir > Registros (F1, F7), como no Garga: o placar do dia, a sessão e os links, dos arquivos deste PC. Corrigir
+// número e Enviar só mostram o que mudaria (gravar está desligado) e atualizar com a nuvem também.
 
 export default function TelaRegistros() {
   const cliente = useCliente();
@@ -28,7 +29,7 @@ function Carrega({ cliente }: { cliente: ClienteApi }) {
       </div>
       {lido.carregando ? <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo...</p>
         : lido.erro || !lido.dados ? <p className="faixa-erro" role="alert">{lido.erro ?? "Não consegui ler."}</p>
-        : <Vista r={lido.dados} />}
+        : <Vista cliente={cliente} r={lido.dados} />}
     </div>
   );
 }
@@ -36,7 +37,7 @@ function Carrega({ cliente }: { cliente: ClienteApi }) {
 const ABAS = { Smurf: ["Placar do dia", "Sessão", "Links"], Toxicidade: ["Resumo de hoje", "Sessão", "Links"] } as const;
 type Grupo = keyof typeof ABAS;
 
-function Vista({ r }: { r: Registros }) {
+function Vista({ cliente, r }: { cliente: ClienteApi; r: Registros }) {
   const [grupo, setGrupo] = useState<Grupo>("Smurf");
   const [aba, setAba] = useState(0);
   const dados = grupo === "Smurf" ? r.smurf : r.toxicidade;
@@ -53,7 +54,7 @@ function Vista({ r }: { r: Registros }) {
       {abas("Registros de", Object.keys(ABAS), grupo === "Smurf" ? 0 : 1, (i) => { setGrupo(i ? "Toxicidade" : "Smurf"); setAba(0); })}
       {abas("Vista", ABAS[grupo], aba, setAba)}
       <section className="detalhe fila-replay" aria-label={`${grupo}: ${ABAS[grupo][aba]}`}>
-        {aba === 0 && grupo === "Smurf" && <Placar r={r} />}
+        {aba === 0 && grupo === "Smurf" && <Placar cliente={cliente} r={r} />}
         {aba === 0 && grupo === "Toxicidade" && <Resumo r={r} />}
         {aba === 1 && <Tabela linhas={dados.sessao} vazio="Nada registrado desde que o app abriu." />}
         {aba === 2 && (
@@ -99,7 +100,12 @@ function Numeros({ itens }: { itens: [string, number][] }) {
   );
 }
 
-function Placar({ r }: { r: Registros }) {
+function Placar({ cliente, r }: { cliente: ClienteApi; r: Registros }) {
+  const { estado, descartar, simular } = useEscrita(cliente);
+  const [numero, setNumero] = useState("");
+  const [planilha, setPlanilha] = useState(r.planilha);
+  const admin = /^[1-9]\d{0,11}$/.test(r.admin_id) ? r.admin_id : "";
+  const valor = /^\d{1,6}$/.test(numero.trim()) && Number(numero.trim()) <= 100000 ? Number(numero.trim()) : null;
   return (
     <>
       {r.placar ? (
@@ -110,13 +116,21 @@ function Placar({ r }: { r: Registros }) {
       ) : <p className="aviso-fonte" role="status">Sem ID de admin salvo neste PC: não há placar para mostrar.</p>}
       <div className="caso-decidir">
         <button type="button" className="botao" disabled>Atualizar com a nuvem</button>
-        <button type="button" className="botao" disabled>Corrigir número</button>
-        <label>Planilha
-          <select className="campo" value={r.planilha} disabled onChange={() => {}}>{r.planilhas.map((p) => <option key={p}>{p}</option>)}</select>
+        <label>Número certo de smurfs
+          <input className="campo mono" inputMode="numeric" maxLength={6} value={numero} onChange={(e) => { descartar(); setNumero(e.target.value); }} />
         </label>
-        <button type="button" className="botao" disabled>Enviar</button>
+        <button type="button" className="botao" disabled={!admin || valor === null || !!estado.lendo}
+                onClick={() => simular({ acao: "placar", admin_id: admin, smurfs: valor! })}>Corrigir número</button>
+        <label>Planilha
+          <select className="campo" value={planilha} onChange={(e) => { descartar(); setPlanilha(e.target.value); }}>
+            {r.planilhas.map((p) => <option key={p}>{p}</option>)}
+          </select>
+        </label>
+        <button type="button" className="botao" disabled={!admin || !!estado.lendo}
+                onClick={() => simular({ acao: "planilha", admin_id: admin, planilha })}>Enviar</button>
       </div>
-      <p className="texto-2 pequeno">Atualizar, corrigir e enviar ainda estão desligados no app novo: use o Clássico.</p>
+      <p className="texto-2 pequeno">Corrigir e Enviar só mostram o que mudaria; atualizar com a nuvem ainda está desligado.</p>
+      <VistaEscrita estado={estado} />
     </>
   );
 }
