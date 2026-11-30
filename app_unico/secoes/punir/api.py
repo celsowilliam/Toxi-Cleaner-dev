@@ -1,0 +1,101 @@
+"""Seção Punir: o que a tela precisa para montar um pedido de punição do Garga ou do Painel de Smurf. SÓ LEITURA.
+
+Rotas (contrato em `app_unico/CONTRATO_PUNIR.md`):
+- `catalogo`: modalidades, níveis, motivos, mensagens de alerta e o ID Admin salvo neste PC;
+- `rascunho`: valida o formulário e devolve o identificador opaco que vai para `/api/acao/preparar`;
+- `andamento`: o estado por letra da execução em curso (ou da última).
+
+Aqui nada pune, abre navegador ou grava: a ação real é só por `/api/acao/*`. Nada de dado de jogador em log.
+"""
+import copy
+import logging
+import threading
+
+from app_unico.contrato import ErroDeRota
+from app_unico.secoes.punir import rascunho
+from app_unico.secoes.smurf import api as smurf
+from modulos.garga import core
+from modulos.garga.alertas import ALERTAS
+
+log = logging.getLogger("app_unico.punir")
+
+_PARADO = {"estado": "parado", "caso": "", "mensagem": "", "alvos": []}
+_andamento = dict(_PARADO)
+_trava = threading.Lock()
+
+
+def _admin_salvo() -> str:
+    try:
+        return str((core.load_local_prefs() or {}).get("admin_id", ""))
+    except Exception as erro:
+        log.info("preferências não lidas (%s)", type(erro).__name__)
+        return ""
+
+
+def rota_catalogo(params: dict) -> dict:
+    if params:
+        raise ErroDeRota(400, "campos_invalidos")
+    return {
+        "modalidades": [{"id": i, "nome": n, "explicacao": e, "tipo": t,
+                         "campos": list(rascunho.CAMPOS[i]),
+                         "campos_do_par": list(rascunho.CAMPOS_PAR) if i.startswith("smurf") else []}
+                        for i, n, e, t, _ in rascunho.MODALIDADES],
+        "niveis": [{"valor": v, "rotulo": r} for v, r in core.NIVEIS_PUNICAO],
+        "nivel_ban": core.NIVEL_BAN,
+        "nivel_padrao": core.NIVEL_PADRAO,
+        "motivos": [{"valor": v, "rotulo": r} for v, r in core.MOTIVOS_PUNICAO],
+        "alertas": [{"chave": a["chave"], "nome": a["nome"], "assunto": a["assunto"], "texto": a["texto"]}
+                    for a in ALERTAS],
+        "admin_id": _admin_salvo(),
+        "max_contas": len(rascunho.LETRAS),
+    }
+
+
+def rota_rascunho(params: dict) -> dict:
+    r = rascunho.criar(params, foto_do_par=lambda: smurf.motor().estado_par.foto())
+    return {"caso": r.caso, "tipo": r.tipo, "modalidade": r.modalidade, "decisao": rascunho.DECISAO,
+            "letras": [x["letra"] for x in r.linhas], "contas": [dict(x) for x in r.linhas],
+            "textos": dict(r.textos), "avisos": list(r.avisos), "validade_s": rascunho.VALIDADE_S}
+
+
+# ----------------------------------------------------------------- andamento (quem escreve é o caminho de ação)
+def iniciar_andamento(caso: str, letras) -> None:
+    global _andamento
+    with _trava:
+        _andamento = {"estado": "executando", "caso": caso, "mensagem": "",
+                      "alvos": [{"letra": x, "estado": "pendente", "detalhe": ""} for x in letras]}
+
+
+def marcar_alvo(letra: str, estado: str, detalhe: str = "") -> None:
+    with _trava:
+        for alvo in _andamento["alvos"]:
+            if alvo["letra"] == letra:
+                alvo.update(estado=estado, detalhe=detalhe)
+
+
+def avisar(mensagem: str) -> None:
+    with _trava:
+        _andamento["mensagem"] = mensagem
+
+
+def encerrar_andamento(estado: str, mensagem: str = "") -> None:
+    with _trava:
+        _andamento["estado"] = estado
+        if mensagem:
+            _andamento["mensagem"] = mensagem
+        for alvo in _andamento["alvos"]:
+            if alvo["estado"] == "pendente":
+                alvo.update(estado="ignorado", detalhe="Não executado")
+            elif alvo["estado"] == "executando":
+                alvo.update(estado="interrompido", detalhe="Operação interrompida")
+
+
+def rota_andamento(params: dict) -> dict:
+    if params:
+        raise ErroDeRota(400, "campos_invalidos")
+    with _trava:
+        return copy.deepcopy(_andamento)
+
+
+ROTAS_LER = {"catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento}
+ROTAS_AGIR = {}

@@ -97,8 +97,11 @@ rota_comparar_contas_abrir = rota_par_abrir          # o Comparar contas é o me
 
 
 def rota_par_estado(params):
-    """Foto da leitura do par: contas por letra (emac, perfil público, admin), falhas por conta."""
-    return motor().estado_par.foto()
+    """Foto da leitura do par: contas por letra (emac, perfil público, admin), falhas por conta. `marca` identifica este
+    par para o pedido de punição (`/api/punir/rascunho`), que não recebe Steam."""
+    from app_unico.secoes.punir import rascunho
+    foto = motor().estado_par.foto()
+    return {**foto, "marca": rascunho.marca_do_par(foto["steams"])} if foto.get("steams") else foto
 
 
 def rota_par_resumo(params):

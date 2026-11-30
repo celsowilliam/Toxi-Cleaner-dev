@@ -1,0 +1,220 @@
+"""Formulário de punição do app novo: mesmo plano do motor que a tela antiga do Garga, e recusa de tudo que está fora da
+lista. Só validação: nada abre navegador. IDs falsos."""
+import queue
+import threading
+from datetime import datetime, timedelta
+from types import SimpleNamespace as N
+
+import pytest
+
+from app_unico.contrato import ErroDeRota, carregar_secoes
+from app_unico.secoes.punir import api, rascunho
+from app_unico.secoes.smurf import api as smurf
+from modulos.garga import core
+from modulos.garga import main as antigo
+from modulos.garga.alertas import ALERTAS
+
+A, B, C = "76561198000000001", "76561198000000002", "76561198000000003"
+
+
+@pytest.fixture(autouse=True)
+def limpo():
+    rascunho.limpar()
+    yield
+    rascunho.limpar()
+
+
+def corpo(modalidade, **campos):
+    return {"modalidade": modalidade, "admin_id": "111", **campos}
+
+
+EXEMPLOS = {
+    "smurf": corpo("smurf", principal="100001", smurfs="100002, 100003", obs_principal="op", obs_smurfs="os",
+                   nivel="3", principal_inativa=True),
+    "smurf_sem_punicao": corpo("smurf_sem_punicao", principal="100001", smurfs="100002", obs_principal="", obs_smurfs=""),
+    "inversao": corpo("inversao", conta_atual="100001", contas_novas="100002", observacao="troca", nivel="2",
+                      principal_inativa=False),
+    "compartilhamento": corpo("compartilhamento", contas="100001 100002", observacao="mesma conta", nivel="4"),
+    "toxicidade": corpo("toxicidade", reportante="100009", partida="https://x/partida/555", motivo_id="23",
+                        descricao="xingou", prova="https://x/prova",
+                        jogadores=[{"conta": "100001", "nivel": "1"}, {"conta": "100002", "nivel": "ban"}]),
+    "alerta": corpo("alerta", alerta="padrao", assunto="", texto="", contas="100001 100002 100001"),
+}
+
+
+def motor(cfg):
+    return core.GargaEnforcer(**cfg, fila_eventos=queue.Queue(), evento_login=threading.Event())
+
+
+def cfg_antigo(modalidade, c):
+    """O `cfg` que a tela antiga montaria com os mesmos campos (`GargaApp._ler_config_banimento`)."""
+    modo = next(m[4] for m in rascunho.MODALIDADES if m[0] == modalidade)
+    campo = lambda v="": N(value=v)
+    avisos = []
+    tela = N(
+        cb_modo=campo(modo), cb_nivel=campo(c.get("nivel") or core.NIVEL_PADRAO), txt_prova=campo(c.get("prova", "")),
+        chk_main_inativa=campo(c.get("principal_inativa", False)), chk_invisivel=campo(False),
+        txt_main_id=campo(c.get("principal", "")), txt_smurfs=campo(c.get("smurfs", "")),
+        txt_obs_pri=campo(c.get("obs_principal", "")), txt_obs_smu=campo(c.get("obs_smurfs", "")),
+        txt_inv_atual=campo(c.get("conta_atual", "")), txt_inv_nova=campo(c.get("contas_novas", "")),
+        txt_nota_inv=campo(c.get("observacao", "")), txt_comp_ids=campo(c.get("contas", "")),
+        txt_obs_comp=campo(c.get("observacao", "")), txt_reportante=campo(c.get("reportante", "")),
+        txt_partida=campo(c.get("partida", "")), dd_motivo=campo(c.get("motivo_id")),
+        txt_descricao=campo(c.get("descricao", "")), txt_alerta_ids=campo(c.get("contas", "")),
+        dd_alerta=campo(c.get("alerta")), _mensagem_editada=None,
+        linhas_tox=[{"txt": campo(j["conta"]), "dd": campo(j["nivel"])} for j in c.get("jogadores", [])],
+        _admin_id=lambda: c["admin_id"], _toast=lambda *a: avisos.append(a),
+    )
+    for nome in ("_ler_config_banimento", "_config_smurf", "_config_inversao", "_config_compartilhamento",
+                 "_config_toxicidade", "_config_alerta", "_ler_ids", "_ler_jogadores", "_alerta_escolhido",
+                 "_alerta_padrao", "_rotulo_nivel"):
+        setattr(tela, nome, getattr(antigo.GargaApp, nome).__get__(tela))
+    saida = tela._ler_config_banimento()
+    assert saida is not None, avisos
+    return saida[0]
+
+
+@pytest.mark.parametrize("modalidade", list(EXEMPLOS))
+def test_o_motor_faz_o_mesmo_plano_que_com_a_tela_antiga(modalidade):
+    r = rascunho.criar(EXEMPLOS[modalidade])
+    novo, velho = motor(dict(r.cfg)), motor(cfg_antigo(modalidade, EXEMPLOS[modalidade]))
+    assert novo._montar_plano() == velho._montar_plano()
+    assert [x[0] for x in novo._montar_plano()] == [r.contas[x["letra"]] for x in r.linhas]     # letra = ordem do motor
+    assert r.tipo == (rascunho.SMURF if modalidade.startswith(("smurf", "inversao")) else rascunho.GARGA)
+
+
+def test_sem_punir_a_principal_nao_tem_cartao_ban_nem_mensagem_na_principal():
+    r = rascunho.criar(EXEMPLOS["smurf_sem_punicao"])
+    plano = {alvo: [a["tipo"] for a in acoes] for alvo, acoes, _ in motor(dict(r.cfg))._montar_plano()}
+    assert plano == {"100002": ["ban"], "100001": ["observacao"]}
+
+
+@pytest.mark.parametrize("modalidade,troca,codigo", [
+    ("smurf", {"nivel": "6"}, "nivel_invalido"), ("smurf", {"nivel": ""}, "nivel_invalido"),
+    ("smurf", {"nivel": "ban"}, "nivel_invalido"), ("smurf", {"nivel": 2}, "nivel_invalido"),
+    ("smurf", {"principal": ""}, "principal_vazia"), ("smurf", {"smurfs": ""}, "smurf_vazia"),
+    ("smurf", {"smurfs": "100001"}, "principal_e_smurf"), ("smurf", {"smurfs": "100002 100002"}, "conta_repetida"),
+    ("smurf", {"smurfs": "abc"}, "conta_invalida"), ("smurf", {"principal_inativa": "sim"}, "campo_invalido"),
+    ("smurf", {"admin_id": ""}, "admin_invalido"), ("smurf", {"main_id": "1"}, "campos_invalidos"),
+    ("smurf_sem_punicao", {"nivel": "2"}, "campos_invalidos"),
+    ("inversao", {"contas_novas": "100001"}, "principal_e_smurf"),
+    ("compartilhamento", {"contas": ""}, "contas_vazias"),
+    ("compartilhamento", {"contas": " ".join(str(200000 + i) for i in range(13))}, "contas_demais"),
+    ("toxicidade", {"motivo_id": "999"}, "motivo_invalido"), ("toxicidade", {"motivo_id": ""}, "motivo_invalido"),
+    ("toxicidade", {"prova": " "}, "prova_vazia"), ("toxicidade", {"descricao": ""}, "descricao_vazia"),
+    ("toxicidade", {"reportante": ""}, "reportante_invalido"), ("toxicidade", {"partida": "sem"}, "partida_invalida"),
+    ("toxicidade", {"jogadores": []}, "jogadores_invalidos"),
+    ("toxicidade", {"jogadores": [{"conta": "100001", "nivel": ""}]}, "nivel_invalido"),
+    ("toxicidade", {"jogadores": [{"conta": "100001", "nivel": "1"}] * 2}, "conta_repetida"),
+    ("alerta", {"alerta": "qualquer"}, "alerta_invalido"), ("alerta", {"assunto": "só o título"}, "mensagem_incompleta"),
+])
+def test_recusa_sem_padrao_silencioso(modalidade, troca, codigo):
+    with pytest.raises(ErroDeRota) as e:
+        rascunho.criar({**EXEMPLOS[modalidade], **troca})
+    assert (e.value.status, e.value.codigo) == (400, codigo)
+    assert not rascunho._rascunhos
+
+
+def test_modalidade_e_origem_desconhecidas():
+    for ruim, codigo in (({"modalidade": "ban"}, "modalidade_invalida"),
+                         ({**EXEMPLOS["alerta"], "origem": "par"}, "origem_invalida")):
+        with pytest.raises(ErroDeRota) as e:
+            rascunho.criar(ruim)
+        assert e.value.codigo == codigo
+
+
+def test_alerta_editado_vale_so_para_este_envio():
+    r = rascunho.criar({**EXEMPLOS["alerta"], "assunto": "Meu título", "texto": "Meu texto"})
+    assert r.cfg["toxicidade"]["texto"] == "Meu texto" and "editada" in r.textos["mensagem"]
+    assert rascunho.criar(EXEMPLOS["alerta"]).cfg["toxicidade"]["texto"] != "Meu texto"
+
+
+def test_rascunho_vence_e_a_copia_nao_altera_o_guardado(monkeypatch):
+    r = rascunho.criar(EXEMPLOS["compartilhamento"])
+    rascunho.buscar(r.caso).cfg["smurfs_ids"].append("999999")
+    assert rascunho.buscar(r.caso).cfg["smurfs_ids"] == ["100001", "100002"]
+    monkeypatch.setattr(rascunho, "_agora", lambda: r.criado + rascunho.VALIDADE_S + 1)
+    assert rascunho.buscar(r.caso) is None
+
+
+# ------------------------------------------------------------------ origem "par" (Painel de Smurf)
+def conta(banido=False, admin=True, emac=True, idade=0):
+    hora = (datetime.now() - timedelta(seconds=idade)).strftime("%H:%M:%S")
+    return {"emac": {"nick": "n", "gc_id": "1"} if emac else None,
+            "admin": {"banido": banido} if admin else None, "lido_em": hora}
+
+
+@pytest.fixture
+def foto(monkeypatch):
+    f = {"estado": "pronto", "steams": [A, B, C], "contas": {"A": conta(), "B": conta(), "C": conta()}}
+    monkeypatch.setattr(smurf, "motor", lambda: N(estado_par=N(foto=lambda: dict(f))))
+    return f
+
+
+def do_par(foto, modalidade="smurf", **troca):
+    c = corpo(modalidade, origem="par", marca=smurf.rota_par_estado({})["marca"], principal="A", smurfs=["B"], nivel="2")
+    return api.rota_rascunho({**c, **troca})
+
+
+def test_do_par_traduz_letras_nas_contas_lidas_pelo_app(foto):
+    saida = do_par(foto)
+    r = rascunho.buscar(saida["caso"])
+    assert r.cfg["main_id"] == A and r.cfg["smurfs_ids"] == [B] and r.cfg["modo"] == core.MODO_SMURF
+    assert saida["tipo"] == "smurf.punir" and [x["papel"] for x in saida["contas"]] == ["smurf", "principal"]
+    assert C not in r.contas.values()
+
+
+@pytest.mark.parametrize("modalidade,extra", [("smurf", {"so_observacao": True}), ("smurf_sem_punicao", {})])
+def test_do_par_sem_punir_a_principal_vira_so_observacao(foto, modalidade, extra):
+    saida = do_par(foto, modalidade, **extra)
+    r = rascunho.buscar(saida["caso"])
+    assert r.cfg["modo"] == core.MODO_SMURF_SEM_PUNICAO and r.modalidade == "smurf_sem_punicao"
+    assert not r.cfg["punir_principal"] and not r.cfg["main_inativa"]
+    assert "só observação" in saida["contas"][-1]["acao"]
+
+
+@pytest.mark.parametrize("estraga,troca,codigo", [
+    (lambda f: None, {"marca": "outra"}, "par_mudou"),
+    (lambda f: f["contas"].update(B=conta(banido=True)), {}, "smurf_ja_banida"),
+    (lambda f: f["contas"].update(B=conta(admin=False)), {}, "admin_nao_lido"),
+    (lambda f: f["contas"].update(A=conta(emac=False)), {}, "conta_nao_lida"),
+    (lambda f: f["contas"].update(A=conta(idade=6 * 60)), {}, "leitura_velha"),
+    (lambda f: f.update(estado="buscando"), {}, "leitura_em_andamento"),
+    (lambda f: None, {"smurfs": ["A"]}, "principal_invalida"),
+    (lambda f: None, {"smurfs": [B]}, "smurf_invalida"),
+    (lambda f: None, {"nivel": None}, "nivel_invalido"),
+    (lambda f: None, {"steams": [A, B, C]}, "campos_invalidos"),
+])
+def test_do_par_recusa_na_duvida(foto, estraga, troca, codigo):
+    marca = smurf.rota_par_estado({})["marca"]
+    estraga(foto)
+    with pytest.raises(ErroDeRota) as e:
+        do_par(foto, **{"marca": marca, **troca})
+    assert e.value.codigo == codigo and not rascunho._rascunhos
+
+
+def test_a_marca_muda_com_o_par_e_nao_traz_steam():
+    assert rascunho.marca_do_par([A, B]) != rascunho.marca_do_par([A, C])
+    assert A not in rascunho.marca_do_par([A, B])
+
+
+# ------------------------------------------------------------------ rotas
+def test_a_secao_so_le_e_o_catalogo_traz_as_listas_do_motor(monkeypatch):
+    monkeypatch.setattr(core, "load_local_prefs", lambda: {"admin_id": "42"})
+    reg = carregar_secoes()
+    assert "punir" not in reg.falhas and api.ROTAS_AGIR == {}
+    assert {n for s, n, e in reg.listar() if s == "punir" and e == "ler"} == {"catalogo", "rascunho", "andamento"}
+    c = api.rota_catalogo({})
+    assert [m["id"] for m in c["modalidades"]] == list(EXEMPLOS)
+    assert [n["valor"] for n in c["niveis"]] == ["1", "2", "3", "4", "5"] and c["admin_id"] == "42"
+    assert len(c["motivos"]) == len(core.MOTIVOS_PUNICAO) and len(c["alertas"]) == len(ALERTAS)
+
+
+def test_andamento_fecha_o_que_ficou_aberto():
+    api.iniciar_andamento("c_x", ["A", "B", "C"])
+    api.marcar_alvo("A", "concluido", "Feito")
+    api.marcar_alvo("B", "executando")
+    api.encerrar_andamento("erro", "parou")
+    foto = api.rota_andamento({})
+    assert [x["estado"] for x in foto["alvos"]] == ["concluido", "interrompido", "ignorado"]
+    assert foto["estado"] == "erro" and foto["mensagem"] == "parou"

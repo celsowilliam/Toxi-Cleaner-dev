@@ -148,9 +148,28 @@ def test_servidor_e_secoes_nao_importam_executor_real():
                 # montar_fluxo). Ligar só depois da revisão do Cyber, que tira esta exceção junto com a ligação.
                 if caminho.endswith(os.path.join("app_unico", "caminho_novo.py")):
                     proibido = False
+                # o formulário de punição usa só listas e validadores (o teste abaixo trava o que ele pode tocar)
+                if os.path.join("secoes", "punir") in caminho and not any(p in m for p in sempre[2:]):
+                    proibido &= m.rsplit(".", 1)[-1] not in ("core", "punicao")
                 if proibido:
                     achados.append((os.path.relpath(caminho, RAIZ), m))
     assert achados == []
+
+
+def test_o_formulario_de_punicao_so_toca_listas_e_validadores():
+    permitido = {"core": {"extrair_id_limpo", "load_local_prefs", "NIVEIS_PUNICAO", "NIVEL_BAN", "NIVEL_PADRAO",
+                          "MOTIVOS_PUNICAO", "MODO_SMURF", "MODO_SMURF_SEM_PUNICAO", "MODO_INVERSAO",
+                          "MODO_COMPARTILHAMENTO", "MODO_TOXICIDADE", "MODO_ALERTA"},
+                 "punicao": {"montar_pedido", "idade_leitura", "LETRAS", "LEITURA_MAX_SEG"}}
+    pasta = os.path.join(RAIZ, "app_unico", "secoes", "punir")
+    for nome in (n for n in os.listdir(pasta) if n.endswith(".py")):
+        with open(os.path.join(pasta, nome), encoding="utf-8") as f:
+            arvore = ast.parse(f.read())
+        for no in ast.walk(arvore):
+            if isinstance(no, ast.Attribute) and isinstance(no.value, ast.Name) and no.value.id in permitido:
+                assert no.attr in permitido[no.value.id], (nome, no.value.id, no.attr)
+            if isinstance(no, ast.ImportFrom) and (no.module or "").endswith((".core", ".punicao")):
+                raise AssertionError((nome, "importar o módulo inteiro, para a lista acima valer", no.module))
 
 
 # ------------------------------------------------------------------ 2: só letras
