@@ -47,6 +47,21 @@ describe("Histórico > Meu trabalho", () => {
     await waitFor(() => expect(chamadas[chamadas.length - 1]).toEqual(["historico/reports_gc", { periodo: "ano" }]));
   });
 
+  it("filtra por modalidade: total, média, pico, barras e tabela são só dela, sem pedir de novo", async () => {
+    const { cliente, chamadas } = falso({ "historico/reports_gc": reports });
+    com(cliente, <TelaMeuTrabalho />);
+    const grupo = await screen.findByRole("radiogroup", { name: "Modalidade" });
+    expect(within(grupo).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Todas", "Aprovados", "Sem prova"]);
+    fireEvent.click(within(grupo).getByRole("radio", { name: "Sem prova" }));
+    const kpis = [...document.querySelectorAll(".kpi")].map((k) => k.textContent);
+    expect(kpis).toEqual(["Reports6", "Média3,0por período", "Pico4Sem 47", "Do total20%30 no período"]);
+    expect(within(screen.getByLabelText("Reports por período")).getByText("4")).toBeTruthy();
+    expect(within(screen.getByLabelText("Por resultado")).getAllByRole("row")).toHaveLength(1);
+    fireEvent.click(within(grupo).getByRole("radio", { name: "Todas" }));
+    expect(screen.getByText("60% do total")).toBeTruthy();
+    expect(chamadas).toHaveLength(1);
+  });
+
   it("fonte não ligada vira aviso, não erro estranho", async () => {
     const { cliente } = falso({ "historico/reports_gc": erro(503, "fonte_indisponivel") });
     com(cliente, <TelaMeuTrabalho />);
@@ -70,6 +85,20 @@ describe("Histórico > Equipe", () => {
     fireEvent.click(within(lista).getByText("Ban · StaffTeste"));
     expect(screen.getByRole("heading", { name: "Baniu JogadorTeste" })).toBeTruthy();
     expect(screen.getByText("Report #187312")).toBeTruthy();
+  });
+
+  it("busca no app e Atualizar lê de novo", async () => {
+    const { cliente, chamadas } = falso({ "historico/equipe": () => regs });
+    com(cliente, <TelaEquipe />);
+    await screen.findByRole("listbox", { name: "Registros da equipe" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar" }), { target: { value: " 187312 " } });
+    expect(chamadas).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    await waitFor(() => expect(chamadas).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await waitFor(() => expect(chamadas).toHaveLength(3));
+    expect(chamadas.slice(1)).toEqual([1, 2].map(() => ["historico/equipe", { acao: "todos", limite: 300, busca: "187312" }]));
+    expect(localStorage.length).toBe(0);
   });
 
   it("filtra por ação e explica a equipe não conectada", async () => {
@@ -117,7 +146,7 @@ describe("Histórico > Limpezas por dia", () => {
     com(cliente, <TelaLimpezas />);
     fireEvent.click(await screen.findByRole("option", { name: /21\/11\/2026/ }));
     expect(await screen.findByText("#187312")).toBeTruthy();
-    expect(screen.getByText("válido")).toBeTruthy();                       // sem emoji
+    expect(within(screen.getByRole("table")).getByText("válido")).toBeTruthy();     // sem emoji
     expect(screen.getByText("Smurf sem toxicidade")).toBeTruthy();
     expect(chamadas[chamadas.length - 1]).toEqual(["historico/limpezas_dias", { data: "21/11/2026" }]);
   });
@@ -151,5 +180,20 @@ describe("Histórico > Replay", () => {
     expect(cliente.agir).not.toHaveBeenCalled();
     expect(grava).not.toHaveBeenCalled();
     expect(contarDecisoes({})).toBe("—");
+  });
+});
+
+describe("Histórico > Limpezas por dia: modalidade", () => {
+  it("mostra só os reports do resultado escolhido", async () => {
+    const { cliente } = falso({ "historico/limpezas_dias": (p) => p.data
+      ? { data: p.data, reports: [{ id: "9100001", data_report: p.data, status: "Inválido - Smurf ❌", motivo: "" },
+          { id: "9100002", data_report: p.data, status: "válido ✅", motivo: "" }] }
+      : { dias: [{ data: "21/11/2026", quantidade: 2 }] } });
+    com(cliente, <TelaLimpezas />);
+    fireEvent.click(await screen.findByRole("option", { name: /21\/11\/2026/ }));
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Inválido - Smurf" } });
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2);
+    expect(within(screen.getByRole("table")).getByText("#9100001")).toBeTruthy();
+    expect(screen.queryByText("#9100002")).toBeNull();
   });
 });

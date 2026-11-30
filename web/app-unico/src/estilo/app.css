@@ -497,3 +497,6 @@ kbd {
 .frases .marcar { flex-wrap: wrap; }
 .prova-texto { width: 100%; background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: var(--e2); font: inherit; }
 .fila-replay select.campo { max-width: 420px; }
+.filtros-modalidade { flex-wrap: wrap; align-self: flex-start; }
+.equipe-busca { display: flex; gap: var(--e2); align-items: center; }
+.equipe-busca .campo { width: 240px; background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; }

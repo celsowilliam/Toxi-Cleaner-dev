@@ -147,6 +147,14 @@ describe("Fila do Replay", () => {
       ["replay/cancelar", { partida: "9000002" }]]);
   });
 
+  it("partida pronta sem log do admin diz isso", async () => {
+    const f = falso({ "replay/estado": () => ({ ...parado, feitas: [andamento({ fim: true }), andamento({ id: "9000002", fim: true })],
+      prontas: { "9000001": { com_falas: true, sem_log: true }, "9000002": { com_falas: true, sem_log: false } } }) });
+    com(f.cliente, <PartidaAvulsa cliente={f.cliente} />);
+    const itens = within(await screen.findByRole("list", { name: "Terminadas" })).getAllByRole("listitem");
+    expect(itens.map((l) => l.textContent!.includes("Sem log do admin"))).toEqual([true, false]);
+  });
+
   it("terminada: Assistir e Demo vão com o número da partida", async () => {
     const f = falso({ "replay/estado": () => ({ ...parado, feitas: [andamento({ fim: true, pronto: true })] }),
       "replay/abrir_replay": ok, "replay/mostrar_demo": ok });

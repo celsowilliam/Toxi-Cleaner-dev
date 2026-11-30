@@ -10,7 +10,7 @@ export type Andamento = {
 };
 export type Estado = {
   pausada: boolean; atual: Andamento | null; fila: { id: string; tipo: string }[]; feitas: Andamento[];
-  prontas: Record<string, { com_falas: boolean }>;
+  prontas: Record<string, { com_falas: boolean; sem_log?: boolean }>;
 };
 
 type Obj = Record<string, unknown>;

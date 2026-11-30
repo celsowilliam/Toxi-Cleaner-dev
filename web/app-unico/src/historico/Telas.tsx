@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import { useCliente } from "../contexto";
 import {
-  ACOES, PERIODOS, ROTULO_ACAO, historico, hojeIso, useLeitura, type LinhaPlacar, type RegistroEquipe,
+  ACOES, PERIODOS, ROTULO_ACAO, historico, hojeIso, useLeitura, type LinhaPlacar, type RegistroEquipe, type ReportsGc,
 } from "./dados";
 
 // Telas do Histórico (passo 3). Só leitura. Listas mostram contagens, staff, datas e número de caso; o que identifica
@@ -33,8 +33,9 @@ function Kpi({ rotulo, valor, detalhe }: { rotulo: string; valor: ReactNode; det
 export function TelaMeuTrabalho() {
   const api = useApi();
   const [periodo, setPeriodo] = useState("mes");
+  const [modalidade, setModalidade] = useState("");       // "" = todas
   const r = useLeitura(api ? () => api.reportsGc(periodo) : null, periodo);
-  const d = r.dados;
+  const d = r.dados && filtrar(r.dados, modalidade);
   const maximo = Math.max(1, ...(d?.barras ?? []).map((b) => soma(b.grupos)));
   return (
     <div className="tela-hist">
@@ -48,12 +49,21 @@ export function TelaMeuTrabalho() {
       <Estado carregando={r.carregando} erro={r.erro}>
         {d && (
           <>
+            <div className="abas filtros-modalidade" role="radiogroup" aria-label="Modalidade">
+              {[{ chave: "", rotulo: "Todas" }, ...d.grupos].map((g) => (
+                <button key={g.chave} type="button" role="radio" aria-checked={g.chave === modalidade} className={g.chave === modalidade ? "aba atual" : "aba"}
+                        onClick={() => setModalidade(g.chave)}>{g.rotulo}</button>
+              ))}
+            </div>
             <div className="kpis">
               <Kpi rotulo="Reports" valor={d.kpis.total} />
               <Kpi rotulo="Média" valor={d.kpis.media.toFixed(1).replace(".", ",")} detalhe="por período" />
               <Kpi rotulo="Pico" valor={d.kpis.pico_valor} detalhe={d.kpis.pico_rotulo} />
-              <Kpi rotulo="Aprovados" valor={d.kpis.aprovados}
-                   detalhe={d.kpis.total ? `${Math.round((d.kpis.aprovados * 100) / d.kpis.total)}% do total` : ""} />
+              {modalidade
+                ? <Kpi rotulo="Do total" valor={r.dados!.kpis.total ? `${Math.round((d.kpis.total * 100) / r.dados!.kpis.total)}%` : "—"}
+                       detalhe={`${r.dados!.kpis.total} no período`} />
+                : <Kpi rotulo="Aprovados" valor={d.kpis.aprovados}
+                       detalhe={d.kpis.total ? `${Math.round((d.kpis.aprovados * 100) / d.kpis.total)}% do total` : ""} />}
             </div>
             <div className="hist-duas">
               <section className="detalhe" aria-label="Reports por período">
@@ -77,7 +87,7 @@ export function TelaMeuTrabalho() {
                 <h3 className="hist-titulo">Por resultado</h3>
                 <table className="tabela">
                   <tbody>
-                    {d.grupos.map((g) => (
+                    {d.grupos.filter((g) => !modalidade || g.chave === modalidade).map((g) => (
                       <tr key={g.chave}><td>{g.rotulo}</td><td className="num">{d.kpis.por_grupo[g.chave] ?? 0}</td></tr>
                     ))}
                   </tbody>
@@ -91,6 +101,16 @@ export function TelaMeuTrabalho() {
   );
 }
 
+/** Uma modalidade só: barras, total, média e pico recontados dos mesmos números que o app mandou. */
+function filtrar(d: ReportsGc, chave: string): ReportsGc {
+  if (!chave) return d;
+  const barras = d.barras.map((b) => ({ rotulo: b.rotulo, grupos: { [chave]: b.grupos[chave] ?? 0 } }));
+  const totais = barras.map((b) => ({ rotulo: b.rotulo, valor: soma(b.grupos) }));
+  const total = totais.reduce((s, x) => s + x.valor, 0);
+  const pico = totais.reduce((m, x) => (x.valor > m.valor ? x : m), { rotulo: "—", valor: 0 });
+  return { ...d, barras, kpis: { ...d.kpis, total, media: totais.length ? total / totais.length : 0, pico_valor: pico.valor, pico_rotulo: pico.rotulo } };
+}
+
 function soma(g: Record<string, number>) {
   return Object.values(g).reduce((a, b) => a + (Number(b) || 0), 0);
 }
@@ -100,14 +120,18 @@ export function TelaLimpezas() {
   const api = useApi();
   const dias = useLeitura(api ? () => api.dias() : null, "dias");
   const [data, setData] = useState<string | null>(null);
+  const [resultado, setResultado] = useState("");
   const dia = useLeitura(api && data ? () => api.dia(data) : null, data ?? "");
+  const reports = dia.dados?.reports ?? [];
+  const resultados = [...new Set(reports.map((x) => limparEmoji(x.status)))];
+  const mostrar = reports.filter((x) => !resultado || limparEmoji(x.status) === resultado);
   return (
     <Estado carregando={dias.carregando} erro={dias.erro}>
       <div className="lista-detalhe largo">
         <div className="lista" role="listbox" aria-label="Dias">
           {(dias.dados?.dias ?? []).length === 0 ? <p className="lista-vazia texto-3">Nenhuma limpeza registrada.</p>
             : dias.dados!.dias.map((x) => (
-              <button key={x.data} role="option" aria-selected={x.data === data} className={x.data === data ? "item atual" : "item"} onClick={() => setData(x.data)}>
+              <button key={x.data} role="option" aria-selected={x.data === data} className={x.data === data ? "item atual" : "item"} onClick={() => { setData(x.data); setResultado(""); }}>
                 <span className="item-titulo">{x.data}</span>
                 <span className="item-passo">{x.quantidade} reports</span>
               </button>
@@ -117,10 +141,18 @@ export function TelaLimpezas() {
           {!data ? <p className="texto-3">Escolha um dia.</p> : (
             <Estado carregando={dia.carregando} erro={dia.erro}>
               <h3 className="hist-titulo">{data}</h3>
+              <div className="barra-busca">
+                <label>Modalidade
+                  <select className="campo" value={resultado} onChange={(e) => setResultado(e.target.value)}>
+                    <option value="">Todas ({reports.length})</option>
+                    {resultados.map((x) => <option key={x} value={x}>{x}</option>)}
+                  </select>
+                </label>
+              </div>
               <table className="tabela">
                 <thead><tr><th>Report</th><th>Resultado</th><th>Motivo</th></tr></thead>
                 <tbody>
-                  {(dia.dados?.reports ?? []).map((x) => (
+                  {mostrar.map((x) => (
                     <tr key={x.id}><td className="mono">#{x.id}</td><td>{limparEmoji(x.status)}</td><td className="texto-2">{x.motivo || "—"}</td></tr>
                   ))}
                 </tbody>
@@ -141,7 +173,10 @@ function limparEmoji(t: string) {
 export function TelaEquipe() {
   const api = useApi();
   const [acao, setAcao] = useState("todos");
-  const r = useLeitura(api ? () => api.equipe(acao) : null, acao);
+  const [texto, setTexto] = useState("");
+  const [busca, setBusca] = useState("");
+  const [vez, setVez] = useState(0);
+  const r = useLeitura(api ? () => api.equipe(acao, busca) : null, `${acao}|${busca}|${vez}`);
   const [aberto, setAberto] = useState<RegistroEquipe | null>(null);
   return (
     <div className="tela-hist">
@@ -152,6 +187,12 @@ export function TelaEquipe() {
                     onClick={() => { setAcao(v); setAberto(null); }}>{rot}</button>
           ))}
         </div>
+        <form className="equipe-busca" onSubmit={(e) => { e.preventDefault(); setAberto(null); setBusca(texto.trim()); setVez((v) => v + 1); }}>
+          <input className="campo" type="search" value={texto} maxLength={80} aria-label="Buscar" placeholder="ID, admin, report ou motivo"
+                 onChange={(e) => setTexto(e.target.value)} />
+          <button type="submit" className="botao">Buscar</button>
+          <button type="button" className="botao" onClick={() => { setAberto(null); setVez((v) => v + 1); }}>Atualizar</button>
+        </form>
       </div>
       <Estado carregando={r.carregando} erro={r.erro}>
         <div className="lista-detalhe largo">

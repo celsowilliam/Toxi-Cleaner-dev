@@ -67,7 +67,8 @@ export default function Fila({ api, fila }: { api: ApiReplay; fila: ReturnType<t
             <ul className="fila-itens" aria-label="Terminadas">
               {dados.feitas.map((x, i) => (
                 <li key={`${x.tipo}|${x.id}|${i}`}>
-                  <span>{nome(x)} · {x.erro ? <span className="aviso">{x.erro}</span> : "pronta"}</span>
+                  <span>{nome(x)} · {x.erro ? <span className="aviso">{x.erro}</span> : "pronta"}
+                    {x.tipo === "partida" && dados.prontas[x.id]?.sem_log && <span className="aviso"> · Sem log do admin</span>}</span>
                   {x.tipo === "partida" && x.id && !x.erro && (
                     <>
                       <button type="button" className="botao" disabled={ocupado} aria-label={`Assistir a partida ${x.id}`}

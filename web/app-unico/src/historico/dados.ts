@@ -33,7 +33,7 @@ export function historico(cliente: ClienteApi) {
     reportsGc: (periodo: string) => toxi<ReportsGc>("reports_gc", { periodo }),
     dias: () => toxi<{ dias: DiaLimpeza[] }>("limpezas_dias"),
     dia: (data: string) => toxi<{ data: string; reports: ReportLimpeza[] }>("limpezas_dias", { data }),
-    equipe: (acao: string) => toxi<{ registros: RegistroEquipe[] }>("equipe", { acao, limite: 300 }),
+    equipe: (acao: string, busca = "") => toxi<{ registros: RegistroEquipe[] }>("equipe", { acao, limite: 300, ...(busca ? { busca } : {}) }),
     placar: (desde: string, ate: string) => toxi<{ linhas: LinhaPlacar[] }>("placar", { desde, ate }),
     resumoReplay: () => replay<ResumoReplay>("resumo"),
     semanasReplay: () => replay<{ semanas: SemanaReplay[] }>("semanas"),
