@@ -92,7 +92,7 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     expect(f.chamadas).toEqual([["punir/catalogo", {}]]);
   });
 
-  it("smurf: manda só os campos do contrato, mostra conta por conta e o punir fica desligado", async () => {
+  it("smurf: manda só os campos do contrato, mostra conta por conta e nada a confirmar antes do preparar", async () => {
     const f = await abrir();
     smurfPreenchido();
     expect(await enviar(f)).toEqual({ modalidade: "smurf", admin_id: "123", principal: "100001", smurfs: "100002\n100003",
@@ -320,7 +320,8 @@ describe("Punir a partir do par do Smurf", () => {
       fireEvent.click(await screen.findByRole("button", { name: nome }));
       const s = await screen.findByRole("region", { name: "O que vai mudar" });
       expect(s.textContent).toContain(rotulo);
-      expect((within(s).getByRole("button", { name: "Confirmar" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(within(s).queryByRole("button", { name: "Confirmar" })).toBeNull();
+      expect(within(s).getByRole("button", { name: "Preparar" })).toBeTruthy();
       expect(f.chamadas.filter(([n]) => n === "punir/rascunho_escrita").map(([, p]) => p))
         .toEqual([{ acao: "emac", marca: "marca-1", resposta, invisivel: false }]);
       expect(f.agir).not.toHaveBeenCalled();

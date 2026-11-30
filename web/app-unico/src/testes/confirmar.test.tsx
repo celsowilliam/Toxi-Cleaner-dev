@@ -83,7 +83,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
   it("desligado (501): diz que está desligado e não há o que confirmar", async () => {
     const f = abrir({ preparar: () => { throw new AcaoIndisponivel(); } });
     await atePreparar();
-    expect(await screen.findByText("Punir ainda está desligado no app novo: use o Clássico.")).toBeTruthy();
+    expect(await screen.findByText("Punir está desligado neste PC (a chave desta ação não está ligada): use o Clássico.")).toBeTruthy();
     expect(botao("Preparar a punição")).toBeNull();
     expect(botao("Confirmar e punir")).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();

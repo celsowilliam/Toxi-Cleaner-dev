@@ -1,7 +1,7 @@
 """Caminhos reais de `garga.placar` (Corrigir número e Atualizar com a nuvem), `garga.planilha` (Enviar) e `emac.marcar` (Sim/Não no EMAC).
 
-NÃO LIGADOS: nenhum `montar_fluxo` os registra e os tipos estão fora de `donos.PODE_SER_DO_APP`, então o app responde
-501. Ligar é uma mudança separada, depois da revisão do Cyber, da trava no Garga clássico e da ordem do Celso.
+Ligado no código em 30/11/2026 (ordem do Celso): `caminho_novo.montar_fluxo` registra. Cada PC ainda precisa do dono
+"novo" no registro (`--chave TIPO app`); sem ele o app responde 501.
 
 Cada um grava uma vez, pela `Guarda`, reusando o código antigo (`core.corrigir_placar`, `core.GargaSheetAPIWorker`,
 `painel_smurf.categorizar.marcar`). O alvo é relido antes e depois. Log: só tipo de erro.

@@ -1,14 +1,43 @@
 import { useMemo, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
-import type { ClienteApi } from "../api";
+import { ErroApi, type ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { RespostaEstranha } from "../reports/dados";
+import ConfirmarAcao, { type Passo } from "../ConfirmarAcao";
+import { AbrirDriveDoCaso } from "./Abrir";
 import { mensagemReplay } from "./dados";
 
-// Planilha, Drive e excluir do Replay (LEIAME, "Planilha, Drive e excluir"). SÓ o passo 1: o app monta o alvo e devolve
-// a prévia. Gravar, enviar e apagar estão desligados: "Confirmar" não faz nada e nada chama /api/acao.
+// Planilha, Drive e excluir do Replay (LEIAME, "Planilha, Drive e excluir"). Primeiro a prévia, montada pelo app; depois
+// Preparar e Confirmar (ConfirmarAcao). Sem a chave deste PC o app responde 501 e a tela manda usar o Replay GC.
 
-export const DESLIGADO = "Isto ainda está desligado no app novo: use o Replay GC.";
+export const DESLIGADO = "Isto está desligado neste PC (a chave desta ação não está ligada): use o Replay GC.";
+
+// recusas dadas antes de o Replay fazer qualquer coisa (depois do pedido a ele, o app responde 502)
+const CODIGOS = ["rascunho_vencido", "semana_ja_gravada", "semana_nao_extraida", "semana_na_fila", "semana_vazia", "semana_inexistente",
+  "drive_fechado", "sem_voz_pronta", "comparacao_rodando", "item_na_fila", "item_inexistente", "comparacao_inexistente",
+  "nada_para_apagar", "replay_desatualizado", "replay_fechado", "jogador_inexistente"];
+const recusas = () => Object.fromEntries(CODIGOS.map((c) => [c, c === "rascunho_vencido" ? "A prévia venceu. Peça de novo."
+  : mensagemReplay(new ErroApi(409, c))]));
+
+/** O que fica travado: o mesmo alvo numa prévia nova (ou com outra opção) também não repete. */
+function alvo(p: Pedido): string {
+  switch (p.acao) {
+    case "planilha": return `planilha|${p.semana}`;
+    case "apagar_semana": return `apagar_semana|${p.semana}`;
+    case "drive_prova": return `drive_prova|${p.partida}|${p.ref}`;
+    case "drive_prova_pronta": return `drive_prova_pronta|${p.tipo}|${p.ref}|${p.titulo}`;
+    case "drive_smurf": case "apagar_smurf": return `${p.acao}|${p.comparacao}`;
+    case "apagar_voz": return `apagar_voz|${p.item}`;
+    case "nome": return "nome";
+  }
+}
+
+async function andamento(cliente: ClienteApi, caso: string): Promise<Passo | null> {
+  const r = await cliente.ler<unknown>("/api/replay/andamento", { caso });
+  if (!obj(r) || r.ok !== true || !["nada", "executando", "feito", "erro"].includes(r.estado as string)
+      || !txts(r, "mensagem", "link")) throw new RespostaEstranha();
+  return r.estado === "nada" ? null : (r as unknown as Passo);
+}
 
 export type Pedido =
   | { acao: "planilha"; semana: string }
@@ -46,26 +75,26 @@ function fotoConfere(p: Pedido, f: Obj): boolean {
   }
 }
 
-export async function pedirPrevia(cliente: ClienteApi, pedido: Pedido): Promise<Obj> {
+export async function pedirPrevia(cliente: ClienteApi, pedido: Pedido): Promise<{ caso: string; tipo: string; foto: Obj }> {
   const r = await cliente.ler<unknown>("/api/replay/rascunho", pedido);
   if (!obj(r) || r.ok !== true || typeof r.caso !== "string" || !/^c_[A-Za-z0-9_-]{16,64}$/.test(r.caso) || r.tipo !== TIPO[pedido.acao]
       || r.decisao !== "executar" || !Array.isArray(r.letras) || r.letras.join() !== "A" || !obj(r.foto) || !fotoConfere(pedido, r.foto)) {
     throw new RespostaEstranha();
   }
-  return r.foto;
+  return { caso: r.caso, tipo: r.tipo as string, foto: r.foto };
 }
 
 /** Botão que pede a prévia e a mostra. Quem monta usa `key` com o alvo: trocou o alvo, a prévia some. */
 export default function Previa({ pedido, rotulo }: { pedido: Pedido; rotulo: string }) {
   const cliente = useCliente();
-  const [estado, setEstado] = useState<{ lendo?: boolean; foto?: Obj; erro?: string; de?: string }>({});
+  const [estado, setEstado] = useState<{ lendo?: boolean; r?: { caso: string; tipo: string; foto: Obj }; erro?: string; de?: string }>({});
   const vez = useRef(0);
   const chave = useMemo(() => JSON.stringify(pedido), [pedido]);
   if (!cliente) return null;
   const ver = () => {
     const n = ++vez.current;
     setEstado({ lendo: true, de: chave });
-    pedirPrevia(cliente, pedido).then((foto) => { if (n === vez.current) setEstado({ foto, de: chave }); },
+    pedirPrevia(cliente, pedido).then((r) => { if (n === vez.current) setEstado({ r, de: chave }); },
                                       (e) => { if (n === vez.current) setEstado({ erro: mensagemReplay(e), de: chave }); });
   };
   const atual = estado.de === chave ? estado : {};          // opção mudou: a prévia anterior não vale
@@ -74,14 +103,15 @@ export default function Previa({ pedido, rotulo }: { pedido: Pedido; rotulo: str
       <button type="button" className="botao" disabled={!!atual.lendo} onClick={ver}>{rotulo}</button>
       {atual.lendo && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Conferindo...</p>}
       {atual.erro && <p className="faixa-erro previa" role="alert">{atual.erro}</p>}
-      {atual.foto && (
+      {atual.r && (
         <div className="punir-simulacao previa" role="region" aria-label={`Prévia: ${rotulo}`}>
           <p><b>Prévia: nada foi feito.</b></p>
-          <Foto acao={pedido.acao} f={atual.foto} />
-          <div className="caso-decidir">
-            <button type="button" className="botao perigo" disabled>Confirmar</button>
-            <span className="texto-2">{DESLIGADO}</span>
-          </div>
+          <Foto acao={pedido.acao} f={atual.r.foto} />
+          <ConfirmarAcao key={atual.r.caso} cliente={cliente} a={{
+            tipo: atual.r.tipo, decisao: "executar", caso: atual.r.caso, acao: pedido.acao, foto: atual.r.foto,
+            alvo: alvo(pedido), desligada: DESLIGADO, recusas: recusas(), andamento,
+            depois: (_c, caso, passo) => (passo.link ? <AbrirDriveDoCaso caso={caso} /> : null),
+          }} />
         </div>
       )}
     </>

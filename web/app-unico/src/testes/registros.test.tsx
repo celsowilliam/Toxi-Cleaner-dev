@@ -56,7 +56,7 @@ describe("Punir > Registros (F1, F7)", () => {
   const rascunhos: Rotas = { "punir/rascunho_escrita": (p) => escrita(p, p.acao === "placar" ? { atual: 3, novo: p.smurfs }
     : { planilha: p.planilha, total: 3, ja_enviado: null }) };
 
-  it("abrir só lê; corrigir e enviar mostram o que mudaria, com confirmar desligado", async () => {
+  it("abrir só lê; corrigir e enviar mostram o que mudaria, sem nada a confirmar antes do preparar", async () => {
     const f = abrir(<TelaRegistros />, rascunhos);
     const placar = await screen.findByRole("region", { name: "Smurf: Placar do dia" });
     expect([...placar.querySelectorAll(".kpi")].map((k) => k.textContent)).toEqual(["Smurfs banidas3", "Principais punidas1"]);
@@ -66,7 +66,8 @@ describe("Punir > Registros (F1, F7)", () => {
     fireEvent.click(botao("Corrigir número"));
     const s = await screen.findByRole("region", { name: "O que vai mudar" });
     expect(s.textContent).toContain("Smurfs de hoje: de 3 para 5.");
-    expect(botao("Confirmar").disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
+    expect(botao("Preparar")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Planilha"), { target: { value: "Alfa" } });
     expect(screen.queryByRole("region", { name: "O que vai mudar" })).toBeNull();      // mudou: a simulação anterior sai
     await waitFor(() => expect(botao("Enviar").disabled).toBe(false));
@@ -171,12 +172,13 @@ describe("Registros: nuvem e planilha (F7)", () => {
   const CASO = "c_" + "a".repeat(24);
   const nuvem = (foto: P) => ({ caso: CASO, tipo: "garga.placar", decisao: "aplicar", letras: ["A"], foto });
 
-  it("Atualizar com a nuvem só mostra o que há neste PC, com Confirmar desligado", async () => {
+  it("Atualizar com a nuvem só mostra o que há neste PC, sem nada a confirmar antes do preparar", async () => {
     const f = abrir(<TelaRegistros />, { "punir/rascunho_escrita": () => nuvem({ smurfs: 7, principais: 2 }) });
     await screen.findByLabelText("Planilha");
     fireEvent.click(botao("Atualizar com a nuvem"));
     expect((await screen.findByRole("region", { name: "O que vai mudar" })).textContent).toContain("Neste PC agora: 7 smurfs e 2 principais.");
-    expect(botao("Confirmar").disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
+    expect(botao("Preparar")).toBeTruthy();
     expect(f.chamadas[1]).toEqual(["punir/rascunho_escrita", { acao: "nuvem", admin_id: "123" }]);
     expect(f.agir).not.toHaveBeenCalled();
   });

@@ -25,11 +25,11 @@ export type PedidoEscrita =
   | { acao: "nuvem"; admin_id: string }
   | { acao: "planilha"; admin_id: string; planilha: string }
   | { acao: "emac"; marca: string; resposta: "sim" | "nao"; invisivel: boolean };
-export type RascunhoEscrita =
+export type RascunhoEscrita = { caso: string; tipo: string; pedido: PedidoEscrita } & (
   | { acao: "placar"; foto: { atual: number; novo: number } }
   | { acao: "nuvem"; foto: { smurfs: number; principais: number } }
   | { acao: "planilha"; foto: { planilha: string; total: number; ja_enviado: number | null } }
-  | { acao: "emac"; foto: { steam_a: string; steam_b: string; rotulo: string } };
+  | { acao: "emac"; foto: { steam_a: string; steam_b: string; resposta: string; rotulo: string } });
 
 const TIPO_DA_ESCRITA = { placar: "garga.placar", nuvem: "garga.placar", planilha: "garga.planilha", emac: "emac.marcar" } as const;
 
@@ -43,14 +43,14 @@ function fotoConfere(p: PedidoEscrita, f: Obj): boolean {
 
 export function punir(cliente: ClienteApi) {
   return {
-    /** Confere o pedido de uma escrita e devolve o que mudaria. Não grava. */
+    /** Confere o pedido de uma escrita e devolve o que mudaria. Não grava (quem grava é o preparar + confirmar). */
     rascunhoEscrita: async (pedido: PedidoEscrita): Promise<RascunhoEscrita> => {
       const r = await cliente.ler<unknown>("/api/punir/rascunho_escrita", pedido);
       if (!obj(r) || typeof r.caso !== "string" || !/^c_[A-Za-z0-9_-]{16,64}$/.test(r.caso)
           || r.tipo !== TIPO_DA_ESCRITA[pedido.acao] || r.decisao !== "aplicar" || !obj(r.foto) || !fotoConfere(pedido, r.foto)) {
         throw new RespostaEstranha();
       }
-      return { acao: pedido.acao, foto: r.foto } as unknown as RascunhoEscrita;
+      return { acao: pedido.acao, caso: r.caso, tipo: r.tipo, pedido, foto: r.foto } as unknown as RascunhoEscrita;
     },
     catalogo: async (): Promise<Catalogo> => {
       const r = await cliente.ler<unknown>("/api/punir/catalogo", {});

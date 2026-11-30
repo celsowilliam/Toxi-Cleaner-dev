@@ -78,10 +78,12 @@ def recusa(codigo, funcao):
 
 
 @pytest.mark.parametrize("tipo", sorted(TIPOS))
-def test_nao_ligado(tipo):
-    RegistroAcoes().definir_dono(tipo, donos.NOVO)
-    assert tipo not in donos.PODE_SER_DO_APP and donos.DONOS[tipo] == donos.CLASSICO
-    assert set(caminho_novo.montar_fluxo(Tokens()).caminhos) == {"toxi.punir"}
+def test_ligado_no_codigo_mas_so_com_a_chave_deste_pc(tipo):
+    assert tipo in donos.PODE_SER_DO_APP and donos.DONOS[tipo] == donos.CLASSICO
+    f = caminho_novo.montar_fluxo(Tokens())
+    assert tipo in f.caminhos and "toxi.resultado" not in f.caminhos
+    corpo = {"tipo": tipo, "caso": "c_x", "decisao": "x", "letras": ["A"]}
+    recusa("acao_real_desligada", lambda: f.preparar(corpo))                       # sem a chave: 501
 
 
 def test_corrigir_numero(mundo):

@@ -488,7 +488,7 @@ def test_com_a_chave_geral_desligada_o_app_nao_registra_o_caminho(mundo, tmp_pat
     assert principal.trocar_dono("app", str(tmp_path)) == 1
 
 
-@pytest.mark.parametrize("tipo", ["toxi.resultado", "toxi.devolver_rp", "garga.punir", "smurf.punir", af.RESOLVER])
+@pytest.mark.parametrize("tipo", ["toxi.resultado", "toxi.devolver_rp", af.RESOLVER])
 def test_outro_tipo_segue_501_mesmo_com_o_registro_virado(mundo, tmp_path, tipo):
     if tipo != af.RESOLVER:
         RegistroAcoes().definir_dono(tipo, donos.NOVO)
@@ -534,7 +534,7 @@ def test_abrir_o_app_liga_o_caminho_e_nunca_troca_a_chave(pc_do_classico, monkey
     monkeypatch.setattr(principal.logs, "configurar", lambda pasta: None)
     monkeypatch.setattr(principal.config, "IMPORTAR_REPLAY_AO_ABRIR", False)
     assert principal.main([]) == 0
-    assert isinstance(ligados[0], af.Fluxo) and set(ligados[0].caminhos) == {TIPO}
+    assert isinstance(ligados[0], af.Fluxo) and set(ligados[0].caminhos) == set(donos.PODE_SER_DO_APP)
     assert RegistroAcoes().dono(TIPO) == donos.CLASSICO
 
 
@@ -634,3 +634,87 @@ def test_o_motivo_aparece_no_resumo_e_trocar_entre_os_passos_e_outro_pedido(mund
     with pytest.raises(ErroDeRota) as e:
         f.confirmar({**outro, "confirmacao": af.TEXTO_CONFIRMACAO}, ident)
     assert e.value.codigo == "pedido_diferente" and mundo.cliques == []
+
+
+SEM_TRAVA = ["emac.marcar", "garga.planilha", "garga.placar"]
+
+
+@pytest.fixture
+def antigos_com_trava(monkeypatch, tmp_path):
+    from app_unico.secoes.replay import motor
+    arquivo = tmp_path / "garga_main.py"
+    arquivo.write_text("def _reservar_no_registro(self): pass", encoding="utf-8")
+    monkeypatch.setattr(principal, "GARGA_CLASSICO", str(arquivo))
+    monkeypatch.setattr(motor, "estado", lambda: {"trava": 1})
+    return arquivo
+
+
+@pytest.mark.parametrize("tipo", sorted(donos.PODE_SER_DO_APP - set(SEM_TRAVA)))
+def test_chave_vira_so_o_tipo_pedido_e_volta(antigos_com_trava, tipo):
+    assert principal.main(["--chave", tipo, "app"]) == 0
+    registro = RegistroAcoes()
+    assert [t for t in donos.DONOS if registro.dono(t) == donos.NOVO] == [tipo]
+    assert principal.main(["--chave", tipo, "classico"]) == 0 and registro.dono(tipo) == donos.CLASSICO
+
+
+@pytest.mark.parametrize("tipo", SEM_TRAVA)
+def test_chave_recusa_tipo_sem_consulta_no_programa_antigo(antigos_com_trava, tipo):
+    assert principal.main(["--chave", tipo, "app"]) == 1
+    assert RegistroAcoes().dono(tipo) == donos.CLASSICO
+
+
+@pytest.mark.parametrize("tipo", ["garga.punir", "smurf.punir"])
+def test_chave_recusa_garga_sem_a_trava(antigos_com_trava, tipo):
+    antigos_com_trava.write_text("sem trava", encoding="utf-8")
+    assert principal.main(["--chave", tipo, "app"]) == 1
+    antigos_com_trava.unlink()
+    assert principal.main(["--chave", tipo, "app"]) == 1 and RegistroAcoes().dono(tipo) == donos.CLASSICO
+
+
+@pytest.mark.parametrize("tipo", ["replay.planilha", "replay.drive", "replay.apagar"])
+@pytest.mark.parametrize("resposta", [{}, {"trava": 0}, None])
+def test_chave_recusa_replay_antigo_ou_fechado(monkeypatch, tipo, resposta):
+    from app_unico.secoes.replay import motor
+
+    def estado():
+        if resposta is None:
+            raise ErroDeRota(503, "replay_fechado")
+        return resposta
+
+    monkeypatch.setattr(motor, "estado", estado)
+    assert principal.main(["--chave", tipo, "app"]) == 1 and RegistroAcoes().dono(tipo) == donos.CLASSICO
+
+
+@pytest.mark.parametrize("para", ["app", "classico"])
+def test_chave_nao_troca_com_acao_pendente(antigos_com_trava, monkeypatch, para):
+    antes = RegistroAcoes().dono("garga.punir")
+    monkeypatch.setattr(RegistroAcoes, "tem_pendente", lambda self, tipo, com_incertas=True: True)
+    assert principal.main(["--chave", "garga.punir", para]) == 1 and RegistroAcoes().dono("garga.punir") == antes
+
+
+def test_incerta_barra_a_ida_para_o_app_mas_nao_a_volta(antigos_com_trava):
+    trava = classico.Trava(REPORT, ["111"]).reservar()
+    trava.incerta("111")
+    registro = RegistroAcoes()
+    assert registro.tem_pendente(TIPO) and not registro.tem_pendente(TIPO, com_incertas=False)
+    assert principal.main(["--chave", TIPO, "app"]) == 1 and registro.dono(TIPO) == donos.CLASSICO
+    registro.definir_dono(TIPO, donos.NOVO)
+    assert principal.main(["--chave", TIPO, "classico"]) == 0 and registro.dono(TIPO) == donos.CLASSICO
+
+
+def test_tem_pendente_ve_a_reserva_aberta_e_so_a_do_tipo():
+    classico.Trava(REPORT, ["111"]).reservar()
+    assert RegistroAcoes().tem_pendente(TIPO) and not RegistroAcoes().tem_pendente("garga.punir")
+
+
+@pytest.mark.parametrize("tipo, para", [("toxi.resultado", "app"), ("toxi.devolver_rp", "app"), ("inventado", "app"),
+                                        ("garga.punir", "novo")])
+def test_chave_recusa_tipo_fora_da_lista_e_destino_invalido(antigos_com_trava, tipo, para):
+    assert principal.main(["--chave", tipo, para]) == 1
+    assert RegistroAcoes().dono(tipo) == donos.CLASSICO
+
+
+def test_chave_nao_vira_para_o_app_com_as_acoes_desligadas(antigos_com_trava, monkeypatch):
+    monkeypatch.setattr(principal.config, "ACOES_REAIS_LIGADAS", False)
+    assert principal.main(["--chave", "garga.punir", "app"]) == 1
+    assert RegistroAcoes().dono("garga.punir") == donos.CLASSICO

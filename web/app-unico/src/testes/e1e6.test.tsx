@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
-import { DESLIGADO } from "../replay/Previa";
 import { AbrirDrive } from "../replay/Abrir";
 import { lerMomentos } from "../replay/MarcarProva";
 import PunirDali from "../replay/PunirDali";
@@ -41,10 +40,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 async function semAcao(f: { agir: ReturnType<typeof vi.fn>; chamadas: [string, P][] }, regiao: string) {
   const r = await screen.findByRole("region", { name: regiao });
-  expect(r.textContent).toContain(DESLIGADO);
-  const confirmar = within(r).getByRole("button", { name: "Confirmar" }) as HTMLButtonElement;
-  expect(confirmar.disabled).toBe(true);
-  fireEvent.click(confirmar);
+  expect(within(r).queryByRole("button", { name: "Confirmar" })).toBeNull();
+  expect(within(r).getByRole("button", { name: "Preparar" })).toBeTruthy();
   expect(f.agir).not.toHaveBeenCalled();
   expect(f.chamadas.some(([n]) => n.startsWith("acao/"))).toBe(false);
   return r;
@@ -123,7 +120,8 @@ describe("Punir a partir da semana", () => {
     await screen.findByRole("region", { name: "O que vai acontecer" });
     expect(f.pedidos("punir/rascunho")).toEqual([{ modalidade: "toxicidade", admin_id: "7", reportante: "501", partida: "9000001",
       motivo_id: "23", descricao: "Voice: frase", prova: LINK, jogadores: [{ conta: "111", nivel: "1" }] }]);
-    expect(botao(/Confirmar e punir/).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /Confirmar e punir/ })).toBeNull();       // só depois do Preparar
+    expect(botao("Preparar a punição")).toBeTruthy();
     expect(f.agir).not.toHaveBeenCalled();
     // outra partida: nada da anterior, nem o texto e a prova de outro jogador
     mudar("Partida", "9000002");

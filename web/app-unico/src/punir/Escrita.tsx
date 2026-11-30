@@ -1,12 +1,32 @@
 import { useMemo, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
+import { useCliente } from "../contexto";
+import ConfirmarAcao from "../ConfirmarAcao";
+import { lerAndamento } from "./acaoPunir";
 import { mensagemPunir, punir, type PedidoEscrita, type RascunhoEscrita } from "./dados";
 
-// As escritas do Garga e do Painel (corrigir o placar, enviar para a planilha, marcar no EMAC): o app só confere o
-// pedido e devolve o que mudaria. A ação real está desligada: "Confirmar" não faz nada e nada chama /api/acao.
+// As escritas do Garga e do Painel (corrigir o placar, enviar para a planilha, marcar no EMAC): primeiro o que mudaria;
+// depois Preparar e Confirmar (ConfirmarAcao). Sem a chave deste PC o app responde 501 e a tela diz.
 
-export const ESCRITA_DESLIGADA = "Gravar ainda está desligado no app novo: use o Clássico.";
+export const ESCRITA_DESLIGADA = "Gravar está desligado neste PC (a chave desta ação não está ligada): use o Clássico.";
+
+// recusas dadas antes de gravar qualquer coisa
+const RECUSAS: Record<string, string> = {
+  rascunho_vencido: "O pedido venceu. Peça de novo.",
+  nada_para_enviar: "Não há nada para enviar hoje.",
+  par_mudou: "O par aberto no app mudou. Abra o par de novo.",
+  sem_par_do_emac: "Só dá para marcar um par da busca em Pares do EMAC.",
+  par_ja_decidido: "Este par já foi decidido.",
+  placar_corrigido: "O número de hoje foi corrigido à mão: a nuvem não é consultada.",
+  nao_consegui_ler: "Não consegui ler os dados deste PC.",
+};
+
+/** O que fica travado: o mesmo alvo num pedido novo também não repete. */
+function alvo(p: PedidoEscrita): string {
+  if (p.acao === "emac") return `emac|${p.marca}`;
+  return p.acao === "planilha" ? `planilha|${p.admin_id}|${p.planilha}` : `placar|${p.admin_id}`;
+}
 
 type Estado = { lendo?: boolean; r?: RascunhoEscrita; erro?: string };
 
@@ -26,13 +46,14 @@ export function useEscrita(cliente: ClienteApi) {
 
 export function VistaEscrita({ estado }: { estado: Estado }) {
   const r = estado.r;
+  const cliente = useCliente();
   return (
     <>
       {estado.lendo && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Conferindo...</p>}
       {estado.erro && <p className="faixa-erro" role="alert">{estado.erro}</p>}
       {r && (
         <div className="punir-simulacao" role="region" aria-label="O que vai mudar">
-          <p><b>Simulação: nada foi gravado.</b></p>
+          <p><b>Prévia: nada foi gravado.</b></p>
           {r.acao === "placar" && <p>Smurfs de hoje: de <b>{r.foto.atual}</b> para <b>{r.foto.novo}</b>.</p>}
           {r.acao === "nuvem" && <p>Atualizar com a nuvem o placar de hoje. Neste PC agora: <b>{r.foto.smurfs}</b> smurfs e <b>{r.foto.principais}</b> principais.</p>}
           {r.acao === "planilha" && (
@@ -40,10 +61,14 @@ export function VistaEscrita({ estado }: { estado: Estado }) {
               {" "}{r.foto.ja_enviado === null ? "Ainda não foi enviado hoje." : `Já foi enviado ${r.foto.ja_enviado} hoje.`}</p>
           )}
           {r.acao === "emac" && <p>Marcar no EMAC o par <span className="mono">{r.foto.steam_a} × {r.foto.steam_b}</span> como <b>{r.foto.rotulo}</b>.</p>}
-          <div className="caso-decidir">
-            <button type="button" className="botao perigo" disabled>Confirmar</button>
-            <span className="texto-2">{ESCRITA_DESLIGADA}</span>
-          </div>
+          {cliente && <ConfirmarAcao key={r.caso} cliente={cliente} a={{
+            tipo: r.tipo, decisao: "aplicar", caso: r.caso, acao: r.acao, foto: r.foto, alvo: alvo(r.pedido),
+            desligada: ESCRITA_DESLIGADA, recusas: RECUSAS,
+            andamento: async (c, caso) => {
+              const x = await lerAndamento(c);
+              return x.caso === caso && x.estado !== "parado" ? { estado: x.estado, mensagem: x.mensagem, link: "" } : null;
+            },
+          }} />}
         </div>
       )}
     </>

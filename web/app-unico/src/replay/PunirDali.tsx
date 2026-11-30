@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import { useCliente } from "../contexto";
 import { mensagemPunir, punir, type Catalogo } from "../punir/dados";
 import { SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
-import { BotaoSimular, PUNIR_DESLIGADO, Simulacao, useSimulacao } from "../punir/Simulacao";
+import { BotaoSimular, Simulacao, useSimulacao } from "../punir/Simulacao";
 import { useLeituraDaChave, type Jogador, type Vereditos } from "../reports/dados";
 
 // Punir a partir da semana (E1): o pedido de toxicidade já preenchido com o que o report e o veredito dizem. O motivo e a
-// punição nunca vêm escolhidos. É o mesmo rascunho da tela Punir: mostra o que aconteceria, nada é punido.
+// punição nunca vêm escolhidos. É o mesmo rascunho e a mesma confirmação em dois passos da tela Punir.
 
 export default function PunirDali({ jogador, vereditos }: { jogador: Jogador; vereditos: Vereditos }) {
   const cliente = useCliente();
@@ -67,7 +67,6 @@ function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo })
     ...(bane ? { motivo_ban: ban } : {}) });
   return (
     <form className="punir-campos detalhe" aria-label="Punir a partir da semana" onSubmit={(e) => { e.preventDefault(); if (!falta) enviar(); }}>
-      <p className="texto-2 pequeno">{PUNIR_DESLIGADO}</p>
       <div className="punir-linha">
         <label className="punir-campo"><span>Partida</span>
           <select className="campo mono" value={partida} onChange={(e) => trocar(e.target.value)}>

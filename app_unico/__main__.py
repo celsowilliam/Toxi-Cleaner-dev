@@ -95,6 +95,64 @@ def trocar_dono(para: str, pasta_saida: str, dados_classico: str = "nao_se_aplic
     return 0 if dono == quer else 1
 
 
+GARGA_CLASSICO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                              "ToxiBot", "modulos", "garga", "main.py")
+
+
+def programa_antigo_tem_trava(tipo: str) -> bool:
+    """O programa antigo deste tipo consulta o registro NESTE PC? Sem prova, não (Cyber, 30/11)."""
+    if tipo == "toxi.punir":
+        return True
+    if tipo in ("garga.punir", "smurf.punir"):
+        if getattr(sys, "frozen", False):                  # não dá para conferir qual Garga está instalado
+            return False
+        try:
+            with open(GARGA_CLASSICO, encoding="utf-8-sig") as f:
+                return "_reservar_no_registro" in f.read()
+        except (OSError, UnicodeError):
+            return False
+    if tipo.startswith("replay."):
+        from .secoes.replay import motor
+        try:
+            return motor.estado().get("trava") == 1        # Replay fechado ou antigo: não
+        except Exception:
+            return False
+    return False                                           # placar, planilha e EMAC: nenhum caminho antigo consulta
+
+
+def chave(tipo: str, para: str, dados_classico: str = "nao_se_aplica") -> int:
+    """`--chave TIPO app|classico`: a chave deste PC para um tipo ligado no código. Mesmas regras de `--toxi-punir`."""
+    from toxigarga_core.acoes import donos
+    from toxigarga_core.acoes.registro import RegistroAcoes, RegistroIndisponivel
+    if tipo not in donos.PODE_SER_DO_APP or para not in ("app", "classico"):
+        texto, ok = "NAO TROQUEI: use " + "|".join(sorted(donos.PODE_SER_DO_APP)) + " e app|classico", False
+    else:
+        quer = "novo" if para == "app" else "classico"
+        motivo = ""
+        if quer == "novo" and not pode_agir(dados_classico):
+            motivo = "acoes desligadas ou pasta do Classico nao encontrada"
+        elif quer == "novo" and not programa_antigo_tem_trava(tipo):
+            motivo = "o programa antigo deste tipo ainda nao tem a trava neste PC"
+        else:
+            try:
+                registro = RegistroAcoes()
+                # voltar ao Clássico: "incerta" não prende o PC no app (o Clássico já recusa repeti-la)
+                if registro.tem_pendente(tipo, com_incertas=quer == "novo"):
+                    motivo = "ha acao em andamento ou incerta deste tipo; resolva antes"
+                else:
+                    registro.definir_dono(tipo, quer)
+                    if registro.dono(tipo) != quer:
+                        motivo = "a troca nao ficou gravada"
+            except RegistroIndisponivel:
+                motivo = "registro de acoes ilegivel"
+        ok = not motivo
+        texto = (f"{tipo} neste PC: " + ("APP NOVO" if quer == "novo" else "CLASSICO") if ok else
+                 "NAO TROQUEI: " + motivo)
+    if sys.stdout is not None:
+        print(texto)
+    return 0 if ok else 1
+
+
 def diagnostico(pasta_saida: str, dados_classico: str) -> int:
     """`--diagnostico`: carrega as seções e confere o build, sem porta, janela, mutex, rede ou dado de jogador."""
     registro = carregar_secoes()
@@ -129,12 +187,15 @@ def main(argv=None) -> int:
     ap.add_argument("--sem-janela", action="store_true", help="só sobe o servidor")
     ap.add_argument("--diagnostico", action="store_true", help="confere o build, grava diagnostico_unico.txt e sai")
     ap.add_argument("--toxi-punir", choices=("app", "classico"), help="quem aplica a punição do Toxi neste PC, e sai")
+    ap.add_argument("--chave", nargs=2, metavar=("TIPO", "DONO"), help="DONO = app ou classico, neste PC, e sai")
     args = ap.parse_args(argv)
     dados_classico = "nao_se_aplica"
     if getattr(sys, "frozen", False):                      # antes de carregar qualquer seção
         dados_classico = apontar_dados_do_classico(os.path.dirname(sys.executable))
     if args.toxi_punir:
         return trocar_dono(args.toxi_punir, os.path.join(config.pasta_dados(), "logs"), dados_classico)
+    if args.chave:
+        return chave(args.chave[0], args.chave[1], dados_classico)
     if args.diagnostico:
         return diagnostico(os.path.join(config.pasta_dados(), "logs"), dados_classico)
 

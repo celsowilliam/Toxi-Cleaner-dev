@@ -9,7 +9,7 @@ import { BotaoSimular, Simulacao, useSimulacao } from "./Simulacao";
 import { SEM_FANTASMA, useFantasma } from "../config/garga";
 
 // Punir > Punição (D1, D2, F5): o formulário do Garga por modalidade, como no app antigo. Monta o pedido, mostra o que
-// aconteceria e confirma em dois passos (hoje desligado). O que foi digitado fica só nesta tela.
+// aconteceria e confirma em dois passos. O que foi digitado fica só nesta tela.
 
 export default function TelaPunir() {
   const cliente = useCliente();
@@ -45,7 +45,7 @@ function Punicao({ cliente, api, cat }: { cliente: ClienteApi; api: Api; cat: Ca
   if (!atual || !grupo) return <p className="faixa-erro" role="alert">O app não mandou nenhuma modalidade conhecida.</p>;
   return (
     <div className="tela-hist tela-punir">
-      <p className="texto-2 pequeno">Punir está desligado no app novo (use o Clássico). Aqui você monta o pedido e confere o que aconteceria.</p>
+      <p className="texto-2 pequeno">Monte o pedido e confira o que aconteceria; para punir, Preparar e Confirmar.</p>
       <div className="abas filtros" role="tablist" aria-label="Tipo de punição">
         {grupos.map(([nome, ids]) => (
           <button key={nome} type="button" role="tab" aria-selected={nome === grupo[0]} className={nome === grupo[0] ? "aba atual" : "aba"}
@@ -221,7 +221,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
       {selecaoBan}
       {children(descartar)}
       <div className="caso-decidir"><BotaoSimular desligado={Boolean(falta) || !!estado.lendo} /></div>
-      <Simulacao estado={estado} falta={falta} confirmar />
+      <Simulacao estado={estado} falta={falta} />
     </form>
   );
 }

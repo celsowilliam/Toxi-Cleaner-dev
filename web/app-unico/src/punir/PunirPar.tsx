@@ -105,7 +105,7 @@ function Decidir({ api, cat, marca, letras, invisivel }: {
       <div className="caso-decidir">
         <BotaoSimular desligado={Boolean(falta) || !!estado.lendo} />
       </div>
-      <Simulacao estado={estado} falta={falta} confirmar />
+      <Simulacao estado={estado} falta={falta} />
     </form>
   );
 }

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
-import Previa, { DESLIGADO, LimparDemos, type Pedido } from "../replay/Previa";
+import Previa, { LimparDemos, type Pedido } from "../replay/Previa";
 
 // Servidor falso no formato do LEIAME de app_unico/secoes/replay ("Planilha, Drive e excluir"). Só dados inventados.
 type P = Record<string, unknown>;
@@ -34,18 +34,16 @@ const CASOS: [string, Pedido, string, P, RegExp][] = [
     { semana: "Semana 16", jogador: "", com_sem_veredito: false, com_soltas: false, soltas: 0, mb: 500, partidas: [{ id: "9000001", decidida: true, demo_mb: 400, replay_mb: 100 }] }, /1 partidas, 500 MB/],
 ];
 
-describe("Replay: planilha, Drive e excluir só mostram a prévia", () => {
-  it.each(CASOS)("%s: manda o pedido do contrato, mostra a prévia e deixa Confirmar desligado", async (_n, pedido, tipo, foto, texto) => {
+describe("Replay: planilha, Drive e excluir começam pela prévia", () => {
+  it.each(CASOS)("%s: manda o pedido do contrato e mostra a prévia, sem nada a confirmar antes do Preparar", async (_n, pedido, tipo, foto, texto) => {
     const f = abrir(<Previa pedido={pedido} rotulo="Ver" />, () => resposta(tipo, foto));
     expect(f.chamadas).toEqual([]);
     fireEvent.click(botao("Ver"));
     const r = await screen.findByRole("region", { name: "Prévia: Ver" });
     expect(r.textContent).toMatch(texto);
     expect(r.textContent).toContain("Prévia: nada foi feito.");
-    expect(r.textContent).toContain(DESLIGADO);
-    const confirmar = within(r).getByRole("button", { name: "Confirmar" }) as HTMLButtonElement;
-    expect(confirmar.disabled).toBe(true);
-    fireEvent.click(confirmar);
+    expect(within(r).queryByRole("button", { name: "Confirmar" })).toBeNull();
+    expect(within(r).getByRole("button", { name: "Preparar" })).toBeTruthy();
     expect(f.chamadas).toEqual([["/api/replay/rascunho", pedido]]);
     expect(f.agir).not.toHaveBeenCalled();
   });

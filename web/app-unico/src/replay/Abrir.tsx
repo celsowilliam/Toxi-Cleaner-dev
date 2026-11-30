@@ -33,6 +33,11 @@ export function AbrirDrive({ semana, jogador, partida, provas }: { semana: strin
   return <Botao rota="abrir_drive" corpo={{ semana, jogador, partida }} rotulo="Abrir a prova no Drive" />;
 }
 
+/** O link que o andamento trouxe: a tela manda só o caso, o app abre o endereço que ele guardou. */
+export function AbrirDriveDoCaso({ caso }: { caso: string }) {
+  return <Botao rota="abrir_drive" corpo={{ caso }} rotulo="Abrir no Drive" />;
+}
+
 export function AbrirPlanilha() {
   return <Botao rota="abrir_planilha" corpo={{}} rotulo="Abrir a planilha" />;
 }

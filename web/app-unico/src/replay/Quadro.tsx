@@ -6,7 +6,7 @@ import Previa from "./Previa";
 import { mensagemReplay } from "./dados";
 
 // O nome desta pessoa no quadro do time (E6). Lê só quando o staff abre. Gravar publica na pasta compartilhada do Drive:
-// por enquanto só a prévia.
+// primeiro a prévia, depois Preparar e Confirmar.
 
 /** A mesma arrumação do app e do Replay: é com este texto que a prévia é conferida. */
 export const arrumar = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 40);

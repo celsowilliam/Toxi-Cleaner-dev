@@ -335,6 +335,13 @@ class RegistroAcoes:
 
         return self._executar(trabalho)
 
+    def tem_pendente(self, tipo: str, com_incertas: bool = True) -> bool:
+        """Há ação "em andamento" (ou, com `com_incertas`, "incerta") deste tipo?"""
+        estados = ("em_andamento", "incerto" if com_incertas else "em_andamento")
+        return self._executar(lambda con: con.execute(
+            "SELECT 1 FROM acoes WHERE tipo=? AND estado IN (?, ?) LIMIT 1",
+            (str(tipo), *estados)).fetchone() is not None)
+
     def definir_dono(self, tipo: str, dono: str) -> None:
         """Virar a chave (só depois do roteiro manual e da ordem do Celso). Nenhuma tela chama isto."""
         if dono not in ("novo", "classico"):

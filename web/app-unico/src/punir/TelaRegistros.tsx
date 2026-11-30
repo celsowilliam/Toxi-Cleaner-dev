@@ -10,7 +10,7 @@ import { useLeituraDaChave } from "../reports/dados";
 import { mensagemRegistros, registros, type Linha, type Registros } from "./registros";
 
 // Punir > Registros (F1, F7), como no Garga: o placar do dia, a sessão e os links, dos arquivos deste PC. Atualizar com
-// a nuvem, Corrigir número e Enviar só mostram o que mudaria (gravar está desligado). A planilha escolhida fica salva.
+// a nuvem, Corrigir número e Enviar mostram o que mudaria e gravam só com Preparar e Confirmar. A planilha fica salva.
 
 export default function TelaRegistros() {
   const cliente = useCliente();
@@ -143,7 +143,7 @@ function Placar({ cliente, r }: { cliente: ClienteApi; r: Registros }) {
                 onClick={() => simular({ acao: "planilha", admin_id: admin, planilha })}>Enviar</button>
       </div>
       {erroPlanilha && <p className="faixa-erro" role="alert">{erroPlanilha}</p>}
-      <p className="texto-2 pequeno">Atualizar, Corrigir e Enviar só mostram o que mudaria: gravar ainda está desligado.</p>
+      <p className="texto-2 pequeno">Atualizar, Corrigir e Enviar mostram primeiro o que mudaria; para gravar, Preparar e Confirmar.</p>
       <VistaEscrita estado={estado} />
     </>
   );

@@ -25,7 +25,12 @@ DONOS = MappingProxyType({
 # Passo 8c: tipos que o app novo PODE assumir. Quem decide em cada PC é o `registro.db` (`RegistroAcoes.definir_dono`):
 # sem "novo" gravado lá, continua do Clássico. `DONOS` segue "classico" para o Clássico consultar o registro, e não
 # recusar em todo PC.
-PODE_SER_DO_APP = frozenset({"toxi.punir"})
+# Ligados no código em 30/11/2026 (ordem do Celso): punição do Garga e do Smurf, escritas do Garga, Marcar no EMAC e
+# Replay. `toxi.resultado` e `toxi.devolver_rp` seguem fora.
+PODE_SER_DO_APP = frozenset({
+    "toxi.punir", "garga.punir", "smurf.punir", "garga.placar", "garga.planilha", "emac.marcar",
+    "replay.planilha", "replay.drive", "replay.apagar",
+})
 
 
 def quem_aplica(tipo: str) -> str:

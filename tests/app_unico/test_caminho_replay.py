@@ -126,10 +126,12 @@ def andamento(saida):
 
 
 @pytest.mark.parametrize("tipo", sorted(TIPOS))
-def test_nao_ligado(tipo):
-    RegistroAcoes().definir_dono(tipo, donos.NOVO)
-    assert tipo not in donos.PODE_SER_DO_APP and donos.DONOS[tipo] == donos.CLASSICO
-    assert not TIPOS & set(caminho_novo.montar_fluxo(Tokens()).caminhos)
+def test_ligado_no_codigo_mas_so_com_a_chave_deste_pc(tipo):
+    assert tipo in donos.PODE_SER_DO_APP and donos.DONOS[tipo] == donos.CLASSICO
+    f = caminho_novo.montar_fluxo(Tokens())
+    assert tipo in f.caminhos and "toxi.resultado" not in f.caminhos
+    corpo = {"tipo": tipo, "caso": "c_x", "decisao": "x", "letras": ["A"]}
+    recusa("acao_real_desligada", lambda: f.preparar(corpo))                       # sem a chave: 501
 
 
 def test_as_rotas_comuns_nao_alcancam_a_acao_real():
@@ -241,7 +243,7 @@ def test_alvo_que_muda_depois_da_reserva_nao_age(mundo, acao):
 
 
 def test_ninguem_importa_o_caminho_e_so_ele_age_no_replay():
-    """B1 do Cyber: enquanto desligado, o app não alcança a ação real nem por atalho."""
+    """B1 do Cyber: o app só alcança a ação real pela montagem do fluxo, nunca por atalho."""
     raiz = Path(cr.__file__).resolve().parents[1]
     importam, agem = set(), set()
     for pasta in ("app_unico", "modulos", "toxigarga_core"):
@@ -258,7 +260,7 @@ def test_ninguem_importa_o_caminho_e_so_ele_age_no_replay():
                     agem.add(nome)
                 if isinstance(no, ast.Constant) and no.value == "app_unico.caminho_replay":
                     importam.add(nome)
-    assert (importam, agem) == (set(), {"app_unico/caminho_replay.py"})
+    assert (importam, agem) == ({"app_unico/caminho_novo.py"}, {"app_unico/caminho_replay.py"})
 
 
 

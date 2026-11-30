@@ -111,9 +111,13 @@ def test_caminho_feliz_executa_uma_vez(mundo):
 
 
 # ------------------------------------------------------------------ 1: nada real alcançável
-def test_so_toxi_punir_pode_ser_do_app_e_o_padrao_segue_do_classico():
+LIGADOS = frozenset({"toxi.punir", "garga.punir", "smurf.punir", "garga.placar", "garga.planilha", "emac.marcar",
+                     "replay.planilha", "replay.drive", "replay.apagar"})
+
+
+def test_so_os_tipos_ligados_podem_ser_do_app_e_o_padrao_segue_do_classico():
     assert set(donos.DONOS.values()) == {donos.CLASSICO}      # o Clássico consulta o registro do PC, não recusa em todo PC
-    assert donos.PODE_SER_DO_APP == frozenset({TIPO})         # outro tipo só entra depois da trava no caminho antigo
+    assert donos.PODE_SER_DO_APP == LIGADOS                   # toxi.resultado e toxi.devolver_rp seguem fora
     assert donos.quem_aplica("inventado") == donos.CLASSICO
     with pytest.raises(TypeError):
         donos.DONOS[TIPO] = donos.NOVO
@@ -144,11 +148,10 @@ def test_servidor_e_secoes_nao_importam_executor_real():
                 proibido = any(p in m for p in sempre)
                 # o Scanner (só leitura, passo 4) é o único que usa o motor do Garga
                 proibido |= m.endswith("garga.core") and "ferramentas_scanner" not in caminho
-                # 8c: o adaptador do Caminho de toxi.punir é o ÚNICO que importa o executor, desligado (ninguém chama
-                # montar_fluxo). Ligar só depois da revisão do Cyber, que tira esta exceção junto com a ligação.
+                # os adaptadores de Caminho são os que importam o executor; só `montar_fluxo` os registra
                 if caminho.endswith(os.path.join("app_unico", "caminho_novo.py")):
                     proibido = False
-                # D1/D2: o adaptador de garga/smurf, que NINGUÉM importa até o Cyber aprovar (teste mais abaixo)
+                # quem importa cada um é conferido no teste "só o main" mais abaixo
                 if caminho.endswith((os.path.join("app_unico", "caminho_garga.py"),
                                      os.path.join("app_unico", "caminho_escritas.py"),
                                      os.path.join("app_unico", "caminho_resultado.py"))):
@@ -1020,13 +1023,11 @@ def test_so_o_main_importa_o_caminho_real():
     assert not [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
                 if n.endswith(".py") and any(m.split(".")[-1] == "caminho_resultado"
                                              for m in _importados(os.path.join(base, n)))]
-    assert not [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
-                if n.endswith(".py") and any(m.split(".")[-1] == "caminho_escritas"
+    for adaptador in ("caminho_garga", "caminho_escritas", "caminho_replay"):          # só a montagem os alcança
+        quem = [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
+                if n.endswith(".py") and any(m.split(".")[-1] == adaptador
                                              for m in _importados(os.path.join(base, n)))]
-    quem_liga = [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
-                 if n.endswith(".py") and any(m.split(".")[-1] == "caminho_garga"
-                                              for m in _importados(os.path.join(base, n)))]
-    assert quem_liga == []                       # garga.punir e smurf.punir seguem sem caminho no app
+        assert quem == ["caminho_novo.py"], adaptador
     codigo = "import sys, app_unico.__main__ as m; m.montar(8779); assert 'app_unico.caminho_novo' not in sys.modules"
     assert subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, timeout=120).returncode == 0
 

@@ -321,6 +321,9 @@ CAMINHO = af.Caminho(
 
 
 def montar_fluxo(tokens, registro: Callable[[], RegistroAcoes] = RegistroAcoes):
-    """O Fluxo com o caminho real, só de `toxi.punir`. Resolver ação "incerta" segue desligado.
+    """O Fluxo com os caminhos reais ligados (`donos.PODE_SER_DO_APP`). Cada um ainda depende do dono "novo" deste PC.
+    `toxi.resultado` fica de fora. Resolver ação "incerta" segue desligado.
     Usa o mesmo relógio de `ficha_lida_em` (`_agora`): sem isso a validade da ficha não bateria."""
-    return af.Fluxo(tokens, {TIPO: CAMINHO}, registro, agora=_agora)
+    from app_unico import caminho_escritas, caminho_garga, caminho_replay      # aqui dentro: eles importam este módulo
+    caminhos = {TIPO: CAMINHO, **caminho_garga.CAMINHOS, **caminho_escritas.CAMINHOS, **caminho_replay.CAMINHOS}
+    return af.Fluxo(tokens, caminhos, registro, agora=_agora)

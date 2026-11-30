@@ -15,8 +15,8 @@ import {
 } from "./dados";
 
 // Replay GC > Semana: extrair uma semana nova e baixar as demos (pelo Replay GC deste PC, com a fila dele) e, embaixo, a
-// semana da planilha, com veredito (vai para o quadro do time) e fechamento (só neste PC). Gravar na planilha segue
-// desligado. Nick e ID só no detalhe do jogador aberto. Tudo o que vem do report é texto: sem HTML e sem link.
+// semana da planilha, com veredito (vai para o quadro do time) e fechamento (só neste PC). Gravar na planilha e limpar
+// demos passam por prévia, Preparar e Confirmar. Nick e ID só no detalhe do jogador aberto. Tudo o que vem do report é texto: sem HTML e sem link.
 
 type Api = ReturnType<typeof reportsSemana>;
 
@@ -27,7 +27,7 @@ export default function TelaSemana() {
   const fila = useFila(motor);
   return (
     <div className="tela-hist tela-semana">
-      <p className="texto-2 pequeno">Gravar na planilha e limpar demos só mostram a prévia (ainda desligados); extrair o resto continua no
+      <p className="texto-2 pequeno">Gravar na planilha e limpar demos pedem prévia, Preparar e Confirmar; extrair o resto continua no
         Replay clássico (<span className="mono">{ENDERECO_CLASSICO}</span>).</p>
       <Quadro />
       {motor && <ExtrairSemana api={motor} depois={fila.reler} />}

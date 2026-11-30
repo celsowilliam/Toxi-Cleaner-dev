@@ -2,8 +2,8 @@ import type { ClienteApi } from "../api";
 import { RespostaEstranha } from "../reports/dados";
 import type { Rascunho } from "./dados";
 
-// Confirmar uma punição sem report (garga.punir e smurf.punir, app_unico/caminho_garga.py), hoje DESLIGADA no servidor
-// (501). O pedido leva só o rascunho e as letras; o que o preparar devolve tem de ser a MESMA punição que a tela simulou.
+// Confirmar uma punição sem report (garga.punir e smurf.punir, app_unico/caminho_garga.py); sem a chave deste PC o
+// servidor responde 501. O pedido leva só o rascunho e as letras; o que o preparar devolve tem de ser a MESMA punição que a tela simulou.
 
 export type CorpoPunir = { tipo: string; caso: string; decisao: "aplicar"; letras: string[] };
 export type LinhaViva = { letra: string; papel: string; entrada: string; acao: string; id: string; nick: string; banido: boolean };

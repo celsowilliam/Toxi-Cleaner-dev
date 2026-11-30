@@ -182,17 +182,20 @@ const NADA_FEITO: Record<string, string> = {
 };
 
 /** Erro do passo 1: nada é gravado ao preparar. */
-export function erroAoPreparar(e: unknown): Desfecho {
+export function erroAoPreparar(e: unknown, extras: Record<string, string> = {}): Desfecho {
   const d = (texto: string): Desfecho => ({ texto, erro: true, trava: false });
   if (e instanceof AcaoIndisponivel) return { ...d(DESLIGADA), desligada: true };
   if (e instanceof SemSessao) return d("A sessão terminou. Abra o app de novo pelo atalho.");
   if (e instanceof RespostaEstranha) return d("Erro de leitura: a resposta não é a que a tela pediu. Nada a confirmar.");
-  if (e instanceof ErroApi) return d(NADA_FEITO[e.codigo] ?? "Não consegui preparar. Nada a confirmar.");
+  if (e instanceof ErroApi) return d(extras[e.codigo] ?? NADA_FEITO[e.codigo] ?? "Não consegui preparar. Nada a confirmar.");
   return d("Não consegui falar com o app. Nada a confirmar.");
 }
 
 /** Passo 2, uma vez só. Nunca levanta: o que não é certeza de "nada foi feito" vira incerto. */
-export async function confirmar(cliente: ClienteApi, p: { corpo: object; token: string }): Promise<Desfecho> {
+/** `extras`: recusas próprias daquela ação, dadas antes de qualquer gravação (depois dela o app responde 502). */
+export async function confirmar(cliente: ClienteApi, p: { corpo: object; token: string },
+                                extras: Record<string, string> = {}): Promise<Desfecho> {
+  const nada = { ...NADA_FEITO, ...extras };
   const incerto: Desfecho = { texto: INCERTO, erro: true, trava: true };
   try {
     const r = await cliente.agir<unknown>("/api/acao/confirmar", { ...p.corpo, confirmacao: CONFIRMACAO }, p.token);
@@ -208,8 +211,8 @@ export async function confirmar(cliente: ClienteApi, p: { corpo: object; token: 
     if (e instanceof AcaoIndisponivel) return { texto: DESLIGADA, erro: true, trava: false, desligada: true };
     // 500, 502 e qualquer código desconhecido: incerto
     if (e instanceof ErroApi && (e.status < 500 || e.status === 503)
-        && Object.prototype.hasOwnProperty.call(NADA_FEITO, e.codigo)) {
-      return { texto: NADA_FEITO[e.codigo], erro: true, trava: false };
+        && Object.prototype.hasOwnProperty.call(nada, e.codigo)) {
+      return { texto: nada[e.codigo], erro: true, trava: false };
     }
     return incerto;
   }

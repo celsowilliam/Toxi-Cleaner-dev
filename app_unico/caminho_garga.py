@@ -1,7 +1,7 @@
 """Caminho real de `garga.punir` e `smurf.punir` (D1/D2): punição sem report, a partir do rascunho da seção Punir.
 
-NÃO LIGADO: `montar_fluxo` não registra estes caminhos e os dois tipos estão fora de `donos.PODE_SER_DO_APP`, então o app
-responde 501. Ligar é uma mudança separada (essas duas linhas), só depois da revisão do Cyber e da ordem do Celso.
+Ligado no código em 30/11/2026 (ordem do Celso): `caminho_novo.montar_fluxo` registra. Cada PC ainda precisa do dono
+"novo" no registro (`--chave TIPO app`); sem ele o app responde 501.
 
 - `montar`: o rascunho guardado + leitura AO VIVO de cada conta (a mesma ficha do Painel: EMAC e Admin GC). A tela manda
   só o identificador do rascunho e as letras. Conta que não deu para ler, repetida, ou smurf já banida: recusa.
