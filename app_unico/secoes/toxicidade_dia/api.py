@@ -35,7 +35,8 @@ _LIMPEZAS = [                       # o que nunca sai no texto de resultado e mo
     (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"), "[ip]"),
 ]
 
-_fontes = {"itens": None}           # () -> lista no formato de arquivo_reports.combinar; None = leitura real
+_fontes = {"itens": None,           # () -> lista no formato de arquivo_reports.combinar; None = leitura real
+           "ultimo": None}          # () -> dict da nuvem (último dia limpo) ou None sem conexão com a equipe
 
 
 def definir_fontes(**fontes):
@@ -207,5 +208,57 @@ def fila(params: dict) -> dict:
     return {"casos": casos}
 
 
-ROTAS_LER = {"dias": dias, "dia": dia, "fila": fila}
+def _ultimo_real():
+    from toxigarga_core.history import conexao        # import só aqui: a seção não carrega a nuvem para ler reports
+    cliente = conexao.cliente_equipe()                 # None se o PC não está conectado à equipe
+    return None if cliente is None else cliente.ultimo_dia_limpo()
+
+
+def _eh_limite(erro: Exception) -> bool:
+    from toxigarga_core.history.equipe import LimiteExcedido
+    return isinstance(erro, LimiteExcedido)
+
+
+def _data_br(iso):
+    try:
+        return datetime.strptime(str(iso)[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+    except ValueError:
+        return None
+
+
+def _quando_br(texto):
+    try:
+        return datetime.fromisoformat(str(texto)).astimezone().strftime("%d/%m/%Y %H:%M")
+    except ValueError:
+        return None
+
+
+def ultimo(params: dict) -> dict:
+    """Último dia limpo da equipe, lido da nuvem (B1). Sem conexão: 409. Falha de leitura: 503. Nunca 'não limpo' no
+    lugar de uma falha: "limpo: false" só quando a nuvem respondeu que não há limpeza completa."""
+    _so_campos(params, set())
+    fonte = _fontes["ultimo"] or _ultimo_real
+    try:
+        r = fonte()
+    except ErroDeRota:
+        raise
+    except Exception as e:                              # E2: só o tipo
+        if _eh_limite(e):
+            raise ErroDeRota(503, "limite_de_leituras") from None
+        log.warning("último dia limpo indisponível (%s)", type(e).__name__)
+        raise ErroDeRota(503, "nao_consegui_ler") from None
+    if r is None:
+        raise ErroDeRota(409, "equipe_nao_conectada")
+    if not isinstance(r, dict) or not isinstance(r.get("limpo"), bool):
+        raise ErroDeRota(503, "nao_consegui_ler")
+    if not r["limpo"]:
+        return {"limpo": False, "dia": None, "por": "", "quando": None}
+    dia_br = _data_br(r.get("dia"))
+    if dia_br is None:
+        raise ErroDeRota(503, "nao_consegui_ler")
+    por = " ".join(str(r.get("por") or "").split())[:80]
+    return {"limpo": True, "dia": dia_br, "por": por, "quando": _quando_br(r.get("quando"))}
+
+
+ROTAS_LER = {"dias": dias, "dia": dia, "fila": fila, "ultimo": ultimo}
 ROTAS_AGIR = {}      # passo B: nenhuma ação real aqui

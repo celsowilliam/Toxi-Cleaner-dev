@@ -140,6 +140,10 @@ class ClienteEquipe:
     def dia_limpo(self, dia) -> Dict[str, Any]:
         return self._rpc("dia_limpo", admin=False, p_dia=_iso(dia))
 
+    def ultimo_dia_limpo(self) -> Dict[str, Any]:
+        """Último dia com limpeza completa na equipe: {limpo, dia?, por?, quando?} (migration 0007)."""
+        return self._rpc("ultimo_dia_limpo", admin=False)
+
     # -- placar ------------------------------------------------------------------------------
     def placar_registrar(self, dia, smurfs: int, principais: int) -> Dict[str, int]:
         """Totais ABSOLUTOS do dia deste admin (o servidor nunca diminui). Devolve o total do admin no dia."""
