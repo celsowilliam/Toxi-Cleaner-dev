@@ -1,5 +1,5 @@
 import time
-from toxigarga_core.acoes import classico
+from toxigarga_core.acoes import classico, resolvido
 from toxigarga_core.seguranca import checar_elemento
 from modulos.toxi.bot.scraper import ReportTrocado, exigir_report, numero_do_report_aberto
 from selenium.webdriver.common.by import By
@@ -94,13 +94,30 @@ def _preencher_de_novo(driver, config, comentario):
     time.sleep(0.5)
 
 
+class SemNumeroDoReport(RuntimeError):
+    """Ação de report sem o número do report: nada é lido, preenchido nem clicado."""
+
+
+def _conferir_pendente(driver, report_id):
+    """Trava entre PCs: só segue se o report estiver PENDENTE no site (duas leituras seguidas). Roda antes de cada clique
+    que grava. Resolvido ou dúvida levanta resolvido.NaoPendente, sem clicar em nada."""
+    resolvido.exigir_pendente(lambda: driver.find_element(By.TAG_NAME, "body").text, report_id,
+                              esperar=lambda s: time.sleep(s))
+
+
+def _recarregar_report(driver, config, report_id):
+    """Recarrega o report pelo número antes de preencher: a leitura da trava vem da página de agora."""
+    driver.get(config["url_analisar_template"].format(id=str(report_id)))
+
+
 def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None):
-    """Trava do Clássico (G3): com `report_id`, o resultado do report (conta '0') entra no registro antes do 1º clique que
-    grava. Recusado sobe sem clicar em nada. Erro depois do 1º clique deixa a ação "incerta"; antes, "não aplicada"."""
+    """Trava do Clássico (G3): o resultado do report (conta '0') entra no registro antes do 1º clique que grava. Sem
+    `report_id` para antes de tudo (SemNumeroDoReport). Report resolvido ou em dúvida no site para sem gravar
+    (resolvido.NaoPendente). Recusado sobe sem clicar em nada. Erro depois do 1º clique deixa a ação "incerta"; antes,
+    "não aplicada"."""
     if not report_id:
-        return _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual,
-                                     eh_duplicado, eh_hack, motivo, report_id)
-    trava = classico.Trava(report_id, [classico.CONTA_REPORT], tipo=classico.TIPO_RESULTADO).reservar()
+        raise SemNumeroDoReport("Sem o número do report: nada foi gravado.")
+    trava =classico.Trava(report_id, [classico.CONTA_REPORT], tipo=classico.TIPO_RESULTADO).reservar()
     clicou = []
     try:
         resultado = _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual,
@@ -115,8 +132,10 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
 
 def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None, _ao_clicar=lambda: None):
     """Com `report_id`, confere a página antes de preencher, de notificar e de cada Salvar (ReportTrocado se for outra)."""
+    _recarregar_report(driver, config, report_id)
     _conferir_alvo(driver, report_id)
-    
+    _conferir_pendente(driver, report_id)           # antes de preencher: resolvido ou dúvida = para sem gravar
+
     # 1. PREENCHIMENTO DO FORMULÁRIO 
     try:
         select_el = WebDriverWait(driver, 10).until(
@@ -151,13 +170,15 @@ def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callba
     # 3. CLIQUES AUTOMÁTICOS
     if modo_automatico:
         _conferir_alvo(driver, report_id)
-        
+        notificou = False
+
         # --- BLOCO SILENCIOSO (PULA NOTIFICAÇÃO AMARELA) ---
         if eh_duplicado or eh_hack:
             print("🤖 [Invalidação Silenciosa] Pulando notificação amarela...")
-            
+
         # --- BLOCO NORMAL (CLICA NOTIFICAR JOGADOR) ---
         else:
+            _conferir_pendente(driver, report_id)   # antes do 1º clique que grava (Notificar)
             sucesso_notificar = False
             for tentativa in range(3):
                 try:
@@ -176,10 +197,13 @@ def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callba
                 except Exception:
                     time.sleep(2)
                     
+            notificou = sucesso_notificar
             if not sucesso_notificar:
                 print("❌ Erro ao clicar no botão amarelo.")
 
         # --- FINALIZAÇÃO: SALVAR (AZUL) ---
+        if not notificou:
+            _conferir_pendente(driver, report_id)   # antes do 1º Salvar, quando nada foi clicado antes
         try:
             botao_salvar = WebDriverWait(driver, 3).until(
                 EC.presence_of_element_located((By.XPATH, "//button[contains(normalize-space(), 'Salvar')]"))
@@ -197,6 +221,7 @@ def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callba
         # Só vale como feito se a GC realmente guardou o comentário (antes o robô seguia para o próximo report sem conferir
         # e um Salvar que não pegou passava batido). Uma nova tentativa; se ainda assim não gravar, acusa erro.
         if _esperar_gravacao(driver, comentario, report_id=report_id, config=config) is False:
+            _conferir_pendente(driver, report_id)   # antes de repetir o Salvar: se já resolvido, não grava de novo
             try:
                 _conferir_alvo(driver, report_id)
                 _preencher_de_novo(driver, config, comentario)
@@ -215,6 +240,7 @@ def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callba
             
     else:
         # Se a staff cancelar no modal, a invalidação para aqui (o robô registra como cancelado).
+        _conferir_pendente(driver, report_id)   # antes do modal: a staff grava depois, por isso confere agora
         _ao_clicar()   # no manual a staff é quem grava: a partir daqui, se der erro, a ação fica incerta
         if callback_aguardar_manual and not callback_aguardar_manual():
             raise RuntimeError("Validação manual cancelada pela staff")

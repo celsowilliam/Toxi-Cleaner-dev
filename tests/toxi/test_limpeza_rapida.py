@@ -148,8 +148,13 @@ def test_clique_de_invalidacao_so_acontece_depois_da_checagem_de_seguranca(monke
     monkeypatch.setattr(actions, "checar_elemento", checar)
     monkeypatch.setattr(time, "sleep", lambda s: None)
     config = {"resultado_invalido_texto_opcao": "Inválido", "comentario_staff_template": "Staff {inicial}"}
+    # este teste é da ordem dos cliques e da checagem de segurança: página e trava de pendente têm os próprios testes
+    monkeypatch.setattr(actions, "_recarregar_report", lambda driver, config, report_id: None)
+    monkeypatch.setattr(actions, "_conferir_alvo", lambda driver, report_id: None)
+    monkeypatch.setattr(actions, "_conferir_pendente", lambda driver, report_id: None)
+    monkeypatch.setattr(actions, "_esperar_gravacao", lambda *a, **k: True)
 
-    actions.marcar_como_invalido(driver, config, "C", True)
+    actions.marcar_como_invalido(driver, config, "C", True, report_id="186196")
 
     clicados = [args for script, args in driver.scripts if "click" in script]
     assert all(el.nome != "notificar" for el in clicados)

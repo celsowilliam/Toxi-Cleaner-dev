@@ -94,6 +94,9 @@ class _CorpoSemClique:
         self.corpo = corpo
         self.scripts = []
 
+    def get(self, url):
+        pass
+
     def find_element(self, by, valor):
         return SimpleNamespace(text=self.corpo)
 
@@ -109,7 +112,8 @@ def test_inventario_item_7_marcar_nao_grava_se_a_pagina_nao_prova_o_report(corpo
     ReportTrocado e não clica em nada. Sem a proteção, o robô preencheria e salvaria no report da página aberta."""
     from modulos.toxi.bot import actions, scraper
     d = _CorpoSemClique(corpo)
-    config = {"resultado_invalido_texto_opcao": "Inválido", "comentario_staff_template": "Staff {inicial}"}
+    config = {"url_analisar_template": "https://gc/analisar/{id}", "resultado_invalido_texto_opcao": "Inválido",
+              "comentario_staff_template": "Staff {inicial}"}
     with pytest.raises(scraper.ReportTrocado):
         actions.marcar_como_invalido(d, config, "C", True, eh_hack=True, motivo="Link inválido", report_id="186196")
     assert d.scripts == []

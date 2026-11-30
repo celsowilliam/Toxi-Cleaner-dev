@@ -83,7 +83,9 @@ def test_manual_cancelado_depois_da_conferencia_fica_incerta():
     assert estado() == "incerto"
 
 
-def test_sem_report_id_nao_toca_no_registro():
+def test_sem_report_id_para_antes_de_tudo_e_nao_toca_no_registro():
+    """Ação de report sem o número: nada é recarregado, lido, preenchido nem clicado, e o registro fica intocado."""
     d = _Driver(grava_no_clique=1)
-    actions.marcar_como_invalido(d, CONFIG, "C", True, eh_hack=True, motivo="Link inválido")
-    assert d.cliques_salvar == 1 and estado() is None
+    with pytest.raises(actions.SemNumeroDoReport):
+        actions.marcar_como_invalido(d, CONFIG, "C", True, eh_hack=True, motivo="Link inválido")
+    assert d.cliques_salvar == 0 and d.gets == 0 and estado() is None

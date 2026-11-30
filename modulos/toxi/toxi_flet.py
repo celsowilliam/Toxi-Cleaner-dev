@@ -43,7 +43,7 @@ from modulos.toxi.caminhos import raiz_dados, recurso
 from modulos.toxi.bot.duplicados import ordenar_crescente
 from modulos.toxi.bot.runlog import FilaComRegistro, LogExecucao
 from modulos.toxi.resumo import texto_parada
-from toxigarga_core.acoes import classico
+from toxigarga_core.acoes import classico, resolvido
 
 VERSAO_ATUAL = "2.0"
 
@@ -483,6 +483,9 @@ class BotWorker(threading.Thread):
                     except classico.Recusado as e:   # trava G3: o próprio registro barrou; nada foi clicado
                         self.log(f"⚠️ Report #{numero} não foi marcado: {e}")
                         self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria="Cancelado")
+                    except (resolvido.NaoPendente, actions.SemNumeroDoReport) as e:   # trava entre PCs: não gravou, segue o próximo
+                        self.log(f"⚠️ Report #{numero} não gravado: {e}")
+                        self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, str(e), id_partida, nick_reportado, id_original, categoria="Cancelado")
                     except Exception as e:
                         self.log("⚠️ Ação cancelada pelo usuário ou falhou.")
                         self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria="Cancelado")

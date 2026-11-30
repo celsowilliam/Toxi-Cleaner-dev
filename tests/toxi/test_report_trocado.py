@@ -3,6 +3,7 @@ O robô lia a página errada, chamava de "duplicado" e gravava nela. Aqui o rob�
 import pytest
 
 from modulos.toxi.bot import actions, duplicados, scraper
+from toxigarga_core.acoes import resolvido
 
 CONFIG = {
     "url_analisar_template": "https://gc/analisar/{id}",
@@ -49,7 +50,8 @@ class _Navegador:
                 return _El(texto="REPORTS PENDENTES")
             texto = f"Toxicidade\nANALISANDO REPORT ID: {self.atual}\nResultado da analise:\n"
             if self.atual in self.gravados:
-                texto = f"ANALISANDO REPORT ID: {self.atual}\nResultado do Report:\n{COMENTARIO}\nResultado da analise:\n"
+                texto = (f"ANALISANDO REPORT ID: {self.atual}\nResultado do Report:\nResultado: Inválido\n"
+                         f"Comentário:\n{COMENTARIO}\nResultado da analise:\n")
             return _El(texto=texto)
         return _El("campo")
 
@@ -97,11 +99,11 @@ def test_numero_do_cabecalho(texto, esperado):
     assert scraper.numero_na_pagina(texto) == esperado
 
 
-def test_nao_grava_quando_a_pagina_aberta_e_de_outro_report():
+def test_pagina_aberta_de_outro_report_nao_recebe_o_resultado():
+    """O robô recarrega o report pedido antes de preencher: o resultado vai só para o 186196, nunca para o 186184."""
     d = _Navegador("186184")
-    with pytest.raises(scraper.ReportTrocado, match="#186196"):
-        _marcar(d, "186196")
-    assert d.salvos == []
+    _marcar(d, "186196")
+    assert d.salvos == ["186196"] and d.gets >= 1
 
 
 def test_nao_clica_salvar_se_a_pagina_mudar_depois_de_preencher():
@@ -117,7 +119,7 @@ def test_nao_clica_salvar_se_a_pagina_mudar_depois_de_preencher():
         return original(by, valor)
 
     d.find_element = muda_na_terceira_leitura
-    with pytest.raises(scraper.ReportTrocado):
+    with pytest.raises((scraper.ReportTrocado, resolvido.NaoPendente)):   # a conferência pega a página trocada
         _marcar(d, "186196")
     assert d.salvos == []
 
@@ -142,7 +144,7 @@ def test_gc_voltou_para_a_lista_depois_de_salvar_confere_reabrindo_o_report():
     d.get("https://gc/analisar/186196")
     d.voltas_ao_salvar = 1
     _marcar(d, "186196")
-    assert d.salvos == ["186196"] and d.gets == 2, "a confirmação vem da página do report, não da lista"
+    assert d.salvos == ["186196"] and d.gets >= 2, "a confirmação vem da página do report, não da lista"
 
 
 def test_sem_provar_a_gravacao_nao_da_o_report_por_feito():

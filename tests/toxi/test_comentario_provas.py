@@ -56,7 +56,12 @@ def test_duplicado_grava_como_invalido_sem_notificar(monkeypatch):
     monkeypatch.setattr(actions, "WebDriverWait", Espera)
     monkeypatch.setattr(actions, "checar_elemento", lambda el: None)
     monkeypatch.setattr(actions.time, "sleep", lambda s: None)
-    actions.marcar_como_invalido(Driver(), CONFIG, "Celso", True, eh_duplicado=True, motivo="Duplicado - x")
+    # este teste é do texto do comentário e do Select: a página, a trava de pendente e a confirmação têm os próprios testes
+    monkeypatch.setattr(actions, "_recarregar_report", lambda driver, config, report_id: None)
+    monkeypatch.setattr(actions, "_conferir_alvo", lambda driver, report_id: None)
+    monkeypatch.setattr(actions, "_conferir_pendente", lambda driver, report_id: None)
+    monkeypatch.setattr(actions, "_esperar_gravacao", lambda *a, **k: True)
+    actions.marcar_como_invalido(Driver(), CONFIG, "Celso", True, eh_duplicado=True, motivo="Duplicado - x", report_id="186196")
     assert escolhidos == ["Inválido"]
     assert cliques == ["salvar"]
 
