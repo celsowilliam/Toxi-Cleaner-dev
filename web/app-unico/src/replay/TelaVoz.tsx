@@ -5,6 +5,7 @@ import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import { AbrirPerfil } from "./Abrir";
 import ArquivosPc from "./ArquivosPc";
+import Previa from "./Previa";
 import { mensagemReplay, replay, useFila, usePedido } from "./dados";
 import Fila, { Aviso } from "./Fila";
 import { vozChat, type ApiVozChat, type Frase } from "./vozchat";
@@ -149,6 +150,7 @@ function Item({ api, item, aoEscolher, depois }: { api: ApiVozChat; item: string
       )}
       <Aviso aviso={aviso} />
       {d.frases && <Frases api={api} frases={d.frases} tipo="avulsa" alvo={item} corpo={{ item }} />}
+      <div className="caso-decidir"><Previa pedido={{ acao: "apagar_voz", item }} rotulo={d.demo ? "Excluir esta demo" : "Excluir este áudio"} /></div>
     </div>
   );
 }
@@ -201,6 +203,9 @@ function Frases({ api, frases, tipo, alvo, corpo }: {
           {prova.faltando > 0 && <p className="semana-aviso">{prova.faltando} {prova.faltando === 1 ? "frase ficou" : "frases ficaram"} sem áudio na prova.</p>}
           <textarea className="campo prova-texto" readOnly rows={3} value={prova.texto} aria-label="Texto da prova" onFocus={(e) => e.target.select()} />
           {!prova.erro && prova.titulo && <AbrirProva api={api} tipo={tipo} alvo={alvo} titulo={prova.titulo} />}
+          {!prova.erro && tipo === "partida" && typeof corpo.ref === "string" && (
+            <Previa pedido={{ acao: "drive_prova", partida: alvo, ref: corpo.ref }} rotulo="Enviar ao Drive" />
+          )}
         </div>
       )}
     </>

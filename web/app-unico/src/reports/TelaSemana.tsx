@@ -5,6 +5,7 @@ import { ExtrairSemana, Preparar } from "../replay/AcoesSemana";
 import Fila from "../replay/Fila";
 import { Fechamento, FormVeredito } from "../replay/Julgar";
 import { AbrirPerfil, AbrirPlanilha } from "../replay/Abrir";
+import Previa, { LimparDemos } from "../replay/Previa";
 import { replay, useFila, type ApiReplay } from "../replay/dados";
 import {
   ENDERECO_CLASSICO, mapaTela, reportsSemana, roundTela, situacaoDemo, tempo, textoReport, tomDaDecisao, useLeituraDaChave,
@@ -24,7 +25,7 @@ export default function TelaSemana() {
   const fila = useFila(motor);
   return (
     <div className="tela-hist tela-semana">
-      <p className="texto-2 pequeno">Gravar na planilha ainda está desligado aqui; extrair o resto continua no
+      <p className="texto-2 pequeno">Gravar na planilha e limpar demos só mostram a prévia (ainda desligados); extrair o resto continua no
         Replay clássico (<span className="mono">{ENDERECO_CLASSICO}</span>).</p>
       {motor && <ExtrairSemana api={motor} depois={fila.reler} />}
       {motor && <Fila api={motor} fila={fila} />}
@@ -80,9 +81,10 @@ function Semanas({ api, motor, depois }: { api: Api; motor: ApiReplay; depois: (
       </div>
       <div className="caso-decidir">
         <Preparar key={semana.nome} api={motor} semana={semana.nome} rotulo="Baixar as demos da semana" depois={depois} />
-        <button type="button" className="botao" disabled>Gravar na planilha</button>
+        <Previa key={`planilha|${chave}`} pedido={{ acao: "planilha", semana: semana.nome }} rotulo="Gravar na planilha" />
         <AbrirPlanilha />
       </div>
+      <LimparDemos key={`limpar|${chave}`} semana={semana.nome} />
       {linhas.carregando ? <Lendo /> : linhas.erro ? <Erro texto={linhas.erro} /> : (
         <>
           {vereditos.erro && <Erro texto={vereditos.erro} />}
@@ -131,6 +133,7 @@ function Detalhe({ api, jogador: j, vereditos, preparar, motor, semana, gravar }
         <p className="texto-3 pequeno">ID GC <span className="mono">{j.id_gc}</span> · {j.total} {j.total === 1 ? "report" : "reports"} de {j.reporters} {j.reporters === 1 ? "pessoa" : "pessoas"}
           {" · "}{j.toxi} de toxicidade · {j.anti} de antijogo</p>
         <div className="caso-decidir"><AbrirPerfil jogador={j.id_gc} /></div>
+        <LimparDemos semana={semana} jogador={j.id_gc} />
       </div>
       {j.partidas.length > 0 && preparar}
       {j.finalizado && (

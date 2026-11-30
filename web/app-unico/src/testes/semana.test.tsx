@@ -72,24 +72,23 @@ describe("Replay GC > Semana: o que aparece", () => {
     render(<ClienteContexto.Provider value={cliente}><Pagina secao={s} sub={acharSub(s, "semana")} aoEscolher={() => {}} /></ClienteContexto.Provider>);
     expect(await screen.findByText("Falta gravar na planilha")).toBeTruthy();
     expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("Semana 98");
-    expect(screen.getByText(/Gravar na planilha ainda está desligado aqui; extrair o resto continua/)).toBeTruthy();
+    expect(screen.getByText(/Gravar na planilha e limpar demos só mostram a prévia/)).toBeTruthy();
     expect(screen.getByText(/3 de cheat e smurf fora/)).toBeTruthy();
     // "Falta gravar" só depende de `semanas`; linhas e vereditos são pedidos num efeito depois desse desenho
     await screen.findByRole("option", { name: /Nº 1/ });
     expect(chamadas.map((c) => c[0]).sort()).toEqual(["linhas", "semanas", "vereditos"]);
   });
 
-  it("gravar na planilha fica desligado, não há link nem ação, e abrir a tela não escreve nada", async () => {
+  it("não há link nem ação, e abrir a tela não escreve nada", async () => {
     const { cliente } = falso(rotas({}, [partida({ limpa: true })]));
     const { container } = abrirTela(cliente);
     await abrirJogador();
     await screen.findByRole("button", { name: "Copiar report" });
     const nomes = screen.getAllByRole("button").map((b) => b.textContent);
     expect(nomes.sort()).toEqual(["Abrir a planilha", "Abrir perfil na GC", "Atualizar", "Atualizar a fila", "Baixar as demos da semana", "Baixar as demos deste jogador",
-      "Copiar report", "Extrair", "Finalizar jogador", "Gravar na planilha", "Mudar veredito", "Ver resumo"]);
-    expect((screen.getByRole("button", { name: "Gravar na planilha" }) as HTMLButtonElement).disabled).toBe(true);
+      "Copiar report", "Extrair", "Finalizar jogador", "Gravar na planilha", "Limpar as demos da semana", "Limpar as demos deste jogador", "Mudar veredito", "Ver resumo"].sort());
     expect(container.querySelector("a, iframe")).toBeNull();
-    expect(screen.getByRole("article", { name: "Jogador aberto" }).querySelector("form, input, textarea")).toBeNull();
+    expect(screen.getByRole("article", { name: "Jogador aberto" }).querySelector("form, textarea, input:not([type=checkbox])")).toBeNull();
     expect((cliente.ler as ReturnType<typeof vi.fn>).mock.calls.map(([r]) => r).filter((r) => /replay\/(?!estado)/.test(r))).toEqual([]);
     expect(cliente.agir).not.toHaveBeenCalled();
   });

@@ -369,7 +369,6 @@ describe("Smurf > Vozes do Smurf (C3)", () => {
     const id = { comparacao: "smurf_aaaaaaaa" };
     expect(f.escritas()).toEqual([["replay/smurf_refazer", { ...id, letra: "B", partida: "28000002" }],
       ["replay/smurf_mais", { ...id, letra: "B" }], ["replay/smurf_reler", { ...id, letra: "B" }], ["replay/smurf_mais", id]]);
-    expect(container.textContent).not.toMatch(/Apagar|Excluir/);
   });
 
   it("diz o que é igual entre as contas e monta a comparação de jogo", async () => {

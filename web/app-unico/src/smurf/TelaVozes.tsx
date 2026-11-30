@@ -3,6 +3,7 @@ import { FolderOpen, Mic, Play, Plus, RefreshCw, Square, X } from "lucide-react"
 import { useCliente } from "../contexto";
 import type { ClienteApi } from "../api";
 import { Aviso } from "../replay/Fila";
+import Previa from "../replay/Previa";
 import { INTERVALO_FILA_MS, mensagemReplay, replay, usePedido, type ApiReplay } from "../replay/dados";
 import { emComum, resumoJogo, vozesSmurf, type Comparacao as Cmp, type PartidaVoz, type PerfilVoz } from "../replay/vozes";
 import { LETRAS } from "./dados";
@@ -137,6 +138,10 @@ function Comparacao({ api, vozes, c, depois }: { api: ApiReplay; vozes: Vozes_; 
         <button type="button" className="botao" disabled={ocupado} onClick={() => mandar("smurf_pasta", {})}><FolderOpen size={14} aria-hidden="true" />Abrir a pasta</button>
       </div>
       <Aviso aviso={aviso} />
+      <div className="caso-decidir">
+        <Previa pedido={{ acao: "drive_smurf", comparacao: c.id }} rotulo="Enviar ao Drive" />
+        <Previa pedido={{ acao: "apagar_smurf", comparacao: c.id }} rotulo="Excluir a comparação" />
+      </div>
       {comum && (
         <ul className="voz-comum" aria-label="Em comum">
           {comum.length ? comum.map((t) => <li key={t} className="selo">{t}</li>) : <li className="texto-2">Mira, kit e faca diferentes entre as contas.</li>}
