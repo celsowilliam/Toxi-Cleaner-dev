@@ -4,11 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { AcaoIndisponivel, ErroApi, SemSessao, criarCliente, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
-import Pagina from "../Pagina";
 import { ALERTAS, MOTIVOS, montarCorpo, type Corpo } from "../reports/acaoReal";
 import { DECISOES, type Caso } from "../reports/casoAberto";
 import TelaCasoAberto from "../reports/TelaCasoAberto";
-import { acharSecao, acharSub } from "../secoes";
 
 // Servidor falso no formato de app_unico/CONTRATO_8C.md. Só dados inventados.
 type P = Record<string, unknown>;
@@ -621,15 +619,6 @@ describe("Ação real: o que nunca dispara e o que não vaza", () => {
     expect(f.agir).not.toHaveBeenCalled();
     expect(secao().querySelector("form")).toBeNull();
     for (const b of secao().querySelectorAll("button")) expect(b.getAttribute("type")).toBe("button");
-  });
-
-  it("a tela do caso não se diz só leitura; as outras continuam dizendo", () => {
-    const pagina = (s: string, sub: string) => render(<Pagina secao={acharSecao(s)} sub={acharSub(acharSecao(s), sub)} aoEscolher={() => {}} />);
-    pagina("toxi", "revisao");
-    expect(screen.queryByText("Só leitura")).toBeNull();
-    cleanup();
-    pagina("replay", "semana");
-    expect(screen.getByText("Só leitura")).toBeTruthy();
   });
 
   it("nick e ID não vão para o localStorage nem para o console", async () => {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import App, { lerRota } from "../App";
 import { buscarTelas } from "../Busca";
-import { TELAS } from "../Pagina";
+import Pagina, { TELAS } from "../Pagina";
 import { ROTAS_ANTIGAS, SECOES } from "../secoes";
 import TelaCaso from "../smurf/TelaCaso";
 import TelaComparar from "../smurf/TelaComparar";
@@ -113,7 +113,7 @@ describe("menu do app único", () => {
     expect(window.location.hash).toBe("#/smurf");
   });
 
-  it("cada seção tem título, as telas dela e o passo da migração", () => {
+  it("cada seção tem título e as telas dela", () => {
     render(<App />);
     for (const s of SECOES) {
       fireEvent.click(link(s.titulo));
@@ -123,7 +123,22 @@ describe("menu do app único", () => {
         expect(within(lista).getAllByRole("button")).toHaveLength(s.subs.length);
       }
       expect(h2()).toContain(s.subs[0].titulo);
-      expect(screen.getAllByText(s.subs[0].passo).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("nenhuma tela mostra etiqueta de desenvolvimento (passo da migração ou Só leitura)", () => {
+    const etiqueta = /passo \d|só leitura/i;
+    for (const s of SECOES) {
+      for (const x of s.subs) {
+        const { container, unmount } = render(<Pagina secao={s} sub={x} aoEscolher={() => {}} />);
+        const onde = `${s.id}/${x.id}`;
+        expect(container.querySelector(".pagina-topo .selo"), onde).toBeNull();
+        // tela pronta: o topo; em construção e Clássico: a página inteira (lista e detalhe)
+        const parte = TELAS[onde] ? container.querySelector(".pagina-topo")! : container;
+        expect(parte.textContent, onde).not.toMatch(etiqueta);
+        if (!TELAS[onde]) expect(container.querySelector(".selo, .item-passo"), onde).toBeNull();
+        unmount();
+      }
     }
   });
 

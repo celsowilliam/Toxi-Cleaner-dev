@@ -18,7 +18,7 @@ import TelaLimpeza from "./toxi/TelaLimpeza";
 import TelaDevolverRp from "./toxi/TelaDevolverRp";
 import TelaFila from "./punir/TelaFila";
 
-// Telas que já existem (o resto mostra o que vem e em que passo). Tela pronta: as outras telas da seção viram abas.
+// Telas que já existem (o resto mostra o que vem). Tela pronta: as outras telas da seção viram abas.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const TELAS: Record<string, ComponentType<any>> = {
   "inicio/painel": TelaInicio,
@@ -30,10 +30,8 @@ export const TELAS: Record<string, ComponentType<any>> = {
   "replay/diagnostico": TelaDiagnostico, "replay/historico": TelaReplay,
 };
 
-const COM_ACAO = new Set(["toxi/revisao"]);
-
 // Página de uma seção no padrão lista + detalhe: à esquerda as telas da seção, à direita o que vai na escolhida.
-// No passo 0 é só o mapa (o que vem e em que passo); cada tela nova entra no lugar do "detalhe".
+// Tela que ainda não existe mostra só o mapa (o que vem); cada tela nova entra no lugar do "detalhe".
 type Props = { secao: Secao; sub: Subsecao; aba?: string; aoEscolher: (id: string) => void; aoAba?: (id: string) => void };
 
 export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
@@ -53,8 +51,6 @@ export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
               ))}
             </nav>
           )}
-          <span className="selo">{sub.passo}</span>
-          {!COM_ACAO.has(`${secao.id}/${sub.id}`) && <span className="selo selo-neutro">Só leitura</span>}
         </header>
         <h2 id="titulo-sub" className="so-leitor">{sub.titulo}</h2>
         <Tela {...(sub.abas ? { aba, aoAba } : {})} />
@@ -78,7 +74,6 @@ export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
                 <button className={s.id === sub.id ? "item atual" : "item"} aria-current={s.id === sub.id ? "true" : undefined}
                         onClick={() => aoEscolher(s.id)}>
                   <span className="item-titulo">{s.titulo}</span>
-                  <span className="item-passo">{s.passo}</span>
                   <ChevronRight size={15} aria-hidden="true" className="item-seta" />
                 </button>
               </li>
@@ -88,7 +83,6 @@ export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
         <article className="detalhe" aria-labelledby="titulo-sub">
           <div className="detalhe-topo">
             <h2 id="titulo-sub">{sub.titulo}</h2>
-            <span className="selo">{sub.passo}</span>
           </div>
           <p className="detalhe-resumo">{sub.resumo}</p>
           {sub.apelidos?.length ? (
