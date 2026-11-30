@@ -1,0 +1,48 @@
+"""Trava "report já resolvido" no app novo, com o motor DE VERDADE, a porta e a Guarda. Página falsa; nada na GC."""
+import pytest
+
+from app_unico import caminho_novo as cn
+from app_unico.contrato import ErroDeRota
+from tests.app_unico.test_caminho_novo import REPORT, estado, executa, mundo  # noqa: F401  (fixture)
+from tests.garga.test_trava_report import BAN, CARTAO, SALVAR, site, texto_do_report  # noqa: F401  (fixture)
+
+
+@pytest.fixture
+def pagina(mundo, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(cn, "_motor_cls", None)                     # o GargaEnforcer de verdade
+    monkeypatch.setattr(site, "inner_text",
+                        lambda *a, **k: f"ANALISANDO REPORT ID {REPORT} Resultado do Report {site.resultado} "
+                                        f"{site.comentario} Resultado da análise")
+    site.na_aba = lambda: texto_do_report(REPORT, site.resolve_apos is not None
+                                          and len(site.gravou) >= site.resolve_apos)
+    return site
+
+
+def test_pendente_grava_tudo_com_conferencia_antes_de_cada_clique(pagina):
+    assert executa({"A": "2", "B": "ban"})["executada"] is True
+    assert pagina.trilha == [x for g in (CARTAO, BAN, SALVAR) for x in ("confere", f"grava:{g}")]
+    assert estado() == "feito"
+
+
+def test_resolvido_antes_do_primeiro_clique_e_nada_aplicado(pagina):
+    pagina.resolve_apos = 0
+    with pytest.raises(ErroDeRota) as e:
+        executa({"A": "2", "B": "ban"})
+    assert e.value.codigo == "nada_aplicado"                        # a porta nem foi chamada: a Guarda não marcou tocou
+    assert pagina.gravou == [] and estado() == "falhou"
+
+
+def test_ilegivel_antes_do_primeiro_clique_e_nada_aplicado(pagina):
+    pagina.na_aba = lambda: "carregando"
+    with pytest.raises(ErroDeRota) as e:
+        executa("invalido")
+    assert e.value.codigo == "nada_aplicado" and pagina.gravou == []
+
+
+@pytest.mark.parametrize("apos", [1, 2])
+def test_resolvido_depois_de_algum_clique_fica_incerto_e_nao_grava_mais(pagina, apos):
+    pagina.resolve_apos = apos
+    with pytest.raises(ErroDeRota) as e:
+        executa({"A": "2", "B": "ban"})
+    assert (e.value.status, e.value.codigo) == (502, "resultado_incerto")
+    assert pagina.gravou == [CARTAO, BAN][:apos] and estado() == "incerto"

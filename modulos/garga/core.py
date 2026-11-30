@@ -27,6 +27,7 @@ from datetime import datetime
 from .nucleo import criar_config
 from .security import carregar_criptografado, salvar_criptografado
 from toxigarga_core.seguranca.trava_acoes import checar_partes
+from toxigarga_core.acoes import resolvido
 
 log = logging.getLogger("garga.core")
 
@@ -673,6 +674,7 @@ ESPERA_ESTABILIZAR_INICIAL = 800   # ms depois de abrir a página do alvo (antes
 ESPERA_TITULO_REPORT_MS = 8000     # o formulário do report aparece antes do título com o número
 PASSO_TITULO_REPORT_MS = 250
 ABERTURAS_DO_REPORT = 2            # sem título depois da espera, reabre a página uma vez antes de desistir
+HOST_DO_REPORT = "cx.gamersclub.com.br"     # único lugar de onde a trava "report já resolvido" aceita ler
 
 
 def _args_navegador(invisivel):
@@ -693,6 +695,10 @@ class SessaoExpirada(Exception):
 
 class PaginaInexistente(Exception):
     """A página do ID não existe (404)."""
+
+
+class ReportNaoPendente(Exception):
+    """Report já resolvido no site, ou sem como confirmar que está pendente: o motor para tudo, sem mais cliques."""
 
 
 def _parece_fechamento(erro):
@@ -1647,7 +1653,7 @@ class GargaEnforcer(threading.Thread):
     def __init__(self, modo, main_id, smurfs_ids, obs_principal, obs_smurfs, admin_id,
                  nivel_punicao, main_inativa, fila_eventos, evento_login, invisivel,
                  nivel_por_alvo=None, toxicidade=None, prova="", punir_principal=True, contexto=None,
-                 resultado_final=None, porta=None):
+                 resultado_final=None, porta=None, report_url=""):
         if porta is not None and modo not in MODOS_COM_PORTA:     # os outros modos têm cliques que não passam por ela
             raise ValueError(f"O modo «{modo}» não grava pela porta")
         super().__init__(daemon=True)
@@ -1683,6 +1689,8 @@ class GargaEnforcer(threading.Thread):
         self.smurfs_executadas = []
         self._ctx = None
         self._pagina_atual = None
+        self.report_url = str(report_url or "").strip()     # URL do report, para as etapas que não gravam o Resultado
+        self._tocados = set()      # alvos em que um clique que grava já foi tentado
 
     # --- ciclo principal ---
 
@@ -1710,6 +1718,9 @@ class GargaEnforcer(threading.Thread):
             self.fila.put(("erro", "Operação abortada: navegador fechado."))
         except PortaParou as e:     # antes do genérico: nunca vira só "navegador fechado", pode ter gravado
             log.error("%s", e)
+            self.fila.put(("erro", str(e)))
+        except ReportNaoPendente as e:     # antes do genérico: a mensagem é a que o staff lê
+            log.warning("Gravação parada: %s", e)
             self.fila.put(("erro", str(e)))
         except Exception as e:
             if _parece_fechamento(e):
@@ -1968,7 +1979,7 @@ class GargaEnforcer(threading.Thread):
                 if resultado:
                     return resultado
                 feitas.add(i)
-        except (SessaoExpirada, NavegadorFechado, PortaParou):
+        except (SessaoExpirada, NavegadorFechado, PortaParou, ReportNaoPendente):
             raise
         except Exception as e:
             if _parece_fechamento(e):
@@ -2070,10 +2081,84 @@ class GargaEnforcer(threading.Thread):
                 raise erros[0]
             if feito != ["clicar", "assentar"]:
                 raise RuntimeError("a porta voltou sem clicar e depois assentar")
+        except ReportNaoPendente:
+            raise
         except Exception as e:
             quem = "report" if alvo is None else "jogador"          # sem ID: a mensagem vai para o log (regra E)
             raise PortaParou(f"Gravação parada ({quem}, {type(e).__name__}). Nada mais será clicado: "
                              "confira no site.") from e
+
+    # --- trava "report já resolvido" (entre PCs) ---
+
+    def _ligada_a_report(self):
+        """Toxicidade, Alerta (inclui o do denunciante) e Resultado vindos de um report. O Garga manual não tem report."""
+        if self.modo == MODO_RESULTADO:
+            return True
+        if self.modo not in (MODO_TOXICIDADE, MODO_ALERTA):
+            return False
+        return bool(self.porta is not None or self.resultado_final or self.report_url
+                    or "report_id" in self.contexto or self.contexto.get("origem") == "analise")
+
+    def _dados_do_report(self):
+        """(número, URL) do report desta execução, ou None se faltar, divergir ou a URL não for do host do report."""
+        fontes = [f for f in (self.resultado_final, self.toxicidade if self.modo == MODO_RESULTADO else None) if f]
+        numeros = [str(f.get("report_id") or "").strip() for f in fontes]
+        if "report_id" in self.contexto:
+            numeros.append(str(self.contexto["report_id"] or "").strip())
+        urls = [str(u) for u in [self.report_url, *(f.get("url") for f in fontes)] if u]
+        if len(set(numeros)) != 1 or not re.fullmatch(r"[0-9]{1,12}", numeros[0]) or not urls:
+            return None
+        for url in urls:
+            partes = urlsplit(url)
+            if (partes.scheme != "https" or partes.netloc.lower() != HOST_DO_REPORT
+                    or partes.path.rstrip("/").split("/")[-1] != numeros[0]):
+                return None
+        return numeros[0], urls[0]
+
+    def _ler_report_em_outra_aba(self, numero, url):
+        """Abre o report numa aba só para ler e a fecha: a página do alvo não sai do lugar. Nada é clicado."""
+        aba = self._ctx.new_page()
+        try:
+            aba.goto(url, wait_until="domcontentloaded", timeout=15000)
+
+            def ler():
+                if urlsplit(str(aba.url)).netloc.lower() != HOST_DO_REPORT:
+                    raise RuntimeError("a aba saiu do host do report")
+                return aba.inner_text("body", timeout=3000)     # com as quebras de linha
+
+            resolvido.exigir_pendente(ler, numero, esperar=lambda s: aba.wait_for_timeout(int(s * 1000)))
+        finally:
+            try:
+                aba.close()
+            except Exception:
+                log.warning("A aba de conferência do report não fechou")
+
+    def _exigir_report_pendente(self, alvo, pagina=None):
+        """Chamar imediatamente antes de CADA clique que grava. Resolvido ou dúvida: levanta ReportNaoPendente.
+        Alvo ainda sem clique avisa `intocada` (nada foi aplicado nele); alvo já tocado fica `interrompido` (incerto).
+        Com `pagina`, confere também que ela continua no alvo: a leitura do report leva alguns segundos."""
+        if not self._ligada_a_report():
+            return
+        try:
+            dados = self._dados_do_report()
+            if dados is None:
+                raise resolvido.NaoPendente(resolvido.DUVIDA)
+            self._ler_report_em_outra_aba(*dados)
+        except Exception as e:
+            motivo = e.motivo if isinstance(e, resolvido.NaoPendente) else resolvido.DUVIDA
+            log.warning("Trava do report: %s (%s)", motivo, type(e).__name__)
+            self._parar_pela_trava(alvo, resolvido.MENSAGENS[motivo], e)
+        if self.porta is None and pagina is not None and not _url_e_do_alvo(pagina.url, alvo):
+            self._parar_pela_trava(alvo, "A página do jogador mudou durante a conferência do report. "
+                                   "Nada mais foi gravado.")
+
+    def _parar_pela_trava(self, alvo, mensagem, causa=None):
+        if alvo in self._tocados:
+            self._alvo(alvo, "interrompido", mensagem)
+        else:
+            self.fila.put(("intocada", self._exibir.get(alvo, alvo)))
+            self._alvo(alvo, "ignorado", mensagem)
+        raise ReportNaoPendente(mensagem) from causa
 
     def _desbanir(self, pagina, alvo):
         self._ir_para(pagina, f"{GC_BASE}/player/{alvo}")
@@ -2108,6 +2193,8 @@ class GargaEnforcer(threading.Thread):
         _preencher(pagina, "input#pOBSBan", acao["nota"])
         pagina.evaluate(JS_REMOVER_SOBREPOSICOES)
         enviar = pagina.locator("form#formBanir button[type='submit']").first
+        self._exigir_report_pendente(alvo, pagina)
+        self._tocados.add(alvo)
         if self.porta is None:
             _clicar(enviar)
             pagina.wait_for_timeout(2000)
@@ -2152,6 +2239,8 @@ class GargaEnforcer(threading.Thread):
                 _parar(pagina)
                 self._mensagens_enviadas[alvo] = caminho
 
+            self._exigir_report_pendente(alvo, pagina)
+            self._tocados.add(alvo)
             if self.porta is not None:
                 # a conta grava duas vezes (mensagem e observação com o print): as duas dentro da MESMA passagem
                 def clicar():
@@ -2246,6 +2335,10 @@ class GargaEnforcer(threading.Thread):
             return ("falhou", "Botão Salvar não encontrado. Nada foi salvo")
         if self._esperar_numero_do_report(pagina) != str(report_id):    # a GC pode trocar de página no meio do preenchimento
             return ("falhou", f"A página mudou antes de salvar o report #{report_id}. Nada foi salvo")
+        self._exigir_report_pendente(report_id)
+        if self._esperar_numero_do_report(pagina) != str(report_id):     # a conferência leva alguns segundos
+            return ("falhou", f"A página mudou antes de salvar o report #{report_id}. Nada foi salvo")
+        self._tocados.add(report_id)
         nao_confirmado = "Cliquei em Salvar, mas não consegui confirmar o resultado na página. Confira o report"
 
         def salvar(clique):
@@ -2292,6 +2385,8 @@ class GargaEnforcer(threading.Thread):
         pagina.wait_for_timeout(1500)
         _preencher(pagina, SELETOR_OBS_TEXTO, f"{link} - {acao['obs']}")
         enviar = pagina.locator(SELETOR_OBS_ENVIAR).first
+        self._exigir_report_pendente(alvo, pagina)
+        self._tocados.add(alvo)
         if self.porta is None:
             _clicar(enviar)
         else:   # segundo clique da conta: a porta conferiu antes do primeiro, aqui a página é relida
@@ -2351,9 +2446,13 @@ class GargaEnforcer(threading.Thread):
         _preencher(pagina, "input#note", acao["nota"])
         _preencher(pagina, "input#reporters", acao["reporters"])
         if self.porta is None:
+            self._exigir_report_pendente(alvo, pagina)
+            self._tocados.add(alvo)
             _submeter_punicao(pagina)
             return None
         enviar = _preparar_submit(pagina)
+        self._exigir_report_pendente(alvo, pagina)
+        self._tocados.add(alvo)
 
         def clicar():
             _clicar_gravando(enviar)

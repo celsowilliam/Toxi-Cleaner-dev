@@ -33,6 +33,13 @@ da página; se falhar entre os dois, a mensagem já foi e a ação fica incerta.
 Com porta, o clique que grava dispara uma vez: um ensaio (`trial`) escolhe entre o clique normal e o clique por JS; se o
 clique normal falhar, não há segunda tentativa. Abrir formulário, aba ou envelope continua fora da porta (não grava).
 
+## Trava "report já resolvido"
+
+Em ação ligada a report (Toxicidade, Alerta, Resultado), o motor relê o report numa aba separada
+(`toxigarga_core/acoes/resolvido.py`) antes de cada clique que grava, **antes de chamar a porta**; só a observação do
+Alerta é conferida dentro dela. Sem número, sem URL de `cx.gamersclub.com.br`, resolvido ou dúvida: o motor para
+(`("erro", ...)`). Alvo ainda sem clique emite `("intocada", id)`; já tocado emite `interrompido`.
+
 ## Falhas
 
 Recusa ou erro na porta, em `clicar` ou em `assentar` (inclusive sessão expirada e navegador fechado), erro engolido pela

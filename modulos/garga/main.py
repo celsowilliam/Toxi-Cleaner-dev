@@ -330,6 +330,7 @@ class GargaApp:
             "fim_planilha": self._ev_fim_planilha,
             "reset_planilha": self._ev_reset_planilha,
             "alerta_feito": self._ev_alerta_feito,
+            "intocada": lambda alvo: None,     # só ação de report (Análise) emite; o registro dela é quem lê
         }
         self._construir_controles()
 

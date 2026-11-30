@@ -49,6 +49,18 @@ class Site:
 
     def locator(self, seletor): return Loc(self, seletor)
     def get_by_role(self, papel, name="", **k): return Loc(self, name)
+    def new_page(self): return Aba()                # aba da trava "report já resolvido" (aqui sempre pendente)
+
+
+class Aba:
+    url = "about:blank"
+
+    def goto(self, url, **k): self.url = url
+    def wait_for_timeout(self, ms): pass
+    def close(self): pass
+
+    def inner_text(self, seletor, timeout=0):
+        return "\n".join([f"ANALISANDO REPORT ID: {REPORT}", "Resultado da analise:", "Salvar"])
 
 
 class Loc:
@@ -132,7 +144,9 @@ def _isolar(monkeypatch, tmp_path):
 def _motor(modo, porta, alvos=("111", "222"), **k):
     base = dict(modo=modo, main_id="", smurfs_ids=list(alvos), obs_principal="", obs_smurfs="", admin_id="1",
                 nivel_punicao="1 (x)", main_inativa=False, fila_eventos=queue.Queue(), evento_login=threading.Event(),
-                invisivel=False, porta=porta)
+                invisivel=False, porta=porta, report_url=URL_REPORT, contexto={"report_id": REPORT})
+    if modo not in core.MODOS_COM_PORTA:
+        base.update(report_url="", contexto={})
     if modo == core.MODO_TOXICIDADE:
         base.update(nivel_por_alvo={"111": "1", "222": core.NIVEL_BAN}, prova="http://p", resultado_final=RESULTADO,
                     toxicidade={"descricao": "d", "motivo_id": "3", "reportante_id": "9", "partida_id": "5"})
@@ -146,6 +160,7 @@ def _motor(modo, porta, alvos=("111", "222"), **k):
 
 def _rodar(monkeypatch, motor, site):
     monkeypatch.setattr(motor, "_pagina", lambda: site)
+    motor._ctx = site
     motor._executar_plano(None, motor._montar_plano() + motor._passo_resultado_final())
 
 
@@ -344,7 +359,7 @@ def test_run_emite_erro_e_nao_fim(monkeypatch):
     monkeypatch.setattr(core, "_tentar_reservar_navegador", lambda f: True)
     monkeypatch.setattr(core, "_liberar_navegador", lambda: None)
     monkeypatch.setattr(core, "_fechar", lambda c: None)
-    monkeypatch.setattr(motor, "_abrir", lambda p, **k: None)
+    monkeypatch.setattr(motor, "_abrir", lambda p, **k: site)
     monkeypatch.setattr(motor, "_pagina", lambda: site)
     motor.run()
     eventos = list(motor.fila.queue)

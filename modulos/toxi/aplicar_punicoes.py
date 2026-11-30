@@ -357,6 +357,10 @@ def montar_configs(payload, admin_id="", invisivel=False, staff=""):
             raise ErroAplicacao("Há jogador repetido na análise.")
         etapas += montar_configs_alerta(payload, admin_id, invisivel, staff)
     final = montar_config_resultado(payload, admin_id, invisivel, staff)
+    numero = str(payload.get("report_id") or "").strip()
+    url = str(payload.get("url_report") or URL_REPORT_PADRAO.format(id=numero)) if _ID.fullmatch(numero) else ""
+    for etapa in etapas:     # o motor confere neste endereço, antes de cada gravação, se o report segue pendente
+        etapa["report_url"] = url
     if not etapas and final is None:
         raise ErroAplicacao("Nenhum jogador com cartão, ban ou alerta para aplicar.")
     if final is not None:
@@ -407,6 +411,10 @@ def executar(payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True,
 
     def _no_registro(ev):
         """Espelha no registro o que o motor fez com cada conta. Só o que é certo vira "feito" ou "não aplicada"."""
+        if ev[0] == "intocada":     # a trava do report parou antes do 1º clique nesta conta: não é incerta
+            tocadas.discard(_conta(ev[1]))
+            trava.nao_aplicada(_conta(ev[1]))
+            return
         if ev[0] != "alvo" or len(ev) < 3:
             return
         conta, estado = _conta(ev[1]), ev[2]
@@ -434,6 +442,8 @@ def executar(payload, ao_evento, admin_id="", enforcer_cls=None, invisivel=True,
                 ev = ("erro", "A aplicação terminou sem avisar. Confira no site antes de repetir.")
             log.info("aplicação do report %s: %s", report_id, ev[:3])
             _no_registro(ev)
+            if ev[0] == "intocada":     # só para o registro: a tela não conhece
+                continue
             if ev[0] == "alvo" and len(ev) > 2 and ev[2] == "falhou":
                 falhas.append(ev[1])
             if ev[0] == "alvo" and len(ev) > 2 and ev[2] == "concluido" and ev[1] in rotulos:

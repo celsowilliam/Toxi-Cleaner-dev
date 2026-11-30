@@ -33,6 +33,7 @@ _GARGA = {
     "placar": ("garga.placar", MODULO_GARGA, ("smurfs", "principais"), {}),
     "registro_salvo": ("garga.registro_salvo", MODULO_GARGA, ("id", "tipo", "status"), {}),
     "alerta_feito": ("garga.alerta_feito", MODULO_GARGA, ("alvo", "nome", "link"), {}),
+    "intocada": ("garga.intocada", MODULO_GARGA, ("id",), {}),
     "popup_aviso": ("garga.popup_aviso", MODULO_GARGA, ("mensagem",), {}),
     "notificacao_planilha": ("garga.notificacao_planilha", MODULO_GARGA, ("mensagem",), {}),
     "fim_planilha": ("garga.fim_planilha", MODULO_GARGA, ("mensagem",), {}),
