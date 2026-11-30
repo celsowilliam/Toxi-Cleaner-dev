@@ -78,6 +78,8 @@ class Caminho:
     `letra_extra`: conta que não é uma letra do caso e que `montar` pode acrescentar (ex.: "R", o denunciante). É
     provada, reservada e gravada como as letras; nunca existe numa decisão que só grava o Resultado.
     `letras_validas`: as letras que a tela pode mandar.
+    `pune`: False quando a "conta" não recebe punição (placar, planilha, EMAC, só o Resultado): a trava de 30 min por
+    conta não se aplica nem é marcada. O registro e a trava de 15 s valem do mesmo jeito.
     `chave(pedido)`: ação SEM report. O pedido vem com `report` vazio e o registro usa esta chave alternativa
     ([a-z0-9_-]{1,40}) no lugar do número; ela precisa mudar com o tempo, senão a conta fica barrada para sempre."""
     decisoes: Tuple[str, ...]
@@ -94,6 +96,7 @@ class Caminho:
     montar_com_dados: bool = False     # `montar` recebe `dados=` (a tela manda campos que mudam a montagem, ex.: o denunciante)
     letras_validas: str = "ABCDEF"
     chave: Optional[Callable[[Pedido], str]] = None
+    pune: bool = True
 
 
 class AlvoMudou(RuntimeError):
@@ -327,7 +330,7 @@ class Fluxo:
         if not isinstance(p.ficha_lida_em, (int, float)) or not 0 <= agora - p.ficha_lida_em <= LEITURA_MAX_S:
             raise ErroDeRota(409, "ficha_velha")
         self._punidas = {s: t for s, t in self._punidas.items() if agora - t < JA_PUNIDO_S}
-        if any(s in self._punidas for s in p.contas.values()):
+        if caminho.pune and any(s in self._punidas for s in p.contas.values()):
             raise ErroDeRota(409, "conta_punida_ha_pouco")
         if p.divergente or not _provado(caminho, p, tuple(p.contas)):        # cabeçalho e cada letra, contra o site agora (186184)
             raise ErroDeRota(409, "alvo_nao_conferido")
@@ -338,7 +341,8 @@ class Fluxo:
         def agir():
             comecou.append(True)
             self._travado_ate = self._agora() + TRAVA_S   # já reservado: antes do primeiro clique
-            for s in contas.values():
+            marcadas = tuple(contas.values()) if caminho.pune else ()
+            for s in marcadas:
                 self._punidas[s] = self._agora()
             guarda = Guarda(caminho, p, e["decisao"], e["dados"])
             try:
@@ -346,7 +350,7 @@ class Fluxo:
             except NadaAplicado as erro:
                 if guarda.tocou or guarda.estragada:      # já houve clique ou o alvo mudou: não dá para jurar "nada"
                     raise AlvoMudou from erro
-                for s in contas.values():                 # nada aconteceu: pode tentar de novo
+                for s in marcadas:                        # nada aconteceu: pode tentar de novo
                     self._punidas.pop(s, None)
                 raise
             if not guarda.completa:                       # erro engolido, letra sem gravar ou clique por fora

@@ -19,8 +19,10 @@ from . import motor, smurf, voz
 from .campos import RE_ITEM_VOZ, RE_JOGADOR, RE_PARTIDA, RE_SEMANA, campos, limpo, ok, texto
 
 TIPOS = {"planilha": "replay.planilha", "drive_prova": "replay.drive", "drive_smurf": "replay.drive",
+         "drive_prova_pronta": "replay.drive", "nome": "replay.drive",
          "apagar_semana": "replay.apagar", "apagar_voz": "replay.apagar", "apagar_smurf": "replay.apagar"}
 CAMPOS = {"planilha": (("semana",), ()), "drive_prova": (("partida", "ref"), ()), "drive_smurf": (("comparacao",), ()),
+          "drive_prova_pronta": (("tipo", "ref", "titulo"), ()), "nome": (("nome", "nick"), ()),
           "apagar_semana": (("semana",), ("jogador", "com_sem_veredito", "com_soltas")), "apagar_voz": (("item",), ()),
           "apagar_smurf": (("comparacao",), ())}
 DECISAO = "executar"
@@ -53,20 +55,17 @@ def _data(formato):
     return time.strftime(formato, time.localtime(_agora()))
 
 
-def _numero_da_semana(semana):
-    """Identificador numérico da semana no registro: "Semana 16" -> 1600, "Semana 2_11" -> 211."""
-    numero, _, mes = semana.split(" ")[1].partition("_")
-    valor = int(numero) * 100 + int(mes or 0)
-    if not valor:
-        _erro("semana_invalida", 400)
-    return str(valor)
+def alvo(selo, *partes):
+    """`conta` e `chave` do registro para um alvo. A MESMA conta que o Replay faz (`trava_app.alvo`): é por ela que o Replay
+    reconhece a reserva do app antes de agir. `partes` começa pelo assunto; `selo` é o formato da data que entra na chave."""
+    h = hashlib.sha256("|".join(str(p) for p in partes).encode("utf-8")).hexdigest()
+    return {"conta": str(int(h[:12], 16) or 1), "chave": f"{partes[0]}-{h[:16]}" + (f"-{_data(selo)}" if selo else "")}
 
 
-def _numero_do_item(ident):
-    valor = int(ident.rsplit("_", 1)[1], 16)
-    if not valor:
-        _erro("item_invalido", 400)
-    return str(valor)
+def exigir_replay_com_trava():
+    """Replay antigo não consulta o registro (e aceitaria o clique dele por fora): sem a trava, nada de rascunho."""
+    if motor.estado().get("trava") != 1:
+        _erro("replay_desatualizado")
 
 
 def _ocupadas():
@@ -92,8 +91,7 @@ def _planilha(p):
                     for j in s.get("jogadores", []))
     if not linhas:
         _erro("semana_vazia")
-    return {"conta": _numero_da_semana(semana), "chave": f"{semana.lower().replace(' ', '-')}-{_data('%Y%m')}",
-            "semana": semana, "jogadores": len(linhas), "assinatura": _assinatura(linhas)}
+    return {**alvo("%Y%m", "planilha", semana), "semana": semana, "jogadores": len(linhas), "assinatura": _assinatura(linhas)}
 
 
 def nome_da_prova(p):
@@ -106,8 +104,26 @@ def _drive_prova(p):
     nome = nome_da_prova(p)
     if not motor.ler("drives").get("achados"):
         _erro("drive_fechado")
-    return {"conta": p["partida"], "chave": f"p-{p['ref']}-{_data('%Y%m%d%H')}", "partida": p["partida"], "nome": limpo(nome),
+    return {**alvo("%Y%m%d%H", "drive", f"{nome} - {int(p['partida'])}"), "partida": p["partida"], "nome": limpo(nome),
             "pasta": PASTA_DO_DRIVE, "assinatura": _assinatura(nome)}
+
+
+def _drive_prova_pronta(p):
+    """Prova de chat ou de áudio avulso que já foi gerada neste PC."""
+    tipo, ref, titulo = p["tipo"], p["ref"], p["titulo"]
+    if tipo == "avulsa" and not any(v.get("id") == ref for v in motor.ler("vozes").get("vozes", [])):
+        _erro("item_inexistente", 404)
+    if tipo == "chat" and not titulo.endswith(f" - {int(ref)}"):
+        _erro("titulo_invalido", 400)
+    if not motor.ler("drives").get("achados"):
+        _erro("drive_fechado")
+    return {**alvo("%Y%m%d%H", "drive", titulo), "tipo": tipo, "ref": ref, "titulo": limpo(titulo), "pasta": PASTA_DO_DRIVE,
+            "assinatura": _assinatura([tipo, ref, titulo])}
+
+
+def _nome(p):
+    """Nome e nick no quadro do time (pasta compartilhada do Drive)."""
+    return {**alvo("%Y%m%d%H", "nome", p["nome"], p["nick"]), "nome": p["nome"], "nick": p["nick"]}
 
 
 def drive_escolhido():
@@ -132,14 +148,13 @@ def _drive_smurf(p):
     if not prontas:
         _erro("sem_voz_pronta")
     drive_escolhido()
-    hexa = d["id"].rsplit("_", 1)[1]
-    return {"conta": _numero_do_item(d["id"]), "chave": f"d-{hexa}-{_data('%Y%m%d%H')}", "comparacao": d["id"], "perfis": len(perfis),
+    return {**alvo("%Y%m%d%H", "drive", d["id"]), "comparacao": d["id"], "perfis": len(perfis),
             "audios": len(prontas), "pasta": PASTA_DO_DRIVE, "assinatura": _assinatura(prontas)}
 
 
 def _apagar_smurf(p):
     d, perfis, prontas = _comparacao(p)
-    return {"conta": _numero_do_item(d["id"]), "chave": f"smurf-{d['id'].rsplit('_', 1)[1]}", "comparacao": d["id"],
+    return {**alvo("", "apagar", d["id"]), "comparacao": d["id"],
             "quando": str(d.get("quando", "")), "perfis": len(perfis), "audios": len(prontas)}
 
 
@@ -150,7 +165,7 @@ def _apagar_voz(p):
         _erro("item_inexistente", 404)
     if item in _ocupadas():
         _erro("item_na_fila")
-    return {"conta": _numero_do_item(item), "chave": f"voz-{item.rsplit('_', 1)[1]}", "item": item, "nome": limpo(v.get("nome")),
+    return {**alvo("", "apagar", item), "item": item, "nome": limpo(v.get("nome")),
             "quando": str(v.get("quando", "")), "demo": v.get("tipo") == "demo"}
 
 
@@ -169,15 +184,18 @@ def _apagar_semana(p):
     mb = sum(i["demo_mb"] + i["replay_mb"] for i in saem) + (previa.get("mb_soltas", 0) if soltas else 0)
     f = {"semana": semana, "jogador": jogador, "com_sem_veredito": com_sem, "com_soltas": com_soltas, "partidas": saem,
          "soltas": soltas, "mb": mb}
-    return {"conta": jogador or _numero_da_semana(semana), "chave": f"limpar-{_assinatura(f)}", **f}
+    ids = ",".join(sorted(i["id"] for i in saem))
+    return {**alvo("", "apagar", "semana", semana, jogador, ids, soltas), **f}
 
 
 _FOTOS = {"planilha": _planilha, "drive_prova": _drive_prova, "drive_smurf": _drive_smurf, "apagar_semana": _apagar_semana,
+          "drive_prova_pronta": _drive_prova_pronta, "nome": _nome,
           "apagar_voz": _apagar_voz, "apagar_smurf": _apagar_smurf}
 
 
 def foto(acao, pedido):
     """O que a confirmação mostra, lido AGORA: `conta` (identificador numérico do alvo), `chave` do registro e os dados."""
+    exigir_replay_com_trava()
     f = _FOTOS[acao](pedido)
     if not re.fullmatch(r"[1-9][0-9]{0,19}", f["conta"]):
         _erro("alvo_invalido")
@@ -187,6 +205,20 @@ def foto(acao, pedido):
 def _validar(acao, corpo):
     obrigatorios, opcionais = CAMPOS[acao]
     p = campos({k: v for k, v in corpo.items() if k != "acao"}, obrigatorios, opcionais)
+    if acao == "nome":
+        for c in ("nome", "nick"):               # a mesma arrumação do Replay: é com este texto que ele calcula a chave
+            v = re.sub(r"\s+", " ", p[c]).strip()[:40] if isinstance(p[c], str) else ""
+            if not v or not v.isprintable():
+                raise ErroDeRota(400, c + "_invalido")
+            p[c] = v
+        return p
+    if acao == "drive_prova_pronta":
+        if p["tipo"] not in ("avulsa", "chat"):
+            raise ErroDeRota(400, "tipo_invalido")
+        texto(p["ref"], RE_ITEM_VOZ if p["tipo"] == "avulsa" else RE_PARTIDA, "ref_invalida")
+        if not texto(p["titulo"], voz.RE_TITULO, "titulo_invalido").strip(". "):
+            raise ErroDeRota(400, "titulo_invalido")
+        return p
     for nome, regra, codigo in (("semana", RE_SEMANA, "semana_invalida"), ("partida", RE_PARTIDA, "partida_invalida"),
                                 ("ref", voz.RE_REF, "jogador_invalido"), ("item", RE_ITEM_VOZ, "item_invalido"),
                                 ("comparacao", smurf.RE_COMPARACAO, "comparacao_invalida"), ("jogador", RE_JOGADOR, "jogador_invalido")):

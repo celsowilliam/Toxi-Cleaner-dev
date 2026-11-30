@@ -239,8 +239,66 @@ def rota_chat_prova(params):
     return ok(jogadores=[{"nome": limpo(g.get("nome")), **_prova(g)} for g in r.get("jogadores", [])])
 
 
+# ---------------------------------------------------------------- marcação dentro do replay (sem Drive)
+MAX_MOMENTOS, MAX_NO_MOMENTO = 50, 12
+
+
+def _exigir_replay_novo():
+    if motor.estado().get("trava") != 1:            # o Replay antigo não tem estas rotas
+        raise ErroDeRota(409, "replay_desatualizado")
+
+
+def rota_prova_partida(params):
+    """Frases e mensagens marcadas de UM jogador numa prova só, como a seleção de dentro do replay."""
+    p = campos(params, ("partida", "ref", "frases", "mensagens"))
+    partida = texto(p["partida"], RE_PARTIDA, "partida_invalida")
+    if p["frases"] == [] and p["mensagens"] == []:
+        raise ErroDeRota(400, "selecao_invalida")
+    j = _jogador(_partida_de_voz(partida), partida, p["ref"])
+    voz = [] if p["frases"] == [] else [str(f.get("texto", "")) for f in _marcadas(p["frases"], j.get("falas") or [], "ini")]
+    chat = []
+    if p["mensagens"] != []:
+        _, mensagens, jogadores = _chat(partida)
+        for m in _marcadas(p["mensagens"], mensagens or [], "hora"):
+            nome = _nick(m.get("nome"))
+            autor = _autor(jogadores, nome)
+            mesmo_id = _id_gc(j.get("gc")) and _id_gc(autor.get("gc")) == _id_gc(j.get("gc"))
+            if not (mesmo_id or _chave_nome(nome) == _chave_nome(_nick(j.get("nome"))) != ""):
+                raise ErroDeRota(409, "mensagem_de_outro_jogador")
+            chat.append({"texto": str(m.get("texto", "")).strip(), "hora": m.get("hora")})
+    _exigir_replay_novo()
+    r = motor.mandar("prova_partida", {"id": partida, "jogadores": [
+        {"sid": str(j.get("sid")), "nome": j.get("nome"), "gc": j.get("gc"), "voz": voz, "chat": chat}]})
+    feitas = r.get("jogadores")
+    if not feitas:
+        raise ErroDeRota(502, "replay_falhou")
+    return ok(**_prova(feitas[0]), texto=limpo(feitas[0].get("texto")), faltando=len(feitas[0].get("faltando") or []))
+
+
+def rota_prova_momentos(params):
+    """Os momentos marcados no replay viram recortes de áudio (15 s antes, 10 s depois), só neste PC."""
+    p = campos(params, ("partida", "momentos"))
+    partida = texto(p["partida"], RE_PARTIDA, "partida_invalida")
+    momentos = p["momentos"]
+    if not isinstance(momentos, list) or not 1 <= len(momentos) <= MAX_MOMENTOS:
+        raise ErroDeRota(400, "momentos_invalidos")
+    jogadores, itens, linhas = _partida_de_voz(partida), [], []
+    for m in momentos:
+        campos(m, ("t", "refs"))
+        t, refs = m["t"], m["refs"]
+        if type(t) not in (int, float) or not 0 <= t <= 6 * 3600 or not isinstance(refs, list) or not 1 <= len(refs) <= MAX_NO_MOMENTO:
+            raise ErroDeRota(400, "momentos_invalidos")
+        quem = [_jogador(jogadores, partida, r) for r in refs]
+        marca = f"{int(t) // 60:02d}-{int(t) % 60:02d}"
+        itens.append({"ini": t - 15, "fim": t + 10, "sids": [str(j.get("sid")) for j in quem], "nome": marca})
+        linhas.append(f"{marca.replace('-', ':')} " + ", ".join(_nick(j.get("nome")) for j in quem))
+    _exigir_replay_novo()
+    r = motor.mandar("prova_momentos", {"id": partida, "itens": itens, "lista": "\n".join(linhas)})
+    return ok(salvos=int(r.get("salvos", 0)))
+
+
 ROTAS_LER = {"vozes": rota_vozes, "voz_item": rota_voz_item, "voz_partida": rota_voz_partida, "voz_audio": rota_voz_audio,
              "chat_partida": rota_chat_partida}
 ROTAS_LOCAIS = {"voz_extrair": rota_voz_extrair, "voz_transcrever": rota_voz_transcrever, "voz_da_demo": rota_voz_da_demo,
                 "voz_prova": rota_voz_prova, "voz_abrir_prova": rota_voz_abrir_prova, "chat_ler": rota_chat_ler,
-                "chat_prova": rota_chat_prova}
+                "chat_prova": rota_chat_prova, "prova_partida": rota_prova_partida, "prova_momentos": rota_prova_momentos}

@@ -1,4 +1,5 @@
-"""Rascunho das três escritas do Garga e do Painel: Corrigir número, Enviar para a planilha e Marcar no EMAC. SÓ LEITURA.
+"""Rascunho das escritas do Garga e do Painel: Corrigir número, Atualizar com a nuvem, Enviar para a planilha e Marcar no
+EMAC. SÓ LEITURA.
 
 Como na punição: aqui o pedido é validado e guardado com um identificador opaco; quem grava é `/api/acao/*`, que hoje
 responde 501 para estes tipos. A foto (`foto`) é relida na hora de agir: mudou, não executa.
@@ -18,8 +19,8 @@ from app_unico.secoes.punir import rascunho, registros
 from app_unico.secoes.smurf import api as smurf
 from modulos.garga import core
 
-TIPOS = {"placar": "garga.placar", "planilha": "garga.planilha", "emac": "emac.marcar"}
-CAMPOS = {"placar": {"admin_id", "smurfs"}, "planilha": {"admin_id", "planilha"},
+TIPOS = {"placar": "garga.placar", "nuvem": "garga.placar", "planilha": "garga.planilha", "emac": "emac.marcar"}
+CAMPOS = {"placar": {"admin_id", "smurfs"}, "nuvem": {"admin_id"}, "planilha": {"admin_id", "planilha"},
           "emac": {"marca", "resposta", "invisivel"}}
 RESPOSTAS = {"sim": "Sim (é smurf)", "nao": "Não (não é smurf)"}
 MAX_PLACAR = 100000
@@ -42,10 +43,14 @@ def _erro(codigo, status=400):
     raise ErroDeRota(status, codigo)
 
 
-def _placar_de_hoje(admin: str) -> int:
+def _entrada_de_hoje(admin: str) -> dict:
     dados = registros._ler(core.LOCAL_DATA_FILE, {})
     dia = dados.get("scores", {}).get(time.strftime("%Y-%m-%d", time.localtime(_agora())), {})
-    return int(dia.get(admin, {}).get("smurfs", 0))
+    return dia.get(admin, {})
+
+
+def _placar_de_hoje(admin: str) -> int:
+    return int(_entrada_de_hoje(admin).get("smurfs", 0))
 
 
 def foto(acao: str, pedido: Mapping) -> dict:
@@ -55,6 +60,13 @@ def foto(acao: str, pedido: Mapping) -> dict:
         admin = pedido["admin_id"]
         return {"conta": admin, "chave": f"placar-{dia}-{pedido['smurfs']}",
                 "atual": _placar_de_hoje(admin), "novo": pedido["smurfs"]}
+    if acao == "nuvem":
+        admin = pedido["admin_id"]
+        entrada = _entrada_de_hoje(admin)
+        if entrada.get("corrigido"):                    # a nuvem só sobe: não pode devolver o número antigo
+            _erro("placar_corrigido", 409)
+        return {"conta": admin, "chave": f"nuvem-{dia}-{pedido['nonce']}",       # cada rascunho vale uma sincronização
+                "smurfs": int(entrada.get("smurfs", 0)), "principais": int(entrada.get("principais", 0))}
     if acao == "planilha":
         admin, nome = pedido["admin_id"], pedido["planilha"]
         total = _placar_de_hoje(admin)
@@ -103,6 +115,8 @@ def criar(corpo: dict) -> dict:
         pedido.setdefault("invisivel", False)
         if not isinstance(pedido["invisivel"], bool) or not isinstance(pedido["marca"], str):
             _erro("campo_invalido")
+    if acao == "nuvem":
+        pedido["nonce"] = secrets.token_hex(6)          # gerado aqui: a tela não escolhe a chave do registro
     agora_lida = foto(acao, pedido)
     e = Escrita("c_" + secrets.token_urlsafe(18), acao, pedido, _agora())
     with _trava:

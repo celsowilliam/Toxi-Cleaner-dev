@@ -60,7 +60,7 @@ Erros 409 (do par): `par_mudou`, `leitura_em_andamento`, `leitura_velha`, `conta
 `preparar`: `{"tipo": <tipo do rascunho>, "caso": <caso>, "decisao": "aplicar", "letras": <letras do rascunho>}`.
 `confirmar`: o mesmo + `"confirmacao": "Entendo que não pode ser desfeita"`. Mesmas respostas e erros do
 `CONTRATO_8C.md`. O `resumo` do preparar traz, por letra, o nick e o ID **lidos ao vivo**, a ação e a modalidade;
-`bloqueado: true` quando algo não bate. O formato final do `resumo` entra neste arquivo junto com o caminho de ação.
+`bloqueado: true` quando algo não bate. `409 mesma_steam`: duas contas do pedido têm a mesma Steam (parar). O formato final do `resumo` entra neste arquivo junto com o caminho de ação.
 
 ## `andamento` (corpo `{}`)
 
@@ -106,23 +106,63 @@ Toxicidade tem Resumo, Sessão e Links.
 
 ## Ainda não existem (a tela mostra desligado)
 
-Todas escrevem e passam pela revisão do Cyber antes: "Atualizar" com a nuvem, modo fantasma salvo, abrir a pasta dos logs e salvar o código da equipe. No antigo, o
-modo fantasma vale ligado ao abrir; a tela de punição já manda `invisivel` no rascunho.
+"Atualizar" com a nuvem é a ação `nuvem` abaixo (desligada). Modo fantasma salvo, planilha escolhida, pasta dos logs e
+código da equipe são as rotas `config_garga` (ligadas: valem só neste PC).
 
-# Corrigir número, Enviar e Marcar no EMAC (hoje `501` na ação: mostrar como simulação)
+# Corrigir número, Atualizar com a nuvem, Enviar e Marcar no EMAC (hoje `501` na ação: mostrar como simulação)
 
 `POST /api/punir/rascunho_escrita` (só valida e lê):
 
 | corpo | `foto` na resposta |
 |---|---|
 | `{"acao": "placar", "admin_id": "123", "smurfs": 5}` | `{"atual": 7, "novo": 5}` |
+| `{"acao": "nuvem", "admin_id": "123"}` | `{"smurfs": 7, "principais": 1}` (o número deste PC agora) |
 | `{"acao": "planilha", "admin_id": "123", "planilha": "Celso"}` | `{"planilha", "total", "ja_enviado": int ou null}` |
 | `{"acao": "emac", "marca": "<de /api/smurf/par_estado>", "resposta": "sim" ou "nao", "invisivel": false}` | `{"steam_a", "steam_b", "resposta", "rotulo"}` |
 
 Resposta: `{"caso", "tipo": "garga.placar" | "garga.planilha" | "emac.marcar", "decisao": "aplicar", "letras": ["A"],
 "foto"}`. Depois, o mesmo `preparar` e `confirmar`; o `andamento` traz a mensagem final. Erros: `acao_invalida`,
 `campos_invalidos`, `admin_invalido`, `numero_invalido`, `planilha_invalida`, `resposta_invalida` (400);
-`nada_para_enviar`, `par_mudou`, `sem_par_do_emac`, `par_ja_decidido` (409).
+`nada_para_enviar`, `par_mudou`, `sem_par_do_emac`, `par_ja_decidido`, `placar_corrigido` (409: o número de hoje foi
+corrigido à mão e a nuvem não é consultada). A ação `nuvem` usa o tipo `garga.placar`; depois dela, releia
+`punir/registros`. Estas escritas não entram na trava de 30 min por conta (só na de 15 s).
 
 "Não punir" do Painel = ação `emac` com `"nao"`. No antigo, depois de punir um par com todas as smurfs concluídas, o
 app marca "Sim" sozinho; no app novo ainda não (o staff pede a marcação).
+
+# Configurações do Garga (F7/F8): seção `config_garga` (ligada, só neste PC; token `ler`)
+
+| rota | corpo | resposta |
+|---|---|---|
+| `ler` | `{}` | `{"invisivel": true, "admin_id": "123", "planilha": "Celso", "planilhas": [...], "equipe": {"conectada": true, "gcid": "12345", "nome": "..."}}` |
+| `salvar` | um ou mais de `invisivel` (bool), `admin_id` (dígitos, sem zero à esquerda), `planilha` (da lista) | o mesmo de `ler`, sem `equipe` |
+| `abrir_logs` | `{}` | `{"aberta": true}` |
+| `equipe_conectar` | `{"codigo": "", "gcid": "12345", "nome": "..."}`; `codigo` = código ou string `TG1.`; vazio mantém o atual | `{"equipe": {...}}` |
+| `equipe_desconectar` | `{"confirmar": true}` | `{"equipe": {...}}` |
+
+`invisivel` é o Modo Fantasma salvo (padrão ligado, como no antigo): a tela usa esse valor no campo `invisivel` do
+rascunho. O campo do código é senha e a tela o limpa depois de enviar; ele nunca volta na resposta.
+Erros: 400 `campos_invalidos`, `campo_invalido`, `admin_invalido`, `planilha_invalida`, `identidade_invalida`,
+`codigo_invalido`, `codigo_vazio`, `confirmacao_ausente`; 409 `servidor_nao_configurado`, `codigo_recusado`;
+503 `nao_consegui_ler`, `nao_consegui_gravar`, `nao_consegui_abrir`, `sem_internet`, `nao_consegui_conectar`.
+
+# B4: report ao vivo (`report_vivo`) e Resultado (`toxi.resultado`), os dois desligados
+
+| rota | corpo | resposta |
+|---|---|---|
+| `report_vivo/pendentes` | `{"data": "dd/mm/aaaa"}` | `{"data", "reports": [{"numero", "caso", "grupo": "aprovados" ou "revisao"}]}` (não abre navegador) |
+| `report_vivo/ler` | `{"caso": "c_..."}` | `{"caso", "numero", "situacao": "pendente" / "resolvido" / "duvida", "jogadores": [{"letra", "id", "nick"}], "reportante": {"id", "nick"}, "tipo", "modo_jogo", "partida", "descricao", "provas", "links": [], "lido_em"}` |
+
+**Hoje `ler` responde `501 leitura_desligada`** (falta o Cyber): a tela mostra como indisponível. `pendentes` funciona.
+`ler` **abre o navegador** (pode esperar o login do staff por até 10 min): chamar só quando o staff pede aquele report,
+um por vez, nunca em lote automático nem ao abrir a tela. Só com `situacao: "pendente"` a tela oferece resolver.
+Erros: 400 `campos_invalidos`, `data_invalida`, `caso_invalido`; 404 `caso_nao_encontrado`; 409 `report_nao_confere`,
+`caso_nao_consegui_ler`; 503 `leitura_indisponivel`, `dados_ilegiveis`.
+
+**Resolver só o Resultado** (hoje `501`): `preparar` com `{"tipo": "toxi.resultado", "caso", "decisao": "invalido" ou
+"insuficiente", "letras": <todas as da leitura>, "dados": {"staff": "...", "obs": ""}}`; `confirmar` igual, mais
+`confirmacao`. `resumo`: `{"numero", "resultado", "comentario", "letras": [{"letra", "id", "nick"}], "dados"}`;
+`bloqueado: true` se os jogadores da página diferem dos salvos. Erros: 409 `staff_vazio`, `report_resolvido`,
+`report_em_duvida`, `report_nao_confere`, `resultado_recusado`, mais os do fluxo. Não clica em "Notificar report
+inválido". **Punir** a partir daqui continua em `toxi.punir` (`CONTRATO_8C.md`), que hoje só aceita casos em Revisão
+manual: num report `aprovados` ele responde 404 `caso_nao_encontrado`.

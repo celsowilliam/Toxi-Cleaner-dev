@@ -1,5 +1,7 @@
 """Planilha, Drive e excluir do Replay pelo app: dois passos, alvo relido e nada ligado. Replay de mentira: nada é real."""
 import ast
+import importlib.util
+import sys
 from pathlib import Path
 from types import SimpleNamespace as N
 
@@ -25,6 +27,7 @@ def mundo(monkeypatch):
     """Um Replay de mentira atrás das funções do motor. `agir` muda o estado como o Replay mudaria (ou não, com `falha`)."""
     escritas._guardadas.clear()
     m = N(agidos=[], versao={"confere_ids": True}, falha=False, fila=[], drives=["Z:/falso"], gravacao_demora=1,
+          trava=1, perfil={"nome": "", "nick": ""}, hora=0,
           semana={"nome": SEMANA, "situacao": "extraida",
                   "jogadores": [{"id": "111", "nick": "NickFalso", "partidas": [{"id": PARTIDA, "reports": [1]}]}]},
           previa=[{"id": PARTIDA, "decidida": True, "ocupada": False, "demo_mb": 100, "replay_mb": 20},
@@ -45,7 +48,8 @@ def mundo(monkeypatch):
                 m.fila.clear()
                 if not m.falha:
                     m.semana["situacao"] = "gravada"
-        return {"fila": list(m.fila), "atual": None, "biblioteca": [], "pausada": False, "versao": "x"}
+        return {"fila": list(m.fila), "atual": None, "biblioteca": [], "pausada": False, "versao": "x",
+                **({} if m.trava is None else {"trava": m.trava}), "time": {"perfil": dict(m.perfil), "conectado": True}}
 
     def agir(nome, corpo):
         m.agidos.append((nome, corpo))
@@ -56,6 +60,10 @@ def mundo(monkeypatch):
             return {}
         if nome == "drive_prova":
             return {"link": LINK}
+        if nome == "drive_prova_pronta":
+            return {"link": LINK, "drive": "Z:/falso/x"}
+        if nome == "nome":
+            m.perfil.update(nome=corpo["nome"], nick=corpo["nick"])
         if nome == "drive_smurf":
             return {"link": "", "drive": "Z:/falso/x", "erro": ""}
         if nome == "apagar_voz":
@@ -71,6 +79,8 @@ def mundo(monkeypatch):
     monkeypatch.setattr(motor, "agir", agir)
     monkeypatch.setattr(motor, "previa_limpeza", lambda s, j="": {"partidas": list(m.previa), "soltas": 2, "mb_soltas": 5, **m.versao})
     monkeypatch.setattr(cr, "_dormir", lambda s: None)
+    relogio = escritas.time.time()
+    monkeypatch.setattr(escritas, "_agora", lambda: relogio + m.hora)
     monkeypatch.setattr(donos, "PODE_SER_DO_APP", donos.PODE_SER_DO_APP | TIPOS)       # o que a ligação mudaria
     for tipo in TIPOS:
         RegistroAcoes().definir_dono(tipo, donos.NOVO)
@@ -78,13 +88,17 @@ def mundo(monkeypatch):
 
 
 PEDIDOS = {"planilha": {"semana": SEMANA}, "drive_prova": {"partida": PARTIDA, "ref": REF}, "drive_smurf": {"comparacao": COMP},
-           "apagar_semana": {"semana": SEMANA}, "apagar_voz": {"item": ITEM}, "apagar_smurf": {"comparacao": COMP}}
+           "apagar_semana": {"semana": SEMANA}, "apagar_voz": {"item": ITEM}, "apagar_smurf": {"comparacao": COMP},
+           "drive_prova_pronta": {"tipo": "avulsa", "ref": ITEM, "titulo": "audio - 01-01"},
+           "nome": {"nome": "Pessoa  Falsa", "nick": "Nick"}}
 MUDA = {"planilha": lambda m: m.semana["jogadores"].append({"id": "222", "partidas": []}),
         "drive_prova": lambda m: m.drives.clear(),
         "drive_smurf": lambda m: m.comparacoes[0]["perfis"][0]["partidas"].append({"lobby": "9000003", "estado": "pronta"}),
         "apagar_semana": lambda m: m.previa[1].update(decidida=True),
         "apagar_voz": lambda m: m.fila.append({"id": ITEM}) or setattr(m, "gravacao_demora", 99),
-        "apagar_smurf": lambda m: m.comparacoes[0].update(rodando=True)}
+        "apagar_smurf": lambda m: m.comparacoes[0].update(rodando=True),
+        "drive_prova_pronta": lambda m: m.drives.clear(),
+        "nome": lambda m: setattr(m, "hora", 7200)}
 
 
 def pedir(acao, **mais):
@@ -138,10 +152,14 @@ def test_o_rascunho_nao_age_e_nao_entrega_caminho_nem_steam(mundo, acao):
                                         "ids": [PARTIDA], "soltas": 0})),
     ("apagar_voz", ("apagar_voz", {"id": ITEM})),
     ("apagar_smurf", ("apagar_smurf", {"id": COMP})),
+    ("drive_prova_pronta", ("drive_prova_pronta", {"tipo": "avulsa", "ref": ITEM, "titulo": "audio - 01-01"})),
+    ("nome", ("nome", {"nome": "Pessoa Falsa", "nick": "Nick"})),
 ])
 def test_age_uma_vez_com_o_alvo_montado_no_python(mundo, acao, esperado):
     saida = pedir(acao)
-    assert executar(saida)["executada"] is True and mundo.agidos == [esperado]
+    chave = cr.montar(saida["tipo"], saida["caso"], escritas.DECISAO, ("A",)).resumo["chave"]
+    assert executar(saida)["executada"] is True
+    assert mundo.agidos == [(esperado[0], {**esperado[1], "reserva": chave})]      # o Replay só age com a reserva
     assert andamento(saida)["estado"] == "feito"
 
 
@@ -242,3 +260,85 @@ def test_ninguem_importa_o_caminho_e_so_ele_age_no_replay():
                     importam.add(nome)
     assert (importam, agem) == (set(), {"app_unico/caminho_replay.py"})
 
+
+
+@pytest.mark.parametrize("acao", sorted(PEDIDOS))
+def test_replay_sem_a_trava_nao_ganha_rascunho(mundo, acao):
+    """Condição do Cyber: o Replay clássico que não reserva no registro não recebe pedido do app."""
+    mundo.trava = None
+    recusa("replay_desatualizado", lambda: pedir(acao))
+    assert mundo.agidos == []
+
+
+def test_replay_trocado_por_um_antigo_entre_os_passos_nao_age(mundo):
+    saida = pedir("apagar_voz")
+    with pytest.raises(ErroDeRota):
+        executar(saida, entre=lambda: setattr(mundo, "trava", None))
+    assert mundo.agidos == []
+
+
+@pytest.mark.parametrize("corpo, codigo", [
+    ({"acao": "nome", "nome": " ", "nick": "n"}, "nome_invalido"),
+    ({"acao": "nome", "nome": "n", "nick": 3}, "nick_invalido"),
+    ({"acao": "drive_prova_pronta", "tipo": "partida", "ref": PARTIDA, "titulo": "x"}, "tipo_invalido"),
+    ({"acao": "drive_prova_pronta", "tipo": "chat", "ref": PARTIDA, "titulo": ".."}, "titulo_invalido"),
+    ({"acao": "drive_prova_pronta", "tipo": "chat", "ref": PARTIDA, "titulo": "a/b - 9000001"}, "titulo_invalido"),
+    ({"acao": "drive_prova_pronta", "tipo": "chat", "ref": PARTIDA, "titulo": "outro - 9000002"}, "titulo_invalido"),
+    ({"acao": "drive_prova_pronta", "tipo": "avulsa", "ref": "voz_ffffffff", "titulo": "x"}, "item_inexistente"),
+])
+def test_recusas_do_nome_e_da_prova_pronta(mundo, corpo, codigo):
+    recusa(codigo, lambda: api.ROTAS_LER["rascunho"](corpo))
+    assert mundo.agidos == []
+
+
+# ---------------------------------------------------------------- a trava de verdade do Replay (branch replay-trava)
+def _trava_do_replay(monkeypatch):
+    pasta = Path(__file__).resolve().parents[3] / "ReplayGC-trava"
+    if not (pasta / "trava_app.py").exists():
+        pytest.skip("worktree ReplayGC-trava não está ao lado")
+    from toxigarga_core.acoes import registro
+    monkeypatch.setitem(sys.modules, "registro_acoes", registro)
+    spec = importlib.util.spec_from_file_location("trava_app_teste", pasta / "trava_app.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def _partes(nome, c):
+    """O alvo como o `replay_app.py` o monta a partir do corpo que recebe."""
+    if nome == "planilha":
+        return "replay.planilha", ("planilha", c["semana"])
+    if nome == "drive_prova":
+        return "replay.drive", ("drive", f"{c['nome']} - {int(c['id'])}")
+    if nome == "drive_prova_pronta":
+        return "replay.drive", ("drive", c["titulo"])
+    if nome == "drive_smurf":
+        return "replay.drive", ("drive", c["id"])
+    if nome == "nome":
+        return "replay.drive", ("nome", c["nome"], c["nick"])
+    if nome == "apagar_semana":
+        return "replay.apagar", ("apagar", "semana", c["semana"], c["jogador"], ",".join(sorted(c["ids"])), c["soltas"])
+    return "replay.apagar", ("apagar", c["id"])
+
+
+@pytest.mark.parametrize("acao", sorted(PEDIDOS))
+def test_o_replay_aceita_a_reserva_do_app_uma_vez(mundo, monkeypatch, acao):
+    trava, original, aceitos = _trava_do_replay(monkeypatch), motor.agir, []
+
+    def agir(nome, corpo):
+        tipo, partes = _partes(nome, corpo)
+        t = trava.Trava(tipo, partes, corpo["reserva"])
+        t.aceitar()                                            # com a reserva do app em andamento: passa
+        with pytest.raises(trava.Recusado):
+            t.aceitar()                                        # só uma vez
+        aceitos.append(nome)
+        return original(nome, corpo)
+
+    monkeypatch.setattr(motor, "agir", agir)
+    assert executar(pedir(acao))["executada"] is True and len(aceitos) == 1
+
+
+def test_a_chave_e_a_conta_sao_as_mesmas_dos_dois_lados(monkeypatch):
+    trava = _trava_do_replay(monkeypatch)
+    meu = escritas.alvo("", "apagar", ITEM)
+    assert (meu["chave"], meu["conta"]) == trava.alvo("apagar", ITEM)

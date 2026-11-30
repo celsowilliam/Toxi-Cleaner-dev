@@ -150,8 +150,13 @@ def test_servidor_e_secoes_nao_importam_executor_real():
                     proibido = False
                 # D1/D2: o adaptador de garga/smurf, que NINGUÉM importa até o Cyber aprovar (teste mais abaixo)
                 if caminho.endswith((os.path.join("app_unico", "caminho_garga.py"),
-                                     os.path.join("app_unico", "caminho_escritas.py"))):
+                                     os.path.join("app_unico", "caminho_escritas.py"),
+                                     os.path.join("app_unico", "caminho_resultado.py"))):
                     proibido = False
+                # B4 (leitura ao vivo) e F8 (preferências): usam o `core`, com a lista fechada conferida nos testes deles
+                if caminho.endswith((os.path.join("app_unico", "leitura_report.py"),
+                                     os.path.join("secoes", "config_garga", "api.py"))):
+                    proibido &= not m.endswith("garga.core")
                 # o formulário de punição usa só listas e validadores (o teste abaixo trava o que ele pode tocar)
                 if os.path.join("secoes", "punir") in caminho and not any(p in m for p in sempre[2:]):
                     proibido &= m.rsplit(".", 1)[-1] not in ("core", "punicao")
@@ -1011,7 +1016,10 @@ def test_so_o_main_importa_o_caminho_real():
                for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
                if n.endswith(".py") and n != "caminho_novo.py"
                and any("caminho_novo" in m for m in _importados(os.path.join(base, n)))]
-    assert sorted(achados) == ["app_unico/__main__.py", "app_unico/caminho_garga.py"]
+    assert sorted(achados) == ["app_unico/__main__.py", "app_unico/caminho_garga.py", "app_unico/caminho_resultado.py"]
+    assert not [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
+                if n.endswith(".py") and any(m.split(".")[-1] == "caminho_resultado"
+                                             for m in _importados(os.path.join(base, n)))]
     assert not [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
                 if n.endswith(".py") and any(m.split(".")[-1] == "caminho_escritas"
                                              for m in _importados(os.path.join(base, n)))]

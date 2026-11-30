@@ -1,4 +1,4 @@
-"""Caminhos reais de `garga.placar` (Corrigir número), `garga.planilha` (Enviar) e `emac.marcar` (Sim/Não no EMAC).
+"""Caminhos reais de `garga.placar` (Corrigir número e Atualizar com a nuvem), `garga.planilha` (Enviar) e `emac.marcar` (Sim/Não no EMAC).
 
 NÃO LIGADOS: nenhum `montar_fluxo` os registra e os tipos estão fora de `donos.PODE_SER_DO_APP`, então o app responde
 501. Ligar é uma mudança separada, depois da revisão do Cyber, da trava no Garga clássico e da ordem do Celso.
@@ -74,6 +74,23 @@ def _placar(pedido: af.Pedido, guarda: af.Guarda, e) -> None:
                  "Se a planilha estiver diferente, ajuste a célula nela.")
 
 
+def _nuvem(pedido: af.Pedido, guarda: af.Guarda, e) -> None:
+    from modulos.garga import core
+    admin = e.pedido["admin_id"]
+    if escritas._entrada_de_hoje(admin).get("corrigido"):
+        raise NadaAplicado("placar corrigido hoje")
+    if not core._cliente_equipe() and not core.get_supabase():
+        raise NadaAplicado("sem conexão com a nuvem")
+    saida = []
+
+    def sincronizar():
+        saida.append(core.sincronizar_dados_nuvem_para_local(admin, exigir_nuvem=True))
+
+    guarda.gravar("A", sincronizar, lambda: None)
+    smurfs, principais = saida[0]
+    secao.avisar(f"Placar atualizado com a nuvem: {smurfs} smurfs e {principais} principais.")
+
+
 def _enviar(pedido: af.Pedido, guarda: af.Guarda, e) -> None:
     from modulos.garga import core
     if _planilha is None and not os.path.exists(core.CRED_PATH):
@@ -112,7 +129,7 @@ def _emac(pedido: af.Pedido, guarda: af.Guarda, e) -> None:
     smurf.motor().decididos.add(int(pedido.contas["A"]))         # o par sai da lista, como no Painel
 
 
-_ACOES = {"placar": _placar, "planilha": _enviar, "emac": _emac}
+_ACOES = {"placar": _placar, "nuvem": _nuvem, "planilha": _enviar, "emac": _emac}
 
 
 def executar(pedido: af.Pedido, guarda: af.Guarda):
@@ -134,7 +151,7 @@ def _caminho(tipo: str) -> af.Caminho:
     return af.Caminho(
         decisoes=(rascunho.DECISAO,), espaco=tipo.split(".")[-1],
         montar=lambda caso, decisao, letras: montar(tipo, caso, decisao, letras), ler_alvo=ler_alvo, executar=executar,
-        ler_conta=ler_conta, letras_validas="A", chave=lambda p: p.resumo["chave"],
+        ler_conta=ler_conta, letras_validas="A", chave=lambda p: p.resumo["chave"], pune=False,
     )
 
 

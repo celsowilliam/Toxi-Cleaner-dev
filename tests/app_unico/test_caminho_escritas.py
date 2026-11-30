@@ -159,3 +159,76 @@ def test_o_par_ja_marcado_nao_troca_de_resposta_depois_de_reabrir(mundo):
     mundo.motor.decididos.clear()                              # reabrir o app esquece a lista em memória
     outra = api.rota_rascunho_escrita({"acao": "emac", "marca": rascunho.marca_do_par([A, B]), "resposta": "sim"})
     assert executar(outra)["executada"] is False and len(mundo.marcas) == 1
+
+
+# ----------------------------------------------------------------- Atualizar com a nuvem (F1/F7)
+class _Equipe:
+    def __init__(self, falha=False):
+        self.falha, self.chamadas = falha, []
+
+    def placar_registrar(self, dia, smurfs, principais):
+        self.chamadas.append((smurfs, principais))
+        if self.falha:
+            raise RuntimeError("x")
+        return {"smurfs": 9, "principais": 2}
+
+
+def nuvem():
+    return api.rota_rascunho_escrita({"acao": "nuvem", "admin_id": "42"})
+
+
+def test_atualizar_com_a_nuvem(mundo, monkeypatch):
+    equipe = _Equipe()
+    monkeypatch.setattr(core, "_cliente_equipe", lambda: equipe)
+    saida = nuvem()
+    assert saida["tipo"] == "garga.placar" and saida["foto"] == {"smurfs": 7, "principais": 1}
+    assert equipe.chamadas == []                                    # o rascunho não fala com a nuvem
+    assert executar(saida)["executada"] is True
+    assert equipe.chamadas == [(7, 1)] and escritas._placar_de_hoje("42") == 9
+    assert executar(saida)["executada"] is False and len(equipe.chamadas) == 1      # o mesmo rascunho não repete
+    assert executar(nuvem())["executada"] is True and len(equipe.chamadas) == 2     # um novo pedido pode
+
+
+def test_nuvem_que_falha_fica_incerta_e_nunca_diz_atualizado(mundo, monkeypatch):
+    monkeypatch.setattr(core, "_cliente_equipe", lambda: _Equipe(falha=True))
+    recusa("resultado_incerto", lambda: executar(nuvem()))
+    assert escritas._placar_de_hoje("42") == 7 and "atualizado" not in api.rota_andamento({})["mensagem"]
+
+
+def test_sem_conexao_com_a_nuvem_e_nada_aplicado(mundo, monkeypatch):
+    monkeypatch.setattr(core, "_cliente_equipe", lambda: None)
+    monkeypatch.setattr(core, "get_supabase", lambda: None)
+    recusa("nada_aplicado", lambda: executar(nuvem()))
+
+
+def test_placar_corrigido_a_mao_nao_volta_pela_nuvem(mundo, monkeypatch):
+    equipe = _Equipe()
+    monkeypatch.setattr(core, "_cliente_equipe", lambda: equipe)
+    saida = nuvem()
+    with pytest.raises(ErroDeRota) as e:
+        executar(saida, entre=lambda: core.corrigir_placar("42", 3))
+    assert e.value.codigo == "placar_corrigido" and equipe.chamadas == []
+    assert escritas._placar_de_hoje("42") == 3
+    recusa("placar_corrigido", nuvem)
+
+
+def test_o_classico_continua_sem_levantar_erro_na_sincronizacao(mundo, monkeypatch):
+    monkeypatch.setattr(core, "_cliente_equipe", lambda: _Equipe(falha=True))
+    assert core.sincronizar_dados_nuvem_para_local("42") == (7, 1)
+    with pytest.raises(RuntimeError):
+        core.sincronizar_dados_nuvem_para_local("42", exigir_nuvem=True)
+
+
+def test_corrigir_e_depois_enviar_no_mesmo_app(mundo, monkeypatch):
+    """A trava de 30 min é de punição: o mesmo ID Admin corrige o número e envia em seguida (só a de 15 s vale)."""
+    relogio = [ce._agora()]
+    monkeypatch.setattr(ce, "_agora", lambda: relogio[0])
+    tokens = Tokens()
+    fluxo = Fluxo(tokens, ce.CAMINHOS, RegistroAcoes, agora=lambda: relogio[0])
+    for acao in ("placar", "planilha"):
+        saida = pedir(acao)
+        corpo = {k: saida[k] for k in ("tipo", "caso", "decisao", "letras")}
+        ident = tokens.validar(fluxo.preparar(corpo)["token"], "acao", consumir=True)[1]["pedido"]
+        assert fluxo.confirmar({**corpo, "confirmacao": TEXTO_CONFIRMACAO}, ident)["executada"] is True
+        relogio[0] += 20
+    assert mundo.envios == [("Gui", 5, "42", None)]

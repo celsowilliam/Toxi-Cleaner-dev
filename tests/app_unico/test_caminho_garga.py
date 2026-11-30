@@ -222,3 +222,10 @@ def test_o_app_nao_liga_estes_tipos_ainda(tipo):
     RegistroAcoes().definir_dono(tipo, donos.NOVO)
     assert tipo not in donos.PODE_SER_DO_APP
     assert set(caminho_novo.montar_fluxo(Tokens()).caminhos) == {"toxi.punir"}
+
+
+def test_duas_contas_com_a_mesma_steam_param(mundo):
+    for conta in (S, P):
+        mundo.vivas[conta] = {"steam": "76561198000000001"}
+    recusa("mesma_steam", lambda: executar(smurf()))
+    assert mundo.site.gravou == []

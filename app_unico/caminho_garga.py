@@ -68,7 +68,8 @@ def _ler_contas_real(entradas) -> Dict[str, dict]:
                 raise ContaNaoLida("conta_nao_lida")
             if admin is None:
                 raise ContaNaoLida("admin_nao_lido")
-            saida[entrada] = {"id": gc, "nick": str(emac.get("nick") or ""), "banido": admin.get("banido") is True}
+            saida[entrada] = {"id": gc, "nick": str(emac.get("nick") or ""), "banido": admin.get("banido") is True,
+                              "steam": str(steam)}
     return saida
 
 
@@ -120,17 +121,21 @@ def montar(tipo: str, caso: str, decisao: str, letras: Tuple[str, ...]) -> af.Pe
     if tuple(sorted(letras)) != tuple(sorted(r.contas)):          # a punição é a do rascunho inteiro, nunca um pedaço
         raise ErroDeRota(400, "letras_invalidas")
     vivas = _lendo(_ler_contas, _ler_contas_real, [x["entrada"] for x in r.linhas])
-    linhas = []
+    linhas, steams = [], []
     for x in r.linhas:
         lida = vivas.get(x["entrada"]) or {}
         if not lida.get("id"):
             raise ErroDeRota(409, "conta_nao_lida")
         if _nao_pode_estar_banida(x) and lida.get("banido") is not False:
             raise ErroDeRota(409, "smurf_ja_banida")
+        if lida.get("steam"):
+            steams.append(str(lida["steam"]))
         linhas.append({**x, "id": str(lida["id"]), "nick": str(lida.get("nick", "")), "banido": bool(lida.get("banido"))})
     ids = [x["id"] for x in linhas]
     if len(set(ids)) != len(ids):                                 # Steam64 e ID da GC da mesma pessoa
         raise ErroDeRota(409, "conta_repetida")
+    if len(set(steams)) != len(steams):                           # dois IDs da GC com a mesma Steam: parar
+        raise ErroDeRota(409, "mesma_steam")
     resumo = {"modalidade": r.modalidade, "nome": next(m[1] for m in rascunho.MODALIDADES if m[0] == r.modalidade),
               "rascunho": r.caso, "linhas": linhas, "textos": dict(r.textos), "avisos": list(r.avisos),
               "admin_id": r.cfg["admin_id"]}

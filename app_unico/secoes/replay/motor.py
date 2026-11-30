@@ -34,12 +34,15 @@ ROTAS = {
     "voz_da_demo": ("/api/voz/da_demo", PRAZO_LONGO_S), "voz_prova": ("/api/voz/prova", 10 * 60),    # corta o áudio no ffmpeg
     "voz_abrir_prova": ("/api/voz/prova_arquivo", PRAZO_S), "chat_ler": ("/api/chat/ler", PRAZO_S),
     "chat_prova": ("/api/chat/prova", 15 * 60),                                  # pode esperar o login no admin
+    # marcação do replay (voz e chat juntos; momentos), sem Drive
+    "prova_partida": ("/api/prova_partida", 15 * 60), "prova_momentos": ("/api/prova_momentos", 10 * 60),
 }
 # ação real: só `app_unico/caminho_replay.py`
 ROTAS_REAIS = {
     "planilha": ("/api/gravar", PRAZO_S), "drive_prova": ("/api/link_prova", 5 * 60), "drive_smurf": ("/api/smurf/drive", 10 * 60),
     "apagar_semana": ("/api/limpeza/semana", 5 * 60), "apagar_voz": ("/api/voz/apagar", PRAZO_LONGO_S),
     "apagar_smurf": ("/api/smurf/apagar", PRAZO_LONGO_S),
+    "drive_prova_pronta": ("/api/prova_drive", 5 * 60), "nome": ("/api/nome", PRAZO_LONGO_S),
 }
 # nome -> (caminho de leitura, formato de cada pedaço que entra nele)
 LEITURAS = {

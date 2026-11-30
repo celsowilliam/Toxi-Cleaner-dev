@@ -44,6 +44,15 @@ def rota_estado(params):
                limpas=[str(i) for i in e.get("limpas", [])], disco=e.get("disco", {}))
 
 
+def rota_quadro(params):
+    """O nome desta pessoa no quadro do time. Gravar é pelo `rascunho` (`acao: "nome"`), porque publica no Drive."""
+    _campos(params, ())
+    t = motor.estado().get("time") or {}
+    perfil = t.get("perfil") or {}
+    return _ok(nome=_livre(str(perfil.get("nome", ""))[:40], 40), nick=_livre(str(perfil.get("nick", ""))[:40], 40),
+               conectado=bool(t.get("conectado")))
+
+
 # ---------------------------------------------------------------- partidas e semanas (E1, E2)
 def rota_gerar(params):
     p = _campos(params, ("partidas",), ("alvo", "transcrever"))
@@ -136,7 +145,7 @@ def rota_frente(params):
     return _ok(movidas=int(motor.mandar("frente", {"ids": _lista(p["partidas"])}).get("movidas", 0)))
 
 
-ROTAS_LER = {"estado": rota_estado, **voz.ROTAS_LER, **smurf.ROTAS_LER, **arquivos.ROTAS_LER,
+ROTAS_LER = {"estado": rota_estado, "quadro": rota_quadro, **voz.ROTAS_LER, **smurf.ROTAS_LER, **arquivos.ROTAS_LER,
              **escritas.ROTAS_LER}
 ROTAS_LOCAIS = {"gerar": rota_gerar, "preparar": rota_preparar, "extrair": rota_extrair, "veredito": rota_veredito,
                 "final": rota_final, "parar": rota_parar, "cancelar": rota_cancelar, "pausa": rota_pausa, "frente": rota_frente,

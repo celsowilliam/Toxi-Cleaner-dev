@@ -52,3 +52,16 @@ o que está marcado **plano** ainda não tem código e não pode ser usado pela 
   para o lote estão no caminho do Garga e passam pelo Cyber antes do commit. Até lá, tudo acima responde 501 ou é simulação.
 - `toxi.resultado` (gravar Resultado sem punição, do Clássico) ainda não tem caminho no app: o Garga cria e passa pelo Cyber.
   Por ora, o Resultado sai só pelo `decisao` `"invalido"`/`"insuficiente"` do `toxi.punir`.
+
+## Estado em 30/11/2026 (retomada: o que o código tem agora)
+
+- **F2 (existe, sem rota):** `lote_limpar.validar_quantidade(valor)`. Ausente/vazio = todos (`None`). Inteiro 1..1000.
+  Qualquer outro valor (inclusive `0`, `true`, texto `"5"`, `1.5`) levanta `400 quantidade_invalida`.
+  Quando a rota de Limpar existir, o pedido terá `quantidade_maxima` e ela passa por esta função.
+- **B4 (existe, sem rota e sem ação):** `lote_limpar.rodar_lote(casos, quantidade, resolver)`. Resolve um report por vez,
+  na ordem da fila, e para no **primeiro** resultado com `ok` falso, `duvida` verdadeira, resposta fora do formato ou exceção.
+  Devolve `{"feitos", "parou_em", "motivo"}`. Exceção vira só `erro:<tipo>`. Cada report é chamado uma vez.
+  O `resolver(caso)` ainda não existe: ele é o preparar+confirmar de `toxi.punir` (CONTRATO_8C.md) mais a leitura ao vivo.
+- **Não existe ainda (não usar na tela):** rota de Limpar/lote, `config_toxi/*`, leitura ao vivo do report (do Garga) e
+  `toxi.resultado` (do Garga). Nenhum deles está ligado nem chamado.
+- Testes: `tests/app_unico/test_lote_limpar.py` (F2 e B4, cada um falha sem a proteção).

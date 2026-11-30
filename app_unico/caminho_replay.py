@@ -78,12 +78,14 @@ def _gravar_planilha(pedido):
             _dormir(PAUSA_S)
         raise RuntimeError("a gravação não terminou no prazo")
 
-    return lambda: motor.agir("planilha", {"semana": semana}), esperar, f"{semana} gravada na planilha."
+    return (lambda: motor.agir("planilha", {"semana": semana, "reserva": pedido.resumo["chave"]}), esperar,
+            f"{semana} gravada na planilha.")
 
 
 def _drive_prova(pedido):
     pedida = _escrita(pedido).pedido
-    corpo = {"id": pedida["partida"], "nome": escritas.nome_da_prova(pedida)}      # lido antes do clique
+    corpo = {"id": pedida["partida"], "nome": escritas.nome_da_prova(pedida),      # lido antes do clique
+             "reserva": pedido.resumo["chave"]}
     achado = {}
 
     def clicar():
@@ -97,7 +99,7 @@ def _drive_prova(pedido):
 
 
 def _drive_smurf(pedido):
-    corpo = {"id": pedido.resumo["comparacao"], "drive": escritas.drive_escolhido()}
+    corpo = {"id": pedido.resumo["comparacao"], "drive": escritas.drive_escolhido(), "reserva": pedido.resumo["chave"]}
     achado = {}
 
     def clicar():
@@ -118,7 +120,8 @@ def _drive_smurf(pedido):
 def _apagar_semana(pedido):
     r = pedido.resumo
     corpo = {"semana": r["semana"], "jogador": r["jogador"], "com_sem_veredito": r["com_sem_veredito"], "com_soltas": r["com_soltas"],
-             "ids": [p["id"] for p in r["partidas"]], "soltas": r["soltas"]}       # o Replay recusa se a lista dele for outra
+             "ids": [p["id"] for p in r["partidas"]], "soltas": r["soltas"],       # o Replay recusa se a lista dele for outra
+             "reserva": r["chave"]}
     achado = {}
 
     def conferir():
@@ -136,7 +139,7 @@ def _apagar_voz(pedido):
         if any(v.get("id") == item for v in motor.ler("vozes").get("vozes", [])):
             raise RuntimeError("o áudio continua na lista")
 
-    return lambda: motor.agir("apagar_voz", {"id": item}), conferir, "Áudio excluído."
+    return lambda: motor.agir("apagar_voz", {"id": item, "reserva": pedido.resumo["chave"]}), conferir, "Áudio excluído."
 
 
 def _apagar_smurf(pedido):
@@ -146,10 +149,44 @@ def _apagar_smurf(pedido):
         if any(d.get("id") == ident for d in motor.ler("smurf").get("comparacoes", [])):
             raise RuntimeError("a comparação continua na lista")
 
-    return lambda: motor.agir("apagar_smurf", {"id": ident}), conferir, "Comparação excluída."
+    return (lambda: motor.agir("apagar_smurf", {"id": ident, "reserva": pedido.resumo["chave"]}), conferir,
+            "Comparação excluída.")
+
+
+def _drive_prova_pronta(pedido):
+    pedida = _escrita(pedido).pedido
+    corpo = {"tipo": pedida["tipo"], "ref": pedida["ref"], "titulo": pedida["titulo"], "reserva": pedido.resumo["chave"]}
+    achado = {}
+
+    def clicar():
+        achado.update(motor.agir("drive_prova_pronta", corpo))
+
+    def conferir():
+        if not achado.get("drive"):
+            raise RuntimeError("o Replay não copiou ao Drive")
+
+    def fim():
+        link = str(achado.get("link", ""))
+        link = link if link.startswith("https://") else ""
+        return ("Prova enviada ao Drive." if link else "Copiado ao Drive; o link ainda não saiu."), link
+
+    return clicar, conferir, fim
+
+
+def _nome(pedido):
+    pedida = _escrita(pedido).pedido
+    corpo = {"nome": pedida["nome"], "nick": pedida["nick"], "reserva": pedido.resumo["chave"]}
+
+    def conferir():
+        perfil = (motor.estado().get("time") or {}).get("perfil") or {}
+        if (perfil.get("nome"), perfil.get("nick")) != (corpo["nome"], corpo["nick"]):
+            raise RuntimeError("o Replay não guardou o nome")
+
+    return lambda: motor.agir("nome", corpo), conferir, "Nome publicado no quadro do time."
 
 
 _ACOES = {"planilha": _gravar_planilha, "drive_prova": _drive_prova, "drive_smurf": _drive_smurf,
+          "drive_prova_pronta": _drive_prova_pronta, "nome": _nome,
           "apagar_semana": _apagar_semana, "apagar_voz": _apagar_voz, "apagar_smurf": _apagar_smurf}
 
 

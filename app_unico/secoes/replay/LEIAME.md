@@ -90,6 +90,9 @@ Na tela: `parar` com `alcance: "fila"` esvazia a fila e corta o replay em andame
 comparações, punir.
 
 ## Planilha, Drive e excluir (dois passos, DESLIGADOS: `/api/acao/preparar` responde 501)
+Rotas e ações novas de E1/E6 (`quadro`, `prova_partida`, `prova_momentos`, `abrir_drive`, `nome`, `drive_prova_pronta`):
+`CONTRATO_E1_E6.md`. Todo rascunho exige o Replay GC com a trava (`estado.trava == 1`); o app manda a `reserva` (a chave do
+registro) e o Replay só age se ela estiver em andamento para aquele alvo (`escritas.alvo` = `trava_app.alvo`).
 1. `rascunho` (leitura) `{acao, ...}` -> `{caso, tipo, decisao:"executar", letras:["A"], foto}`
 2. `/api/acao/preparar` e `/api/acao/confirmar` com `{tipo, caso, decisao, letras}` (igual à punição)
 3. `andamento` (leitura) `{caso}` -> `{estado:"nada|executando|feito|erro", mensagem, link}`. A planilha leva minutos: o confirmar só volta no fim.

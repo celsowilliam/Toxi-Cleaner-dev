@@ -420,8 +420,11 @@ def _sincronizar_equipe(cliente, hoje, local_s, local_p):
     return max(local_s, r["smurfs"]), max(local_p, r["principais"])
 
 
-def sincronizar_dados_nuvem_para_local(admin_id):
-    """Puxa o placar da nuvem para o local. Devolve (smurfs, principais)."""
+def sincronizar_dados_nuvem_para_local(admin_id, exigir_nuvem=False):
+    """Puxa o placar da nuvem para o local. Devolve (smurfs, principais).
+
+    `exigir_nuvem`: em vez de devolver o número local calado quando a nuvem não foi consultada (dia corrigido, sem
+    conexão ou falha), levanta erro. É o que o app novo usa para nunca dizer "atualizado" sem ter atualizado."""
     admin_id = str(admin_id).strip()
     hoje = _hoje()
     with _lock_placar:
@@ -430,16 +433,22 @@ def sincronizar_dados_nuvem_para_local(admin_id):
         corrigido = bool(entrada.get("corrigido"))
 
     if corrigido:       # o staff acertou o número à mão hoje: a nuvem (que só sobe) não pode devolver o antigo
+        if exigir_nuvem:
+            raise RuntimeError("placar corrigido hoje")
         return local_s, local_p
     equipe = _cliente_equipe()
     client = None if equipe else get_supabase()
     if not equipe and not client:
+        if exigir_nuvem:
+            raise RuntimeError("sem conexão com a nuvem")
         return local_s, local_p
     try:
         final_s, final_p = (_sincronizar_equipe(equipe, hoje, local_s, local_p) if equipe
                             else _sincronizar_nuvem(client, hoje, admin_id, local_s, local_p))
     except Exception:
         log.exception("Falha ao sincronizar o placar com a nuvem")
+        if exigir_nuvem:
+            raise
         return local_s, local_p
 
     with _lock_placar:
