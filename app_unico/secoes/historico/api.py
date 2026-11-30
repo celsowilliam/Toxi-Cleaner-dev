@@ -32,6 +32,7 @@ _DATA_BR = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 _DATA_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _PERIODOS = {p for p, _ in estatisticas.PERIODOS}
 _ACOES = {"todos", "ban", "cartao", "observacao", "alerta"}
+_MODULOS = {"todos", "garga", "toxi"}      # os mesmos da RPC ler_historico (migration 0003)
 
 _fontes: Dict[str, Optional[Callable[..., Any]]] = {
     "base_gc": None,          # () -> estatisticas.Base
@@ -190,9 +191,13 @@ def _ler_nuvem(chamar: Callable[[], Any]) -> Any:
 
 # ------------------------------------------------------------------ Equipe (leitura)
 def equipe(params: dict) -> dict:
+    """Histórico da equipe. `modulo`: "todos" (padrão), "garga" (punições do Garga) ou "toxi". Filtro feito na nuvem."""
     acao = str(params.get("acao") or "todos")
     if acao not in _ACOES:
         raise ErroDeRota(400, "acao_invalida")
+    modulo = str(params.get("modulo") or "todos")
+    if modulo not in _MODULOS:
+        raise ErroDeRota(400, "modulo_invalido")
     try:
         limite = int(params.get("limite", 300))
     except (TypeError, ValueError):
@@ -202,7 +207,7 @@ def equipe(params: dict) -> dict:
     leitor = _fonte("criar_leitor")()
     if leitor is None:
         raise ErroDeRota(409, "equipe_nao_conectada")
-    registros = _ler_nuvem(lambda: leitor.listar(limite=limite))
+    registros = _ler_nuvem(lambda: leitor.listar(limite=limite, modulo=None if modulo == "todos" else modulo))
     busca = str(params.get("busca") or "")
     saida = []
     for registro, d in historico_equipe.filtrar(registros, busca=busca, acao=acao):
