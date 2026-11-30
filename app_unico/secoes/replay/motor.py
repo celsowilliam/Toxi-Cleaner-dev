@@ -1,8 +1,8 @@
 """Cliente do motor: o Replay GC aberto neste PC (127.0.0.1:8771). O código antigo é quem faz o trabalho.
 
 - Lista FECHADA de rotas (`ROTAS`): nada de caminho ou corpo livre; o corpo é montado pela `api.py` com campos conferidos.
-- Fora da lista de propósito (são ação real ou apagam): planilha (`/api/gravar`), Drive (`/api/link_prova`, `/api/smurf/drive`
-  e o campo `drive`), limpar/excluir (`/api/limpeza*`, `/api/voz/apagar`, `/api/smurf/apagar`), chave da IA e `/api/sair`.
+- Ação real (planilha, Drive, excluir) fica em `ROTAS_REAIS`, que só o `agir` alcança e só `app_unico/caminho_replay.py` chama
+  (dois passos, desligado). `mandar` não chega nelas. Chave da IA e `/api/sair` não existem aqui.
 - `http.client` direto: não usa proxy do ambiente e não segue redirect.
 - Replay fechado = 503 `replay_fechado`. Antes de escrever, confere que quem escuta a porta é o Replay.
 """
@@ -35,9 +35,15 @@ ROTAS = {
     "voz_abrir_prova": ("/api/voz/prova_arquivo", PRAZO_S), "chat_ler": ("/api/chat/ler", PRAZO_S),
     "chat_prova": ("/api/chat/prova", 15 * 60),                                  # pode esperar o login no admin
 }
+# ação real: só `app_unico/caminho_replay.py`
+ROTAS_REAIS = {
+    "planilha": ("/api/gravar", PRAZO_S), "drive_prova": ("/api/link_prova", 5 * 60), "drive_smurf": ("/api/smurf/drive", 10 * 60),
+    "apagar_semana": ("/api/limpeza/semana", 5 * 60), "apagar_voz": ("/api/voz/apagar", PRAZO_LONGO_S),
+    "apagar_smurf": ("/api/smurf/apagar", PRAZO_LONGO_S),
+}
 # nome -> (caminho de leitura, formato de cada pedaço que entra nele)
 LEITURAS = {
-    "smurf": ("/api/smurf", ()), "vozes": ("/api/voz", ()), "report": ("/api/report", ()),
+    "smurf": ("/api/smurf", ()), "vozes": ("/api/voz", ()), "report": ("/api/report", ()), "drives": ("/api/drives", ()),
     "voz_item": ("/api/voz/item/{}", (r"voz_[0-9a-f]{8}",)),
     "voz_partida": ("/api/voz/partida/{}", (r"[0-9]{5,12}",)),
     "chat_partida": ("/api/chat/partida/{}", (r"[0-9]{5,12}",)),
@@ -87,7 +93,27 @@ def estado():
 
 
 def mandar(nome, corpo):
-    caminho, prazo = ROTAS[nome]                  # nome fora da lista: KeyError (erro de programação)
+    return _escrever(ROTAS, nome, corpo)
+
+
+def agir(nome, corpo):
+    """AÇÃO REAL. Só o `caminho_replay`, depois da reserva no registro."""
+    return _escrever(ROTAS_REAIS, nome, corpo)
+
+
+def previa_limpeza(semana, jogador=""):
+    """O que o "Limpar demos da semana" do Replay apagaria. Só leitura."""
+    if not (re.fullmatch(r"Semana [0-9]{1,3}(?:_[0-9]{1,2})?", semana) and re.fullmatch(r"[0-9]{0,12}", jogador)):
+        raise ErroDeRota(400, "pedido_invalido")
+    consulta = urllib.parse.urlencode({"semana": semana, "jogador": jogador} if jogador else {"semana": semana})
+    status, obj = _pedir("GET", "/api/limpeza/semana?" + consulta, None, PRAZO_LONGO_S)
+    if status != 200 or not (isinstance(obj, dict) and isinstance(obj.get("partidas"), list)):
+        raise ErroDeRota(409, "replay_recusou") if status < 500 else ErroDeRota(502, "replay_falhou")
+    return obj
+
+
+def _escrever(tabela, nome, corpo):
+    caminho, prazo = tabela[nome]                 # nome fora da lista: KeyError (erro de programação)
     estado()                                      # só escreve se for mesmo o Replay
     status, obj = _pedir("POST", caminho, corpo, prazo)
     if status != 200:                             # o texto do erro pode ter nick ou caminho: só o código

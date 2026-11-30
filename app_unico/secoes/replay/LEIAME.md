@@ -88,3 +88,22 @@ Na tela: `parar` com `alcance: "fila"` esvazia a fila e corta o replay em andame
 
 **Não existe aqui** (ação real, virá por `acoes_fluxo`, desligada): gravar na planilha, enviar ao Drive, excluir demos ou
 comparações, punir.
+
+## Planilha, Drive e excluir (dois passos, DESLIGADOS: `/api/acao/preparar` responde 501)
+1. `rascunho` (leitura) `{acao, ...}` -> `{caso, tipo, decisao:"executar", letras:["A"], foto}`
+2. `/api/acao/preparar` e `/api/acao/confirmar` com `{tipo, caso, decisao, letras}` (igual à punição)
+3. `andamento` (leitura) `{caso}` -> `{estado:"nada|executando|feito|erro", mensagem, link}`. A planilha leva minutos: o confirmar só volta no fim.
+
+| `acao` | outros campos | tipo | `foto` (mostrar na confirmação) |
+|---|---|---|---|
+| `planilha` | `semana` | `replay.planilha` | `semana, jogadores` |
+| `drive_prova` | `partida, ref` (de `voz_partida`) | `replay.drive` | `partida, nome, pasta` |
+| `drive_smurf` | `comparacao` | `replay.drive` | `comparacao, perfis, audios, pasta` |
+| `apagar_semana` | `semana, jogador?, com_sem_veredito?, com_soltas?` (soltas não vale com jogador) | `replay.apagar` | `semana, jogador, partidas:[{id, decidida, demo_mb, replay_mb}], soltas, mb, com_sem_veredito, com_soltas` |
+| `apagar_voz` | `item` | `replay.apagar` | `item, nome, quando, demo` |
+| `apagar_smurf` | `comparacao` | `replay.apagar` | `comparacao, quando, perfis, audios` |
+
+Erros do rascunho: `semana_ja_gravada`, `semana_nao_extraida`, `semana_na_fila`, `semana_vazia`, `drive_fechado`, `sem_voz_pronta`,
+`comparacao_rodando`, `item_na_fila`, `nada_para_apagar`, `replay_fechado`. `drive_prova` vale para a prova já gerada neste PC.
+O rascunho vence em 15 min. A tela pode mostrar a prévia (o passo 1) mesmo desligado.
+
