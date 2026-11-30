@@ -101,6 +101,17 @@ describe("Ferramentas > Demos da semana", () => {
 });
 
 describe("Ferramentas > Diagnóstico de voz", () => {
+  it("a tela explica em linguagem simples para que serve, sem pedir nada ao app", () => {
+    const { cliente } = falso({});
+    com(cliente, <TelaDiagnostico />);
+    const ajuda = screen.getByRole("region", { name: "Para que serve" }).textContent!;
+    expect(ajuda).toContain("Use quando a voz ou o texto de um jogador não aparecer numa partida já gerada.");
+    expect(ajuda).toContain("sem nick");
+    expect(ajuda).toContain("Não muda nada.");
+    expect(cliente.ler).not.toHaveBeenCalled();
+    expect(cliente.agir).not.toHaveBeenCalled();
+  });
+
   it("só aceita número de partida e mostra o resumo (jogadores como J1, J2)", async () => {
     const { cliente, chamadas } = falso({ "ferramentas_replay/diagnostico": (p) => ({ partida: p.partida, texto: "2 de 10 sem voz.", linhas: ["J1: sem áudio", "J2: ok"] }) });
     com(cliente, <TelaDiagnostico />);

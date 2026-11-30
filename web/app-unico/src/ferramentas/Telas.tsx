@@ -222,12 +222,18 @@ export function TelaDiagnostico() {
   if (!api) return <p className="aviso-tela">Abra pelo app.</p>;
   return (
     <div className="tela-hist">
+      <section className="detalhe diag-ajuda" aria-label="Para que serve">
+        <h3 className="hist-titulo">Para que serve</h3>
+        <p>Use quando a voz ou o texto de um jogador não aparecer numa partida já gerada.</p>
+        <p className="texto-2">Mostra, por jogador (sem nick), se tem áudio, voz na demo e frases transcritas, e quanto da fala virou texto.</p>
+        <p className="texto-2">Não muda nada. Se faltar, gere a partida de novo ou extraia a voz do jogador; se persistir, mande o
+          resultado a quem cuida do app.</p>
+      </section>
       <form className="barra-busca" onSubmit={(e) => { e.preventDefault(); ver(); }}>
         <label>Partida<input className="campo mono" inputMode="numeric" value={partida} onChange={(e) => setPartida(e.target.value)} placeholder="Número da partida" maxLength={12} /></label>
         <button className="botao primario" type="submit" disabled={!valida || lendo}>
           {lendo ? <LoaderCircle size={15} className="girando" aria-hidden="true" /> : <Search size={15} aria-hidden="true" />}Diagnosticar
         </button>
-        <span className="barra-info texto-3">Por que a voz de um jogador não sai ou não é transcrita. Só lê.</span>
       </form>
       {msg && <p className="aviso-fonte" role="status">{msg}</p>}
       {r && (
