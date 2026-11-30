@@ -37,7 +37,7 @@ ROTAS = {
 }
 # nome -> (caminho de leitura, formato de cada pedaço que entra nele)
 LEITURAS = {
-    "smurf": ("/api/smurf", ()), "vozes": ("/api/voz", ()),
+    "smurf": ("/api/smurf", ()), "vozes": ("/api/voz", ()), "report": ("/api/report", ()),
     "voz_item": ("/api/voz/item/{}", (r"voz_[0-9a-f]{8}",)),
     "voz_partida": ("/api/voz/partida/{}", (r"[0-9]{5,12}",)),
     "chat_partida": ("/api/chat/partida/{}", (r"[0-9]{5,12}",)),

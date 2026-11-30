@@ -367,3 +367,32 @@ def test_juncao_dentro_de_demos_nao_entra_e_o_nome_sai_sem_steam(tmp_path, baixa
     (tmp_path / "Downloads" / f"{STEAM}.dem").write_bytes(b"x")
     nomes = [a["nome"] for a in api.ROTAS_LER["arquivos"]({})["arquivos"]]
     assert "alheia.dem" not in nomes and "[steam].dem" in nomes and STEAM not in json.dumps(nomes)
+
+
+# ---------------------------------------------------------------- links
+@pytest.fixture
+def navegador(monkeypatch):
+    from app_unico.secoes.replay import links
+    abertos = []
+    monkeypatch.setattr(links.webbrowser, "open", lambda u: abertos.append(u) or True)
+    return abertos
+
+
+def test_perfil_e_planilha_so_nos_destinos_fixos(replay, navegador):
+    planilha = "https://docs.google.com/spreadsheets/d/abcdefghij_-123/edit"
+    replay.leituras["/api/report"] = {"planilha": planilha, "semanas": []}
+    api.ROTAS_LOCAIS["abrir_perfil"]({"jogador": "111"})
+    api.ROTAS_LOCAIS["abrir_planilha"]({})
+    assert navegador == ["https://gamersclub.com.br/player/111", planilha]
+
+
+@pytest.mark.parametrize("url", ["", "https://mal.test/x", "file:///C:/x", "https://docs.google.com.mal.test/spreadsheets/d/abcdefghij",
+                                 "https://docs.google.com/spreadsheets/d/abcdefghij/edit\nhttps://mal.test"])
+def test_planilha_estranha_nao_abre(replay, navegador, url):
+    replay.leituras["/api/report"] = {"planilha": url}
+    assert _erro(api.ROTAS_LOCAIS["abrir_planilha"], {}) == (502, "planilha_desconhecida") and navegador == []
+
+
+@pytest.mark.parametrize("params", [{"jogador": "1/../x"}, {"jogador": "https://mal.test"}, {"url": "https://mal.test"}, {}])
+def test_perfil_nao_aceita_endereco(navegador, params):
+    assert _erro(api.ROTAS_LOCAIS["abrir_perfil"], params)[0] == 400 and navegador == []

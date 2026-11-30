@@ -67,6 +67,9 @@ Ainda não vêm pelo app: sugestão da IA e a chave dela, excluir áudio.
 
 `sem_log: true` em `estado.prontas` = mostrar "Sem log do admin".
 
+## Links (abrem no navegador padrão deste PC)
+`abrir_perfil {jogador: "ID GC"}` e `abrir_planilha {}`. Erro 502 `navegador_nao_abriu`, `planilha_desconhecida`.
+
 ## Partida pela demo e áudio do PC (E2)
 | rota | corpo -> resposta |
 |---|---|
