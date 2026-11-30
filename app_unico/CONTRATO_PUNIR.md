@@ -93,6 +93,10 @@ No Alerta, cada conta enviada ganha `"print": "<link>"` (o resumo "Alertas envia
 no máximo 500. `sessao` = desde que o app abriu. `placar: null` = sem ID Admin salvo. Erro `503 nao_consegui_ler`:
 mostrar o erro, nunca zero.
 
+`incertas`: punições sem report sem resultado confirmado, de qualquer dia, a mais nova primeiro:
+`{"id", "tipo", "modalidade": "smurf", "dia": "30/11/2026", "letras": ["A", "B"], "desde": "30/11 14:05"}`. A tela
+mostra com o aviso "confira no site" (não há botão de resolver). `null` = não consegui ler o registro.
+
 Tela antiga: Smurf tem as abas Nuvem (placar, atualizar, Corrigir número, planilha e Enviar), Sessão e Links;
 Toxicidade tem Resumo, Sessão e Links.
 

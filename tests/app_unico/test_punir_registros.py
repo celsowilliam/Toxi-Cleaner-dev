@@ -84,3 +84,27 @@ def test_log_mascarado_e_com_limite():
     for ruim in ({"linhas": 0}, {"linhas": 501}, {"linhas": "2"}, {"caminho": "x"}):
         with pytest.raises(ErroDeRota):
             r.log(ruim)
+
+
+def test_incerta_manual_de_qualquer_dia_aparece_sem_conta(monkeypatch):
+    from toxigarga_core.acoes.registro import RegistroAcoes
+    reg = RegistroAcoes()
+    for chave, fim in (("garga-smurf-20261128", "incerta"), ("garga-alerta-20261130", "feita"),
+                       ("garga-inversao-20261130", "incerta")):
+        reserva = reg.reservar("smurf.punir", None, ["100001"], chave_alternativa=chave, espaco="gc",
+                               letras={"100001": "A"})
+        reg.marcar_incerta(reserva) if fim == "incerta" else reg.concluir(reserva, True)
+    reg.marcar_incerta(reg.reservar("toxi.punir", "186184", ["100001"], espaco="gc"))       # com report: outra tela
+    s = r.registros({})["incertas"]
+    assert [(x["modalidade"], x["dia"], x["letras"]) for x in s] == [
+        ("inversao", "30/11/2026", ["A"]), ("smurf", "28/11/2026", ["A"])]
+    assert "100001" not in str(s)
+
+
+def test_registro_ilegivel_nao_vira_lista_vazia(monkeypatch):
+    def quebra():
+        from toxigarga_core.acoes.registro import RegistroIndisponivel
+        raise RegistroIndisponivel("x")
+
+    monkeypatch.setattr(r, "pendencias", quebra)
+    assert r.registros({})["incertas"] is None

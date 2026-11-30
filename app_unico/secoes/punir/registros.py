@@ -7,11 +7,13 @@ zero ou lista vazia. "Corrigir número" e "Enviar" gravam (nuvem e planilha): n�
 from __future__ import annotations
 
 import os
+import re
 import time
 from datetime import datetime
 
 from app_unico.contrato import ErroDeRota
 from modulos.garga import core, security
+from toxigarga_core.acoes.registro import RegistroIndisponivel, pendencias
 
 # os mesmos de `modulos/garga/main.py` (o teste confere); importar o main traria a janela antiga junto
 PLANILHAS = ["Celso", "Caue", "Bob", "Gui", "Johansson", "Kauê", "Guh"]
@@ -20,6 +22,7 @@ MAX_LINKS = 500
 MAX_LINHAS_LOG = 500
 _INICIO = datetime.now().replace(microsecond=0)         # "Sessão" = o que foi registrado desde que o app abriu
 _ILEGIVEL = {"__ilegivel__": True}
+_CHAVE_MANUAL = re.compile(r"^alt:garga-([a-z_]+)-([0-9]{4})([0-9]{2})([0-9]{2})$")
 _agora = datetime.now
 
 
@@ -70,6 +73,23 @@ def _link(item) -> dict:
             "perfil": f"{core.GC_BASE}/player/{item.get('id', '')}"}
 
 
+def incertas_manuais():
+    """Punições sem report que ficaram "incertas" (de qualquer dia): modalidade, dia e letras, sem conta nenhuma. A
+    chave do registro vale só no dia, então sem esta lista elas sumiriam sem ninguém ver. None = registro ilegível."""
+    try:
+        achadas = pendencias()
+    except RegistroIndisponivel:
+        return None
+    saida = []
+    for x in achadas:
+        m = _CHAVE_MANUAL.match(str(x["report"]))
+        if m:
+            saida.append({"id": x["id"], "tipo": x["tipo"], "modalidade": m.group(1),
+                          "dia": f"{m.group(4)}/{m.group(3)}/{m.group(2)}", "letras": x["letras"],
+                          "desde": time.strftime("%d/%m %H:%M", time.localtime(x["desde"]))})
+    return saida[::-1]
+
+
 def registros(params: dict) -> dict:
     if params:
         raise ErroDeRota(400, "campos_invalidos")
@@ -93,7 +113,7 @@ def registros(params: dict) -> dict:
     planilha = str(prefs.get("planilha", ""))
     return {"admin_id": admin, "placar": placar, "planilhas": PLANILHAS,
             "planilha": planilha if planilha in PLANILHAS else PLANILHAS[0],
-            "lido_em": time.strftime("%H:%M"), **saida}
+            "lido_em": time.strftime("%H:%M"), "incertas": incertas_manuais(), **saida}
 
 
 def log(params: dict) -> dict:
