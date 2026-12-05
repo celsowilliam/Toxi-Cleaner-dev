@@ -35,7 +35,7 @@ function Carrega({ cliente }: { cliente: ClienteApi }) {
   );
 }
 
-const ABAS = { Smurf: ["Placar do dia", "Sessão", "Links"], Toxicidade: ["Resumo de hoje", "Sessão", "Links"] } as const;
+const ABAS = { Smurf: ["Nuvem", "Sessão", "Links"], Toxicidade: ["Resumo", "Sessão", "Links"] } as const;
 type Grupo = keyof typeof ABAS;
 
 function Vista({ cliente, r }: { cliente: ClienteApi; r: Registros }) {

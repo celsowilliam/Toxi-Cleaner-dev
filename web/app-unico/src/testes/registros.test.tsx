@@ -58,7 +58,7 @@ describe("Punir > Registros (F1, F7)", () => {
 
   it("abrir só lê; corrigir e enviar mostram o que mudaria, sem nada a confirmar antes do preparar", async () => {
     const f = abrir(<TelaRegistros />, rascunhos);
-    const placar = await screen.findByRole("region", { name: "Smurf: Placar do dia" });
+    const placar = await screen.findByRole("region", { name: "Smurf: Nuvem" });
     expect([...placar.querySelectorAll(".kpi")].map((k) => k.textContent)).toEqual(["Smurfs banidas3", "Principais punidas1"]);
     expect(f.chamadas).toEqual([["punir/registros", {}]]);
     expect(botao("Corrigir número").disabled).toBe(true);
@@ -104,7 +104,7 @@ describe("Punir > Registros (F1, F7)", () => {
 
   it("links e sessão por grupo; abre o perfil pelo app, copia o resto e não há link na tela", async () => {
     const f = abrir(<TelaRegistros />);
-    await screen.findByRole("tab", { name: "Placar do dia" });
+    await screen.findByRole("tab", { name: "Nuvem" });
     aba("Sessão");
     expect(screen.getByText("Nada registrado desde que o app abriu.")).toBeTruthy();
     aba("Links");
@@ -120,7 +120,7 @@ describe("Punir > Registros (F1, F7)", () => {
 
   it("resumo de toxicidade só com os níveis que tiveram punição", async () => {
     abrir(<TelaRegistros />);
-    await screen.findByRole("tab", { name: "Placar do dia" });
+    await screen.findByRole("tab", { name: "Nuvem" });
     aba("Toxicidade");
     const t = screen.getByRole("table", { name: "Por nível" });
     expect(within(t).getAllByRole("row").slice(1).map((l) => l.textContent)).toEqual(["Cartão 11", "Cartão 21", "Ban1"]);
@@ -139,7 +139,7 @@ describe("Punir > Registros (F1, F7)", () => {
   it("registro ilegível (null) avisa; nunca vira 'nenhuma incerta'", async () => {
     abrir(<TelaRegistros />, { "punir/registros": () => dados({ incertas: null }) });
     expect((await screen.findByRole("alert")).textContent).toMatch(/Não consegui ler o registro de ações.*Confira no site/);
-    expect(screen.getByRole("region", { name: "Smurf: Placar do dia" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Smurf: Nuvem" })).toBeTruthy();
   });
 
   it.each<[string, unknown]>([["campo ausente", undefined], ["conta na letra", [{ ...incerta, letras: ["76561190000000001"] }]],
@@ -157,7 +157,7 @@ describe("Punir > Registros (F1, F7)", () => {
   it("prova com duas pastas (dado real do ToxiBot) lê normalmente e copia as duas", async () => {
     const duas = "https://drive.google.com/a https://drive.google.com/b";
     abrir(<TelaRegistros />, { "punir/registros": () => dados({ toxicidade: { ...dados().toxicidade, links: [linha("100002", { prova: duas })] } }) });
-    await screen.findByRole("tab", { name: "Placar do dia" });
+    await screen.findByRole("tab", { name: "Nuvem" });
     aba("Toxicidade"); aba("Links");
     fireEvent.click(botao("Copiar a prova de 100002"));
     expect(escrever.mock.calls.map((c) => c[0])).toEqual([duas]);
