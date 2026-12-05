@@ -107,6 +107,30 @@ Seção `limpar_lote` (`secoes/limpar_lote/api.py`). Todas `POST` JSON em `/api/
 `tests/app_unico/test_limpar_lote_rota.py` (planejar, quantidade, campos, `rodar` 501 sem agir) e
 `tests/app_unico/test_lote_limpar.py` (validação e parada do lote). Ambos com fontes falsas, sem navegador nem GC.
 
+## Limpar Toxi de verdade: ATUALIZAÇÃO 05/12/2026 (vale sobre a seção de 30/11 abaixo)
+
+Todas `POST` JSON em `/api/limpar_toxi/<rota>`.
+- `preparar` (ler; token `ler`): corpo `{"data": "dd/mm/aaaa", "quantidade_maxima": null|1..1000, "staff": "PA"}` (staff: 1 a 8 letras).
+  Não lê a GC. Devolve `{"token", "expira_em", "data", "quantidade_maxima", "confirmacao_exigida"}`. O `token` é do escopo
+  `acao`, preso a um pedido de uso único (120 s). Troca feita pelo servidor (`config.ROTAS_QUE_EMITEM_ACAO`).
+  Sem o dono do app neste PC: 501 `acao_real_desligada`.
+- `iniciar` (AÇÃO: token `acao`, `config.ROTAS_AGIR_LIBERADAS`): corpo `{"data", "quantidade_maxima", "staff", "confirmacao": "Entendo que não pode ser desfeita"}`.
+  Erros: 401 `pedido_vencido` (sem pedido ou vencido); 403 `pedido_diferente` (data, quantidade ou staff não batem); 400
+  `confirmacao_ausente`; 501 `acao_real_desligada` (o app não é dono de `toxi.limpar` e `toxi.resultado`); 409 `ja_rodando`;
+  503 `motor_indisponivel` ou `registro_indisponivel`. O servidor devolve 403 `token_ja_usado` ao reaproveitar o token.
+  Por ser ação real, o motor só é criado depois de todas as conferências.
+- `estado` (ler): sem limpeza, `{"estado": "parado", ...}` (não 503).
+- `parar` (local, token `ler`): inalterado.
+- Dono: `toxi.limpar` é do app por padrão (`registro.DO_APP_POR_PADRAO`). Neste PC, `toxi.resultado` está `classico` no
+  registro: o Limpar responde 501 até o Celso virar a chave (não mudar agora).
+- Motor real: `modulos/toxi/limpar_app.py` (`MotorLimparApp`, subclasse de `BotWorker`). Por report: lê; decide (espelho do
+  `BotWorker.run`); `invalido` reserva `toxi.resultado`, conta `"0"`, origem `novo`, ANTES do 1º clique; escreve pelo
+  `actions._marcar_como_invalido`; conclui. Falha antes do clique = não aplicada; depois do clique = incerta (não repete).
+  Dúvida (revisão, ambíguo, OK manual, reserva recusada, registro indisponível, dono do Clássico) = para. OK manual nunca grava.
+- Último dia na nuvem: `registrar_execucoes` com `status: completo` só quando a fila acabou sem parar.
+- Testes: `tests/app_unico/test_limpar_toxi_motor.py` (motor, driver/scraper/registro falsos; mutações confirmadas) e
+  `tests/app_unico/test_limpar_toxi_rota.py` (rota, token `acao`, uso único, servidor).
+
 ## Limpar Toxi de verdade (seção `limpar_toxi`) — contrato, 30/11 (ordem do Celso)
 
 Limpa o dia escolhido com o motor (o mesmo fluxo do Limpar Toxi antigo), em segundo plano, um report por vez.

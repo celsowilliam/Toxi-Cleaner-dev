@@ -9,7 +9,7 @@ import Analisar from "../reports/Analisar";
 import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
 import { Erro, Lendo } from "./comum";
 import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
-import { emCurso, iniciar, mensagemIniciar, mensagemParar, parar, useLimpeza, type Limpeza } from "./limpeza";
+import { emCurso, iniciar, mensagemIniciar, mensagemParar, parar, staffGuardado, useLimpeza, type Limpeza } from "./limpeza";
 
 // ToxiCleaner > Limpar Toxi, como no antigo: o último dia limpo da equipe, a data e o botão Limpar. Limpar pede a
 // confirmação, roda o motor no Python (um report por vez, com andamento e Parar) e, no fim, mostra os cards do dia.
@@ -65,7 +65,12 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
   const confirmar = () => {
     if (!pode || !entendi) return;
     fechar(); setEnviando(true); setAviso("");
-    iniciar(cliente, data).catch((e) => setAviso(mensagemIniciar(e)))
+    staffGuardado(cliente)
+      .then((staff) => {
+        if (!staff) { setAviso("Seu nome não está guardado: salve em Configurações > Garga (Equipe)."); return undefined; }
+        return iniciar(cliente, data, staff);
+      })
+      .catch((e) => setAviso(mensagemIniciar(e)))
       .finally(() => { setEnviando(false); limpeza.reler(); });
   };
   const pedirParada = () => {

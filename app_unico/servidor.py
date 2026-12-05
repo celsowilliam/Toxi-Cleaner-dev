@@ -260,6 +260,11 @@ class _Manipulador(BaseHTTPRequestHandler):
             return self._erro(404, "nao_encontrado", rota)
         escopo, funcao = achada
         if escopo == "agir":
+            if (secao, nome) in config.ROTAS_AGIR_LIBERADAS:             # lista fechada (config): token `acao`, uso único
+                dados = self._exigir("acao", rota)
+                if dados is None:
+                    return
+                return self._responder(rota, lambda: funcao(corpo, dados.get("pedido")))
             if self._exigir("acao", rota) is None:
                 return
             return self._erro(501, "acao_real_desligada", rota)           # a função NÃO é chamada (passo 8)
@@ -268,7 +273,18 @@ class _Manipulador(BaseHTTPRequestHandler):
             return self._erro(501, "acao_real_desligada", rota)
         if self._exigir("ler", rota) is None:
             return
+        if (secao, nome) in config.ROTAS_QUE_EMITEM_ACAO:
+            return self._responder(rota, lambda: self._com_token_de_acao(funcao(corpo)))
         self._responder(rota, lambda: self._com_url_de_arquivo_se_dict(funcao(corpo)))
+
+    def _com_token_de_acao(self, resposta):
+        """Rota da lista ROTAS_QUE_EMITEM_ACAO: o `pedido` que ela devolve vira um token `acao` preso a ele (nunca vai ao cliente)."""
+        if not isinstance(resposta, dict) or not isinstance(resposta.get("pedido"), str):
+            return resposta
+        resposta = dict(resposta)
+        pedido = resposta.pop("pedido")
+        token, vence = self.app.tokens.emitir_acao(pedido)
+        return {**resposta, "token": token, "expira_em": vence}
 
     def _responder(self, rota: str, chamar) -> None:
         try:

@@ -38,6 +38,9 @@ const feita = (data: string) => andamento("terminou", data, { feitos: 4, ultimo_
 const normais: Rotas = {
   "toxicidade_dia/ultimo": () => ultimo,
   "limpar_toxi/estado": () => feita("21/11/2026"),
+  "config_garga/ler": () => ({ invisivel: true, admin_id: "", planilha: "A", planilhas: ["A"], equipe: { conectada: true, gcid: "1", nome: "Pessoa Falsa" } }),
+  "limpar_toxi/preparar": (p) => ({ token: "t-limpar", expira_em: 1, data: p.data, quantidade_maxima: p.quantidade_maxima,
+    confirmacao_exigida: "Entendo que não pode ser desfeita" }),
   "toxicidade_dia/dias": () => DIAS,
   "toxicidade_dia/dia": (p) => p.data === "21/11/2026" ? doDia("21/11/2026") : doDia("20/11/2026", [report("9000009", "válido ✅", "valido", "aprovados")]),
   "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, "9000008", { data: "", estado: "nao_consegui_ler", letras: [] })] }),
@@ -50,7 +53,11 @@ const normais: Rotas = {
 function abrir(hash: string, rotas: Rotas = {}) {
   const r = { ...normais, ...rotas };
   const chamadas: [string, P][] = [];
-  const agir = vi.fn();
+  const agir = vi.fn(async (rota: string, p: P, t: string) => {
+    const nome = rota.replace("/api/", "");
+    if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
+    return r[nome]({ ...p, _token: t });
+  });
   const cliente = {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, params: P = {}) => {
@@ -59,6 +66,7 @@ function abrir(hash: string, rotas: Rotas = {}) {
       if (nome === "toxicidade_dia/ultimo") return r[nome](params);      // lida à parte; tem os testes dela
       if (nome === "report_vivo/pendentes") return { data: params.data, reports: [] };   // idem: analisar.test.tsx
       if (nome === "limpar_toxi/estado") return r[nome](params);                         // o andamento tem os testes dele
+      if (nome === "config_garga/ler") return r[nome](params);                           // o nome do staff vem daqui
       chamadas.push([nome, params]);
       if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
       return r[nome](params);
@@ -219,8 +227,11 @@ describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
     expect(principal().querySelector(".placar")).toBeNull();                   // cards só no fim
     expect(await screen.findByRole("region", { name: "Reports de 20/11/2026" }, { timeout: 4000 })).toBeTruthy();
     expect(screen.getByText("Limpeza de 20/11/2026 concluída: 4 reports.")).toBeTruthy();
-    expect(f.chamadas.filter(([n]) => n === "limpar_toxi/iniciar")).toEqual([["limpar_toxi/iniciar",
-      { data: "20/11/2026", quantidade_maxima: null, confirmacao: "Entendo que não pode ser desfeita" }]]);
+    // preparar (leitura) devolve o token; iniciar (ação) o usa, com a inicial do staff tirada do nome guardado
+    expect(f.chamadas.filter(([n]) => n === "limpar_toxi/preparar")).toEqual([["limpar_toxi/preparar",
+      { data: "20/11/2026", quantidade_maxima: null, staff: "PF" }]]);
+    expect(f.agir.mock.calls).toEqual([["/api/limpar_toxi/iniciar",
+      { data: "20/11/2026", quantidade_maxima: null, staff: "PF", confirmacao: "Entendo que não pode ser desfeita" }, "t-limpar"]]);
   }, 10000);
 
   it("o último dia limpo é relido quando a limpeza termina", async () => {
@@ -284,7 +295,54 @@ describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
     const f = abrir("#/toxi/toxicidade", { ...parada, "limpar_toxi/iniciar": resposta });
     await confirmarLimpeza();
     expect((await screen.findByRole("alert")).textContent).toMatch(frase);
-    expect(f.chamadas.filter(([n]) => n === "limpar_toxi/iniciar")).toHaveLength(1);       // nunca repete sozinha
+    expect(f.agir).toHaveBeenCalledTimes(1);                                               // nunca repete sozinha
+  });
+
+  const pedidos = (f: ReturnType<typeof abrir>) => f.chamadas.filter(([n]) => n === "limpar_toxi/preparar").length;
+
+  it.each<[string, () => unknown, RegExp]>([
+    ["501 no preparar (o Clássico ainda é o dono)", () => { throw new AcaoIndisponivel(); }, /indisponível neste PC: nada foi feito/],
+    ["resposta estranha", () => ({ token: "t" }), /Não sei se a limpeza começou/],
+    ["data trocada", () => ({ token: "t", expira_em: 1, data: "01/01/2026", quantidade_maxima: null, confirmacao_exigida: "Entendo que não pode ser desfeita" }), /Não sei se a limpeza começou/],
+    ["confirmação outra", () => ({ token: "t", expira_em: 1, data: "20/11/2026", quantidade_maxima: null, confirmacao_exigida: "ok" }), /Não sei se a limpeza começou/],
+  ])("preparar com %s: não inicia", async (_n, resposta, frase) => {
+    const f = abrir("#/toxi/toxicidade", { ...parada, "limpar_toxi/preparar": resposta });
+    await confirmarLimpeza();
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(pedidos(f)).toBe(1);
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, number, string, RegExp]>([["pedido vencido", 401, "pedido_vencido", /venceu: nada foi feito/],
+    ["pedido diferente", 403, "pedido_diferente", /mudou: nada foi feito/], ["token usado", 403, "token_ja_usado", /já foi usado/]])(
+    "iniciar recusado (%s) avisa e não repete", async (_n, status, codigo, frase) => {
+      const f = abrir("#/toxi/toxicidade", { ...parada, "limpar_toxi/iniciar": erro(status, codigo) });
+      await confirmarLimpeza();
+      expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+      expect(f.agir).toHaveBeenCalledTimes(1);
+    });
+
+  it.each<[string, P, string]>([["nome composto", { nome: "Celso William" }, "CW"], ["nome só", { nome: "Celso" }, "CE"],
+    ["acentos", { nome: "Ana Lúcia Souza" }, "ALS"]])("o staff vem do nome guardado: %s", async (_n, equipe, staff) => {
+    const f = abrir("#/toxi/toxicidade", { ...parada, "config_garga/ler": () => ({ invisivel: true, admin_id: "", planilha: "A", planilhas: ["A"],
+      equipe: { conectada: true, gcid: "1", ...equipe } }) });
+    await confirmarLimpeza();
+    await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(1));
+    expect(f.chamadas.find(([n]) => n === "limpar_toxi/preparar")![1].staff).toBe(staff);
+  });
+
+  it("sem equipe conectada usa o nome do quadro; sem nome nenhum, não pede nada e não pergunta", async () => {
+    const semEquipe = () => ({ invisivel: true, admin_id: "", planilha: "A", planilhas: ["A"], equipe: { conectada: false, gcid: "", nome: "" } });
+    const f = abrir("#/toxi/toxicidade", { ...parada, "config_garga/ler": semEquipe, "replay/quadro": () => ({ ok: true, nome: "Fulano Tal", nick: "x", conectado: true }) });
+    await confirmarLimpeza();
+    await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(1));
+    expect(f.chamadas.find(([n]) => n === "limpar_toxi/preparar")![1].staff).toBe("FT");
+    cleanup();
+    const g = abrir("#/toxi/toxicidade", { ...parada, "config_garga/ler": semEquipe });
+    await confirmarLimpeza();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Seu nome não está guardado/);
+    expect(pedidos(g)).toBe(0);
+    expect(g.agir).not.toHaveBeenCalled();
   });
 
   it.each<[string, () => unknown]>([["erro", erro(503, "x")], ["estado novo", () => andamento("talvez", null)],
@@ -429,8 +487,11 @@ describe("Punir > Fila", () => {
     const fontes = import.meta.glob(["../toxi/*.{ts,tsx}", "../punir/TelaFila.tsx", "../reports/Resolver.tsx"],
       { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     expect(Object.keys(fontes)).toHaveLength(7);
-    for (const t of Object.values(fontes)) {
-      expect(t).not.toMatch(/\.agir\b|\/api\/acao|innerHTML|dangerouslySetInnerHTML|\beval\(|localStorage|sessionStorage|indexedDB|\bfetch\(/);
+    for (const [caminho, t] of Object.entries(fontes)) {
+      // só limpeza.ts age (iniciar, com o token do preparar); as outras telas não
+      const comum = /\/api\/acao|innerHTML|dangerouslySetInnerHTML|\beval\(|localStorage|sessionStorage|indexedDB|\bfetch\(/;
+      expect(t).not.toMatch(comum);
+      if (!caminho.endsWith("/limpeza.ts")) expect(t).not.toMatch(/\.agir\b/);
     }
   });
 });

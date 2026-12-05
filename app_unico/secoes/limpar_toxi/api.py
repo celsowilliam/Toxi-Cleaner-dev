@@ -1,0 +1,181 @@
+"""Limpar Toxi de verdade (seção `limpar_toxi`). Contrato: app_unico/CONTRATO_TOXI_F2_B4.md, seção "Limpar Toxi de verdade".
+
+- `preparar` (ROTAS_LER, token `ler`): valida data, quantidade e inicial do staff e guarda um pedido de uso único.
+  Não lê a GC. O servidor troca o `pedido` por um token `acao` preso a ele (config.ROTAS_QUE_EMITEM_ACAO).
+- `iniciar` (ROTAS_AGIR, token `acao`, config.ROTAS_AGIR_LIBERADAS): exige o pedido preparado, os mesmos campos e a
+  confirmação exata. Só roda se o registro deste PC diz que o app é o dono de `toxi.limpar` e de `toxi.resultado`.
+  Sem isso: 501 `acao_real_desligada`, e o motor nem é criado.
+- `estado` e `parar` (ROTAS_LER): `estado` só lê; `parar` pede parada ao fim do report atual, sem escrever nada.
+
+O motor é criado só em `iniciar`: `definir_fabrica` (testes) ou o motor real (modulos/toxi/limpar_app.py).
+"""
+import datetime
+import re
+import secrets
+import threading
+import time
+
+from app_unico import config
+from app_unico.contrato import ErroDeRota
+from app_unico.limpar_toxi_job import Job, JaRodando, NadaRodando
+from app_unico.lote_limpar import validar_quantidade
+from toxigarga_core.acoes.registro import RegistroAcoes, RegistroIndisponivel
+
+CONFIRMACAO = "Entendo que não pode ser desfeita"
+_DATA = re.compile(r"^\d{2}/\d{2}/\d{4}$")
+_STAFF = re.compile(r"^[A-Za-zÀ-ÿ]{1,8}$")
+_CAMPOS_PEDIDO = {"data", "quantidade_maxima", "staff"}
+
+_trava = threading.Lock()
+_estado = {"fabrica": None, "registro": None, "job": None, "pedidos": {}}
+
+
+def definir_fabrica(fabrica) -> None:
+    """Liga como o motor é criado (`fabrica(staff)` -> motor). None volta ao motor real. Usado pelos testes."""
+    _estado["fabrica"] = fabrica
+
+
+def definir_motor(motor) -> None:
+    """Atalho de teste: todo início usa este motor."""
+    definir_fabrica(None if motor is None else (lambda staff: motor))
+
+
+def definir_registro(registro) -> None:
+    """Registro de ações usado para conferir o dono (None = o registro padrão deste PC)."""
+    _estado["registro"] = registro
+
+
+def _registro():
+    if _estado["registro"] is None:
+        try:
+            _estado["registro"] = RegistroAcoes()
+        except RegistroIndisponivel:
+            raise ErroDeRota(503, "registro_indisponivel") from None
+    return _estado["registro"]
+
+
+def _dono_do_app() -> None:
+    """O app só age se for o dono de `toxi.limpar` e de `toxi.resultado` neste PC; senão 501 (o Clássico segue)."""
+    reg = _registro()
+    try:
+        ok = reg.dono("toxi.limpar") == "novo" and reg.dono("toxi.resultado") == "novo"
+    except RegistroIndisponivel:
+        raise ErroDeRota(503, "registro_indisponivel") from None
+    if not ok:
+        raise ErroDeRota(501, "acao_real_desligada")
+
+
+def _fabrica_padrao(staff: str):
+    try:
+        from modulos.toxi.limpar_app import MotorLimparApp
+        from modulos.toxi.toxi_flet import carregar_config, carregar_preferencias_usuario
+    except Exception:
+        raise ErroDeRota(503, "motor_indisponivel") from None
+    navegador = str(carregar_preferencias_usuario().get("navegador", "edge"))
+    return MotorLimparApp(carregar_config(), staff, navegador, _registro())
+
+
+def _so_campos(params, campos: set) -> dict:
+    if not isinstance(params, dict) or set(params) != campos:
+        raise ErroDeRota(400, "campos_invalidos")
+    return params
+
+
+def _data_valida(texto) -> str:
+    if not isinstance(texto, str) or not _DATA.match(texto):
+        raise ErroDeRota(400, "data_invalida")
+    try:
+        datetime.datetime.strptime(texto, "%d/%m/%Y")
+    except ValueError:
+        raise ErroDeRota(400, "data_invalida") from None
+    return texto
+
+
+def _staff_valido(texto) -> str:
+    if not isinstance(texto, str) or not _STAFF.match(texto):
+        raise ErroDeRota(400, "staff_invalido")
+    return texto
+
+
+def _campos_do_pedido(params) -> tuple:
+    _so_campos(params, _CAMPOS_PEDIDO)
+    return _data_valida(params["data"]), validar_quantidade(params["quantidade_maxima"]), _staff_valido(params["staff"])
+
+
+def preparar(params: dict) -> dict:
+    data, quantidade, staff = _campos_do_pedido(params)
+    _dono_do_app()
+    ident = secrets.token_hex(12)
+    agora = time.time()
+    with _trava:
+        pedidos = _estado["pedidos"]
+        for k in [k for k, v in pedidos.items() if v["vence"] < agora]:
+            del pedidos[k]
+        pedidos[ident] = {"data": data, "quantidade": quantidade, "staff": staff,
+                          "vence": agora + config.VALIDADE_S["acao"]}
+    return {"pedido": ident, "data": data, "quantidade_maxima": quantidade, "confirmacao_exigida": CONFIRMACAO}
+
+
+def iniciar(params: dict, pedido=None) -> dict:
+    data, quantidade, staff = _campos_com_confirmacao(params)
+    with _trava:
+        guardado = _estado["pedidos"].get(str(pedido)) if pedido else None
+        if guardado is None or guardado["vence"] < time.time():
+            raise ErroDeRota(401, "pedido_vencido")
+        if (guardado["data"], guardado["quantidade"], guardado["staff"]) != (data, quantidade, staff):
+            raise ErroDeRota(403, "pedido_diferente")
+    if params["confirmacao"] != CONFIRMACAO:
+        raise ErroDeRota(400, "confirmacao_ausente")
+    _dono_do_app()
+    with _trava:
+        _estado["pedidos"].pop(str(pedido), None)            # uso único: o pedido não serve para outro início
+        job_atual = _estado["job"]
+        if job_atual is not None and job_atual.rodando():
+            raise ErroDeRota(409, "ja_rodando")
+        fabrica = _estado["fabrica"] or _fabrica_padrao
+        try:
+            motor = fabrica(staff)
+        except ErroDeRota:
+            raise
+        except Exception:
+            raise ErroDeRota(503, "motor_indisponivel") from None
+        if motor is None:
+            raise ErroDeRota(503, "motor_indisponivel")
+        job = Job(motor)
+        try:
+            job.iniciar(data, quantidade)
+        except JaRodando:
+            raise ErroDeRota(409, "ja_rodando") from None
+        _estado["job"] = job
+    return {"iniciado": True}
+
+
+def _campos_com_confirmacao(params) -> tuple:
+    _so_campos(params, _CAMPOS_PEDIDO | {"confirmacao"})
+    return _data_valida(params["data"]), validar_quantidade(params["quantidade_maxima"]), _staff_valido(params["staff"])
+
+
+def estado(params: dict) -> dict:
+    _so_campos(params, set())
+    job = _estado["job"]
+    if job is None:
+        return {"estado": "parado", "data": None, "feitos": 0, "parou_em": None, "motivo": None,
+                "ultimo_dia_gravado": None}
+    return job.estado()
+
+
+def parar(params: dict) -> dict:
+    _so_campos(params, set())
+    job = _estado["job"]
+    if job is None:
+        raise ErroDeRota(409, "nada_rodando")
+    try:
+        job.parar()
+    except NadaRodando:
+        raise ErroDeRota(409, "nada_rodando") from None
+    return {"parando": True}
+
+
+# `parar` é de leitura (token `ler`): só pede parada na memória; não escreve nada, nem na GC nem no disco.
+ROTAS_LER = {"estado": estado, "preparar": preparar, "parar": parar}
+ROTAS_AGIR = {"iniciar": iniciar}

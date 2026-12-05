@@ -29,6 +29,12 @@ PRAZO_ROTA_NAVEGADOR_S = 15 * 60
 # As rotas "agir" das seções continuam 501 SEM chamar a função. False desliga tudo.
 ACOES_REAIS_LIGADAS = True
 
+# Limpar Toxi de verdade (ordem do Celso, 05/12/2026). Lista FECHADA: só estas rotas "agir" são chamadas, e só com o token
+# `acao` (uso único, preso ao pedido). As demais "agir" continuam 501 SEM chamar a função (ex.: ferramentas_replay apaga).
+ROTAS_AGIR_LIBERADAS = frozenset({("limpar_toxi", "iniciar")})
+# Rotas de leitura que devolvem `pedido` e recebem em troca um token `acao` preso a ele (como /api/acao/preparar).
+ROTAS_QUE_EMITEM_ACAO = frozenset({("limpar_toxi", "preparar")})
+
 # Importa o Replay GC ao abrir, em segundo plano (decisão do Celso, 28/11/2026). Copia nick, ID, frases e provas para o banco
 # local; a partida apagada no Replay sai da tela Partida e há retenção de 40 dias (secoes/partida_dados). False desliga.
 IMPORTAR_REPLAY_AO_ABRIR = True

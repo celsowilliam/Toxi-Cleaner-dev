@@ -30,9 +30,38 @@ async function lerEstado(cliente: ClienteApi): Promise<Limpeza> {
   return r as unknown as Limpeza;
 }
 
-/** Começa a limpar `data` (dd/mm/aaaa). A confirmação vai a cada início, e só depois de o staff marcar. */
-export async function iniciar(cliente: ClienteApi, data: string): Promise<void> {
-  const r = await cliente.ler<unknown>("/api/limpar_toxi/iniciar", { data, quantidade_maxima: null, confirmacao: CONFIRMACAO });
+/**
+ * A inicial do staff (1 a 8 letras), tirada do nome que já está guardado: o da equipe em Configurações > Garga e, sem ele,
+ * o do quadro do time. Nunca se pergunta; sem nome guardado devolve "".
+ */
+export async function staffGuardado(cliente: ClienteApi): Promise<string> {
+  const nomes: string[] = [];
+  try {
+    const c = await cliente.ler<{ equipe?: { conectada?: unknown; nome?: unknown } }>("/api/config_garga/ler", {});
+    if (c?.equipe?.conectada === true && typeof c.equipe.nome === "string") nomes.push(c.equipe.nome);
+  } catch { /* tenta o quadro */ }
+  try {
+    const q = await cliente.ler<{ nome?: unknown }>("/api/replay/quadro", {});
+    if (typeof q?.nome === "string") nomes.push(q.nome);
+  } catch { /* sem nome */ }
+  for (const nome of nomes) {
+    const palavras = nome.split(/\s+/).map((p) => p.replace(/[^A-Za-zÀ-ÿ]/g, "")).filter(Boolean);
+    const sigla = (palavras.length > 1 ? palavras.slice(0, 8).map((p) => p[0]).join("") : (palavras[0] ?? "").slice(0, 2)).toUpperCase();
+    if (/^[A-Za-zÀ-ÿ]{1,8}$/.test(sigla)) return sigla;
+  }
+  return "";
+}
+
+/**
+ * Começa a limpar `data` (dd/mm/aaaa) em dois pedidos do servidor: `preparar` (leitura) devolve o token `acao`, de uso único,
+ * preso a este pedido; `iniciar` (ação) o usa, com a confirmação. A confirmação do staff vem antes, na tela.
+ */
+export async function iniciar(cliente: ClienteApi, data: string, staff: string): Promise<void> {
+  const corpo = { data, quantidade_maxima: null, staff };
+  const p = await cliente.ler<unknown>("/api/limpar_toxi/preparar", corpo);
+  if (!obj(p) || typeof p.token !== "string" || !p.token || typeof p.expira_em !== "number" || p.data !== data
+      || p.quantidade_maxima !== null || p.confirmacao_exigida !== CONFIRMACAO) throw new RespostaEstranha();
+  const r = await cliente.agir<unknown>("/api/limpar_toxi/iniciar", { ...corpo, confirmacao: CONFIRMACAO }, p.token);
   if (!obj(r) || r.iniciado !== true) throw new RespostaEstranha();
 }
 
@@ -48,6 +77,11 @@ const MENSAGENS: Record<string, string> = {
   campos_invalidos: "O pedido foi recusado: nada foi feito.",
   quantidade_invalida: "O pedido foi recusado: nada foi feito.",
   confirmacao_ausente: "O pedido foi recusado: faltou a confirmação. Nada foi feito.",
+  staff_invalido: "A inicial do staff não é válida: nada foi feito.",
+  pedido_vencido: "O pedido venceu: nada foi feito. Clique em Limpar de novo.",
+  pedido_diferente: "O pedido mudou: nada foi feito. Clique em Limpar de novo.",
+  token_ja_usado: "Este pedido já foi usado: veja o andamento antes de pedir de novo.",
+  registro_indisponivel: "Não consegui ler o registro de ações: nada foi feito.",
   nada_rodando: "Não há limpeza rodando.",
 };
 
