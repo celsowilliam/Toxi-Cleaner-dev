@@ -61,20 +61,30 @@ def _fabrica_que_nao_pode_rodar(staff):
 
 
 def test_preparar_sem_dono_do_app_responde_501_e_nao_guarda_pedido():
-    """Protege: sem o dono `novo` em toxi.limpar/toxi.resultado, nada é preparado (o Clássico segue)."""
-    api._estado["registro"] = RegistroDono(toxi_limpar="classico")
+    """Protege: sem o dono `novo` em toxi.resultado (a reserva real), nada é preparado (o Clássico segue)."""
+    api._estado["registro"] = RegistroDono(toxi_resultado="classico")
     with pytest.raises(ErroDeRota) as e:
         api.preparar(dict(CORPO))
     assert (e.value.status, e.value.codigo) == (501, "acao_real_desligada")
     assert api._estado["pedidos"] == {}
 
 
-def test_registro_novo_deixa_o_limpar_no_classico_ate_a_chave(tmp_path):
-    """Protege: num PC sem chave, `toxi.limpar` é do Clássico (padrão do registro). O Limpar responde 501, nada roda.
-    A virada para o app é só com `definir_dono("toxi.limpar", "novo")`, que o Celso/Maestro faz."""
+def test_so_toxi_resultado_conta_para_o_dono_do_app(tmp_path):
+    """Protege: o dono exigido é só o de `toxi.resultado` (a reserva real). `toxi.limpar` do Clássico NÃO bloqueia.
+    Sem a correção (exigir também toxi.limpar == novo), esta rota responderia 501 e o teste falha."""
     from toxigarga_core.acoes.registro import RegistroAcoes
     reg = RegistroAcoes(str(tmp_path / "registro.db"))
-    assert reg.dono("toxi.limpar") == "classico"
+    reg.definir_dono("toxi.limpar", "classico")
+    assert reg.dono("toxi.resultado") == "novo" and reg.dono("toxi.limpar") == "classico"
+    api._estado["registro"] = reg
+    assert "pedido" in api.preparar(dict(CORPO))
+
+
+def test_toxi_resultado_do_classico_bloqueia_mesmo_com_toxi_limpar_do_app(tmp_path):
+    """Protege: se o Clássico é o dono de `toxi.resultado` neste PC, o Limpar do app responde 501."""
+    from toxigarga_core.acoes.registro import RegistroAcoes
+    reg = RegistroAcoes(str(tmp_path / "registro.db"))
+    reg.definir_dono("toxi.resultado", "classico")
     api._estado["registro"] = reg
     with pytest.raises(ErroDeRota) as e:
         api.preparar(dict(CORPO))
@@ -160,9 +170,9 @@ def test_registro_indisponivel_nao_inicia():
 
 def test_lista_fechada_so_libera_limpar_iniciar():
     """Protege: as rotas `agir` que apagam (ferramentas_replay) NÃO entram na lista de liberadas."""
-    assert config.ROTAS_AGIR_LIBERADAS == frozenset({("limpar_toxi", "iniciar")})
+    assert config.ROTAS_AGIR_LIBERADAS == frozenset({("limpar_toxi", "iniciar"), ("remocao_teste", "executar")})
     assert ("ferramentas_replay", "antigos_apagar") not in config.ROTAS_AGIR_LIBERADAS
-    assert config.ROTAS_QUE_EMITEM_ACAO == frozenset({("limpar_toxi", "preparar")})
+    assert config.ROTAS_QUE_EMITEM_ACAO == frozenset({("limpar_toxi", "preparar"), ("remocao_teste", "preparar")})
 
 
 # -- pelo servidor (token `acao`, uso único, o pedido nunca chega ao cliente) ---------------------
@@ -191,6 +201,21 @@ def test_servidor_preparar_devolve_token_acao_e_iniciar_so_com_ele(app, pedir, s
 
     # token `acao` é de uso único
     assert pedir("POST", "/api/limpar_toxi/iniciar", CONFIRMA, token=token_acao).status == 403
+
+
+def test_servidor_com_desligador_geral_desligado_responde_501_sem_chamar_a_funcao(app, pedir, tokens, monkeypatch):
+    """Protege: `ACOES_REAIS_LIGADAS = False` desliga a rota liberada mesmo com token `acao` válido: 501 e o motor
+    nem é criado. Sem a conferência em servidor.py, esta chamada cria o motor e responde 200, e o teste falha."""
+    monkeypatch.setattr(config, "ACOES_REAIS_LIGADAS", False)
+    api._estado["registro"] = RegistroDono()
+    chamadas = []
+    api._estado["fabrica"] = lambda staff: chamadas.append(staff) or MotorFalso(casos=[])
+    ident = "pd-desligado"
+    api._estado["pedidos"][ident] = {"data": DATA, "quantidade": None, "staff": "PA", "vence": time.time() + 60}
+    token = tokens.emitir_acao(ident)[0]
+    r = pedir("POST", "/api/limpar_toxi/iniciar", CONFIRMA, token=token)
+    assert r.status == 501 and r.json()["erro"] == "acao_real_desligada"
+    assert chamadas == []
 
 
 def test_servidor_iniciar_sem_token_e_401(app, pedir):

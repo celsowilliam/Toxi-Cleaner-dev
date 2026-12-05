@@ -94,7 +94,7 @@ def test_sessao_valida_nao_mostra_janela_nem_espera():
 def test_pediu_login_mostra_a_janela_espera_e_esconde_ao_entrar():
     p = Pagina([LOGIN_EMAC, LOGIN_EMAC, LOGIN_EMAC, PAINEL])
     c, estado, esperas = rodar(p)
-    assert c.chamadas == ["mostrar", "ocultar"] and esperas == 3
+    assert c.chamadas == ["mostrar", "ocultar"] and esperas == 5     # entrou + 2 leituras seguidas de confirmação
     assert any("pediu login" in m for m in estado.mensagens)
 
 
@@ -110,7 +110,15 @@ def test_verificacao_do_celular_no_google_nao_encerra_a_espera():
     assert core._precisa_login("verifique", GOOGLE, "verifique no celular") is False   # o gatilho do bug
     p = Pagina([LOGIN_EMAC, GOOGLE, GOOGLE, GOOGLE, PAINEL])
     c, estado, esperas = rodar(p)
-    assert esperas == 4 and c.chamadas == ["mostrar", "ocultar"] and len(p.gets) == 2
+    assert esperas == 6 and c.chamadas == ["mostrar", "ocultar"] and len(p.gets) == 2
+
+
+def test_pagina_de_passagem_que_parece_logada_por_um_instante_nao_encerra_a_espera():
+    """No teste real (05/12) a volta do login pelo Steam passou por uma página do EMAC que não pedia login por 1 leitura e
+    depois voltou ao login: dar por logado ali fazia a leitura falhar. Só 3 leituras seguidas valem."""
+    p = Pagina([LOGIN_EMAC, PAINEL, LOGIN_EMAC, LOGIN_EMAC, PAINEL])
+    c, estado, esperas = rodar(p)
+    assert esperas == 6 and c.chamadas == ["mostrar", "ocultar"]
 
 
 def test_fora_do_modo_fantasma_nao_mexe_na_janela_ao_final():

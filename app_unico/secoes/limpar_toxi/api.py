@@ -3,7 +3,7 @@
 - `preparar` (ROTAS_LER, token `ler`): valida data, quantidade e inicial do staff e guarda um pedido de uso único.
   Não lê a GC. O servidor troca o `pedido` por um token `acao` preso a ele (config.ROTAS_QUE_EMITEM_ACAO).
 - `iniciar` (ROTAS_AGIR, token `acao`, config.ROTAS_AGIR_LIBERADAS): exige o pedido preparado, os mesmos campos e a
-  confirmação exata. Só roda se o registro deste PC diz que o app é o dono de `toxi.limpar` e de `toxi.resultado`.
+  confirmação exata. Só roda se o registro deste PC diz que o app é o dono de `toxi.resultado` (a reserva real do motor).
   Sem isso: 501 `acao_real_desligada`, e o motor nem é criado.
 - `estado` e `parar` (ROTAS_LER): `estado` só lê; `parar` pede parada ao fim do report atual, sem escrever nada.
 
@@ -55,10 +55,10 @@ def _registro():
 
 
 def _dono_do_app() -> None:
-    """O app só age se for o dono de `toxi.limpar` e de `toxi.resultado` neste PC; senão 501 (o Clássico segue)."""
+    """O app só age se for o dono de `toxi.resultado` neste PC (a chave que o motor reserva); senão 501 (o Clássico segue)."""
     reg = _registro()
     try:
-        ok = reg.dono("toxi.limpar") == "novo" and reg.dono("toxi.resultado") == "novo"
+        ok = reg.dono("toxi.resultado") == "novo"
     except RegistroIndisponivel:
         raise ErroDeRota(503, "registro_indisponivel") from None
     if not ok:

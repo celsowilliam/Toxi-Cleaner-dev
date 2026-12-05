@@ -261,6 +261,8 @@ class _Manipulador(BaseHTTPRequestHandler):
         escopo, funcao = achada
         if escopo == "agir":
             if (secao, nome) in config.ROTAS_AGIR_LIBERADAS:             # lista fechada (config): token `acao`, uso único
+                if not config.ACOES_REAIS_LIGADAS:                        # desligador geral: 501 SEM chamar a função
+                    return self._erro(501, "acao_real_desligada", rota)
                 dados = self._exigir("acao", rota)
                 if dados is None:
                     return

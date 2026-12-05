@@ -149,6 +149,7 @@ def capturar_cabecalhos(pagina):
 HOST_EMAC = "ac.gcsys.ws"
 ESPERA_LOGIN_S = 600           # quanto tempo a janela espera o staff entrar antes de desistir
 PASSO_LOGIN_S = 2.0
+LEITURAS_DE_LOGIN = 3          # "logado" só depois de 3 leituras seguidas no painel
 
 
 def _emac_pede_login(core, pagina):
@@ -188,10 +189,15 @@ def garantir_login_emac(core, pagina, estado, invisivel=True, espera_max=ESPERA_
         dormir(segundos)
 
     falhas = []
+    seguidas = [0]
 
     def logado():
         try:
-            return not _emac_pede_login(core, pagina)
+            if _emac_pede_login(core, pagina):
+                seguidas[0] = 0
+                return False
+            seguidas[0] += 1           # a volta do login (Steam/GC) passa por páginas que parecem logadas por um instante
+            return seguidas[0] >= LEITURAS_DE_LOGIN
         except Exception as e:          # janela fechada etc.: para de esperar e devolve o erro (como antes)
             falhas.append(e)
             return True

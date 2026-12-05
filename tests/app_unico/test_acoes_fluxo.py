@@ -159,6 +159,7 @@ def test_servidor_e_secoes_nao_importam_executor_real():
                     proibido = False
                 # B4 (leitura ao vivo) e F8 (preferências): usam o `core`, com a lista fechada conferida nos testes deles
                 if caminho.endswith((os.path.join("app_unico", "leitura_report.py"),
+                                     os.path.join("app_unico", "remocao_teste.py"),
                                      os.path.join("secoes", "config_garga", "api.py"))):
                     proibido &= not m.endswith("garga.core")
                 # o formulário de punição usa só listas e validadores (o teste abaixo trava o que ele pode tocar)

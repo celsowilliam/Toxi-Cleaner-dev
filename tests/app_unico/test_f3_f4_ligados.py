@@ -164,7 +164,7 @@ def test_f3_emac_espera_o_staff_pelo_esperar_login_e_nao_faz_nada_na_pagina(monk
     chamadas = []
     real = login.esperar_login
     monkeypatch.setattr(login, "esperar_login", lambda *a, **k: chamadas.append(1) or real(*a, **k))
-    leituras = iter([True, True, True, False, False])                   # pede login, o staff entra, confirma
+    leituras = iter([True, True, True] + [False] * 6)                   # pede login, o staff entra, 3 leituras e a confirmação
     falso, mostradas = _core_falso(monkeypatch, lambda: next(leituras))
     rel, pag, est = _Relogio(), _PaginaEmac(), _Estado()
     coletor.garantir_login_emac(falso, pag, est, invisivel=True, dormir=rel.dormir, agora=rel.agora)
