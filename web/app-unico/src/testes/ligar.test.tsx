@@ -42,7 +42,6 @@ function replayFalso(o: Opcoes = {}) {
 const botao = (nome: string) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
 async function atePreparar() {
   fireEvent.click(botao("Ver")!);
-  fireEvent.click(await screen.findByRole("button", { name: "Preparar" }));
 }
 async function confirmar() {
   fireEvent.click(await screen.findByRole("checkbox", { name: CONF }));
@@ -96,7 +95,7 @@ describe("Confirmar das escritas do Replay", () => {
     await atePreparar();
     await confirmar();
     expect((await screen.findByRole("alert")).textContent).toMatch(/está na fila/);
-    expect(botao("Preparar")).toBeTruthy();
+    expect(botao("Conferir de novo")).toBeTruthy();
   });
 
   it.each<[string, () => unknown]>([
@@ -165,7 +164,6 @@ describe("Confirmar das escritas do Garga", () => {
   async function corrigir() {
     fireEvent.change(await screen.findByLabelText("Número certo de smurfs"), { target: { value: "5" } });
     fireEvent.click(botao("Corrigir número")!);
-    fireEvent.click(await screen.findByRole("button", { name: "Preparar" }));
   }
 
   it("Corrigir número: mesmo caminho, com o andamento do app", async () => {
@@ -188,7 +186,7 @@ describe("Confirmar das escritas do Garga", () => {
 });
 
 describe("Punir a partir da semana confirma em dois passos", () => {
-  it("depois da prévia há Preparar a punição", async () => {
+  it("depois da prévia a punição já é conferida sozinha", async () => {
     const jogador = { id_gc: "111", nick: "Falso", banido: false,
       partidas: [{ id: "9000001", reports: [{ por: "R", id_reporter: "501", motivo: "x", round: "1", hora: "10:00" }] }] } as unknown as Jogador;
     const vereditos = { semana: "Semana 16", finais: [], rascunhos: [],
@@ -206,6 +204,6 @@ describe("Punir a partir da semana confirma em dois passos", () => {
     fireEvent.change(await screen.findByLabelText("Punição"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "23" } });
     fireEvent.click(botao("Ver o que vai acontecer")!);
-    expect(await screen.findByRole("button", { name: "Preparar a punição" })).toBeTruthy();
+    expect(await screen.findByText(/Erro de leitura/)).toBeTruthy();
   });
 });

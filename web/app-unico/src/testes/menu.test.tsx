@@ -4,7 +4,7 @@ import { ErroApi, type ClienteApi } from "../api";
 import App, { lerRota } from "../App";
 import { buscarTelas } from "../Busca";
 import Pagina, { TELAS } from "../Pagina";
-import { ROTAS_ANTIGAS, SECOES } from "../secoes";
+import { MENU, ROTAS_ANTIGAS, SECOES, itemAtual } from "../secoes";
 import TelaComparar from "../smurf/TelaComparar";
 import TelaPares from "../smurf/TelaPares";
 import TelaVozes from "../smurf/TelaVozes";
@@ -26,23 +26,64 @@ import TelaDevolverRp from "../toxi/TelaDevolverRp";
 import TelaFila from "../punir/TelaFila";
 import TelaPunir from "../punir/TelaPunir";
 
-const ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Replay GC", "Configurações"];
+const SECOES_ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Replay GC", "Configurações"];
+// o menu lateral, como o do ToxiBot antigo: cabeçalhos pequenos (caixa alta pelo CSS) e lista plana
+const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Devolver RP", "Garga", "Scanner", "Punição", "Registros", "Painel de Smurf",
+  "Replay", "Chat", "Voz", "Partida", "Semana", "Histórico", "Configurações"];
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const menu = () => screen.getByRole("complementary", { name: "Menu" });
-const link = (nome: string) => menu().querySelector<HTMLAnchorElement>(`a[href="#/${SECOES.find((s) => s.titulo === nome)!.id}"]`)!;
+const link = (nome: string) => within(menu()).getByRole("link", { name: nome }) as HTMLAnchorElement;
+const lateral = () => [...menu().querySelectorAll("nav li:not(.menu-espaco)")].map((li) => li.textContent);
 const subs = (id: string) => SECOES.find((s) => s.id === id)!.subs.map((x) => x.titulo);
 const h2 = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 
 describe("menu do app único", () => {
-  it("tem as seções na ordem do uso, com Configurações no rodapé", () => {
+  it("a barra lateral é a do ToxiBot antigo: logo e nome, grupos em caixa alta, lista plana e Configurações no pé", () => {
     render(<App />);
-    const itens = [...menu().querySelectorAll("nav > ul > li > a")].map((a) => a.textContent);
-    expect(itens).toEqual(ORDEM);
-    expect(SECOES.map((s) => s.titulo)).toEqual(ORDEM);
-    expect([...menu().querySelectorAll("ul.menu-rodape > li > a")].map((a) => a.textContent)).toEqual(["Configurações"]);
+    expect(menu().querySelector(".marca")!.textContent).toBe("ToxiCleaner");
+    expect(lateral()).toEqual(LATERAL);
+    expect([...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent)).toEqual(["ToxiCleaner", "Garga", "Replay"]);
+    const itens = [...menu().querySelectorAll("nav li")];
+    expect(itens[itens.length - 1].textContent).toBe("Configurações");            // no pé, depois do espaço
+    expect(itens[itens.length - 2].classList.contains("menu-espaco")).toBe(true);
+    expect(menu().querySelector("nav ul ul")).toBeNull();                          // nada abre nem fecha
+    expect(menu().querySelector("button")).toBeNull();
+    expect(SECOES.map((s) => s.titulo)).toEqual(SECOES_ORDEM);
+  });
+
+  it("cada item do menu abre uma tela que existe, e o endereço guarda só secao/tela", () => {
+    for (const m of MENU) {
+      if (m.tipo !== "item") continue;
+      const sec = SECOES.find((s) => s.id === m.secao)!;
+      const sub = m.sub ?? sec.subs[0].id;
+      expect(sec.subs.some((x) => x.id === sub), m.titulo).toBe(true);
+      expect(TELAS[`${m.secao}/${sub}`], m.titulo).toBeTruthy();
+    }
+    render(<App />);
+    fireEvent.click(link("Painel de Smurf"));
+    expect(window.location.hash).toBe("#/smurf/pares");
+    expect(link("Painel de Smurf").getAttribute("aria-current")).toBe("page");
+    fireEvent.click(link("Configurações"));
+    expect(window.location.hash).toBe("#/config");
+    expect(h2()).toContain("ToxiCleaner");
+  });
+
+  it("o item fica marcado também nas telas irmãs, e só um de cada vez", () => {
+    const quem = (rota: string) => { const [s, x] = rota.split("/"); const m = itemAtual(s, x); return m && m.tipo === "item" ? m.titulo : undefined; };
+    expect(quem("smurf/comparar")).toBe("Painel de Smurf");
+    expect(quem("smurf/vozes")).toBe("Painel de Smurf");
+    expect(quem("punir/fila")).toBe("Punição");
+    expect(quem("punir/incertas")).toBe("Punição");
+    expect(quem("replay/arquivos")).toBe("Semana");
+    expect(quem("replay/historico")).toBe("Histórico");
+    expect(quem("config/garga")).toBe("Configurações");
+    window.location.hash = "#/punir/fila";
+    render(<App />);
+    expect(menu().querySelectorAll("a[aria-current]")).toHaveLength(1);
+    expect(link("Punição").getAttribute("aria-current")).toBe("page");
   });
 
   it("cada grupo tem as telas decididas", () => {
@@ -53,28 +94,19 @@ describe("menu do app único", () => {
     expect(subs("replay")).toEqual(["Semana", "Partida", "Voz", "Chat", "Arquivos antigos", "Demos da semana", "Diagnóstico de voz", "Histórico do Replay"]);
   });
 
-  it("o app abre no ToxiCleaner, com as telas dele direto no menu", () => {
+  it("o app abre no Limpar Toxi", () => {
     render(<App />);
     expect(screen.getByRole("heading", { level: 1, name: "ToxiCleaner" })).toBeTruthy();
     expect(h2()).toContain("Limpar Toxi");
-    const atalhos = within(menu()).getByRole("list", { name: "Atalhos de ToxiCleaner" });
-    expect(within(atalhos).getAllByRole("link").map((a) => a.textContent)).toEqual(subs("toxi"));
-    fireEvent.click(within(atalhos).getByRole("link", { name: "Devolver RP" }));
+    expect(link("Limpar Toxi").getAttribute("aria-current")).toBe("page");
+    fireEvent.click(link("Devolver RP"));
     expect(window.location.hash).toBe("#/toxi/rp");
     expect(h2()).toContain("Devolver RP");
-    expect(within(atalhos).getByRole("link", { name: "Devolver RP" }).getAttribute("aria-current")).toBe("true");
+    expect(link("Devolver RP").getAttribute("aria-current")).toBe("page");
+    expect(link("Limpar Toxi").getAttribute("aria-current")).toBeNull();
   });
 
-  it("o destaque do menu não usa a classe .destaque das faixas de aviso (ela é flex e deitava os atalhos)", () => {
-    render(<App />);
-    expect(link("ToxiCleaner").closest("li")!.classList.contains("menu-destaque")).toBe(true);
-    expect(menu().querySelector(".destaque")).toBeNull();
-  });
 
-  it("Replay GC e o rodapé ficam apagados", () => {
-    render(<App />);
-    expect(ORDEM.filter((n) => link(n).closest("li")!.classList.contains("discreto"))).toEqual(["Replay GC", "Configurações"]);
-  });
 
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
     expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar, TelaScanner,
@@ -109,24 +141,27 @@ describe("menu do app único", () => {
     expect(window.location.hash).toBe("#/toxi/historico/placar");
   });
 
-  it("clicar numa seção abre a página dela e marca o item atual", () => {
+  it("o Ctrl+K segue abrindo qualquer tela, mesmo as que não estão na barra", () => {
     render(<App />);
-    fireEvent.click(link("Smurf"));
-    expect(screen.getByRole("heading", { level: 1, name: "Smurf" })).toBeTruthy();
-    expect(link("Smurf").getAttribute("aria-current")).toBe("page");
-    expect(window.location.hash).toBe("#/smurf");
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const campo = screen.getByRole("textbox", { name: "Ir para uma tela" });
+    fireEvent.change(campo, { target: { value: "comparar contas" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    expect(window.location.hash).toBe("#/smurf/comparar");
+    expect(link("Painel de Smurf").getAttribute("aria-current")).toBe("page");
   });
 
-  it("cada seção tem título e as telas dela", () => {
-    render(<App />);
+  it("cada seção tem título e as abas das telas dela", () => {
     for (const s of SECOES) {
-      fireEvent.click(link(s.titulo));
+      window.location.hash = `#/${s.id}`;
+      const { unmount } = render(<App />);
       expect(screen.getByRole("heading", { level: 1, name: s.titulo })).toBeTruthy();
       if (s.subs.length > 1) {
         const lista = screen.getByRole("navigation", { name: `Telas de ${s.titulo}` });
         expect(within(lista).getAllByRole("button")).toHaveLength(s.subs.length);
       }
       expect(h2()).toContain(s.subs[0].titulo);
+      unmount();
     }
   });
 
@@ -146,12 +181,13 @@ describe("menu do app único", () => {
     }
   });
 
-  it("escolher uma tela na lista mostra o detalhe dela", () => {
+  it("escolher uma aba da página mostra a tela e marca o item do menu", () => {
+    window.location.hash = "#/replay/chat";
     render(<App />);
-    fireEvent.click(link("Replay GC"));
-    fireEvent.click(screen.getByRole("button", { name: /Partida/ }));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Telas de Replay GC" })).getByRole("button", { name: "Partida" }));
     expect(h2()).toContain("Partida");
     expect(window.location.hash).toBe("#/replay/partida");
+    expect(link("Partida").getAttribute("aria-current")).toBe("page");
   });
 
   it("rota desconhecida ou com dado estranho cai no ToxiCleaner", () => {

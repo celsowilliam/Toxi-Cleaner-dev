@@ -26,18 +26,8 @@ kbd {
 .marca { display: flex; align-items: center; gap: var(--e2); font-weight: 600; font-size: 15px; padding: var(--e1) var(--e2); letter-spacing: -0.01em; }
 .marca-ponto { width: 10px; height: 10px; border-radius: 3px; background: var(--acento); box-shadow: 0 0 0 3px var(--acento-fraco); }
 
-.menu-busca {
-  display: flex; align-items: center; gap: var(--e2); width: 100%; padding: 7px var(--e2) 7px 10px; cursor: pointer;
-  background: var(--bg); border: 1px solid var(--borda); border-radius: var(--raio-campo); color: var(--txt-3);
-  transition: border-color var(--rapido);
-}
-.menu-busca span { flex: 1; text-align: left; }
-.menu-busca:hover { border-color: var(--borda-forte); color: var(--txt-2); }
-
 .menu nav { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
-.menu nav .menu-rodape { margin-top: auto; padding-top: var(--e3); border-top: 1px solid var(--borda); }
 .menu nav li + li { margin-top: 2px; }
-.menu nav li.separado { margin-top: var(--e3); padding-top: var(--e3); border-top: 1px solid var(--borda); }
 .menu nav a {
   display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--raio-campo);
   color: var(--txt-2); text-decoration: none; transition: background var(--rapido), color var(--rapido);
@@ -45,14 +35,9 @@ kbd {
 .menu nav a:hover { background: var(--sup-2); color: var(--txt); }
 .menu nav a.atual { background: var(--acento-fraco); color: var(--txt); }
 .menu nav a.atual svg { color: var(--acento); }
-.menu nav li.menu-destaque { margin-bottom: var(--e3); padding-bottom: var(--e3); border-bottom: 1px solid var(--borda); }
-.menu nav li.menu-destaque > a { color: var(--txt); font-weight: 600; font-size: 15px; background: var(--sup-2); }
-.menu nav li.menu-destaque > a.atual { background: var(--acento-fraco); }
-.menu nav li.menu-destaque > a svg { color: var(--acento); }
-.menu nav .menu-telas { margin: 2px 0 0 18px; padding-left: var(--e2); border-left: 1px solid var(--borda); }
-.menu nav .menu-telas a { padding: 5px 10px; }
-.menu nav li.discreto > a { font-size: var(--t-tabela); color: var(--txt-3); }
-.menu nav li.discreto > a:hover, .menu nav li.discreto > a.atual { color: var(--txt); }
+.menu nav ul { flex: 1; display: flex; flex-direction: column; }
+.menu nav .menu-grupo { padding: var(--e4) 10px var(--e1); font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--txt-3); }
+.menu nav .menu-espaco { flex: 1; margin: 0; min-height: var(--e2); }
 
 .conexao { display: flex; align-items: center; gap: var(--e2); padding: var(--e2) 10px; font-size: var(--t-pequeno); color: var(--txt-3); }
 .conexao-ponto { width: 7px; height: 7px; border-radius: 50%; background: var(--txt-3); }
@@ -133,9 +118,8 @@ kbd {
 
 @media (max-width: 860px) {
   .app { grid-template-columns: 64px 1fr; }
-  .menu nav a span, .marca, .menu-busca span, .menu-busca kbd, .conexao { display: none; }
+  .menu nav a span, .marca, .menu-grupo, .conexao { display: none; }
   .menu nav a { justify-content: center; }
-  .menu nav .menu-telas { display: none; }
   .lista-detalhe { grid-template-columns: 1fr; }
   .pagina { padding: var(--e5) var(--e4); }
 }

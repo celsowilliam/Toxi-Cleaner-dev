@@ -102,9 +102,8 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     expect(within(r).getAllByRole("row").slice(1).map((l) => l.textContent)).toEqual(
       ["ASmurf100002Banir (permaban automático)", "BPrincipal100001Cartão 2 (10 dias)"]);
     expect(within(r).queryByRole("button", { name: "Confirmar e punir" })).toBeNull();      // antes do preparar não há o que confirmar
-    expect(within(r).getByRole("button", { name: "Preparar a punição" })).toBeTruthy();
     expect(f.agir).not.toHaveBeenCalled();
-    expect(f.chamadas.map(([n]) => n)).toEqual(["punir/catalogo", "punir/rascunho"]);
+    expect(f.chamadas.map(([n]) => n).filter((n) => n !== "acao/preparar")).toEqual(["punir/catalogo", "punir/rascunho"]);
   });
 
   const escondido = () => screen.getByRole("checkbox", { name: "Navegador escondido" }) as HTMLInputElement;
@@ -321,7 +320,6 @@ describe("Punir a partir do par do Smurf", () => {
       const s = await screen.findByRole("region", { name: "O que vai mudar" });
       expect(s.textContent).toContain(rotulo);
       expect(within(s).queryByRole("button", { name: "Confirmar" })).toBeNull();
-      expect(within(s).getByRole("button", { name: "Preparar" })).toBeTruthy();
       expect(f.chamadas.filter(([n]) => n === "punir/rascunho_escrita").map(([, p]) => p))
         .toEqual([{ acao: "emac", marca: "marca-1", resposta, invisivel: false }]);
       expect(f.agir).not.toHaveBeenCalled();

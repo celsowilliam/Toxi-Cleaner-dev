@@ -55,7 +55,6 @@ async function atePreparar() {
 }
 async function simular() {
   fireEvent.click(botao("Ver o que vai acontecer")!);
-  fireEvent.click(await screen.findByRole("button", { name: "Preparar a punição" }));
 }
 const confirmar = async () => {
   fireEvent.click(await screen.findByRole("checkbox", { name: "Entendo que não pode ser desfeita" }));
@@ -127,7 +126,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     abrir({ preparar: () => { throw new ErroApi(409, "mesma_steam"); } });
     await atePreparar();
     expect((await screen.findByRole("alert")).textContent).toMatch(/mesma Steam/);
-    expect(botao("Preparar a punição")).toBeTruthy();
+    expect(botao("Conferir de novo")).toBeTruthy();
   });
 
   it("incerto trava as contas, mesmo com um rascunho novo", async () => {
@@ -180,7 +179,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     await atePreparar();
     await confirmar();
     expect((await screen.findByRole("region", { name: "Andamento" })).textContent).toContain("Parado antes do clique");
-    expect(botao("Preparar a punição")).toBeTruthy();
+    expect(botao("Conferir de novo")).toBeTruthy();
   });
 
   it.each<[string, unknown]>([["sem a lista", undefined], ["com print que não é link", [{ letra: "A", nome: "x", print: "javascript:x" }]]])(

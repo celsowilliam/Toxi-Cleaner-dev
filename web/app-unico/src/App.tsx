@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Search } from "lucide-react";
 import Busca from "./Busca";
 import Pagina from "./Pagina";
-import { ROTAS_ANTIGAS, SECAO_INICIAL, SECOES, acharSecao, acharSub, type Secao, type Subsecao } from "./secoes";
+import { MENU, ROTAS_ANTIGAS, SECAO_INICIAL, SECOES, acharSecao, acharSub, itemAtual } from "./secoes";
 import type { ClienteApi } from "./api";
 import { ClienteContexto } from "./contexto";
 
@@ -76,18 +75,30 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
 
   const secao = acharSecao(rota.secao);
   const sub = acharSub(secao, rota.sub);
+  const atualDoMenu = itemAtual(secao.id, sub.id);
 
   return (
     <ClienteContexto.Provider value={cliente ?? null}>
     <div className="app">
       <aside className="menu" aria-label="Menu">
-        <div className="marca"><span className="marca-ponto" aria-hidden="true" />ToxiBot</div>
-        <button className="menu-busca" onClick={() => setBuscando(true)}>
-          <Search size={15} aria-hidden="true" /><span>Ir para...</span><kbd>Ctrl K</kbd>
-        </button>
+        <div className="marca"><span className="marca-ponto" aria-hidden="true" />ToxiCleaner</div>
         <nav>
-          <ul>{SECOES.filter((s) => !s.rodape).map((s) => <Item key={s.id} s={s} atual={s.id === secao.id} sub={sub} ir={ir} />)}</ul>
-          <ul className="menu-rodape">{SECOES.filter((s) => s.rodape).map((s) => <Item key={s.id} s={s} atual={s.id === secao.id} sub={sub} ir={ir} />)}</ul>
+          <ul>
+            {MENU.map((m, i) => {
+              if (m.tipo === "grupo") return <li key={i} className="menu-grupo" role="presentation">{m.titulo}</li>;
+              if (m.tipo === "espaco") return <li key={i} className="menu-espaco" role="presentation" />;
+              const Icone = m.icone;
+              const atual = atualDoMenu === m;
+              return (
+                <li key={m.titulo}>
+                  <a href={enderecoDe({ secao: m.secao, sub: m.sub })} aria-current={atual ? "page" : undefined} className={atual ? "atual" : ""}
+                     onClick={(e) => { e.preventDefault(); ir(m.secao, m.sub); }}>
+                    <Icone size={17} aria-hidden="true" /><span>{m.titulo}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
         </nav>
         <div className={`conexao ${conexao}`} role="status">
           <span className="conexao-ponto" aria-hidden="true" />
@@ -100,30 +111,5 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
       <Busca aberta={buscando} aoFechar={() => setBuscando(false)} aoIr={ir} />
     </div>
     </ClienteContexto.Provider>
-  );
-}
-
-type PropsItem = { s: Secao; atual: boolean; sub: Subsecao; ir: (secao: string, sub?: string) => void };
-
-function Item({ s, atual, sub, ir }: PropsItem) {
-  const Icone = s.icone;
-  return (
-    <li className={[s.destaque && "menu-destaque", (s.discreto || s.rodape) && "discreto", s.discreto && "separado"].filter(Boolean).join(" ")}>
-      <a href={`#/${s.id}`} aria-current={atual ? "page" : undefined} className={atual ? "atual" : ""}
-         onClick={(e) => { e.preventDefault(); ir(s.id); }}>
-        <Icone size={17} aria-hidden="true" /><span>{s.titulo}</span>
-      </a>
-      {s.destaque && (
-        <ul className="menu-telas" aria-label={`Atalhos de ${s.titulo}`}>
-          {s.subs.map((x) => (
-            <li key={x.id}>
-              <a href={`#/${s.id}/${x.id}`} aria-current={atual && x.id === sub.id ? "true" : undefined}
-                 className={atual && x.id === sub.id ? "atual" : ""}
-                 onClick={(e) => { e.preventDefault(); ir(s.id, x.id); }}><span>{x.titulo}</span></a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </li>
   );
 }

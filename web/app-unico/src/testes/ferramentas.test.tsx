@@ -89,8 +89,8 @@ describe("Ferramentas > Demos da semana", () => {
     await waitFor(() => expect(chamadas.filter(([n]) => n === "ferramentas_replay/semana_previa")).toHaveLength(2));
     expect(chamadas[chamadas.length - 1][1]).toEqual({ semana: "Semana 98", com_sem_veredito: true, com_soltas: false });
     fireEvent.click(await screen.findByRole("button", { name: /Limpar Semana 98/ }));
-    expect(await screen.findByRole("button", { name: "Preparar" })).toBeTruthy();
-    expect(chamadas[chamadas.length - 1]).toEqual(["replay/rascunho",
+    expect(await screen.findByText("Isto está indisponível neste PC: nada foi feito.")).toBeTruthy();
+    expect(chamadas.filter(([n]) => n === "replay/rascunho").pop()).toEqual(["replay/rascunho",
       { acao: "apagar_semana", semana: "Semana 98", com_sem_veredito: true, com_soltas: false }]);
     expect(cliente.agir).not.toHaveBeenCalled();
   });

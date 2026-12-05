@@ -42,9 +42,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 async function semAcao(f: { agir: ReturnType<typeof vi.fn>; chamadas: [string, P][] }, regiao: string) {
   const r = await screen.findByRole("region", { name: regiao });
   expect(within(r).queryByRole("button", { name: "Confirmar" })).toBeNull();
-  expect(within(r).getByRole("button", { name: "Preparar" })).toBeTruthy();
   expect(f.agir).not.toHaveBeenCalled();
-  expect(f.chamadas.some(([n]) => n.startsWith("acao/"))).toBe(false);
+  expect(f.chamadas.some(([n]) => n === "acao/confirmar")).toBe(false);
   return r;
 }
 
@@ -122,7 +121,7 @@ describe("Punir a partir da semana", () => {
     expect(f.pedidos("punir/rascunho")).toEqual([{ modalidade: "toxicidade", admin_id: "7", reportante: "501", partida: "9000001",
       motivo_id: "23", descricao: "Voice: frase", prova: LINK, jogadores: [{ conta: "111", nivel: "1" }] }]);
     expect(screen.queryByRole("button", { name: /Confirmar e punir/ })).toBeNull();       // só depois do Preparar
-    expect(botao("Preparar a punição")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Confirmar e punir" })).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
     // outra partida: nada da anterior, nem o texto e a prova de outro jogador
     mudar("Partida", "9000002");

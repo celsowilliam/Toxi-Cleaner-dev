@@ -43,8 +43,7 @@ describe("Replay: planilha, Drive e excluir começam pela prévia", () => {
     expect(r.textContent).toMatch(texto);
     expect(r.textContent).toContain("Prévia: nada foi feito.");
     expect(within(r).queryByRole("button", { name: "Confirmar" })).toBeNull();
-    expect(within(r).getByRole("button", { name: "Preparar" })).toBeTruthy();
-    expect(f.chamadas).toEqual([["/api/replay/rascunho", pedido]]);
+    expect(f.chamadas.filter(([n]) => n === "/api/replay/rascunho")).toEqual([["/api/replay/rascunho", pedido]]);
     expect(f.agir).not.toHaveBeenCalled();
   });
 
@@ -79,7 +78,7 @@ describe("Replay: planilha, Drive e excluir começam pela prévia", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Incluir demos soltas" }));
     fireEvent.click(botao("Limpar as demos da semana"));
     await screen.findByRole("region");
-    expect(f.chamadas.map(([, p]) => [p.com_sem_veredito, p.com_soltas])).toEqual([[false, false], [true, true]]);
+    expect(f.chamadas.filter(([n]) => n === "/api/replay/rascunho").map(([, p]) => [p.com_sem_veredito, p.com_soltas])).toEqual([[false, false], [true, true]]);
     cleanup();
     const j = abrir(<LimparDemos semana="Semana 16" jogador="111" />, (p) => resposta("replay.apagar", { semana: p.semana, jogador: p.jogador,
       com_sem_veredito: false, com_soltas: false, soltas: 0, mb: 10, partidas: [] }));

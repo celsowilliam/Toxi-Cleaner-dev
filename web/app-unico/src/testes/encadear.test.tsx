@@ -37,7 +37,7 @@ describe("Aguardando login no navegador", () => {
     const tela = render(<AguardandoLogin cliente={f.cliente} intervaloMs={5} />);
     expect(await screen.findByRole("status")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("Aguardando login no navegador");
-    expect(document.body.classList.contains("aguardando-login")).toBe(true);
+    await waitFor(() => expect(document.body.classList.contains("aguardando-login")).toBe(true));
     aguardando = false;
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     expect(document.body.classList.contains("aguardando-login")).toBe(false);

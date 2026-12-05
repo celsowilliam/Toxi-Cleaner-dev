@@ -67,13 +67,12 @@ describe("Punir > Registros (F1, F7)", () => {
     const s = await screen.findByRole("region", { name: "O que vai mudar" });
     expect(s.textContent).toContain("Smurfs de hoje: de 3 para 5.");
     expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
-    expect(botao("Preparar")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Planilha"), { target: { value: "Alfa" } });
     expect(screen.queryByRole("region", { name: "O que vai mudar" })).toBeNull();      // mudou: a simulação anterior sai
     await waitFor(() => expect(botao("Enviar").disabled).toBe(false));
     fireEvent.click(botao("Enviar"));
     expect((await screen.findByRole("region", { name: "O que vai mudar" })).textContent).toContain("enviar o total de 3. Ainda não foi enviado hoje.");
-    expect(f.chamadas.slice(1)).toEqual([["punir/rascunho_escrita", { acao: "placar", admin_id: "123", smurfs: 5 }],
+    expect(f.chamadas.filter(([n]) => n !== "acao/preparar").slice(1)).toEqual([["punir/rascunho_escrita", { acao: "placar", admin_id: "123", smurfs: 5 }],
       ["config_garga/salvar", { planilha: "Alfa" }], ["punir/rascunho_escrita", { acao: "planilha", admin_id: "123", planilha: "Alfa" }]]);
     expect(f.agir).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
@@ -178,7 +177,6 @@ describe("Registros: nuvem e planilha (F7)", () => {
     fireEvent.click(botao("Atualizar com a nuvem"));
     expect((await screen.findByRole("region", { name: "O que vai mudar" })).textContent).toContain("Neste PC agora: 7 smurfs e 2 principais.");
     expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
-    expect(botao("Preparar")).toBeTruthy();
     expect(f.chamadas[1]).toEqual(["punir/rascunho_escrita", { acao: "nuvem", admin_id: "123" }]);
     expect(f.agir).not.toHaveBeenCalled();
   });

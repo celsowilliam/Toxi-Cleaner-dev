@@ -33,7 +33,11 @@ export default function ConfirmarPunir({ cliente, r }: { cliente: ClienteApi; r:
   const [nomes, setNomes] = useState<Record<string, string> | null>(null);   // enviado: o andamento vale mesmo com erro
   const vivo = useRef(true);
   const enviou = useRef(false);
+  const iniciou = useRef(false);
+  const pedirRef = useRef<() => void>();
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
+  // o que vai acontecer já está na tela: conferir as contas agora é parte do mesmo clique; só punir pede a confirmação
+  useEffect(() => { if (!iniciou.current) { iniciou.current = true; pedirRef.current?.(); } }, []);
   const minhas = travasDe(cliente);
   const contas = [...r.contas.map((c) => c.entrada), ...(preparado?.resumo.linhas.map((l) => l.id) ?? [])];
   const trava = contas.map((c) => minhas.get(c)).find(Boolean);
@@ -56,6 +60,7 @@ export default function ConfirmarPunir({ cliente, r }: { cliente: ClienteApi; r:
       (p) => { if (vivo.current) { enviou.current = false; setPreparando(false); setPreparado(p); } },
       (e) => { if (vivo.current) { setPreparando(false); setDesfecho(erroAoPreparar(e)); } });
   };
+  pedirRef.current = pedir;
   const gravar = () => {
     const p = preparado;
     if (!p?.token || enviou.current) return;
@@ -74,11 +79,9 @@ export default function ConfirmarPunir({ cliente, r }: { cliente: ClienteApi; r:
 
   return (
     <>
-      <div className="caso-decidir">
-        <button type="button" className="botao" disabled={preparando} onClick={pedir}>Preparar a punição</button>
-      </div>
       {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Conferindo as contas no site...</p>}
       {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto === DESLIGADA ? PUNIR_DESLIGADO : desfecho.texto}</p>}
+      {!preparando && !preparado && desfecho && <div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div>}
       {preparado && (
         <div role="region" aria-label="Conferência">
           <p className="texto-2">{preparado.resumo.nome} · ID de admin <span className="mono">{preparado.resumo.admin_id}</span> · lido ao vivo</p>

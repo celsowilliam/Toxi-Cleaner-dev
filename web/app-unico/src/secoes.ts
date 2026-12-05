@@ -1,5 +1,6 @@
 import {
-  Clapperboard, Flag, Gavel, House, Settings, UserSearch, type LucideIcon,
+  ArrowLeftRight, CalendarDays, Clapperboard, ClipboardList, Flag, Gavel, History, House, MessageSquare, Mic, ScanSearch, Settings,
+  UserSearch, type LucideIcon,
 } from "lucide-react";
 
 // Menu do app único, na ordem do USO (PLANO_TELAS.md, 29/11/2026): o app abre no ToxiCleaner. Cada subseção diz o que vai ali.
@@ -119,6 +120,41 @@ export const SECOES: Secao[] = [
 ];
 
 export const SECAO_INICIAL = "toxi";
+
+// O menu lateral, igual ao do ToxiBot antigo (app/shell.py): lista plana, com cabeçalhos pequenos em caixa alta; sem abrir
+// nem fechar. Cada item abre uma tela e fica marcado também nas telas irmãs dela (`ativo`: "secao/sub", ou só "secao").
+// O resto das telas (Comparar contas, Vozes do Smurf, Fila, Arquivos...) abre pelas abas da página e pelo Ctrl+K.
+export type ItemMenu =
+  | { tipo: "item"; titulo: string; icone: LucideIcon; secao: string; sub?: string; ativo: string[] }
+  | { tipo: "grupo"; titulo: string }
+  | { tipo: "espaco" };
+
+export const MENU: ItemMenu[] = [
+  { tipo: "item", titulo: "Início", icone: House, secao: "inicio", sub: "painel", ativo: ["inicio"] },
+  { tipo: "grupo", titulo: "ToxiCleaner" },
+  { tipo: "item", titulo: "Limpar Toxi", icone: Flag, secao: "toxi", sub: "toxicidade", ativo: ["toxi/toxicidade"] },
+  { tipo: "item", titulo: "Devolver RP", icone: ArrowLeftRight, secao: "toxi", sub: "rp", ativo: ["toxi/rp"] },
+  { tipo: "grupo", titulo: "Garga" },
+  { tipo: "item", titulo: "Scanner", icone: ScanSearch, secao: "smurf", sub: "scanner", ativo: ["smurf/scanner"] },
+  { tipo: "item", titulo: "Punição", icone: Gavel, secao: "punir", sub: "aplicar", ativo: ["punir/aplicar", "punir/fila", "punir/incertas"] },
+  { tipo: "item", titulo: "Registros", icone: ClipboardList, secao: "punir", sub: "registros", ativo: ["punir/registros"] },
+  { tipo: "item", titulo: "Painel de Smurf", icone: UserSearch, secao: "smurf", sub: "pares", ativo: ["smurf/pares", "smurf/comparar", "smurf/vozes"] },
+  { tipo: "grupo", titulo: "Replay" },
+  { tipo: "item", titulo: "Chat", icone: MessageSquare, secao: "replay", sub: "chat", ativo: ["replay/chat"] },
+  { tipo: "item", titulo: "Voz", icone: Mic, secao: "replay", sub: "voz", ativo: ["replay/voz"] },
+  { tipo: "item", titulo: "Partida", icone: Clapperboard, secao: "replay", sub: "partida", ativo: ["replay/partida"] },
+  { tipo: "item", titulo: "Semana", icone: CalendarDays, secao: "replay", sub: "semana",
+    ativo: ["replay/semana", "replay/arquivos", "replay/demos", "replay/diagnostico"] },
+  { tipo: "espaco" },
+  { tipo: "item", titulo: "Histórico", icone: History, secao: "toxi", sub: "historico", ativo: ["toxi/historico", "replay/historico"] },
+  { tipo: "espaco" },
+  { tipo: "item", titulo: "Configurações", icone: Settings, secao: "config", ativo: ["config"] },
+];
+
+/** O item do menu que está marcado na rota atual (o primeiro que a reconhece). */
+export function itemAtual(secao: string, sub: string): ItemMenu | undefined {
+  return MENU.find((m) => m.tipo === "item" && m.ativo.some((a) => (a.includes("/") ? a === `${secao}/${sub}` : a === secao)));
+}
 
 // Endereços dos menus anteriores -> onde a tela está agora. Tela que mudar de lugar entra aqui.
 export const ROTAS_ANTIGAS: Record<string, string> = {

@@ -61,7 +61,11 @@ export default function ConfirmarAcao({ cliente, a }: { cliente: ClienteApi; a: 
   const [enviado, setEnviado] = useState(false);
   const vivo = useRef(true);
   const enviou = useRef(false);
+  const iniciou = useRef(false);
+  const pedirRef = useRef<() => void>();
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
+  // a prévia já está na tela: conferir agora é parte do mesmo clique; só gravar pede a confirmação do staff
+  useEffect(() => { if (!iniciou.current) { iniciou.current = true; pedirRef.current?.(); } }, []);
   const minhas = travasDe(cliente);
   const trava = minhas.get(a.alvo);
 
@@ -89,6 +93,7 @@ export default function ConfirmarAcao({ cliente, a }: { cliente: ClienteApi; a: 
         setPreparando(false); setDesfecho(d.texto === DESLIGADA ? { ...d, texto: a.desligada } : d);
       });
   };
+  pedirRef.current = pedir;
   const gravar = () => {
     const p = preparado;
     if (!p?.token || enviou.current) return;
@@ -104,12 +109,10 @@ export default function ConfirmarAcao({ cliente, a }: { cliente: ClienteApi; a: 
 
   return (
     <>
-      <div className="caso-decidir">
-        <button type="button" className="botao" disabled={preparando} onClick={pedir}>Preparar</button>
-      </div>
       {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Conferindo agora...</p>}
       {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto}</p>}
-      {preparado && (preparado.token === null ? <p className="faixa-erro" role="alert">{MUDOU}</p> : (
+      {!preparando && !preparado && desfecho && <div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div>}
+      {preparado && (preparado.token === null ? <><p className="faixa-erro" role="alert">{MUDOU}</p><div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div></> : (
         <div className="caso-decidir" role="group" aria-label="Conferência">
           <span className="texto-2">Conferido agora: igual à prévia.</span>
           <label className="marcar"><input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />{CONFIRMACAO}</label>
