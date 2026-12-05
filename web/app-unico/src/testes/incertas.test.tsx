@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import { ErroApi, SemSessao, type ClienteApi } from "../api";
+import { AcaoIndisponivel, ErroApi, SemSessao, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
 import { TELAS } from "../Pagina";
 import TelaIncertas from "../punir/TelaIncertas";
@@ -29,7 +29,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe("Punir > Ações incertas", () => {
   it("Ctrl+K leva à tela, que só lê a lista", async () => {
     const f = falso();
-    window.location.hash = "#/config/logins";                    // parte de uma tela que não lê nada
+    window.location.hash = "#/toxi/rp";                    // parte de uma tela que não lê nada
     render(<App cliente={f.cliente} />);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const campo = screen.getByRole("textbox", { name: "Ir para uma tela" });
@@ -59,15 +59,70 @@ describe("Punir > Ações incertas", () => {
       .toEqual(["A, Denunciante", "Denunciante"]);
   });
 
-  it("os botões de resolver estão desligados, com o aviso, e clicar não pede nada", async () => {
-    const f = falso();
-    abrir(f.cliente);
-    await screen.findByText("9100001");
-    const botoes = screen.getAllByRole("button") as HTMLButtonElement[];
-    expect(botoes.map((b) => b.textContent)).toEqual(["Foi aplicada", "Não foi aplicada", "Foi aplicada", "Não foi aplicada"]);
-    for (const b of botoes) { expect(b.disabled).toBe(true); fireEvent.click(b); }
-    expect(screen.getByText("Resolver ainda não está ligado; confira no site.")).toBeTruthy();
-    expect(f.chamadas).toHaveLength(1);
+  type Opcoes = { preparar?: (p: Record<string, unknown>) => unknown; confirmar?: () => unknown };
+  function resolvendo(o: Opcoes = {}) {
+    const chamadas: [string, Record<string, unknown>][] = [];
+    const pendentes = [{ id: 7, tipo: "toxi.punir", numero: "9100001", letras: ["A"], desde: "30/11 10:00" }];
+    const agir = vi.fn(async () => (o.confirmar ?? (() => ({ executada: true, estado: "feito" })))());
+    const cliente = {
+      abrirSessao: async () => true, temSessao: () => true, sair: () => {}, agir,
+      ler: vi.fn(async (rota: string, p: Record<string, unknown> = {}) => {
+        chamadas.push([rota, p]);
+        if (rota === "/api/acoes_pendentes/lista") return { pendentes };
+        return (o.preparar ?? (() => ({ token: "t", expira_em: 1, resumo: { id: p.id, decisao: p.decisao } })))(p);
+      }),
+    } as unknown as ClienteApi;
+    abrir(cliente);
+    return { chamadas, agir, de: (r: string) => chamadas.filter(([x]) => x === r).map(([, p]) => p) };
+  }
+  const resolver = async (rotulo = "Foi aplicada") => fireEvent.click(await screen.findByRole("button", { name: `${rotulo}: 9100001, 30/11 10:00` }));
+  const marcar = async () => fireEvent.click(await screen.findByRole("checkbox", { name: "Entendo que não pode ser desfeita" }));
+  const botaoConfirmar = () => screen.queryByRole("button", { name: "Confirmar" }) as HTMLButtonElement | null;
+
+  it.each<[string, string, string]>([["Foi aplicada", "aplicada", "feito"], ["Não foi aplicada", "nao_aplicada", "falhou"]])(
+    "%s: prepara, só confirma depois de marcar e relê a lista", async (rotulo, decisao, estado) => {
+      const f = resolvendo({ confirmar: () => ({ executada: true, estado }) });
+      await resolver(rotulo);
+      await screen.findByRole("group", { name: "Confirmar a resolução" });
+      expect(f.de("/api/acao/preparar")).toEqual([{ tipo: "registro.resolver", id: 7, decisao }]);
+      expect(botaoConfirmar()!.disabled).toBe(true);
+      fireEvent.click(botaoConfirmar()!);
+      expect(f.agir).not.toHaveBeenCalled();
+      await marcar();
+      fireEvent.click(botaoConfirmar()!);
+      expect(await screen.findByText(`Resolvida como "${rotulo}".`)).toBeTruthy();
+      expect(f.agir.mock.calls).toEqual([["/api/acao/confirmar",
+        { tipo: "registro.resolver", id: 7, decisao, confirmacao: "Entendo que não pode ser desfeita" }, "t"]]);
+      await waitFor(() => expect(f.de("/api/acoes_pendentes/lista")).toHaveLength(2));
+    });
+
+  it.each<[string, (p: Record<string, unknown>) => unknown, RegExp]>([
+    ["outro id", (p) => ({ token: "t", expira_em: 1, resumo: { id: 9, decisao: p.decisao } }), /Erro de leitura/],
+    ["outra decisão", (p) => ({ token: "t", expira_em: 1, resumo: { id: p.id, decisao: "nao_aplicada" } }), /Erro de leitura/],
+    ["já resolvida", () => { throw new ErroApi(409, "nao_esta_incerta"); }, /já não está incerta/],
+    ["501", () => { throw new AcaoIndisponivel(); }, /indisponível neste PC: nada mudou/],
+  ])("preparar com %s: nada a confirmar", async (_n, preparar, frase) => {
+    const f = resolvendo({ preparar });
+    await resolver();
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(botaoConfirmar()).toBeNull();
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("confirmação sem o estado esperado não é dada como resolvida", async () => {
+    resolvendo({ confirmar: () => ({ executada: true, estado: "falhou" }) });
+    await resolver();
+    await marcar();
+    fireEvent.click(botaoConfirmar()!);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/confira a lista antes de repetir/);
+    expect(screen.queryByText(/Resolvida como/)).toBeNull();
+  });
+
+  it("Cancelar desfaz sem confirmar", async () => {
+    const f = resolvendo();
+    await resolver();
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+    expect(botaoConfirmar()).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
   });
 
@@ -126,11 +181,11 @@ describe("Punir > Ações incertas", () => {
     expect(grava).not.toHaveBeenCalled();
   });
 
-  it("o código da tela não tem ação, clique, HTML cru, armazenamento nem endereço de fora", () => {
+  it("o código da tela não tem HTML cru, armazenamento nem endereço de fora", () => {
     const fontes = import.meta.glob("../punir/TelaIncertas.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     expect(Object.keys(fontes)).toHaveLength(1);
     for (const texto of Object.values(fontes)) {
-      expect(texto).not.toMatch(/onClick|\.agir\b|\/api\/acao\/|innerHTML|dangerouslySetInnerHTML|\beval\(|localStorage|sessionStorage|indexedDB|https?:\/\/|\bfetch\(/i);
+      expect(texto).not.toMatch(/innerHTML|dangerouslySetInnerHTML|\beval\(|localStorage|sessionStorage|indexedDB|\bfetch\(|https?:\/\//);
     }
   });
 });

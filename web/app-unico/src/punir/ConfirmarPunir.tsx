@@ -11,7 +11,7 @@ import { ROTULO_BAN } from "./MotivoBan";
 // Confirmar a punição em dois passos e acompanhar conta por conta, como o Garga: "Preparar" confere as contas ao vivo,
 // "Confirmar e punir" grava uma vez. Sem a chave deste PC o app responde 501. Enviada ou incerta, as contas travam.
 
-export const PUNIR_DESLIGADO = "Punir está desligado neste PC (a chave desta ação não está ligada): use o Clássico.";
+export const PUNIR_DESLIGADO = "Punir está indisponível neste PC: nada foi feito.";
 export const INTERVALO_ANDAMENTO_MS = 1500;
 
 type Trava = { desfecho: Desfecho; caso: string; letras: Record<string, string> };

@@ -133,33 +133,29 @@ describe("Scanner: estado, login e travas", () => {
     await parado();
   });
 
-  it("Trazer janela só no login, com a mensagem da rota", async () => {
+  it("no login mostra só o aviso: a janela vem sozinha, sem botão", async () => {
     vi.useFakeTimers();
     let agora = "lendo";
     const t = abrir(padrao({ estado: () => est(agora) }));
     await passar();
-    expect(screen.queryByRole("button", { name: "Trazer janela" })).toBeNull();
     agora = "login";
     await passar(INTERVALO_MS);
-    expect(screen.getByRole("status", { name: "Andamento" }).textContent).toContain("mensagem de login");
-    expect(t.quantas("trazer_janela")).toBe(0);                       // nunca sozinho
-    await clicar("Trazer janela");
-    expect(t.quantas("trazer_janela")).toBe(1);
-    expect(screen.getByText(/Pedi para a janela/)).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Andamento" }).textContent).toBe("Aguardando login no navegador");
+    expect(screen.queryByRole("button", { name: "Trazer janela" })).toBeNull();
+    expect(t.quantas("trazer_janela")).toBe(0);
     agora = "lendo";
     await passar(INTERVALO_MS);
-    expect(screen.queryByText(/Pedi para a janela/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Trazer janela" })).toBeNull();
+    expect(screen.getByRole("status", { name: "Andamento" }).textContent).not.toContain("Aguardando login");
   });
 
   for (const codigo of ["perfil_em_uso", "navegador_ocupado", "navegador_fechado"]) {
-    it(`${codigo}: mostra a mensagem da rota, cita o Clássico e não reabre nada`, async () => {
+    it(`${codigo}: mostra a mensagem da rota, diz que o perfil pode estar ocupado e não reabre nada`, async () => {
       vi.useFakeTimers();
       const t = abrir(padrao({ estado: () => est("erro", { codigo, mensagem: `frase da rota ${codigo}` }) }));
       await passar();
       const alerta = screen.getByRole("alert");
       expect(alerta.textContent).toContain(`frase da rota ${codigo}`);
-      expect(alerta.textContent).toContain("Clássico pode estar com o PerfilGarga");
+      expect(alerta.textContent).toContain("Outro programa pode estar com o PerfilGarga");
       await passar(INTERVALO_MS * 10);
       expect(t.nomes()).toEqual(["estado"]);
     });

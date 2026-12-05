@@ -71,3 +71,13 @@ def test_porta_que_falha_dentro_da_guarda_tambem_limpa():
     with pytest.raises(RuntimeError):
         porta.conta("111", lambda: "111", None, None)
     assert getattr(cn._atual, "ler", None) is None
+
+
+def test_report_aprovado_resolvido_no_site_nao_grava(pagina, monkeypatch):
+    from app_unico.secoes.caso_aberto import api
+    itens = [{**i, "grupo": "aprovados"} for i in api._fontes["itens"]()]
+    monkeypatch.setitem(api._fontes, "itens", lambda: itens)
+    pagina.resolve_apos = 0
+    with pytest.raises(ErroDeRota) as e:
+        executa({"A": "2", "B": "ban"})
+    assert e.value.codigo == "nada_aplicado" and pagina.gravou == []

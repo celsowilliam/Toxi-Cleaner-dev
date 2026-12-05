@@ -14,7 +14,7 @@ import { mensagemRegistros, registros, type Linha, type Registros } from "./regi
 
 export default function TelaRegistros() {
   const cliente = useCliente();
-  if (!cliente) return <p className="aviso-tela">Abra pelo app para ver os registros.</p>;
+  if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
   return <Carrega cliente={cliente} />;
 }
 

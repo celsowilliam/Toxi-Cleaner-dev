@@ -307,8 +307,8 @@ describe("Ação real: passo 1, preparar", () => {
   it("501 diz só que não está ligado: sem campos, sem botão, sem conferência", async () => {
     const f = falso({ preparar: () => { throw new AcaoIndisponivel(); } });
     await atePreparar(f);
-    await screen.findByText("Ainda não está ligado, use o Clássico.");
-    expect(secao().textContent).toBe("Ação realAinda não está ligado, use o Clássico.");
+    await screen.findByText("Esta ação está indisponível neste PC: nada foi feito.");
+    expect(secao().textContent).toBe("Ação realEsta ação está indisponível neste PC: nada foi feito.");
     expect(secao().querySelector("button, input, select")).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
   });
@@ -478,9 +478,9 @@ describe("Ação real: passo 2, confirmar", () => {
     await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(2));    // o segundo pedido preparado também pode ser confirmado
   });
 
-  it("501 no confirmar: só a frase do Clássico", async () => {
+  it("501 no confirmar: só a frase de indisponível", async () => {
     await ateConfirmar(falso({ confirmar: () => { throw new AcaoIndisponivel(); } }));
-    await screen.findByText("Ainda não está ligado, use o Clássico.");
+    await screen.findByText("Esta ação está indisponível neste PC: nada foi feito.");
     expect(secao().querySelector("button, input, select")).toBeNull();
   });
 });

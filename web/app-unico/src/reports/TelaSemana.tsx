@@ -10,7 +10,7 @@ import Quadro from "../replay/Quadro";
 import Previa, { LimparDemos } from "../replay/Previa";
 import { replay, useFila, type ApiReplay } from "../replay/dados";
 import {
-  ENDERECO_CLASSICO, mapaTela, reportsSemana, roundTela, situacaoDemo, tempo, textoReport, tomDaDecisao, useLeituraDaChave,
+  mapaTela, reportsSemana, roundTela, situacaoDemo, tempo, textoReport, tomDaDecisao, useLeituraDaChave,
   type Jogador, type Leitura, type Partida, type Resumo, type Semana, type Veredito, type Vereditos,
 } from "./dados";
 
@@ -27,13 +27,11 @@ export default function TelaSemana() {
   const fila = useFila(motor);
   return (
     <div className="tela-hist tela-semana">
-      <p className="texto-2 pequeno">Gravar na planilha e limpar demos pedem prévia, Preparar e Confirmar; extrair o resto continua no
-        Replay clássico (<span className="mono">{ENDERECO_CLASSICO}</span>).</p>
       <Quadro />
       {motor && <ExtrairSemana api={motor} depois={fila.reler} />}
       {motor && <Fila api={motor} fila={fila} />}
       {api && motor ? <Semanas api={api} motor={motor} depois={fila.reler} />
-        : <p className="aviso-fonte" role="status">Abra pelo app para ver a semana.</p>}
+        : <p className="aviso-fonte" role="status">Sem conexão com o app.</p>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import Preparando from "./Preparando";
 import { useMemo, useState } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useCliente } from "../contexto";
@@ -23,7 +24,7 @@ export default function TelaPartidas() {
   return (
     <div className="tela-hist tela-semana tela-partida">
       {apis ? <><PartidaAvulsa cliente={cliente!} /><Partidas api={apis.imp} paginas={apis.pag} /></>
-        : <p className="aviso-fonte" role="status">Abra pelo app para ver as partidas.</p>}
+        : <p className="aviso-fonte" role="status">Sem conexão com o app.</p>}
     </div>
   );
 }
@@ -162,6 +163,7 @@ function DetalhePartida({ api, paginas, id, doReplay, importada, temDados, chave
   const info = aberta?.partida ?? doReplay;
   // com importação feita a aba existe mesmo fora da lista importada: é nela que se lê que a partida saiu (apagada/vencida)
   const comDados = !!importada || temDados;
+  const cliente = useCliente();
 
   return (
     <article className="detalhe semana-detalhe" aria-label="Partida aberta">
@@ -178,6 +180,8 @@ function DetalhePartida({ api, paginas, id, doReplay, importada, temDados, chave
         </p>
       </div>
       {info?.demo.vencida && <p className="semana-aviso">Passou dos 7 dias: a GC pode já ter apagado a demo.</p>}
+      {/* abrir a partida do Replay já lê o chat e gera o que faltar; pronto, a aba é lida de novo */}
+      {cliente && doReplay && <Preparando cliente={cliente} partida={id} aoPronto={() => abrir(aba)} />}
       {doReplay && (
         <nav className="abas" aria-label="Abas da partida">
           {[...ABAS, ...(comDados ? [{ id: "dados", titulo: "Dados importados" } as const] : [])].map((a) => (

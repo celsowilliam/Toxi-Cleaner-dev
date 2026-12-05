@@ -32,12 +32,12 @@ export function buscarTelas(texto: string): Resultado[] {
       }
     }
   }
-  // nome exato (título ou nome antigo) primeiro, depois título que começa com o texto; o Clássico vai por último
+  // nome exato (título ou nome antigo) primeiro, depois título que começa com o texto
   const nota = (r: Resultado) => {
     const tela = r.aba ?? r.sub;
     const nomes = [tela.titulo, ...(tela.apelidos ?? [])].map(normalizar);
     const base = nomes.includes(q) ? 0 : normalizar(tela.titulo).startsWith(q) ? 1 : 2;
-    return base + (r.secao.id === "classico" ? 3 : 0);
+    return base;
   };
   return todos.map((r, i) => ({ r, i, n: nota(r) })).sort((a, b) => a.n - b.n || a.i - b.i).map((x) => x.r);
 }

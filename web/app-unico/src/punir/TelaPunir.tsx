@@ -14,7 +14,7 @@ import { SEM_FANTASMA, useFantasma } from "../config/garga";
 export default function TelaPunir() {
   const cliente = useCliente();
   const api = useMemo(() => (cliente ? punir(cliente) : null), [cliente]);
-  if (!cliente || !api) return <p className="aviso-tela">Abra pelo app para punir.</p>;
+  if (!cliente || !api) return <p className="aviso-tela">Sem conexão com o app.</p>;
   return <Carrega cliente={cliente} api={api} />;
 }
 

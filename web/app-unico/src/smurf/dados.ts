@@ -73,7 +73,7 @@ export function smurf(cliente: ClienteApi) {
       } catch (e) {
         // rota ainda não ligada: a faixa diz que não leu (nunca fica em branco nem vira "não")
         if (e instanceof ErroApi && e.status === 404) {
-          return { estado: "nao_consegui_ler", porque: nome === "voz" ? "A voz chega no passo 2." : "Esta faixa ainda não está ligada.", pares: [] };
+          return { estado: "nao_consegui_ler", porque: "Não li esta faixa.", pares: [] };
         }
         throw e;
       }

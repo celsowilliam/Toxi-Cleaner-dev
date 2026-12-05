@@ -9,7 +9,7 @@ import { mensagemPunir, punir, type PedidoEscrita, type RascunhoEscrita } from "
 // As escritas do Garga e do Painel (corrigir o placar, enviar para a planilha, marcar no EMAC): primeiro o que mudaria;
 // depois Preparar e Confirmar (ConfirmarAcao). Sem a chave deste PC o app responde 501 e a tela diz.
 
-export const ESCRITA_DESLIGADA = "Gravar está desligado neste PC (a chave desta ação não está ligada): use o Clássico.";
+export const ESCRITA_DESLIGADA = "Gravar está indisponível neste PC: nada foi feito.";
 
 // recusas dadas antes de gravar qualquer coisa
 const RECUSAS: Record<string, string> = {

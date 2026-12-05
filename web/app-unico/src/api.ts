@@ -25,7 +25,7 @@ export class SemSessao extends Error {
 }
 
 export class AcaoIndisponivel extends Error {
-  constructor() { super("Esta ação ainda não está ligada no app novo. Use a tela do Clássico."); this.name = "AcaoIndisponivel"; }
+  constructor() { super("Esta ação está indisponível neste PC."); this.name = "AcaoIndisponivel"; }
 }
 
 /** Erro previsto do servidor: `codigo` é curto e sem dado de jogador (ex.: "escopo_invalido"). */

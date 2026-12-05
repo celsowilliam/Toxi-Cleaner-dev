@@ -48,7 +48,7 @@ def _sessao():
         with usar_perfil(core.SESSAO_PATH, lock_local=core._lock_navegador):
             with sync_playwright() as p:
                 ctx = p.chromium.launch_persistent_context(user_data_dir=core.SESSAO_PATH, channel="msedge", headless=False,
-                                                           no_viewport=True, args=core._args_navegador(False))
+                                                           no_viewport=True, args=core._args_navegador(True))
                 try:
                     yield ctx
                 finally:
@@ -79,17 +79,15 @@ def url_do_report(numero: str) -> str:
 
 def _ler_no_navegador(numero: str) -> Pagina:
     from modulos.garga import core
-    from toxigarga_core.seguranca.login import LoginNaoFeito, esperar_login
+    from toxigarga_core.seguranca.login import LoginNaoFeito
     url = url_do_report(numero)
     with _sessao() as ctx:
         pagina = ctx.pages[0] if ctx.pages else ctx.new_page()
         try:
             pagina.goto(url, wait_until="domcontentloaded", timeout=15000)
             if core._pagina_em_login(pagina):
-                # o staff faz o login na janela; o robô só observa (F3)
-                esperar_login(lambda: not core._pagina_em_login(pagina), espera_max_s=ESPERA_LOGIN_S, passo_s=2.0,
-                              dormir=lambda s: pagina.wait_for_timeout(int(s * 1000)))
-                pagina.goto(url, wait_until="domcontentloaded", timeout=15000)
+                # a janela vem sozinha para a frente; o staff entra e o robô só observa (F3)
+                core.esperar_login_na_janela(pagina, url, espera_max_s=ESPERA_LOGIN_S)
             fim = time.monotonic() + ESPERA_CABECALHO_S
             while True:
                 texto = pagina.inner_text("body", timeout=5000)

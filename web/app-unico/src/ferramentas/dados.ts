@@ -17,33 +17,24 @@ export type Diagnostico = { partida: string; texto: string; linhas: string[] };
 
 export function ferramentas(cliente: ClienteApi) {
   const ler = <T>(rota: string, p: Record<string, unknown> = {}) => cliente.ler<T>(`/api/ferramentas_replay/${rota}`, p);
-  /** Ação em dois passos: pede o token de uso único e só então chama a rota de ação. Hoje: 501 (AcaoIndisponivel). */
-  const agir = async <T>(rota: string, params: Record<string, unknown>) => {
-    const prep = await cliente.ler<{ token?: unknown }>("/api/acao/preparar", { secao: "ferramentas_replay", rota, params });
-    if (typeof prep.token !== "string" || !prep.token) throw new AcaoIndisponivel();
-    return cliente.agir<T>(`/api/ferramentas_replay/${rota}`, params, prep.token);
-  };
   return {
     estado: () => ler<{ replay_classico: EstadoReplay; ocupadas: string[] }>("estado"),
     antigosPrevia: () => ler<PreviaAntigos>("antigos_previa"),
-    antigosApagar: (demos: string[], partidas: string[], previa_id: string) => agir("antigos_apagar", { demos, partidas, previa_id }),
     semanaPrevia: (semana: string, com_sem_veredito: boolean, com_soltas: boolean) =>
       ler<PreviaSemana>("semana_previa", { semana, com_sem_veredito, com_soltas }),
-    semanaLimpar: (semana: string, com_sem_veredito: boolean, com_soltas: boolean, previa_id: string) =>
-      agir("semana_limpar", { semana, com_sem_veredito, com_soltas, previa_id }),
     diagnostico: (partida: string) => ler<Diagnostico>("diagnostico", { partida }),
   };
 }
 
 export function mensagemFerramenta(e: unknown): string {
-  if (e instanceof AcaoIndisponivel) return "Apagar ainda não está ligado no app novo (passo 8). Nada foi apagado. Use a limpeza do Replay clássico por enquanto.";
+  if (e instanceof AcaoIndisponivel) return "Isto está indisponível neste PC.";
   if (e instanceof SemSessao) return "A sessão terminou. Feche e abra o app de novo.";
   if (e instanceof ErroApi) {
     const m: Record<string, string> = {
       previa_mudou: "Os arquivos mudaram desde a prévia. Veja a prévia de novo antes de apagar.",
       item_fora_da_previa: "Algum item não está mais na prévia. Veja a prévia de novo.",
       nada_selecionado: "Escolha pelo menos um item.",
-      replay_classico_ilegivel: "Não consegui saber se o Replay clássico está gerando algo. Por segurança, nada foi apagado.",
+      replay_classico_ilegivel: "Não consegui saber se o Replay está gerando algo. Por segurança, nada foi apagado.",
       replay_ausente: "O Replay não está neste PC.",
       semana_invalida: "Semana inválida.",
       semana_nao_encontrada: "Não achei essa semana.",

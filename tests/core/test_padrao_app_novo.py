@@ -23,7 +23,7 @@ def test_pc_novo_o_dono_e_o_app_e_o_antigo_recusa(pc_novo, tipo):
         classico.Trava("100", ["111"], tipo=tipo, registro=pc_novo).reservar()
 
 
-@pytest.mark.parametrize("tipo", ["toxi.resultado", "toxi.devolver_rp", "inventado"])
+@pytest.mark.parametrize("tipo", ["toxi.devolver_rp", "inventado"])
 def test_o_que_o_app_nao_faz_continua_do_antigo(pc_novo, tipo):
     assert pc_novo().dono(tipo) == "classico"
 

@@ -8,10 +8,14 @@ import "@fontsource/jetbrains-mono/latin-400.css";
 import "./estilo/tokens.css";
 import "./estilo/app.css";
 import App from "./App";
+import AguardandoLogin from "./AguardandoLogin";
 import { criarCliente } from "./api";
+
+const cliente = criarCliente();
 
 createRoot(document.getElementById("raiz")!).render(
   <StrictMode>
-    <App cliente={criarCliente()} />
+    <App cliente={cliente} />
+    <AguardandoLogin cliente={cliente} />
   </StrictMode>,
 );

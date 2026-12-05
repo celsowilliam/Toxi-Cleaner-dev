@@ -1,3 +1,4 @@
+import { AGUARDANDO } from "../AguardandoLogin";
 import { useMemo, useState, type ReactNode } from "react";
 import { LoaderCircle, Search } from "lucide-react";
 import { ErroApi } from "../api";
@@ -23,18 +24,17 @@ export default function TelaScanner() {
   const [vez, setVez] = useState(0);
   const [pedindo, setPedindo] = useState(false);
   const [aviso, setAviso] = useState("");
-  const [janela, setJanela] = useState("");             // só vale enquanto espera o login
   const lido = useEstado(api, vez);
   const estado = lido?.dados;
   // sem saber o estado, nada de Iniciar nem Limpar
   const livre = !!estado && !emAndamento(estado) && !pedindo;
 
-  if (!api) return <p className="aviso-fonte" role="status">Abra pelo app para usar o Scanner.</p>;
+  if (!api) return <p className="aviso-fonte" role="status">Sem conexão com o app.</p>;
 
   /** Um pedido, uma vez: nenhuma recusa é repetida. No 409 de varredura só o estado é lido de novo. */
-  const pedir = async (acao: () => Promise<unknown>, relerSeDerCerto = true) => {
-    setPedindo(true); setAviso(""); setJanela("");
-    try { await acao(); if (relerSeDerCerto) setVez((v) => v + 1); }
+  const pedir = async (acao: () => Promise<unknown>) => {
+    setPedindo(true); setAviso("");
+    try { await acao(); setVez((v) => v + 1); }
     catch (e) {
       setAviso(mensagemScanner(e));
       if (e instanceof ErroApi && e.codigo === "varredura_em_andamento") setVez((v) => v + 1);
@@ -46,11 +46,6 @@ export default function TelaScanner() {
     if (typeof p === "string") { setAviso(p); return; }
     pedir(() => api.iniciar(p));
   };
-  const trazer = () => pedir(async () => {
-    const r = await api.trazerJanela();
-    setJanela(r.pedido ? "Pedi para a janela do navegador vir para a frente."
-      : "A varredura não está mais esperando o login.");
-  }, false);
 
   return (
     <div className="tela-hist tela-scanner">
@@ -74,7 +69,7 @@ export default function TelaScanner() {
         <p className="faixa-erro" role="alert">Estado da varredura: {lido.erro}{" "}
           <button className="botao" onClick={() => setVez((v) => v + 1)}>Atualizar estado</button></p>
       )}
-      {!lido ? <Lendo /> : estado && <Andamento e={estado} aoTrazer={trazer} ocupado={pedindo} janela={janela} />}
+      {!lido ? <Lendo /> : estado && <Andamento e={estado} />}
       {estado?.estado === "pronto" && <Resultados key={vez} api={api} />}
     </div>
   );
@@ -84,22 +79,20 @@ function Lendo() {
   return <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo...</p>;
 }
 
-function Andamento({ e, aoTrazer, ocupado, janela }: { e: Estado; aoTrazer: () => void; ocupado: boolean; janela: string }) {
+function Andamento({ e }: { e: Estado }) {
   if (e.estado === "parado") return null;
   if (e.estado === "erro") {
     return (
       <div className="faixa-erro" role="alert">
         <p>{e.mensagem}</p>
-        {DO_NAVEGADOR.includes(e.codigo) && <p>O Painel Clássico pode estar com o PerfilGarga. O app não reabre nada sozinho.</p>}
+        {DO_NAVEGADOR.includes(e.codigo) && <p>Outro programa pode estar com o PerfilGarga. O app não reabre nada sozinho.</p>}
       </div>
     );
   }
   return (
     <div className="scanner-andamento" role="status" aria-label="Andamento">
       {e.estado !== "pronto" && <LoaderCircle size={15} className="girando" aria-hidden="true" />}
-      <span>{e.mensagem}{e.estado === "lendo" ? ` ${e.feitos} de ${e.total}` : ""}</span>
-      {e.estado === "login" && <button className="botao primario" onClick={aoTrazer} disabled={ocupado}>Trazer janela</button>}
-      {e.estado === "login" && janela && <span className="texto-3">{janela}</span>}
+      <span>{e.estado === "login" ? AGUARDANDO : e.mensagem}{e.estado === "lendo" ? ` ${e.feitos} de ${e.total}` : ""}</span>
     </div>
   );
 }

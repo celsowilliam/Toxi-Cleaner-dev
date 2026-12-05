@@ -93,7 +93,7 @@ export default function TelaPares({ intervaloMs = INTERVALO_MS }: { intervaloMs?
     else if (e.key === "Enter") { e.preventDefault(); abrir(pares[ativo]); }
   };
 
-  if (!cliente) return <p className="aviso-tela">Abra pelo app para ver os pares.</p>;
+  if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
 
   const buscando = lista?.estado === "buscando";
   return (

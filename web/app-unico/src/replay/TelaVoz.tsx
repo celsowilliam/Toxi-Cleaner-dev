@@ -1,5 +1,6 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { FolderOpen, Play, RefreshCw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { FolderOpen, LoaderCircle, Play, RefreshCw } from "lucide-react";
+import { AGUARDANDO } from "../AguardandoLogin";
 import { ErroApi, type ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
@@ -7,20 +8,21 @@ import { AbrirPerfil } from "./Abrir";
 import ArquivosPc from "./ArquivosPc";
 import MarcarProva from "./MarcarProva";
 import Previa from "./Previa";
-import { mensagemReplay, replay, useFila, usePedido } from "./dados";
+import { pedeLogin, prepararTudo, type Preparo } from "./preparar";
+import { INTERVALO_FILA_MS, mensagemReplay, replay, useFila, usePedido, type ApiReplay } from "./dados";
 import Fila, { Aviso } from "./Fila";
 import { vozChat, type ApiVozChat, type Frase } from "./vozchat";
 
 // Replay GC > Voz (E6), como a aba /voz do Replay: a voz de uma partida gerada, os áudios e demos já enviados e os
 // arquivos do PC. Quem faz o trabalho é o Replay GC deste PC; a prova fica só neste PC.
 
-export default function TelaVoz() {
+export default function TelaVoz({ intervaloMs = INTERVALO_FILA_MS }: { intervaloMs?: number }) {
   const cliente = useCliente();
-  if (!cliente) return <p className="aviso-tela">Abra pelo app para ver as vozes.</p>;
-  return <Voz cliente={cliente} />;
+  if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
+  return <Voz cliente={cliente} intervaloMs={intervaloMs} />;
 }
 
-function Voz({ cliente }: { cliente: ClienteApi }) {
+function Voz({ cliente, intervaloMs }: { cliente: ClienteApi; intervaloMs: number }) {
   const api = useMemo(() => vozChat(cliente), [cliente]);
   const motor = useMemo(() => replay(cliente), [cliente]);
   const fila = useFila(motor);
@@ -30,17 +32,19 @@ function Voz({ cliente }: { cliente: ClienteApi }) {
   return (
     <div className="tela-hist">
       <Fila api={motor} fila={fila} />
-      <DaPartida api={api} depois={fila.reler} />
+      <DaPartida cliente={cliente} api={api} motor={motor} depois={fila.reler} intervaloMs={intervaloMs} />
       <ArquivosPc cliente={cliente} aoEnviar={(i) => { setItem(i); reler(); }} />
       <Enviados api={api} vez={vez} item={item} aoEscolher={setItem} reler={reler} depois={fila.reler} />
     </div>
   );
 }
 
-const mensagem = (e: unknown) => (e instanceof ErroApi && e.codigo === "nao_existe" ? "Esta partida ainda não foi gerada. Baixe na aba Partida antes."
+const mensagem = (e: unknown) => (e instanceof ErroApi && e.codigo === "nao_existe" ? "O Replay ainda não tem a voz desta partida."
   : mensagemReplay(e));
 
-function DaPartida({ api, depois }: { api: ApiVozChat; depois: () => void }) {
+function DaPartida({ cliente, api, motor, depois, intervaloMs }: {
+  cliente: ClienteApi; api: ApiVozChat; motor: ApiReplay; depois: () => void; intervaloMs: number;
+}) {
   const [texto, setTexto] = useState("");
   const [aberta, setAberta] = useState({ id: "", vez: 0 });
   const [jogador, setJogador] = useState("");
@@ -59,10 +63,62 @@ function DaPartida({ api, depois }: { api: ApiVozChat; depois: () => void }) {
                 onClick={() => pedir(() => api.extrair({ partida: id, jogador: jogador.trim() }), "Pedido enviado. Acompanhe na fila.")}>Extrair a voz</button>
       </form>
       <Aviso aviso={aviso} />
-      {aberta.id && <Jogadores key={`${aberta.id}|${aberta.vez}`} api={api} partida={aberta.id} depois={depois}
-                               reler={() => setAberta((a) => ({ ...a, vez: a.vez + 1 }))} />}
+      {aberta.id && <Abrindo key={`${aberta.id}|${aberta.vez}`} cliente={cliente} api={api} motor={motor} partida={aberta.id} depois={depois}
+                             intervaloMs={intervaloMs} reler={() => setAberta((a) => ({ ...a, vez: a.vez + 1 }))} />}
     </section>
   );
+}
+
+/** Abrir já pede a voz (preparar_tudo, uma vez), acompanha a fila e mostra os jogadores quando fica pronta. */
+function Abrindo({ cliente, api, motor, partida, depois, reler, intervaloMs }: {
+  cliente: ClienteApi; api: ApiVozChat; motor: ApiReplay; partida: string; depois: () => void; reler: () => void; intervaloMs: number;
+}) {
+  const [rodada, setRodada] = useState({ n: 0, deNovo: false });
+  const [fase, setFase] = useState<{ voz?: NonNullable<Preparo["voz"]>; texto?: string; erro?: string }>({});
+  const pedido = useRef<{ n: number; promessa: ReturnType<typeof prepararTudo> }>();
+  const gerar = usePedido(depois);
+  useEffect(() => {
+    let vivo = true;
+    let relogio: number | undefined;
+    if (pedido.current?.n !== rodada.n) {
+      pedido.current = { n: rodada.n, promessa: prepararTudo(cliente, partida, ["voz"], rodada.deNovo) };
+    }
+    pedido.current.promessa.then(async (p) => {
+      let voz = p.voz!;
+      while (vivo && (voz === "na_fila" || voz === "gerando")) {
+        const e = await motor.estado();
+        if (!vivo) return;
+        const meu = e.atual?.id === partida ? e.atual : null;
+        if (!meu && !e.fila.some((f) => f.id === partida)) {
+          voz = e.feitas.some((f) => f.id === partida && f.erro) ? "erro" : "pronta";
+          break;
+        }
+        setFase({ voz, texto: meu ? (pedeLogin(meu.aviso) ? AGUARDANDO : `Gerando a voz: ${meu.etapa} ${meu.pct}%`) : "Na fila do Replay." });
+        await new Promise((r) => { relogio = window.setTimeout(r, intervaloMs); });
+      }
+      if (vivo) setFase({ voz });
+    }).catch((e) => { if (vivo) setFase({ erro: mensagemReplay(e) }); });
+    return () => { vivo = false; window.clearTimeout(relogio); };
+  }, [cliente, motor, partida, rodada, intervaloMs]);
+  const deNovo = () => { setFase({}); setRodada((r) => ({ n: r.n + 1, deNovo: true })); };
+  const tentar = <div><button type="button" className="botao" onClick={deNovo}>Tentar de novo</button></div>;
+
+  if (fase.erro) return <><p className="faixa-erro" role="alert">{fase.erro}</p>{tentar}</>;
+  if (fase.voz === "pronta") return <Jogadores api={api} partida={partida} depois={depois} reler={reler} />;
+  if (fase.voz === "erro" || fase.voz === "parada") {
+    return <><p className="faixa-erro" role="alert">{fase.voz === "parada" ? "A geração foi parada." : "Não consegui gerar a voz."}</p>{tentar}</>;
+  }
+  if (fase.voz === "limpa") {          // a demo foi limpa: gerar de novo só a pedido
+    return (
+      <div className="caso-decidir">
+        <p className="texto-2">A demo desta partida foi limpa.</p>
+        <button type="button" className="botao" disabled={gerar.ocupado}
+                onClick={() => gerar.pedir(async () => { await motor.mandar("gerar", { partidas: [partida] }); reler(); })}>Gerar de novo</button>
+        <Aviso aviso={gerar.aviso} />
+      </div>
+    );
+  }
+  return <p className="lendo-replay" role="status"><LoaderCircle size={15} className="girando" aria-hidden="true" />{fase.texto || "Lendo as vozes..."}</p>;
 }
 
 function Jogadores({ api, partida, depois, reler }: { api: ApiVozChat; partida: string; depois: () => void; reler: () => void }) {
@@ -199,7 +255,6 @@ function Frases({ api, frases, tipo, alvo, corpo, nome = "" }: {
       </ul>
       <div className="caso-decidir">
         <button type="button" className="botao primario" disabled={!marcadas.length || ocupado} onClick={gerar}>Gerar a prova ({marcadas.length})</button>
-        <span className="texto-3 pequeno">A prova fica só neste PC.</span>
       </div>
       <Aviso aviso={aviso} />
       {prova && (

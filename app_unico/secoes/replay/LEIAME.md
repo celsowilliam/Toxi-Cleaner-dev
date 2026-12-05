@@ -24,6 +24,19 @@ Escrita responde `{"ok": true}` (mais o indicado). Erros: `{"erro": codigo}`.
 | `cancelar`, `abrir_replay`, `mostrar_demo` | `{partida}` |
 | `pausa` | `{pausar: bool}` ; `frente` `{partidas}` -> `{movidas}` |
 
+## Abrir sem segunda etapa
+`preparar_tudo {partida, o_que?: ["chat","voz"], de_novo?: bool}` -> `{chat?: "lido|lendo|erro", voz?: "pronta|na_fila|gerando|erro|parada|limpa"}`.
+Chamar UMA vez quando a pessoa abre a partida (não em laço: um item tirado da fila voltaria). Depois acompanhar:
+- chat: `chat_partida {partida}` a cada 2 s enquanto `estado` for `nada` ou `lendo` (`msg` traz "Faça o login..." ou a espera
+  pelo navegador); `lido` ou `erro` encerram.
+- voz: `estado {}` a cada 2 s enquanto a partida estiver em `atual`/`fila`; depois `voz_partida {partida}`.
+- `erro` e `parada`: mostrar "Tentar de novo" (`de_novo: true`). `limpa`: a demo foi limpa; só `gerar` por pedido da pessoa.
+Aba Voz: `o_que: ["voz"]`; aba Chat: `["chat"]`; Partida: os dois. Vozes do Smurf já é um passo só (`smurf_nova` e depois
+`smurf_estado`). Semana: abrir só lê; "Baixar as demos" e "Extrair" continuam pedidos pela pessoa.
+
+Login: a janela do navegador do Replay fica fora da tela; se faltar login ela vem sozinha para a frente e sai quando entra
+(Replay GC com a branch `replay-trava`). O app não manda nada para isso. O robô não digita senha nem código.
+
 ## Vozes do Smurf (C3)
 Não use `smurf_voz/*` aqui: ele lê outra pasta. Letras A a D = ordem dos perfis.
 

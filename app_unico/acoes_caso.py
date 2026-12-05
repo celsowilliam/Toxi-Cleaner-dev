@@ -1,7 +1,7 @@
-"""Monta o alvo de uma ação a partir de um caso do Caso aberto (G1). Fica fora de `secoes/`: a seção é só leitura e não
+"""Monta o alvo de uma ação a partir de um caso salvo, aprovado ou em Revisão manual (G1). Fica fora de `secoes/`: a seção é só leitura e não
 importa o fluxo de ações. Nenhum fluxo do app usa isto ainda (só os testes).
 
-Recusa: caso que saiu de "Revisão manual", letra que o caso não tem, jogador sem ID numérico e ID repetido. A ficha salva
+Recusa: caso que a limpeza já encerrou (nem aprovado, nem em "Revisão manual"), letra que o caso não tem, jogador sem ID numérico e ID repetido. A ficha salva
 não vale como leitura ao vivo: sem `lida_em` de uma leitura do site, o fluxo recusa por `ficha_velha`.
 """
 from __future__ import annotations
@@ -12,12 +12,13 @@ from typing import Tuple
 from .acoes_fluxo import Pedido
 from .contrato import ErroDeRota
 from .secoes.caso_aberto import api as casos
+from .secoes.report_vivo import api as vivo
 
 _NUMERO = re.compile(r"[0-9]+")
 
 
 def montar_do_caso(caso: str, decisao: str, letras: Tuple[str, ...], lida_em: float = 0.0) -> Pedido:
-    item = casos._achar(caso)                                   # 404 se não está mais em revisão
+    item = vivo.achar(caso)                                     # 404 se a limpeza já encerrou o report
     numero = str(item.get("id", ""))
     jogadores = casos._jogadores(item)
     if not _NUMERO.fullmatch(numero) or not 1 <= len(jogadores) <= len(casos.LETRAS):

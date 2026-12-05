@@ -11,7 +11,7 @@ import {
   faltaPreparar, montarCorpo, preparar, type Conta, type Dados, type Desfecho, type Preparado,
 } from "./acaoReal";
 
-// Ação real em dois passos (passo 8c, desligada no servidor). Sem atalho nem formulário: só os dois botões pedem algo.
+// Ação real em dois passos (passo 8c). Sem atalho nem formulário: só os dois botões pedem algo.
 // Nick e ID da GC aparecem só na conferência, e somem quando o preparado é descartado.
 
 // casos que não podem ser oferecidos de novo (enviado, incerto ou gravado). Só em memória: dura enquanto o app estiver
@@ -75,6 +75,8 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
   const gravar = () => {
     const p = preparado;
     if (!p?.token || enviou.current) return;
+    if (minhas.has(caso.caso)) { setPreparado(null); return; }   // o mesmo report já foi enviado por outro passo da tela
+    if (minhas.has(caso.caso)) { setPreparado(null); return; }   // o mesmo report aberto em outro lugar já foi enviado
     enviou.current = true;                                 // um clique só, mesmo antes do próximo desenho
     minhas.set(caso.caso, ENVIADA);
     setPreparado(null); setEntendi(false);

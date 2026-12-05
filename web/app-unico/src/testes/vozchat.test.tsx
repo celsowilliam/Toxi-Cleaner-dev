@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
 import ArquivosPc from "../replay/ArquivosPc";
-import TelaChat, { ABRE_ADMIN } from "../replay/TelaChat";
+import TelaChat from "../replay/TelaChat";
 import TelaVoz from "../replay/TelaVoz";
 
 // Servidor falso no formato de app_unico/secoes/replay (LEIAME, "Voz e Chat"). Só dados inventados.
@@ -28,6 +28,8 @@ function falso(rotas: Rotas = {}) {
     "voz_partida": (p) => ({ ok: true, partida: p.partida, jogadores }),
     "voz_audio": () => ({ ok: true, url: "/arquivo/abcdefgh12?t=tok" }),
     "voz_prova": () => ({ ok: true, titulo: "Prova 1", texto: "Voice: frase dois", faltando: 0, erro: null }),
+    "preparar_tudo": (p) => ({ ok: true, ...((p.o_que as string[]).includes("chat") ? { chat: "lido" } : {}),
+      ...((p.o_que as string[]).includes("voz") ? { voz: "pronta" } : {}) }),
     "voz_extrair": ok, "voz_abrir_prova": ok, "voz_transcrever": ok, "chat_ler": ok, "chat_partida": () => lido,
     "chat_prova": () => ({ ok: true, jogadores: [{ nome: "NickB", titulo: "Chat 1", erro: null }] }),
     ...rotas,
@@ -44,7 +46,7 @@ function falso(rotas: Rotas = {}) {
     }) as ClienteApi["ler"],
     agir: agir as unknown as ClienteApi["agir"],
   };
-  const leituras = ["estado", "vozes", "voz_item", "voz_partida", "voz_audio", "chat_partida", "arquivos"];
+  const leituras = ["preparar_tudo", "estado", "vozes", "voz_item", "voz_partida", "voz_audio", "chat_partida", "arquivos"];
   const escritas = () => chamadas.filter(([n]) => !leituras.includes(n));
   return { cliente, chamadas, escritas, agir };
 }
@@ -105,7 +107,7 @@ describe("Replay GC > Voz", () => {
     const f = falso({ voz_partida: erro(404, "nao_existe") });
     com(f.cliente, <TelaVoz />);
     abrir();
-    expect((await screen.findByRole("alert")).textContent).toMatch(/ainda não foi gerada/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/ainda não tem a voz/);
     mudar("Extrair só de um jogador (ID GC)", "7000001");
     fireEvent.click(botao("Extrair a voz"));
     await waitFor(() => expect(f.escritas()).toEqual([["voz_extrair", { partida: "9000001", jogador: "7000001" }]]));
@@ -155,25 +157,37 @@ describe("Demo ou áudio do PC (E2)", () => {
 });
 
 describe("Replay GC > Chat", () => {
-  it("não lido: avisa que abre o admin com o login ANTES do botão, e só lê no clique", async () => {
+  it("abrir já pede a leitura, uma vez, e acompanha sozinho até o chat chegar", async () => {
     let vez = 0;
-    const f = falso({ chat_partida: () => (++vez === 1 ? { ok: true, estado: "nada", msg: "" } : vez === 2 ? { ok: true, estado: "lendo", msg: "" } : lido) });
-    com(f.cliente, <TelaChat intervaloMs={5} />);
+    const f = falso({ preparar_tudo: () => ({ ok: true, chat: "lendo" }),
+      chat_partida: () => (++vez === 1 ? { ok: true, estado: "nada", msg: "" } : vez === 2 ? { ok: true, estado: "lendo", msg: "Faça o login no navegador" } : lido) });
+    com(f.cliente, <TelaChat intervaloMs={20} />);
     abrir();
-    expect(await screen.findByText(ABRE_ADMIN)).toBeTruthy();
-    expect(f.escritas()).toEqual([]);
-    fireEvent.click(botao("Ler o chat"));
+    expect(await screen.findByText("Aguardando login no navegador")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ler o chat" })).toBeNull();
     expect(await screen.findByRole("list", { name: "Mensagens" })).toBeTruthy();
-    expect(f.escritas()).toEqual([["chat_ler", { partida: "9000001" }]]);
-    expect(vez).toBe(3);                                     // relê só enquanto está lendo
+    expect(f.chamadas.filter(([n]) => n === "preparar_tudo")).toEqual([["preparar_tudo", { partida: "9000001", o_que: ["chat"] }]]);
+    expect(f.escritas()).toEqual([]);
+    expect(vez).toBe(3);                                     // relê só enquanto não chegou
   });
 
-  it("prova: aviso do admin antes, vai por posição e hora, e abre a pasta", async () => {
+  it("deu erro: Tentar de novo pede com de_novo", async () => {
+    let ok2 = false;
+    const f = falso({ preparar_tudo: (p) => { ok2 = !!p.de_novo; return { ok: true, chat: ok2 ? "lido" : "erro" }; },
+      chat_partida: () => (ok2 ? lido : { ok: true, estado: "erro", msg: "Não deu para ler." }) });
+    com(f.cliente, <TelaChat intervaloMs={5} />);
+    abrir();
+    expect((await screen.findByRole("alert")).textContent).toBe("Não deu para ler.");
+    fireEvent.click(botao("Tentar de novo"));
+    expect(await screen.findByRole("list", { name: "Mensagens" })).toBeTruthy();
+    expect(f.chamadas.filter(([n]) => n === "preparar_tudo").map(([, p]) => p.de_novo)).toEqual([undefined, true]);
+  });
+
+  it("prova: vai por posição e hora, e abre a pasta", async () => {
     const f = falso();
     com(f.cliente, <TelaChat />);
     abrir();
     await screen.findByRole("list", { name: "Mensagens" });
-    expect(screen.getByText(new RegExp(`Gerar a prova tira o print no admin. ${ABRE_ADMIN}`))).toBeTruthy();
     expect(botao(/^Gerar a prova/).disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox", { name: "Só os reportados" }));
     expect(within(screen.getByRole("list", { name: "Mensagens" })).getAllByRole("listitem")).toHaveLength(1);

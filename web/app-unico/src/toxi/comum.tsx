@@ -13,4 +13,3 @@ export function Atualizar({ aoClicar }: { aoClicar: () => void }) {
     <button type="button" className="botao" onClick={aoClicar}><RefreshCw size={14} aria-hidden="true" />Atualizar</button>
   );
 }
-

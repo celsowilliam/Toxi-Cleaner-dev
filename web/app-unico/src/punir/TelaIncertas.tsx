@@ -1,10 +1,13 @@
+import { useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
-import { ErroApi, type ClienteApi } from "../api";
+import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
 import { useCliente } from "../contexto";
+import { CONFIRMACAO } from "../reports/acaoReal";
 import { RespostaEstranha, mensagemErro, useLeituraDaChave } from "../reports/dados";
 
-// Punir > Ações incertas (M1), SÓ LEITURA: app_unico/secoes/acoes_pendentes. Na tela, só número do report, letras, tipo
-// e hora; resposta com qualquer outra coisa é erro. Resolver é ação real e está desligado: os botões não fazem nada.
+// Punir > Ações incertas (M1): a lista de app_unico/secoes/acoes_pendentes (só número do report, letras, tipo e hora;
+// resposta com qualquer outra coisa é erro) e o resolver, um por vez e em dois passos (tipo registro.resolver), depois
+// de o staff conferir no site. Resolver só anota no registro: nada é feito no site.
 
 // os tipos de toxigarga_core/acoes/donos.py. Tipo novo lá precisa entrar aqui: senão a tela recusa a lista.
 const TIPOS: Record<string, string> = {
@@ -52,19 +55,81 @@ export default function TelaIncertas() {
   const cliente = useCliente();
   return (
     <div className="tela-hist">
-      {cliente ? <Lista cliente={cliente} /> : <p className="aviso-fonte" role="status">Abra pelo app para ver as ações incertas.</p>}
+      {cliente ? <Lista cliente={cliente} /> : <p className="aviso-fonte" role="status">Sem conexão com o app.</p>}
     </div>
   );
 }
 
+type Decisao = "aplicada" | "nao_aplicada";
+const ROTULO: Record<Decisao, string> = { aplicada: "Foi aplicada", nao_aplicada: "Não foi aplicada" };
+type Escolha = { id: number; decisao: Decisao; token?: string };
+
+const RECUSAS: Record<string, string> = {
+  nao_esta_incerta: "Esta ação já não está incerta.",
+  ficha_mudou: "O registro mudou. Escolha de novo.",
+  outra_acao_em_andamento: "Há outra ação em andamento. Aguarde e escolha de novo.",
+  pedido_vencido: "O pedido venceu. Escolha de novo.",
+  pedido_diferente: "O pedido mudou. Escolha de novo.",
+  registro_indisponivel: "Não consegui ler o registro de ações.",
+};
+function mensagemResolver(e: unknown): string {
+  if (e instanceof AcaoIndisponivel) return "Resolver está indisponível neste PC: nada mudou.";
+  if (e instanceof ErroApi) return RECUSAS[e.codigo] ?? "Não consegui resolver. Confira a lista.";
+  if (e instanceof RespostaEstranha) return "Erro de leitura: confira a lista antes de repetir.";
+  return "Não sei se foi resolvida: confira a lista antes de repetir.";
+}
+
+async function preparar(cliente: ClienteApi, id: number, decisao: Decisao): Promise<string> {
+  const r = await cliente.ler<unknown>("/api/acao/preparar", { tipo: "registro.resolver", id, decisao });
+  if (!exato(r, ["token", "expira_em", "resumo"]) || typeof r.token !== "string" || !r.token
+      || !exato(r.resumo, ["id", "decisao"]) || r.resumo.id !== id || r.resumo.decisao !== decisao) throw new RespostaEstranha();
+  return r.token;
+}
+
+async function resolver(cliente: ClienteApi, e: Required<Escolha>): Promise<void> {
+  const r = await cliente.agir<unknown>("/api/acao/confirmar",
+    { tipo: "registro.resolver", id: e.id, decisao: e.decisao, confirmacao: CONFIRMACAO }, e.token);
+  if (!exato(r, ["executada", "estado"]) || r.executada !== true || r.estado !== (e.decisao === "aplicada" ? "feito" : "falhou")) {
+    throw new RespostaEstranha();
+  }
+}
+
 function Lista({ cliente }: { cliente: ClienteApi }) {
-  const lida = useLeituraDaChave(() => lerPendentes(cliente), "incertas", mensagem);
-  if (lida.carregando) return <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo...</p>;
-  if (lida.erro || !lida.dados) return <p className="faixa-erro" role="alert">{lida.erro ?? "Erro de leitura."}</p>;
-  if (!lida.dados.length) return <p className="aviso-fonte" role="status">Nenhuma ação incerta.</p>;
+  const [vez, setVez] = useState(0);
+  const lida = useLeituraDaChave(() => lerPendentes(cliente), `incertas|${vez}`, mensagem);
+  const [escolha, setEscolha] = useState<Escolha | null>(null);
+  const [entendi, setEntendi] = useState(false);
+  const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null);
+  const ocupado = useRef(false);
+
+  const escolher = (id: number, decisao: Decisao) => {
+    if (ocupado.current) return;
+    ocupado.current = true; setEntendi(false); setAviso(null); setEscolha({ id, decisao });
+    preparar(cliente, id, decisao).then(
+      (token) => setEscolha({ id, decisao, token }),
+      (e) => { setEscolha(null); setAviso({ texto: mensagemResolver(e), erro: true }); })
+      .finally(() => { ocupado.current = false; });
+  };
+  const confirmar = () => {
+    if (ocupado.current || !escolha?.token || !entendi) return;
+    ocupado.current = true;
+    const e = escolha as Required<Escolha>;
+    setEscolha(null);
+    resolver(cliente, e).then(
+      () => setAviso({ texto: `Resolvida como "${ROTULO[e.decisao]}".`, erro: false }),
+      (x) => setAviso({ texto: mensagemResolver(x), erro: true }))
+      .finally(() => { ocupado.current = false; setVez((v) => v + 1); });     // a lista é relida em qualquer desfecho
+  };
+
+  const recado = aviso && <p className={aviso.erro ? "faixa-erro" : "texto-2"} role={aviso.erro ? "alert" : "status"}>{aviso.texto}</p>;
+  if (lida.carregando) return <>{recado}<p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo...</p></>;
+  if (lida.erro || !lida.dados) return <>{recado}<p className="faixa-erro" role="alert">{lida.erro ?? "Erro de leitura."}</p></>;
+  if (!lida.dados.length) return <>{recado}<p className="aviso-fonte" role="status">Nenhuma ação incerta.</p></>;
+  const alvo = escolha && lida.dados.find((p) => p.id === escolha.id);
   return (
     <>
-      <p className="texto-2 pequeno">Resolver ainda não está ligado; confira no site.</p>
+      <p className="texto-2 pequeno">Confira no site antes de resolver. Resolver só anota no registro.</p>
+      {recado}
       <article className="detalhe">
         <table className="tabela">
           <thead><tr><th>Report</th><th>Letras</th><th>Tipo</th><th>Hora</th><th>Resolver</th></tr></thead>
@@ -75,12 +140,23 @@ function Lista({ cliente }: { cliente: ClienteApi }) {
                 <td>{p.letras.map((l) => l === "R" ? "Denunciante" : l).join(", ") || "Não registradas"}</td>
                 <td>{TIPOS[p.tipo]}</td>
                 <td>{p.desde}</td>
-                <td><button className="botao" disabled>Foi aplicada</button>{" "}<button className="botao" disabled>Não foi aplicada</button></td>
+                <td>{(["aplicada", "nao_aplicada"] as const).map((d) => (
+                  <button key={d} type="button" className="botao" aria-label={`${ROTULO[d]}: ${p.numero || "sem número"}, ${p.desde}`}
+                          onClick={() => escolher(p.id, d)}>{ROTULO[d]}</button>
+                ))}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </article>
+      {escolha?.token && alvo && (
+        <div className="caso-decidir" role="group" aria-label="Confirmar a resolução">
+          <span>{TIPOS[alvo.tipo]}, report {alvo.numero || "sem número"}, {alvo.desde}: <b>{ROTULO[escolha.decisao]}</b>.</span>
+          <label className="marcar"><input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />{CONFIRMACAO}</label>
+          <button type="button" className="botao perigo-cheio" disabled={!entendi} onClick={confirmar}>Confirmar</button>
+          <button type="button" className="botao" onClick={() => setEscolha(null)}>Cancelar</button>
+        </div>
+      )}
     </>
   );
 }

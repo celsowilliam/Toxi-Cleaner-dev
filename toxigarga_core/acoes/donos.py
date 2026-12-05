@@ -26,9 +26,9 @@ DONOS = MappingProxyType({
 # sem "novo" gravado lá, continua do Clássico. `DONOS` segue "classico" para o Clássico consultar o registro, e não
 # recusar em todo PC.
 # Ligados no código em 30/11/2026 (ordem do Celso): punição do Garga e do Smurf, escritas do Garga, Marcar no EMAC e
-# Replay. `toxi.resultado` e `toxi.devolver_rp` seguem fora.
+# Replay; depois o Resultado do report (decisão 19). `toxi.devolver_rp` segue fora.
 PODE_SER_DO_APP = frozenset({
-    "toxi.punir", "garga.punir", "smurf.punir", "garga.placar", "garga.planilha", "emac.marcar",
+    "toxi.punir", "toxi.resultado", "garga.punir", "smurf.punir", "garga.placar", "garga.planilha", "emac.marcar",
     "replay.planilha", "replay.drive", "replay.apagar",
 })
 

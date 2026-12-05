@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
+import { AGUARDANDO } from "../AguardandoLogin";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { INTERVALO_FILA_MS, mensagemReplay, usePedido } from "./dados";
 import { Aviso } from "./Fila";
 import Previa from "./Previa";
+import { pedeLogin, prepararTudo } from "./preparar";
 import { AbrirProva } from "./TelaVoz";
 import { vozChat, type ApiVozChat, type Chat } from "./vozchat";
 
 // Replay GC > Chat (E6), como a aba /chat do Replay: o chat e o log de uma partida e a prova das mensagens marcadas.
-// Ler o chat e gerar a prova abrem o admin da GC no navegador do Replay, com o login de quem usa: a tela avisa antes.
-
-export const ABRE_ADMIN = "O Replay GC abre o admin da GC no navegador dele, com o seu login.";
+// "Abrir" já pede a leitura (preparar_tudo, uma vez) e acompanha; sem login, a tela diz "Aguardando login no navegador".
 
 export default function TelaChat({ intervaloMs = INTERVALO_FILA_MS }: { intervaloMs?: number }) {
   const cliente = useCliente();
-  if (!cliente) return <p className="aviso-tela">Abra pelo app para ver o chat.</p>;
+  if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
   return <Pagina cliente={cliente} intervaloMs={intervaloMs} />;
 }
 
@@ -32,45 +32,48 @@ function Pagina({ cliente, intervaloMs }: { cliente: ClienteApi; intervaloMs: nu
                              onChange={(e) => { setTexto(e.target.value); setAberta({ id: "", vez: 0 }); }} /></label>
         <button type="submit" className="botao primario" disabled={!valida}>Abrir</button>
       </form>
-      {aberta.id && <Partida key={`${aberta.id}|${aberta.vez}`} api={api} partida={aberta.id} intervaloMs={intervaloMs} />}
+      {aberta.id && <Partida key={`${aberta.id}|${aberta.vez}`} cliente={cliente} api={api} partida={aberta.id} intervaloMs={intervaloMs} />}
     </div>
   );
 }
 
-function Partida({ api, partida, intervaloMs }: { api: ApiVozChat; partida: string; intervaloMs: number }) {
+function Partida({ cliente, api, partida, intervaloMs }: { cliente: ClienteApi; api: ApiVozChat; partida: string; intervaloMs: number }) {
   const [chat, setChat] = useState<Chat | null>(null);
   const [erro, setErro] = useState("");
   const [vez, setVez] = useState(0);
+  const [rodada, setRodada] = useState(0);                   // cada "Tentar de novo" é um pedido novo
+  const [pedida, setPedida] = useState(-1);                  // a rodada cujo pedido já voltou
   const relogio = useRef<number>();
+  const pedido = useRef<{ rodada: number; promessa: Promise<unknown> }>();
   const { ocupado, aviso, pedir } = usePedido();
   useEffect(() => {
+    let vivo = true;
+    if (pedido.current?.rodada !== rodada) pedido.current = { rodada, promessa: prepararTudo(cliente, partida, ["chat"], rodada > 0) };
+    pedido.current.promessa.then(() => { if (vivo) setPedida(rodada); },
+                                 (e) => { if (vivo) setErro(mensagemReplay(e)); });
+    return () => { vivo = false; };
+  }, [cliente, partida, rodada]);
+  useEffect(() => {
+    if (pedida !== rodada) return undefined;
     let vivo = true;
     const ler = () => api.chat(partida).then((c) => {
       if (!vivo) return;
       setChat(c); setErro("");
-      if (c.estado === "lendo") relogio.current = window.setTimeout(ler, intervaloMs);
+      if (c.estado === "lendo" || c.estado === "nada") relogio.current = window.setTimeout(ler, intervaloMs);
     }, (e) => { if (vivo) { setChat(null); setErro(mensagemReplay(e)); } });
     ler();
     return () => { vivo = false; window.clearTimeout(relogio.current); };
-  }, [api, partida, vez, intervaloMs]);
+  }, [api, partida, vez, pedida, rodada, intervaloMs]);
+  const deNovo = () => { setErro(""); setChat(null); setRodada((r) => r + 1); };
   const lerNaGc = () => pedir(async () => { await api.lerChat(partida); setChat({ estado: "lendo", msg: "" }); setVez((v) => v + 1); });
+  const tentar = <div><button type="button" className="botao" onClick={deNovo}>Tentar de novo</button></div>;
 
-  if (erro) return <><p className="faixa-erro" role="alert">{erro}</p><div><button type="button" className="botao" onClick={() => setVez((v) => v + 1)}>Tentar de novo</button></div></>;
-  if (!chat) return <p className="texto-3">Lendo...</p>;
-  if (chat.estado === "lendo") {
-    return <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />{chat.msg || "Lendo o chat no admin..."}</p>;
+  if (erro) return <><p className="faixa-erro" role="alert">{erro}</p>{tentar}</>;
+  if (!chat || chat.estado === "lendo" || chat.estado === "nada") {
+    const texto = !chat ? "" : pedeLogin(chat.msg) ? AGUARDANDO : chat.msg;
+    return <p className="lendo-replay" role="status"><LoaderCircle size={15} className="girando" aria-hidden="true" />{texto || "Lendo o chat..."}</p>;
   }
-  if (chat.estado !== "lido") {
-    return (
-      <section className="detalhe fila-replay" aria-label="Chat não lido">
-        {chat.estado === "erro" ? <p className="faixa-erro" role="alert">{chat.msg || "Não consegui ler o chat."}</p>
-          : <p className="texto-2">O chat desta partida ainda não foi lido.</p>}
-        <p className="semana-aviso">{ABRE_ADMIN}</p>
-        <div><button type="button" className="botao primario" disabled={ocupado} onClick={lerNaGc}>Ler o chat</button></div>
-        <Aviso aviso={aviso} />
-      </section>
-    );
-  }
+  if (chat.estado !== "lido") return <><p className="faixa-erro" role="alert">{chat.msg || "Não consegui ler o chat."}</p>{tentar}</>;
   return <Lido api={api} partida={partida} chat={chat} reler={() => setVez((v) => v + 1)} lerNaGc={lerNaGc} ocupado={ocupado} aviso={aviso} />;
 }
 
@@ -96,7 +99,7 @@ function Lido({ api, partida, chat, reler, lerNaGc, ocupado, aviso }: {
         <div className="caso-decidir">
           <label className="marcar"><input type="checkbox" checked={so} onChange={(e) => setSo(e.target.checked)} />Só os reportados</label>
           <button type="button" className="botao" onClick={reler}>Atualizar</button>
-          <button type="button" className="botao" disabled={ocupado} onClick={lerNaGc} title={ABRE_ADMIN}>Ler de novo no admin</button>
+          <button type="button" className="botao" disabled={ocupado} onClick={lerNaGc}>Ler de novo no admin</button>
         </div>
       </div>
       <Aviso aviso={aviso} />
@@ -113,7 +116,6 @@ function Lido({ api, partida, chat, reler, lerNaGc, ocupado, aviso }: {
           ))}
         </ul>
       )}
-      <p className="semana-aviso">Gerar a prova tira o print no admin. {ABRE_ADMIN} A prova fica só neste PC.</p>
       <div>
         <button type="button" className="botao primario" disabled={!escolhidas.length || gerar.ocupado}
                 onClick={() => gerar.pedir(async () => {

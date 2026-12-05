@@ -1192,6 +1192,42 @@ def _ocultar_janela_sync(pagina):
         log.exception("Não consegui esconder a janela do navegador")
 
 
+def _fora_do_login(pagina):
+    """True só numa página da Gamers Club que não pede login. Steam, Google e a verificação em duas etapas contam como
+    "ainda entrando". Erro de leitura sobe."""
+    texto, titulo, url = _estado_sync(pagina)
+    host = (urlsplit(str(url)).hostname or "").lower()
+    da_gc = host == "gamersclub.com.br" or host.endswith(".gamersclub.com.br")
+    return da_gc and not _precisa_login(titulo, url, texto)
+
+
+def esperar_login_na_janela(pagina, url, dormir=None, **espera):
+    """Com a página já em `url` pedindo login: traz a janela para a frente, espera o staff entrar (o robô só observa),
+    esconde a janela e volta a `url`. `LoginNaoFeito` no prazo; janela fechada = `NavegadorFechado`."""
+    from toxigarga_core.seguranca.login import LoginNaoFeito, esperar_login
+    falhas = []
+
+    def logado():
+        try:
+            return _fora_do_login(pagina)
+        except Exception as e:
+            if _parece_fechamento(e):
+                falhas.append(e)
+                return True
+            raise
+
+    _mostrar_janela_sync(pagina)
+    try:
+        esperar_login(logado, dormir=dormir or (lambda s: pagina.wait_for_timeout(int(s * 1000))), **espera)
+    finally:
+        _ocultar_janela_sync(pagina)
+    if falhas:
+        raise NavegadorFechado() from falhas[0]
+    pagina.goto(url, wait_until="domcontentloaded", timeout=30000)
+    if _pagina_em_login(pagina):
+        raise LoginNaoFeito("A página ainda pede login.")
+
+
 def _esperar_campo(pagina, seletor, timeout=3000):
     """Espera o campo existir (em vez de uma pausa fixa). Se não aparecer, segue: o preenchimento falha com mensagem."""
     try:
@@ -1335,6 +1371,9 @@ class GargaWorker(threading.Thread):
     async def _aguardar_login(self, pagina, url_destino):
         """Pausa toda a varredura até a conta estar logada. Nenhuma aba segue enquanto isso."""
         self._liberado.clear()
+        from toxigarga_core.seguranca.login import em_espera
+        aviso_na_tela = em_espera()
+        aviso_na_tela.__enter__()
         try:
             await self._trazer_janela(pagina)
             self.fila.put(("progresso_extra", "⚠️ Aguardando o seu login..."))
@@ -1365,6 +1404,7 @@ class GargaWorker(threading.Thread):
             if url_destino.split("?")[0].lower() not in pagina.url.lower():
                 await pagina.goto(url_destino, timeout=15000)
         finally:
+            aviso_na_tela.__exit__(None, None, None)
             self._liberado.set()
 
     async def _navegar_seguro(self, pagina, url, lock_login):

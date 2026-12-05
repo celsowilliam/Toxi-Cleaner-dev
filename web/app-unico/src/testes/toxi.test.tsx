@@ -1,6 +1,6 @@
 import { waitFor, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ErroApi, type ClienteApi } from "../api";
+import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
 import App from "../App";
 import { DECISOES } from "../reports/casoAberto";
 
@@ -32,8 +32,12 @@ const doCaso = { caso: C1, numero: "9100001", estado: "ok", letras: ["A", "B"] }
 
 const ultimo = { limpo: true, dia: "20/11/2026", por: "Admin Inventado", quando: "21/11/2026 09:30" };
 const escolherDia = (iso: string) => fireEvent.change(screen.getByLabelText("Dia"), { target: { value: iso } });
+const andamento = (estado: string, data: string | null, extra: P = {}) => ({ estado, data, feitos: 0, parou_em: null, motivo: null,
+  ultimo_dia_gravado: null, ...extra });
+const feita = (data: string) => andamento("terminou", data, { feitos: 4, ultimo_dia_gravado: true });
 const normais: Rotas = {
   "toxicidade_dia/ultimo": () => ultimo,
+  "limpar_toxi/estado": () => feita("21/11/2026"),
   "toxicidade_dia/dias": () => DIAS,
   "toxicidade_dia/dia": (p) => p.data === "21/11/2026" ? doDia("21/11/2026") : doDia("20/11/2026", [report("9000009", "válido ✅", "valido", "aprovados")]),
   "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, "9000008", { data: "", estado: "nao_consegui_ler", letras: [] })] }),
@@ -54,6 +58,7 @@ function abrir(hash: string, rotas: Rotas = {}) {
       if (nome.startsWith("caso_aberto/presenca")) return { caso: params.caso, aviso: "" };
       if (nome === "toxicidade_dia/ultimo") return r[nome](params);      // lida à parte; tem os testes dela
       if (nome === "report_vivo/pendentes") return { data: params.data, reports: [] };   // idem: analisar.test.tsx
+      if (nome === "limpar_toxi/estado") return r[nome](params);                         // o andamento tem os testes dele
       chamadas.push([nome, params]);
       if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
       return r[nome](params);
@@ -74,10 +79,10 @@ beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Limpar Toxi", () => {
-  it("abre no dia mais recente, com placar, filtros e um card por report", async () => {
+  it("depois de limpar mostra o dia, com placar, filtros e um card por report", async () => {
     const f = abrir("#/toxi/toxicidade");
     const regiao = await screen.findByRole("region", { name: "Reports de 21/11/2026" });
-    expect(f.chamadas).toEqual([["toxicidade_dia/dias", {}], ["toxicidade_dia/dia", { data: "21/11/2026" }]]);
+    expect(f.chamadas).toEqual([["toxicidade_dia/dia", { data: "21/11/2026" }]]);
     expect([...regiao.querySelectorAll(".placar b")].map((b) => b.textContent)).toEqual(["2", "2"]);   // revisão passa
     expect(within(regiao).getAllByRole("tab").map((t) => t.textContent))
       .toEqual(["Todos 4", "Válidos 1", "Hack 0", "Smurf 1", "Hack/Smurf 0", "Outros inválidos 1", "Revisão 1"]);
@@ -86,24 +91,11 @@ describe("Limpar Toxi", () => {
     expect(principal().textContent).not.toContain("texto do resultado");
   });
 
-  it("filtro mostra só a categoria e trocar de dia lê o dia escolhido", async () => {
+  it("filtro mostra só a categoria", async () => {
     abrir("#/toxi/toxicidade");
     await screen.findByRole("region", { name: "Reports de 21/11/2026" });
     fireEvent.click(screen.getByRole("tab", { name: "Smurf 1" }));
     expect(cards().map((c) => c.querySelector("b")!.textContent)).toEqual(["#9100003"]);
-    escolherDia("2026-11-20");
-    await screen.findByRole("region", { name: "Reports de 20/11/2026" });
-    expect(cards().map((c) => c.querySelector("b")!.textContent)).toEqual(["#9000009"]);   // o filtro volta a "Todos"
-  });
-
-  it("rodar a limpeza está desligado e manda usar o Clássico", async () => {
-    const f = abrir("#/toxi/toxicidade");
-    await screen.findByRole("region", { name: "Reports de 21/11/2026" });
-    expect(botao("Limpar").disabled).toBe(true);
-    fireEvent.click(botao("Limpar"));
-    expect(principal().textContent).toContain("use o Clássico");
-    expect(f.rotas()).toEqual(["toxicidade_dia/dias", "toxicidade_dia/dia"]);
-    expect(f.agir).not.toHaveBeenCalled();
   });
 
   const resolver = () => botao("Resolver o report 9100001");
@@ -119,7 +111,7 @@ describe("Limpar Toxi", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Caso 9100001" })).toBeTruthy();
     expect(resolver().getAttribute("aria-expanded")).toBe("true");
     expect(window.location.hash).toBe("#/toxi/toxicidade");                    // o id não vai para o endereço
-    expect(f.chamadas.slice(2)).toEqual([["caso_aberto/casos", {}], ["caso_aberto/caso", { caso: C1 }]]);
+    expect(f.chamadas.slice(1)).toEqual([["caso_aberto/casos", {}], ["caso_aberto/caso", { caso: C1 }]]);
     expect(localStorage.length).toBe(0);
     fireEvent.click(botao("Fechar"));
     expect(aberto()).toBeNull();
@@ -127,8 +119,6 @@ describe("Limpar Toxi", () => {
 
   it.each<[string, () => void]>([
     ["trocar de filtro", () => fireEvent.click(screen.getByRole("tab", { name: "Revisão 1" }))],
-    ["trocar de dia", () => escolherDia("2026-11-20")],
-    ["Atualizar", () => fireEvent.click(botao("Atualizar"))],
     ["clicar de novo em Resolver", () => fireEvent.click(resolver())],
   ])("%s fecha o caso aberto", async (_n, fazer) => {
     abrir("#/toxi/toxicidade");
@@ -152,36 +142,11 @@ describe("Limpar Toxi", () => {
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
-  it("503 é 'não consegui ler', sem zero e sem card", async () => {
-    abrir("#/toxi/toxicidade", { "toxicidade_dia/dias": erro(503, "nao_consegui_ler") });
-    await naoLeu();
-    expect(principal().textContent).toContain("Não consegui ler");
-    expect(principal().querySelector(".placar")).toBeNull();
-    expect(principal().textContent).not.toMatch(/Nenhuma limpeza|Todos 0/);
-  });
-
-  it("503 só no dia: não mostra placar nem lista", async () => {
+  it("503 no dia: erro, sem placar e sem zero", async () => {
     abrir("#/toxi/toxicidade", { "toxicidade_dia/dia": erro(503, "nao_consegui_ler") });
     await naoLeu();
     expect(principal().querySelector(".placar")).toBeNull();
-  });
-
-  it("lista de dias vazia, lida, diz que não há limpeza", async () => {
-    abrir("#/toxi/toxicidade", { "toxicidade_dia/dias": () => ({ dias: [] }) });
-    expect(await screen.findByText("Nenhuma limpeza salva neste PC. Escolha um dia.")).toBeTruthy();
-  });
-
-  it.each<[string, unknown]>([
-    ["sem a lista", {}],
-    ["campo a mais", { ...DIAS, nick: "x" }],
-    ["campo a mais no dia", { dias: [{ data: "21/11/2026", quantidade: 4, nick: "x" }] }],
-    ["data errada", { dias: [{ data: "ontem", quantidade: 4 }] }],
-    ["quantidade zero", { dias: [{ data: "21/11/2026", quantidade: 0 }] }],
-    ["dia repetido", { dias: [DIAS.dias[0], DIAS.dias[0]] }],
-  ])("dias com %s: erro", async (_n, resposta) => {
-    abrir("#/toxi/toxicidade", { "toxicidade_dia/dias": () => resposta });
-    await naoLeu();
-    expect(screen.queryByRole("option")).toBeNull();
+    expect(principal().textContent).not.toContain("Todos 0");
   });
 
   const ruim = (extra: P, i = 0) => doDia("21/11/2026", REPORTS.map((r, n) => (n === i ? { ...r, ...extra } : r)));
@@ -216,19 +181,121 @@ describe("Limpar Toxi", () => {
   });
 });
 
-describe("Limpar Toxi: último dia limpo e seletor de dia", () => {
-  it("mostra só o último dia limpo da equipe, sem listar os outros, e leva até ele", async () => {
-    abrir("#/toxi/toxicidade");
+describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
+  const parada = { "limpar_toxi/estado": () => andamento("parado", null) };
+  const limpar = () => botao("Limpar");
+  const marcar = () => fireEvent.click(screen.getByRole("checkbox", { name: "Entendo que não pode ser desfeita" }));
+  const pronta = async () => { await waitFor(() => { escolherDia("2026-11-20"); expect(limpar().disabled).toBe(false); }); };
+  const confirmarLimpeza = async () => { await pronta(); fireEvent.click(limpar()); marcar(); fireEvent.click(botao("Limpar 20/11/2026")); };
+
+  it("a tela tem só o último dia limpo, a data e o Limpar; sem data não limpa", async () => {
+    const f = abrir("#/toxi/toxicidade", parada);
     const u = await screen.findByRole("status", { name: "Último dia limpo" });
-    expect(u.textContent).toBe("Último dia limpo da equipe20/11/2026por Admin Inventado em 21/11/2026 09:30Ver este dia");
-    expect(screen.queryByRole("listbox", { name: "Dia" })).toBeNull();
-    expect(screen.queryByRole("option")).toBeNull();
-    await screen.findByRole("region", { name: "Reports de 21/11/2026" });
-    fireEvent.click(botao("Ver este dia"));
-    expect(await screen.findByRole("region", { name: "Reports de 20/11/2026" })).toBeTruthy();
-    expect((screen.getByLabelText("Dia") as HTMLInputElement).value).toBe("2026-11-20");
-    expect(screen.queryByRole("region", { name: "Reports de 21/11/2026" })).toBeNull();      // um dia por vez
+    expect(u.textContent).toBe("Último dia limpo da equipe20/11/2026por Admin Inventado em 21/11/2026 09:30");
+    expect(within(principal().querySelector(".tela-hist") as HTMLElement).getAllByRole("button").map((b) => b.textContent)).toEqual(["Limpar"]);
+    expect([...principal().querySelectorAll("input")].map((i) => i.type)).toEqual(["date"]);
+    expect(limpar().disabled).toBe(true);
+    expect(principal().querySelector(".placar")).toBeNull();
+    expect(f.chamadas).toEqual([]);
+    expect(f.agir).not.toHaveBeenCalled();
   });
+
+  it("limpar pede a confirmação; só então inicia, com a data, e os cards aparecem quando termina", async () => {
+    let vez = 0;
+    const f = abrir("#/toxi/toxicidade", {
+      "limpar_toxi/estado": () => (vez === 0 ? andamento("parado", null) : vez++ === 1 ? andamento("rodando", "20/11/2026", { feitos: 1 }) : feita("20/11/2026")),
+      "limpar_toxi/iniciar": () => { vez = 1; return { iniciado: true }; },
+    });
+    await pronta();
+    fireEvent.click(limpar());
+    expect(botao("Limpar 20/11/2026").disabled).toBe(true);
+    fireEvent.click(botao("Limpar 20/11/2026"));
+    expect(f.chamadas).toEqual([]);
+    marcar();
+    fireEvent.click(botao("Limpar 20/11/2026"));
+    const a = await screen.findByRole("status", { name: "Limpeza em andamento" });
+    expect(a.textContent).toContain("Limpando 20/11/2026: 1 report feito.");
+    expect(limpar().disabled).toBe(true);
+    expect(principal().querySelector(".placar")).toBeNull();                   // cards só no fim
+    expect(await screen.findByRole("region", { name: "Reports de 20/11/2026" }, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByText("Limpeza de 20/11/2026 concluída: 4 reports.")).toBeTruthy();
+    expect(f.chamadas.filter(([n]) => n === "limpar_toxi/iniciar")).toEqual([["limpar_toxi/iniciar",
+      { data: "20/11/2026", quantidade_maxima: null, confirmacao: "Entendo que não pode ser desfeita" }]]);
+  }, 10000);
+
+  it("o último dia limpo é relido quando a limpeza termina", async () => {
+    let fim = false, lidos = 0;
+    abrir("#/toxi/toxicidade", {
+      "toxicidade_dia/ultimo": () => { lidos += 1; return ultimo; },
+      "limpar_toxi/estado": () => (fim ? feita("20/11/2026") : andamento("parado", null)),
+      "limpar_toxi/iniciar": () => { fim = true; return { iniciado: true }; },
+    });
+    await confirmarLimpeza();
+    await screen.findByRole("region", { name: "Reports de 20/11/2026" });
+    await waitFor(() => expect(lidos).toBeGreaterThanOrEqual(2));
+  });
+
+  it("trocar a data ou Cancelar desfaz a confirmação", async () => {
+    const f = abrir("#/toxi/toxicidade", parada);
+    await pronta();
+    fireEvent.click(limpar()); marcar();
+    escolherDia("2026-11-19");
+    expect(screen.queryByRole("group", { name: "Confirmar a limpeza" })).toBeNull();
+    fireEvent.click(limpar());
+    expect((screen.getByRole("checkbox", { name: "Entendo que não pode ser desfeita" }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(botao("Cancelar"));
+    expect(screen.queryByRole("group", { name: "Confirmar a limpeza" })).toBeNull();
+    expect(f.chamadas).toEqual([]);
+  });
+
+  it("Parar pede a parada; parando não oferece de novo", async () => {
+    let estado = "rodando";
+    const f = abrir("#/toxi/toxicidade", {
+      "limpar_toxi/estado": () => andamento(estado, "20/11/2026", { feitos: 2 }),
+      "limpar_toxi/parar": () => { estado = "parando"; return { parando: true }; },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Parar" }));
+    expect(await screen.findByText("Parando ao fim do report atual.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Parar" })).toBeNull();
+    expect(limpar().disabled).toBe(true);
+    expect(f.chamadas).toEqual([["limpar_toxi/parar", {}]]);
+  });
+
+  it.each<[string, P, RegExp, boolean]>([
+    ["parou", { motivo: "Dúvida no report." }, /parou depois de 2 reports\. Os seguintes não rodaram\. Dúvida no report\./, true],
+    ["incerta", {}, /confira no site, não repita/, false],
+    ["erro", { motivo: "Login não feito." }, /não começou\. Login não feito\./, false],
+    ["erro", { motivo: "leitura_falhou" }, /não começou\. Não consegui ler os reports do dia\./, false],
+    ["terminou", { ultimo_dia_gravado: false }, /último dia limpo não foi gravado/, true],
+  ])("fim %s: avisa e mostra os cards só quando é o caso", async (estado, extra, frase, comCards) => {
+    abrir("#/toxi/toxicidade", { "limpar_toxi/estado": () => andamento(estado, "21/11/2026", { feitos: 2, ...extra }) });
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    if (comCards) expect(await screen.findByRole("region", { name: "Reports de 21/11/2026" })).toBeTruthy();
+    else expect(principal().querySelector(".placar")).toBeNull();
+  });
+
+  it.each<[string, () => unknown, RegExp]>([
+    ["501", () => { throw new AcaoIndisponivel(); }, /indisponível neste PC: nada foi feito/],
+    ["já rodando", erro(409, "ja_rodando"), /Já há uma limpeza rodando/],
+    ["motor", erro(503, "motor_indisponivel"), /motor de limpeza não está disponível: nada foi feito/],
+    ["falha sem resposta", () => { throw new Error("rede"); }, /Veja o andamento antes de pedir de novo/],
+    ["resposta estranha", () => ({}), /Não sei se a limpeza começou/],
+  ])("iniciar com %s", async (_n, resposta, frase) => {
+    const f = abrir("#/toxi/toxicidade", { ...parada, "limpar_toxi/iniciar": resposta });
+    await confirmarLimpeza();
+    expect((await screen.findByRole("alert")).textContent).toMatch(frase);
+    expect(f.chamadas.filter(([n]) => n === "limpar_toxi/iniciar")).toHaveLength(1);       // nunca repete sozinha
+  });
+
+  it.each<[string, () => unknown]>([["erro", erro(503, "x")], ["estado novo", () => andamento("talvez", null)],
+    ["sem data rodando", () => andamento("rodando", null)], ["campo estranho", () => andamento("parado", null, { feitos: -1 })]])(
+    "andamento com %s: avisa e não deixa limpar", async (_n, estado) => {
+      abrir("#/toxi/toxicidade", { "limpar_toxi/estado": estado });
+      expect((await screen.findByRole("alert")).textContent).toBe("Não consegui ler o andamento da limpeza.");
+      escolherDia("2026-11-20");
+      expect(limpar().disabled).toBe(true);
+      expect(principal().querySelector(".placar")).toBeNull();
+    });
 
   it.each<[string, () => unknown, RegExp]>([
     ["sem equipe", erro(409, "equipe_nao_conectada"), /não está conectado à equipe/],
@@ -238,27 +305,15 @@ describe("Limpar Toxi: último dia limpo e seletor de dia", () => {
     ["limpo sem dia", () => ({ ...ultimo, dia: null }), /Erro de leitura/],
     ["texto no dia", () => ({ ...ultimo, dia: "ontem" }), /Erro de leitura/],
     ["link no nome", () => ({ ...ultimo, por: "https://exemplo.invalid" }), /Erro de leitura/],
-  ])("%s: mostra o erro, nunca 'não limpo', e o dia continua lendo", async (_n, resposta, frase) => {
+  ])("último dia, %s: mostra o erro, nunca 'não limpo'", async (_n, resposta, frase) => {
     abrir("#/toxi/toxicidade", { "toxicidade_dia/ultimo": resposta });
     expect((await screen.findByRole("alert")).textContent).toMatch(frase);
     expect(principal().textContent).not.toMatch(/ainda não registrou|exemplo\.invalid/);
-    expect(await screen.findByRole("region", { name: "Reports de 21/11/2026" })).toBeTruthy();
   });
 
   it("a nuvem respondeu que não há nenhum: diz isso", async () => {
     abrir("#/toxi/toxicidade", { "toxicidade_dia/ultimo": () => ({ limpo: false, dia: null, por: "", quando: null }) });
     expect(await screen.findByText("A equipe ainda não registrou nenhum dia limpo.")).toBeTruthy();
-  });
-
-  it("escolher um dia sem report diz isso; dá para escolher mesmo sem nenhum dia salvo", async () => {
-    const f = abrir("#/toxi/toxicidade", {
-      "toxicidade_dia/dias": () => ({ dias: [] }),
-      "toxicidade_dia/dia": (p) => ({ data: p.data, contagens: { total: 0, revisao: 0, por_categoria: {} }, reports: [] }),
-    });
-    expect(await screen.findByText("Nenhuma limpeza salva neste PC. Escolha um dia.")).toBeTruthy();
-    escolherDia("2026-11-05");
-    expect(await screen.findByText("Nenhum report salvo em 05/11/2026 neste PC.")).toBeTruthy();
-    expect(f.chamadas[f.chamadas.length - 1]).toEqual(["toxicidade_dia/dia", { data: "05/11/2026" }]);
   });
 
   it("recolher a lista esconde filtros e cards, e fecha o caso aberto", async () => {
@@ -276,42 +331,20 @@ describe("Limpar Toxi: último dia limpo e seletor de dia", () => {
 });
 
 describe("Limpeza saiu do menu", () => {
-  it("o endereço antigo cai no Limpar Toxi, que mostra as contagens do dia e as ações desligadas", async () => {
+  it("o endereço antigo cai no Limpar Toxi", async () => {
     abrir("#/toxi/limpeza");
     await screen.findByRole("region", { name: "Reports de 21/11/2026" });
     expect(window.location.hash).toBe("#/toxi/toxicidade");
-    expect(screen.getByRole("tab", { name: "Todos 4" })).toBeTruthy();
-    expect(botao("Limpar").disabled).toBe(true);
   });
 });
 
-describe("Devolver RP: o formulário antigo, desligado", () => {
-  const controles = () => [...principal().querySelectorAll("fieldset input, fieldset select, fieldset button")];
-
-  it.each<[string, string[], string[]]>([
-    ["partida", ["ID da partida", "Motivo"], ["Buscar", "Preencher quem perdeu", "Limpar", "Devolver RP"]],
-    ["jogador", ["ID do jogador (GC ID)", "RP a adicionar (negativo retira)", "Motivo", "Desafio RP restantes", "Freeze RP restantes"],
-      ["Buscar", "Enviar", "Alterar Desafio RP", "Alterar Freeze RP"]],
-  ])("por %s: tudo desligado, sem nenhum pedido ao app", (aba, campos, botoes) => {
+describe("Devolver RP sem rota", () => {
+  it.each(["partida", "jogador"])("%s: nenhum controle e nenhum pedido", (aba) => {
     const f = abrir(`#/toxi/rp/${aba}`);
-    const form = screen.getByRole("group", { name: `Devolver RP por ${aba}` });
-    for (const c of campos) expect(within(form).getByLabelText(c)).toBeTruthy();
-    expect(within(form).getAllByRole("button").map((b) => b.textContent)).toEqual(botoes);
-    expect(controles().length).toBe(campos.length + botoes.length);
-    expect(controles().every((x) => x.matches(":disabled"))).toBe(true);
-    for (const b of within(form).getAllByRole("button")) { fireEvent.click(b); fireEvent.keyDown(b, { key: "Enter" }); }
-    expect(principal().textContent).toContain("use o Clássico");
-    expect(principal().querySelector("form")).toBeNull();
+    expect(principal().textContent).toContain("Devolver RP ainda não está disponível.");
+    expect(principal().querySelector("input, select, fieldset")).toBeNull();
     expect(f.chamadas).toEqual([]);
     expect(f.agir).not.toHaveBeenCalled();
-  });
-
-  it("trocar de aba muda o endereço, e o código da tela não fala com o app", () => {
-    abrir("#/toxi/rp");
-    fireEvent.click(screen.getByRole("tab", { name: "Por jogador" }));
-    expect(window.location.hash).toBe("#/toxi/rp/jogador");
-    const fonte = Object.values(import.meta.glob("../toxi/TelaDevolverRp.tsx", { query: "?raw", import: "default", eager: true }))[0] as string;
-    expect(fonte).not.toMatch(/useCliente|contexto|\/api\/|\.agir\b|\.ler\b|\bfetch\(/);
   });
 });
 

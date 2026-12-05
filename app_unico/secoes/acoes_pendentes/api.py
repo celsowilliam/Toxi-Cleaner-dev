@@ -1,5 +1,5 @@
 """Ações que ficaram "incertas" e esperam o staff (M1). SÓ LEITURA: número do report, letras, tipo e hora; nunca conta,
-Steam ou nick. Não cria nem muda o registro. Resolver é ação real, por `/api/acao/preparar` (hoje 501)."""
+Steam ou nick. Não cria nem muda o registro. Resolver é por `/api/acao/preparar` e `confirmar` com `tipo: "registro.resolver"`."""
 import logging
 import time
 

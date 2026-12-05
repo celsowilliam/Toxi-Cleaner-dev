@@ -106,3 +106,46 @@ Seção `limpar_lote` (`secoes/limpar_lote/api.py`). Todas `POST` JSON em `/api/
 ### Testes
 `tests/app_unico/test_limpar_lote_rota.py` (planejar, quantidade, campos, `rodar` 501 sem agir) e
 `tests/app_unico/test_lote_limpar.py` (validação e parada do lote). Ambos com fontes falsas, sem navegador nem GC.
+
+## Limpar Toxi de verdade (seção `limpar_toxi`) — contrato, 30/11 (ordem do Celso)
+
+Limpa o dia escolhido com o motor (o mesmo fluxo do Limpar Toxi antigo), em segundo plano, um report por vez.
+Todas `POST` JSON em `/api/limpar_toxi/<rota>`. Nada disto é gravado na GC enquanto a ação não estiver ligada (501).
+A tela inicia com `iniciar` (não com `preparar`): ver a correção abaixo do item `iniciar`.
+
+### `iniciar` (ROTA LOCAL, token `ler`, sem uso de `acao`) — DESLIGADA (501 `acao_real_desligada`) até o Cyber e a chave
+- Corpo: `{"data": "dd/mm/aaaa", "quantidade_maxima": null|1..1000, "confirmacao": "Entendo que não pode ser desfeita"}`.
+  Outro campo = 400 `campos_invalidos`. `confirmacao` diferente do texto exato = 400 `confirmacao_ausente`.
+- **Por que não o token `acao`:** a tela não recebe token `acao` de rota de seção (M5: `preparar` responde 501 para
+  pedido por seção e o servidor não chama ROTAS_AGIR). Então o início é uma rota local com token `ler`, e a barreira
+  passa a ser: (1) a chave do tipo `toxi.limpar` no registro deste PC (`donos.py`/`registro.py`, do Garga; sem ela 501),
+  (2) o texto de confirmação da corrida, a cada início, (3) data e quantidade validadas. Só um início por vez.
+  **Ponto para o Cyber:** é um desvio da regra "ação real = token acao"; a revisão decide se fica assim.
+- Data inválida = 400 `data_invalida`. Quantidade = 400 `quantidade_invalida` (mesma regra do `planejar`).
+- 200: `{"iniciado": true}`. 409 `ja_rodando` se já há uma limpeza (só uma por vez).
+- 503 `motor_indisponivel` se o motor não está ligado neste processo.
+
+### `estado` (ler; só leitura) — pode ser consultado a cada 2 s
+- 200: `{"estado": "parado"|"rodando"|"parando"|"terminou"|"parou"|"incerta"|"erro", "data": "dd/mm/aaaa"|null,
+  "feitos": n, "parou_em": "c_..."|null, "motivo": "texto curto"|null, "ultimo_dia_gravado": true|false|null}`
+- Nenhum nick, ID de jogador, Steam, link ou número de report. Só o caso opaco `c_...`.
+
+### `parar` (ação local; token `ler`, sem chave) — pede parada
+- Corpo `{}`. 200 `{"parando": true}`. 409 `nada_rodando` se não há limpeza.
+- Não interrompe um report no meio: a parada vale ao fim do report atual. Estado vai a `parando`, depois `parou`.
+
+### Como a tela sabe que terminou
+- `estado` = `terminou`: a fila do dia acabou sem erro nem dúvida. `ultimo_dia_gravado` diz se o último dia limpo foi
+  gravado na nuvem (0007). `false` = limpeza feita, gravação falhou: a tela avisa, não repete sozinha.
+- `estado` = `parou`: parou no 1º erro, dúvida ou pedido de parada. `parou_em` e `motivo` dizem onde. Os seguintes não rodam.
+- `estado` = `incerta`: uma falha depois de um clique gravador. **Não repete sozinha**: a tela manda conferir no site.
+- `estado` = `erro`: falha antes de qualquer gravação, a limpeza não começou de fato.
+
+### Regras da tela
+- Botão **Limpar** = `iniciar` com a data escolhida; enquanto `estado` = `rodando`/`parando`, o botão fica desligado.
+- Os cards do dia (`toxicidade_dia`) aparecem depois de `terminou` ou `parou`, relendo o dia.
+- Último dia limpo e data são os da seção `toxicidade_dia` (B1/B2), não desta.
+
+### Testes
+`tests/app_unico/test_limpar_toxi_job.py`: motor falso; para na dúvida; parada entre reports; uma limpeza por vez;
+`incerta` não repete; gravação da nuvem falha = `terminou` com `ultimo_dia_gravado: false`.

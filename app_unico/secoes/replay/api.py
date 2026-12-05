@@ -53,6 +53,55 @@ def rota_quadro(params):
                conectado=bool(t.get("conectado")))
 
 
+# ---------------------------------------------------------------- abrir uma partida: o Replay faz tudo sozinho
+def _voz_sozinha(partida, de_novo):
+    e = motor.estado()
+    if e.get("atual") and str(e["atual"].get("id")) == partida:
+        return "gerando"
+    if any(str(x.get("id")) == partida for x in e["fila"]):
+        return "na_fila"
+    pronta = next((b for b in e["biblioteca"] if str(b.get("id")) == partida), None)
+    if pronta and pronta.get("falas"):
+        return "pronta"
+    if partida in [str(i) for i in e.get("limpas", [])]:
+        return "limpa"                          # a pessoa limpou de propósito: não baixa a demo de novo sozinho
+    ultima = next((f for f in e.get("feitas", []) if str(f.get("id")) == partida), None)    # a mais nova vem primeiro
+    if ultima and not de_novo:
+        if ultima.get("erro"):
+            return "erro"
+        return "pronta" if ultima.get("pronto") else "parada"
+    motor.mandar("gerar", {"ids": partida, "alvo": "", "modelo": "large-v3-turbo", "abrir": False})
+    return "na_fila"
+
+
+def _chat_sozinho(partida, de_novo):
+    d = motor.ler("chat_partida", partida)
+    if isinstance(d.get("mensagens"), list):
+        return "lido"
+    if d.get("estado") == "lendo":
+        return "lendo"
+    if d.get("erro") and not de_novo:
+        return "erro"
+    motor.mandar("chat_ler", {"id": partida})
+    return "lendo"
+
+
+def rota_preparar_tudo(params):
+    """Um clique em "Abrir": lê o chat no admin e gera a partida (com a voz) no que ainda faltar. Chamar UMA vez ao abrir e
+    acompanhar pelas leituras. Não repete o que falhou ou foi parado sem `de_novo`. Nada de planilha, Drive ou exclusão."""
+    p = _campos(params, ("partida",), ("o_que", "de_novo"))
+    partida = _texto(p["partida"], RE_PARTIDA, "partida_invalida")
+    o_que, de_novo = p.get("o_que", ["chat", "voz"]), p.get("de_novo", False)
+    if not (isinstance(o_que, list) and o_que and all(x in ("chat", "voz") for x in o_que)) or type(de_novo) is not bool:
+        raise ErroDeRota(400, "pedido_invalido")
+    saida = {}
+    if "chat" in o_que:                          # primeiro o chat: é curto e é ele que pede o login, se faltar
+        saida["chat"] = _chat_sozinho(partida, de_novo)
+    if "voz" in o_que:
+        saida["voz"] = _voz_sozinha(partida, de_novo)
+    return _ok(**saida)
+
+
 # ---------------------------------------------------------------- partidas e semanas (E1, E2)
 def rota_gerar(params):
     p = _campos(params, ("partidas",), ("alvo", "transcrever"))
@@ -147,7 +196,7 @@ def rota_frente(params):
 
 ROTAS_LER = {"estado": rota_estado, "quadro": rota_quadro, **voz.ROTAS_LER, **smurf.ROTAS_LER, **arquivos.ROTAS_LER,
              **escritas.ROTAS_LER}
-ROTAS_LOCAIS = {"gerar": rota_gerar, "preparar": rota_preparar, "extrair": rota_extrair, "veredito": rota_veredito,
+ROTAS_LOCAIS = {"preparar_tudo": rota_preparar_tudo, "gerar": rota_gerar, "preparar": rota_preparar, "extrair": rota_extrair, "veredito": rota_veredito,
                 "final": rota_final, "parar": rota_parar, "cancelar": rota_cancelar, "pausa": rota_pausa, "frente": rota_frente,
                 "abrir_replay": rota_abrir_replay, "mostrar_demo": rota_mostrar_demo, **voz.ROTAS_LOCAIS, **smurf.ROTAS_LOCAIS,
                 **arquivos.ROTAS_LOCAIS, **links.ROTAS_LOCAIS}

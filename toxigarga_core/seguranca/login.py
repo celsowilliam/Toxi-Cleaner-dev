@@ -7,11 +7,34 @@ Limite de 10 min; passado isso, desiste com `LoginNaoFeito` e nenhuma ação rea
 """
 from __future__ import annotations
 
+import contextlib
+import threading
 import time
 from typing import Callable
 
 ESPERA_LOGIN_S = 10 * 60           # F3: 10 min
 PASSO_LOGIN_S = 2.0
+
+
+_esperando = 0
+_trava_aviso = threading.Lock()
+
+
+@contextlib.contextmanager
+def em_espera():
+    """Marca, enquanto durar, que alguém deste processo está esperando o staff entrar (a tela mostra o aviso)."""
+    global _esperando
+    with _trava_aviso:
+        _esperando += 1
+    try:
+        yield
+    finally:
+        with _trava_aviso:
+            _esperando -= 1
+
+
+def aguardando() -> bool:
+    return _esperando > 0
 
 
 class LoginNaoFeito(Exception):
@@ -25,13 +48,14 @@ def esperar_login(esta_logado: Callable[[], bool], espera_max_s: float = ESPERA_
     notar que o login é necessário (a tela mostra "faça login na janela do navegador")."""
     if _confere(esta_logado):
         return
-    aviso()
-    fim = agora() + espera_max_s
-    while agora() < fim:
-        dormir(passo_s)
-        if _confere(esta_logado):
-            return
-    raise LoginNaoFeito("Login não feito a tempo.")
+    with em_espera():
+        aviso()
+        fim = agora() + espera_max_s
+        while agora() < fim:
+            dormir(passo_s)
+            if _confere(esta_logado):
+                return
+        raise LoginNaoFeito("Login não feito a tempo.")
 
 
 def _confere(esta_logado: Callable[[], bool]) -> bool:

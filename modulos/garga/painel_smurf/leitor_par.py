@@ -189,6 +189,40 @@ def ler_par(abrir_pagina, ler_conta, pid, steams, estado, reler=False):
     estado.atualizar(estado="pronto", mensagem="")
 
 
+def onde_pediu_login(ficha):
+    """"emac", "admin" ou "" pelo que a ficha mostra."""
+    caidos = {k for k, v in ((ficha or {}).get("erros") or {}).items() if v == "login"}
+    if "emac" in caidos:
+        return "emac"
+    return "admin" if caidos else ""
+
+
+def pedir_login(core, aberto, pagina, onde, ficha, estado, invisivel=True):
+    """Janela para a frente na tela de login, espera o staff e esconde. Sem login a tempo: PermissionError('login')."""
+    from toxigarga_core.seguranca.login import LoginNaoFeito
+
+    if onde == "emac":
+        aberto.login_ok = False
+        coletor.garantir_login_emac(core, pagina, estado, invisivel)
+        return
+    gc = str((((ficha or {}).get("emac")) or {}).get("gc_id") or "")
+    url = f"{core.GC_BASE}/admins/membros/view/{gc}" if gc.isdigit() else f"{core.GC_BASE}/admins"
+    estado.atualizar(mensagem="Aguardando login no navegador.")
+
+    def dormir(segundos):
+        if estado.cancelar.is_set():
+            raise coletor.BuscaCancelada()
+        pagina.wait_for_timeout(int(segundos * 1000))
+
+    try:
+        pagina.goto(url, wait_until="domcontentloaded", timeout=30000)
+        if core._pagina_em_login(pagina):
+            core.esperar_login_na_janela(pagina, url, dormir=dormir)
+    except LoginNaoFeito:
+        raise PermissionError("login") from None
+    estado.atualizar(mensagem="Login feito. Lendo...")
+
+
 class ContaNaoAchada(Exception):
     """Mensagem curta para a página (sem texto da GC)."""
 
@@ -206,7 +240,7 @@ def resolver_contas(abrir_pagina, resolver_steam, contas, estado):
             try:
                 steam = str(resolver_steam(abrir_pagina(), gc) or "")
             except Exception as e:
-                if type(e).__name__ == "NavegadorFechado":
+                if type(e).__name__ == "NavegadorFechado" or isinstance(e, (PermissionError, coletor.BuscaCancelada)):
                     raise
                 raise ContaNaoAchada(f"Não achei a conta {n} (ID da GC {gc}).") from e
             if not _STEAM.fullmatch(steam):
@@ -260,10 +294,27 @@ class LeitorPar(threading.Thread):
                 # por abertura do navegador (com ele aberto entre os pares, não repete a cada par)
                 coletor.garantir_login_emac(core, abrir(), self.estado, self.invisivel)
                 aberto.login_ok = True
-            steams = resolver_contas(abrir, fichas.resolver_steam, self.contas, self.estado)
+            def entrar(pagina, onde, ficha=None):
+                pedir_login(core, aberto, pagina, onde, ficha, self.estado, self.invisivel)
+
+            def resolver(pagina, gc):
+                try:
+                    return fichas.resolver_steam(pagina, gc)
+                except fichas.Falha as e:
+                    if str(e) != "login":
+                        raise
+                    entrar(pagina, "admin", {"emac": {"gc_id": gc}})
+                    return fichas.resolver_steam(pagina, gc)
+
+            steams = resolver_contas(abrir, resolver, self.contas, self.estado)
 
             def ler_conferindo(pagina, steam):
                 ficha = fichas.ler_conta(pagina, steam)
+                onde = onde_pediu_login(ficha)
+                if onde:                      # o staff entra e a mesma conta é lida de novo, sem outro clique
+                    entrar(pagina, onde, ficha)
+                    aberto.login_ok = True
+                    ficha = fichas.ler_conta(pagina, steam)
                 if caiu_no_login(ficha):
                     aberto.login_ok = False      # a sessão caiu no meio: a próxima leitura confere de novo
                 return ficha

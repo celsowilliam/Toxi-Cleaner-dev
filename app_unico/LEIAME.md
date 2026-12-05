@@ -60,7 +60,7 @@ Corpo: `preparar` `{tipo, caso, decisao, letras}`; `confirmar` os mesmos mais `c
 - G1: o `Caminho` tem `ler_alvo(pedido) -> Prova(report, contas)` e `espaco` ("gc", "steam"); quem compara o cabeçalho e cada letra é o fluxo. `Pedido` é `(report, contas letra->id, resumo, ficha_lida_em)`. `acoes_caso.montar_do_caso` monta a partir do Caso aberto e sem `lida_em` ao vivo cai em `ficha_velha`.
 - G2: `executar(pedido, guarda)` só grava por `guarda.gravar(letra, clicar, assentar)`: confere antes, clica, assenta (voltar ao report depois do Salvar) e confere de novo. Falha, letra sem gravar ou `NadaAplicado` depois de clique viram `incerto`.
 - G4: o registro reserva por conta no mesmo report (todos os `*.punir` juntos); espaço de identificador diferente no report também recusa.
-- M1: leitura em `/api/acoes_pendentes/lista` (número, letras, tipo, hora; só leitura). Resolver: `preparar`/`confirmar` com `{tipo: "registro.resolver", id, decisao: aplicada|nao_aplicada}`, desligado (`Fluxo(resolver_incertos=False)`).
+- M1: leitura em `/api/acoes_pendentes/lista` (número, letras, tipo, hora; só leitura). Resolver: `preparar`/`confirmar` com `{tipo: "registro.resolver", id, decisao: aplicada|nao_aplicada}`, ligado desde 30/11 (`montar_fluxo` passa `resolver_incertos=True`).
 - M2: ação sem número de report é recusada (`sem_report`) até haver validade decidida. M3: o resumo entra no hash (nada volátil nele). M4: `sem_decisao` e `nada` não entram em caminho. M5: `preparar` com `{secao, ...}` responde 501. M6: nova abertura derruba o token `acao`.
 
 **Antes de ligar qualquer tipo (8c, com revisão do Cyber):**
@@ -130,3 +130,13 @@ Exemplo pronto: `POST /api/smurf_voz/audio` com `{comparacao, letra, nome}`. Nã
 
 
 Ação real (passo 8); `preparar`/`confirmar` de verdade; trava de 15 s; `PerfilApp` ligado à abertura (existe `perfil.criar_do_garga`, não chamada); migração dos dados antigos.
+
+## Login nas leituras (30/11, ordem do Celso)
+
+Nenhuma leitura tem segunda etapa: se cair no login da GC, do EMAC ou do admin, a janela do navegador vem sozinha para a
+frente já na tela de login, o staff entra (o robô nunca digita), a janela volta para fora da tela e a mesma leitura
+continua. 10 min sem login: a leitura para sem dado.
+
+`POST /api/nucleo/login {}` (token `ler`) → `{"aguardando": bool}`: a tela consulta (a cada ~2 s) enquanto qualquer
+leitura roda, inclusive nas rotas que ficam bloqueadas (`report_vivo/ler`, `acao/preparar`, `acao/confirmar`), e mostra
+"Aguardando login no navegador". O Replay é outro processo e não entra nesse aviso.

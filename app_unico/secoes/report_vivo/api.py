@@ -2,9 +2,8 @@
 
 - `pendentes` `{data}`: do que o robô salvou, os reports daquele dia que a limpeza NÃO encerra (aprovados e Revisão
   manual), cada um com o identificador opaco `c_...` (o mesmo do Caso aberto). Não abre navegador.
-- `ler` `{caso}` (DESLIGADA, 501, até o Cyber decidir: `LEITURA_AO_VIVO_LIGADA`): abre aquele report no navegador do
-  app, uma vez, e devolve o que a página mostra AGORA. A tela não manda
-  número, Steam nem ID. Cabeçalho de outro report: 409 e nenhum dado sai (186184).
+- `ler` `{caso}` (ligada em 30/11, decisão 19; `LEITURA_AO_VIVO_LIGADA`): abre aquele report no navegador do app,
+  uma vez, e devolve o que a página mostra AGORA. A tela não manda número, Steam nem ID. Cabeçalho de outro report: 409 e nenhum dado sai (186184).
 
 A ação (Resultado ou punição) é só por `/api/acao/*`. Nada de dado de jogador em log. O e-mail do denunciante não sai.
 """
@@ -20,8 +19,8 @@ log = logging.getLogger("app_unico.report_vivo")
 
 GRUPOS_PENDENTES = ("aprovados", "revisao")      # os outros a limpeza já gravou no site (ou não conseguiu ler)
 _agora = time.time
-# A rota `ler` abre a página do report (pode reservá-lo no site): só vira True com a revisão do Cyber e a ordem do Celso
-LEITURA_AO_VIVO_LIGADA = False
+# A rota `ler` abre a página do report (pode reservá-lo no site): ligada por ordem do Celso; False volta a 501
+LEITURA_AO_VIVO_LIGADA = True
 
 
 def _campos(params, esperados: set) -> dict:

@@ -32,7 +32,6 @@ export type Resumo = {
   saidas: { tick: number; j: string; motivo: string }[];
 };
 
-export const ENDERECO_CLASSICO = "http://127.0.0.1:8771/report";
 
 export class RespostaEstranha extends Error {
   constructor() { super("resposta_estranha"); this.name = "RespostaEstranha"; }
@@ -67,7 +66,7 @@ export function mensagemErro(e: unknown): string {
   if (e instanceof RespostaEstranha) return "Erro de leitura: a resposta não é a que a tela pediu. Tente de novo.";
   if (e instanceof ErroApi) {
     const m: Record<string, string> = {
-      sem_planilha: "Nenhuma planilha neste PC. Extraia a semana no Replay clássico.",
+      sem_planilha: "Nenhuma planilha neste PC. Extraia a semana acima.",
       planilha_ilegivel: "A planilha está sendo gravada ou está com defeito. Tente de novo.",
       semana_nao_encontrada: "Não achei esta semana na planilha. Tente de novo.",
       sem_resumo: "Não achei o resumo desta partida.",

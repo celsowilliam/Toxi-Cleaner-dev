@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { LoaderCircle, RefreshCw, Search, Trash2, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { LoaderCircle, RefreshCw, Search, TriangleAlert } from "lucide-react";
 import { useCliente } from "../contexto";
 import type { ClienteApi } from "../api";
 import { reportsSemana, useLeituraDaChave } from "../reports/dados";
-import { ABRE_NAVEGADOR, Preparar } from "../replay/AcoesSemana";
+import Previa from "../replay/Previa";
+import { Preparar } from "../replay/AcoesSemana";
 import { replay, usePedido } from "../replay/dados";
 import { Aviso } from "../replay/Fila";
 import { ferramentas, mb, mensagemFerramenta, type Diagnostico, type EstadoReplay, type PreviaAntigos, type PreviaSemana } from "./dados";
@@ -17,92 +18,49 @@ function useApi() {
 }
 
 function AvisoReplay({ estado }: { estado?: EstadoReplay }) {
-  if (estado === "aberto") return <p className="destaque destaque-acento"><TriangleAlert size={16} aria-hidden="true" />O Replay clássico está aberto: partidas na fila ou gerando nunca entram na limpeza.</p>;
-  if (estado === "ilegivel") return <p className="destaque destaque-aviso"><TriangleAlert size={16} aria-hidden="true" />Não consegui saber o que o Replay clássico está fazendo. Por segurança, apagar fica bloqueado.</p>;
+  if (estado === "aberto") return <p className="destaque destaque-acento"><TriangleAlert size={16} aria-hidden="true" />O Replay está aberto: partidas na fila ou gerando nunca entram na limpeza.</p>;
+  if (estado === "ilegivel") return <p className="destaque destaque-aviso"><TriangleAlert size={16} aria-hidden="true" />Não consegui saber o que o Replay está fazendo. Por segurança, apagar fica bloqueado.</p>;
   return null;
-}
-
-/** Caixa de confirmação comum: resumo do que sai, "Entendo..." e o botão de apagar. */
-export function Confirmar({ resumo, aoConfirmar, aoVoltar, ocupado }: { resumo: ReactNode; aoConfirmar: () => void; aoVoltar: () => void; ocupado: boolean }) {
-  const [ciente, setCiente] = useState(false);
-  return (
-    <div className="confirmar" role="alertdialog" aria-label="Confirmar exclusão">
-      <p className="confirmar-titulo"><Trash2 size={16} aria-hidden="true" />{resumo}</p>
-      <label className="marcar"><input type="checkbox" checked={ciente} onChange={(e) => setCiente(e.target.checked)} />Entendo que não dá para desfazer</label>
-      <div className="comparar-acoes">
-        <button className="botao" onClick={aoVoltar} disabled={ocupado}>Voltar</button>
-        <button className="botao perigo-cheio" onClick={aoConfirmar} disabled={!ciente || ocupado}>
-          {ocupado ? <LoaderCircle size={15} className="girando" aria-hidden="true" /> : <Trash2 size={15} aria-hidden="true" />}Apagar
-        </button>
-      </div>
-    </div>
-  );
 }
 
 // ------------------------------------------------------------------ Arquivos antigos
 export function TelaArquivos() {
   const api = useApi();
   const [previa, setPrevia] = useState<PreviaAntigos | null>(null);
-  const [marcados, setMarcados] = useState<Set<string>>(new Set());
-  const [etapa, setEtapa] = useState<"lendo" | "escolha" | "confirmar" | "fim">("lendo");
+  const [lendo, setLendo] = useState(true);
   const [msg, setMsg] = useState("");
-  const [ocupado, setOcupado] = useState(false);
 
   const verPrevia = async () => {
     if (!api) return;
-    setEtapa("lendo"); setMsg("");
-    try {
-      const p = await api.antigosPrevia();
-      setPrevia(p);
-      setMarcados(new Set([...p.demos.map((d) => `d:${d.id}`), ...p.partidas.map((x) => `p:${x.id}`)]));
-      setEtapa("escolha");
-    } catch (e) { setMsg(mensagemFerramenta(e)); setEtapa("fim"); }
+    setLendo(true); setMsg("");
+    try { setPrevia(await api.antigosPrevia()); }
+    catch (e) { setPrevia(null); setMsg(mensagemFerramenta(e)); }
+    finally { setLendo(false); }
   };
   useEffect(() => { verPrevia(); }, [api]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const alternar = (k: string) => setMarcados((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const escolhidos = previa ? {
-    demos: previa.demos.filter((d) => marcados.has(`d:${d.id}`)), partidas: previa.partidas.filter((x) => marcados.has(`p:${x.id}`)),
-  } : { demos: [], partidas: [] };
-  const mbEscolhido = [...escolhidos.demos, ...escolhidos.partidas].reduce((a, x) => a + (Number(x.mb) || 0), 0);
-  const nEscolhido = escolhidos.demos.length + escolhidos.partidas.length;
-
-  const apagar = async () => {
-    if (!api || !previa) return;
-    setOcupado(true);
-    try {
-      await api.antigosApagar(escolhidos.demos.map((d) => d.id), escolhidos.partidas.map((x) => x.id), previa.previa_id);
-      setMsg("Apagado."); setEtapa("fim");
-    } catch (e) { setMsg(mensagemFerramenta(e)); setEtapa("fim"); }
-    finally { setOcupado(false); }
-  };
-
-  if (!api) return <p className="aviso-tela">Abra pelo app.</p>;
+  if (!api) return <p className="aviso-tela">Sem conexão com o app.</p>;
   return (
     <div className="tela-hist">
       <div className="barra-busca">
-        <span className="texto-2">O que passou do prazo de guarda. Só sai o que você marcar e confirmar; provas, vereditos e o resumo de cada partida ficam.</span>
-        <button className="botao" onClick={verPrevia} disabled={etapa === "lendo" || ocupado}><RefreshCw size={14} aria-hidden="true" />Ver prévia de novo</button>
+        <span className="texto-2">O que passou do prazo de guarda neste PC.</span>
+        <button className="botao" onClick={verPrevia} disabled={lendo}><RefreshCw size={14} aria-hidden="true" />Ver prévia de novo</button>
       </div>
-      {etapa === "lendo" && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Montando a prévia...</p>}
-      {msg && <p className={msg === "Apagado." ? "destaque destaque-acento" : "aviso-fonte"} role="status">{msg}</p>}
-      {previa && etapa !== "lendo" && (
+      {lendo && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Montando a prévia...</p>}
+      {msg && <p className="aviso-fonte" role="status">{msg}</p>}
+      {previa && !lendo && (
         <>
           <AvisoReplay estado={previa.replay_classico} />
           <section className="detalhe" aria-label="Prévia">
             {previa.demos.length + previa.partidas.length === 0 ? <p className="texto-3">Nada passou do prazo.</p> : (
               <table className="tabela">
-                <thead><tr><th /><th>Item</th><th>Por quê</th><th className="num">Tamanho</th></tr></thead>
+                <thead><tr><th>Item</th><th>Por quê</th><th className="num">Tamanho</th></tr></thead>
                 <tbody>
                   {previa.demos.map((d) => (
-                    <tr key={`d${d.id}`}><td><input type="checkbox" aria-label={`Demo ${d.nome || d.id}`} checked={marcados.has(`d:${d.id}`)}
-                      disabled={etapa !== "escolha"} onChange={() => alternar(`d:${d.id}`)} /></td>
-                      <td>Demo {d.nome || d.id}</td><td className="texto-2">{d.motivo}</td><td className="num">{mb(d.mb)}</td></tr>
+                    <tr key={`d${d.id}`}><td>Demo {d.nome || d.id}</td><td className="texto-2">{d.motivo}</td><td className="num">{mb(d.mb)}</td></tr>
                   ))}
                   {previa.partidas.map((x) => (
-                    <tr key={`p${x.id}`}><td><input type="checkbox" aria-label={`Partida ${x.id}`} checked={marcados.has(`p:${x.id}`)}
-                      disabled={etapa !== "escolha"} onChange={() => alternar(`p:${x.id}`)} /></td>
-                      <td>Replay da partida {x.id}</td><td className="texto-2">{x.motivo}</td><td className="num">{mb(x.mb)}</td></tr>
+                    <tr key={`p${x.id}`}><td>Replay da partida {x.id}</td><td className="texto-2">{x.motivo}</td><td className="num">{mb(x.mb)}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -111,17 +69,6 @@ export function TelaArquivos() {
               <p className="ficha-falha">Ficam sem apagar (ainda sem resumo guardado): {previa.bloqueadas_sem_resumo.map((i) => `#${i}`).join(", ")}.</p>
             )}
           </section>
-          {etapa === "escolha" && nEscolhido > 0 && (
-            <div className="comparar-acoes">
-              <button className="botao perigo" disabled={previa.replay_classico === "ilegivel"} onClick={() => setEtapa("confirmar")}>
-                <Trash2 size={15} aria-hidden="true" />Apagar {nEscolhido} {nEscolhido === 1 ? "item" : "itens"} ({mb(mbEscolhido)})
-              </button>
-            </div>
-          )}
-          {etapa === "confirmar" && (
-            <Confirmar ocupado={ocupado} aoVoltar={() => setEtapa("escolha")} aoConfirmar={apagar}
-                       resumo={<>Apagar {nEscolhido} {nEscolhido === 1 ? "item" : "itens"} e liberar {mb(mbEscolhido)}?</>} />
-          )}
         </>
       )}
     </div>
@@ -135,9 +82,8 @@ export function TelaDemos() {
   const [semVeredito, setSemVeredito] = useState(false);
   const [soltas, setSoltas] = useState(false);
   const [previa, setPrevia] = useState<PreviaSemana | null>(null);
-  const [etapa, setEtapa] = useState<"inicio" | "lendo" | "escolha" | "confirmar" | "fim">("inicio");
+  const [etapa, setEtapa] = useState<"inicio" | "lendo" | "escolha" | "fim">("inicio");
   const [msg, setMsg] = useState("");
-  const [ocupado, setOcupado] = useState(false);
 
   const cliente = useCliente();
   const motor = useMemo(() => (cliente ? replay(cliente) : null), [cliente]);
@@ -152,17 +98,7 @@ export function TelaDemos() {
   // trocar uma opção muda o que sai: a prévia é refeita (o previa_id vale só para as opções com que foi feita)
   const opcao = (sv: boolean, so: boolean) => { setSemVeredito(sv); setSoltas(so); if (previa) verPrevia(sv, so); };
 
-  const apagar = async () => {
-    if (!api || !previa) return;
-    setOcupado(true);
-    try {
-      await api.semanaLimpar(previa.semana, previa.com_sem_veredito, previa.com_soltas, previa.previa_id);
-      setMsg("Apagado."); setEtapa("fim");
-    } catch (e) { setMsg(mensagemFerramenta(e)); setEtapa("fim"); }
-    finally { setOcupado(false); }
-  };
-
-  if (!api) return <p className="aviso-tela">Abra pelo app.</p>;
+  if (!api) return <p className="aviso-tela">Sem conexão com o app.</p>;
   const sai = previa?.partidas.filter((p) => p.apagara) ?? [];
   return (
     <div className="tela-hist">
@@ -177,7 +113,7 @@ export function TelaDemos() {
         <button className="botao primario" type="submit" disabled={!semana.trim() || etapa === "lendo"}><Search size={15} aria-hidden="true" />Ver prévia</button>
       </form>
       {etapa === "lendo" && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Montando a prévia...</p>}
-      {msg && <p className={msg === "Apagado." ? "destaque destaque-acento" : "aviso-fonte"} role="status">{msg}</p>}
+      {msg && <p className="aviso-fonte" role="status">{msg}</p>}
       {previa && etapa !== "lendo" && (
         <>
           <AvisoReplay estado={previa.replay_classico} />
@@ -205,23 +141,18 @@ export function TelaDemos() {
             {motor && (
               <>
                 <Preparar key={previa.semana} api={motor} semana={previa.semana} rotulo="Baixar as demos que faltam" depois={() => {}} />
-                <p className="texto-3 pequeno">{ABRE_NAVEGADOR}</p>
               </>
             )}
             {previa.bloqueadas_sem_resumo.length > 0 && (
               <p className="ficha-falha">Ficam (ainda sem resumo guardado): {previa.bloqueadas_sem_resumo.map((i) => `#${i}`).join(", ")}.</p>
             )}
           </section>
-          {etapa === "escolha" && previa.mb_total > 0 && (
+          {/* quem apaga é o Replay, em dois passos; com o estado dele ilegível não se oferece */}
+          {previa.mb_total > 0 && previa.replay_classico !== "ilegivel" && (
             <div className="comparar-acoes">
-              <button className="botao perigo" disabled={previa.replay_classico === "ilegivel"} onClick={() => setEtapa("confirmar")}>
-                <Trash2 size={15} aria-hidden="true" />Limpar {previa.semana} ({mb(previa.mb_total)})
-              </button>
+              <Previa key={`${previa.previa_id}|${previa.com_sem_veredito}|${previa.com_soltas}`} rotulo={`Limpar ${previa.semana} (${mb(previa.mb_total)})`}
+                      pedido={{ acao: "apagar_semana", semana: previa.semana, com_sem_veredito: previa.com_sem_veredito, com_soltas: previa.com_soltas }} />
             </div>
-          )}
-          {etapa === "confirmar" && (
-            <Confirmar ocupado={ocupado} aoVoltar={() => setEtapa("escolha")} aoConfirmar={apagar}
-                       resumo={<>Apagar as demos de {sai.length} partidas{previa.com_soltas ? ` e ${previa.soltas} soltas` : ""} da {previa.semana}?</>} />
           )}
         </>
       )}
@@ -259,7 +190,7 @@ export function TelaDiagnostico() {
     try { setR(await api.diagnostico(partida.trim())); } catch (e) { setMsg(mensagemFerramenta(e)); }
     finally { setLendo(false); }
   };
-  if (!api) return <p className="aviso-tela">Abra pelo app.</p>;
+  if (!api) return <p className="aviso-tela">Sem conexão com o app.</p>;
   return (
     <div className="tela-hist">
       <section className="detalhe diag-ajuda" aria-label="Para que serve">

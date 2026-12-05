@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { CONFIRMACAO, DESLIGADA, LIMITE_DADO, RESULTADOS, confirmar, erroAoPreparar, type Desfecho } from "./acaoReal";
-import { ENVIADA, travasDe } from "./PassosReais";
+import PassosReais, { ENVIADA, travasDe } from "./PassosReais";
 import {
   lerAoVivo, mensagemVivo, prepararResultado, type CorpoResultado, type Pagina, type Pendente, type PreparadoResultado,
 } from "./reportVivo";
 
 // "Analisar" UM report do dia (B4): a leitura ao vivo (só porque o staff clicou) e, com o report pendente, gravar só o
-// Resultado em dois passos. Os dois estão desligados no servidor. Punir é no "Resolver" (só quem está em revisão).
+// Resultado ou punir, sempre em dois passos. O report em revisão se pune no "Resolver"; o aprovado, aqui mesmo.
 // Quem usa monta com key={caso}.
 
 // uma leitura por vez: a rota abre o navegador, e fechar o painel não cancela o que já foi pedido (reabrir o mesmo
@@ -40,15 +40,21 @@ export default function Analisar({ cliente, pendente, aoFechar }: { cliente: Cli
         <button type="button" className="botao" onClick={aoFechar}><X size={14} aria-hidden="true" />Fechar</button>
       </div>
       {lido.erro ? <p className="faixa-erro" role="alert">{lido.erro}</p>
-        : !p ? <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo o site... Se abrir o navegador pedindo login, faça o login nele.</p>
+        : !p ? <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo o site...</p>
         : (
           <>
             <Leitura p={p} />
             {p.situacao === "resolvido" ? <p className="faixa-erro" role="alert">Já resolvido no site: nada a fazer.</p>
               : p.situacao === "duvida" ? <p className="faixa-erro" role="alert">Não deu para ter certeza de que segue pendente. Confira no site.</p>
-              : <Resultado cliente={cliente} pagina={p} />}
-            <p className="texto-3 pequeno">{pendente.grupo === "revisao" ? "Para punir, use Resolver neste report."
-              : "Punir um report aprovado ainda não é possível pelo app: use o Clássico."}</p>
+              : (
+                <>
+                  <Resultado cliente={cliente} pagina={p} />
+                  {pendente.grupo === "aprovados" && !travasDe(cliente).has(p.caso) && (
+                    <PassosReais cliente={cliente} caso={{ caso: p.caso, numero: p.numero, estado: "ok", letras: p.jogadores.map((j) => j.letra) }} />
+                  )}
+                </>
+              )}
+            {pendente.grupo === "revisao" && <p className="texto-3 pequeno">Para punir, use Resolver neste report.</p>}
           </>
         )}
     </article>
@@ -106,6 +112,7 @@ function Resultado({ cliente, pagina }: { cliente: ClienteApi; pagina: Pagina })
   const gravar = () => {
     const x = preparado;
     if (!x?.token || enviou.current) return;
+    if (minhas.has(pagina.caso)) { setPreparado(null); return; }  // o mesmo report já foi enviado pela punição
     enviou.current = true;
     minhas.set(pagina.caso, ENVIADA);
     setPreparado(null); setEntendi(false);

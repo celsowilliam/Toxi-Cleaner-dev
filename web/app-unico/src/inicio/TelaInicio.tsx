@@ -66,7 +66,7 @@ export default function TelaInicio() {
         </nav>
       ))}
       <h3 className="hist-titulo">Pendências</h3>
-      {!cliente && <p className="aviso-fonte" role="status">Abra pelo app para ver os números.</p>}
+      {!cliente && <p className="aviso-fonte" role="status">Sem conexão com o app.</p>}
       <div className="contadores">
         {CONTADORES.map((x) => <Cartao key={x.titulo} x={x} cliente={cliente} />)}
       </div>

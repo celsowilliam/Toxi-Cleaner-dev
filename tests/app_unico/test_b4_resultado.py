@@ -47,7 +47,6 @@ def mundo(monkeypatch, tmp_path):
         return estado["pagina"]
 
     monkeypatch.setattr(lr, "_leitor", ler)
-    monkeypatch.setattr(vivo, "LEITURA_AO_VIVO_LIGADA", True)       # o que a ligação mudaria
     site = Site()
     for nome, valor in (("_tentar_reservar_navegador", lambda f: True), ("_liberar_navegador", lambda: None),
                         ("_fechar", lambda c: None), ("load_history", lambda: []), ("save_history", lambda d: None),
@@ -58,7 +57,6 @@ def mundo(monkeypatch, tmp_path):
     monkeypatch.setattr(core.GargaEnforcer, "_pagina", lambda self: site)
     monkeypatch.setattr(playwright.sync_api, "sync_playwright", lambda: contextlib.nullcontext())
     monkeypatch.setattr(caminho_novo, "_admin", lambda: "42")
-    monkeypatch.setattr(donos, "PODE_SER_DO_APP", donos.PODE_SER_DO_APP | {cr.TIPO})       # o que a ligação mudaria
     RegistroAcoes().definir_dono(cr.TIPO, donos.NOVO)
     estado["site"] = site
     yield estado
@@ -129,10 +127,10 @@ def test_ler_nao_aceita_numero_nem_caso_ja_encerrado(mundo):
     assert mundo["lidas"] == []
 
 
-def test_a_leitura_ao_vivo_vem_desligada_e_nao_abre_nada(monkeypatch, mundo):
-    monkeypatch.undo()
+def test_a_leitura_ao_vivo_vem_ligada_e_a_chave_desliga_sem_abrir_nada(monkeypatch, mundo):
+    assert vivo.LEITURA_AO_VIVO_LIGADA is True
+    monkeypatch.setattr(vivo, "LEITURA_AO_VIVO_LIGADA", False)
     monkeypatch.setattr(lr, "ler", lambda numero: pytest.fail("não podia ler"))
-    assert vivo.LEITURA_AO_VIVO_LIGADA is False
     assert recusa("leitura_desligada", lambda: vivo.ler({"caso": casos._caso_id(REPORT)})) == 501
 
 
@@ -182,7 +180,7 @@ def test_a_leitura_ao_vivo_nunca_clica_nem_preenche():
     do_core = {n.attr for n in ast.walk(arvore)
                if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "core"}
     assert do_core <= {"SESSAO_PATH", "_lock_navegador", "_args_navegador", "_fechar", "_pagina_em_login",
-                       "numero_do_report", "HOST_DO_REPORT"}
+                       "numero_do_report", "HOST_DO_REPORT", "esperar_login_na_janela"}
 
 
 def test_o_endereco_e_o_mesmo_do_motor():
@@ -214,9 +212,12 @@ def test_o_leitor_real_abre_so_o_report_pedido_e_devolve_o_que_leu(monkeypatch):
 
 
 # ----------------------------------------------------------------- caminho toxi.resultado
-def test_nao_ligado():
-    assert cr.TIPO not in donos.PODE_SER_DO_APP and donos.quem_aplica(cr.TIPO) == donos.CLASSICO
-    recusa("acao_real_desligada", lambda: Fluxo(Tokens(), cr.CAMINHOS, RegistroAcoes).preparar(corpo()))
+def test_ligado_no_app_e_a_volta_ao_antigo_responde_501():
+    from toxigarga_core.acoes import registro as reg
+    assert cr.TIPO in donos.PODE_SER_DO_APP and cr.TIPO in caminho_novo.montar_fluxo(Tokens()).caminhos
+    assert '"toxi.resultado"' in open(reg.__file__, encoding="utf-8").read().split("DO_APP_POR_PADRAO = ")[1][:200]
+    RegistroAcoes().definir_dono(cr.TIPO, donos.CLASSICO)
+    recusa("acao_real_desligada", lambda: caminho_novo.montar_fluxo(Tokens()).preparar(corpo()))
 
 
 def test_sem_o_dono_do_pc_responde_501(mundo):

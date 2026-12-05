@@ -47,12 +47,12 @@ export function mensagemErro(e: unknown): string {
   if (e instanceof SemSessao) return "A sessão terminou. Feche e abra o app de novo.";
   if (e instanceof ErroApi) {
     const m: Record<string, string> = {
-      fonte_indisponivel: "Esta fonte ainda não está ligada no app novo.",
+      fonte_indisponivel: "Esta fonte não está disponível.",
       config_indisponivel: "Não consegui ler a configuração do app.",
       equipe_nao_conectada: "O app não está conectado à equipe. Configure o código em Configurações > Equipe.",
       codigo_recusado: "O código da equipe foi recusado.",
       limite_de_leituras: "A equipe atingiu o limite de leituras por hora. Tente daqui a pouco.",
-      banco_nao_importado: "Os dados do Replay ainda não foram importados para o app novo.",
+      banco_nao_importado: "Os dados do Replay ainda não foram importados.",
       banco_indisponivel: "Não consegui abrir os dados do Replay.",
       periodo_invalido: "Período inválido.",
     };
@@ -66,7 +66,7 @@ export function useLeitura<T>(ler: (() => Promise<T>) | null, chave: string) {
   const [estado, setEstado] = useState<{ dados?: T; erro?: string; carregando: boolean }>({ carregando: true });
   const vez = useRef(0);
   useEffect(() => {
-    if (!ler) { setEstado({ carregando: false, erro: "Abra pelo app para ver o histórico." }); return; }
+    if (!ler) { setEstado({ carregando: false, erro: "Sem conexão com o app." }); return; }
     const minha = ++vez.current;
     setEstado((s) => ({ ...s, carregando: true, erro: undefined }));
     ler().then((dados) => { if (vez.current === minha) setEstado({ dados, carregando: false }); },

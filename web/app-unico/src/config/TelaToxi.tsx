@@ -33,7 +33,7 @@ function api(cliente: ClienteApi) {
 
 export default function TelaToxi() {
   const cliente = useCliente();
-  if (!cliente) return <p className="aviso-tela">Abra pelo app para ver as configurações.</p>;
+  if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
   return <Limite cliente={cliente} />;
 }
 

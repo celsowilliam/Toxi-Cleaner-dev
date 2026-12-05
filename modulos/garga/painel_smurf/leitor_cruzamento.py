@@ -98,7 +98,19 @@ class LeitorCruzamento(threading.Thread):
         from . import navegador, partidas
 
         def no_navegador(aberto):
-            cruzar_contas(aberto.pagina(), partidas.ler_partidas, partidas.cruzar, self.gcs, self.meses, self.estado)
+            def cruzar():
+                cruzar_contas(aberto.pagina(), partidas.ler_partidas, partidas.cruzar, self.gcs, self.meses, self.estado)
+
+            try:
+                cruzar()
+            except partidas.Falha as e:
+                if str(e) not in ("login", "redirecionado"):
+                    raise
+                from modulos.garga import core
+                # janela para a frente no login (se for mesmo login), e a leitura recomeça sozinha uma vez
+                leitor_par.pedir_login(core, aberto, aberto.pagina(), "admin", {"emac": {"gc_id": self.gcs[0]}},
+                                       self.estado, self.invisivel)
+                cruzar()
 
         try:
             navegador.sessao.executar(no_navegador, invisivel=self.invisivel)
@@ -106,6 +118,8 @@ class LeitorCruzamento(threading.Thread):
             self.estado.atualizar(estado="parado", mensagem="Leitura cancelada.")
         except (navegador.NavegadorOcupado, navegador.SessaoEncerrada) as e:
             self.estado.atualizar(estado="erro", mensagem=str(e))
+        except PermissionError:
+            self.estado.atualizar(estado="erro", mensagem="Ninguém entrou a tempo. Leia de novo e entre na janela do navegador.")
         except Exception as e:
             log.warning("Painel de Smurf: cruzamento falhou (%s)", type(e).__name__)
             self.estado.atualizar(estado="erro", mensagem="Não consegui ler as partidas. Veja o registro do Garga.")

@@ -26,7 +26,7 @@ import TelaDevolverRp from "../toxi/TelaDevolverRp";
 import TelaFila from "../punir/TelaFila";
 import TelaPunir from "../punir/TelaPunir";
 
-const ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Replay GC", "Configurações", "Clássico"];
+const ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Replay GC", "Configurações"];
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -37,12 +37,12 @@ const subs = (id: string) => SECOES.find((s) => s.id === id)!.subs.map((x) => x.
 const h2 = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 
 describe("menu do app único", () => {
-  it("tem as seções na ordem do uso, com Configurações e Clássico no rodapé", () => {
+  it("tem as seções na ordem do uso, com Configurações no rodapé", () => {
     render(<App />);
     const itens = [...menu().querySelectorAll("nav > ul > li > a")].map((a) => a.textContent);
     expect(itens).toEqual(ORDEM);
     expect(SECOES.map((s) => s.titulo)).toEqual(ORDEM);
-    expect([...menu().querySelectorAll("ul.menu-rodape > li > a")].map((a) => a.textContent)).toEqual(["Configurações", "Clássico"]);
+    expect([...menu().querySelectorAll("ul.menu-rodape > li > a")].map((a) => a.textContent)).toEqual(["Configurações"]);
   });
 
   it("cada grupo tem as telas decididas", () => {
@@ -73,7 +73,7 @@ describe("menu do app único", () => {
 
   it("Replay GC e o rodapé ficam apagados", () => {
     render(<App />);
-    expect(ORDEM.filter((n) => link(n).closest("li")!.classList.contains("discreto"))).toEqual(["Replay GC", "Configurações", "Clássico"]);
+    expect(ORDEM.filter((n) => link(n).closest("li")!.classList.contains("discreto"))).toEqual(["Replay GC", "Configurações"]);
   });
 
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
@@ -167,12 +167,9 @@ describe("menu do app único", () => {
     }
   });
 
-  it("as telas por construir não têm botão de ação", () => {
-    window.location.hash = "#/config/logins";
-    render(<App />);
-    const pagina = screen.getByRole("main");
-    expect(within(pagina).getByText(/ainda está sendo construída/)).toBeTruthy();
-    expect(within(pagina).getAllByRole("button")).toHaveLength(subs("config").length);     // só a lista de telas
+  it("toda tela do menu existe: nada em construção e nada manda ao programa antigo", () => {
+    for (const s of SECOES) for (const x of s.subs) expect(TELAS[`${s.id}/${x.id}`], `${s.id}/${x.id}`).toBeTruthy();
+    expect(SECOES.some((s) => s.id === "classico")).toBe(false);
   });
 });
 
@@ -188,7 +185,7 @@ const ANTIGAS: [string, string][] = [
   ["#/historico/limpezas", "#/toxi/historico/limpezas"], ["#/historico/replay", "#/replay/historico"],
   ["#/ferramentas", "#/smurf/scanner"], ["#/ferramentas/scanner", "#/smurf/scanner"],
   ["#/ferramentas/arquivos", "#/replay/arquivos"], ["#/ferramentas/demos", "#/replay/demos"],
-  ["#/ferramentas/diagnostico", "#/replay/diagnostico"], ["#/config/equipe", "#/config/equipe"], ["#/classico/replay", "#/classico/replay"],
+  ["#/ferramentas/diagnostico", "#/replay/diagnostico"], ["#/config/equipe", "#/config/garga"],
 ];
 
 describe("endereços antigos", () => {
@@ -241,7 +238,7 @@ describe("o Ctrl+K acha pelos nomes antigos", () => {
     ["Início", "inicio/painel"], ["Painel de Smurf", "smurf/pares"], ["OSINT", "smurf/scanner"], ["Ferramentas", "smurf/scanner"],
     ["Aplicar punições", "punir/aplicar"], ["Punição", "punir/aplicar"], ["Ações incertas", "punir/incertas"], ["Semana", "replay/semana"], ["Partidas", "replay/partida"],
     ["Mapa 2D", "replay/partida"], ["Voz", "replay/voz"], ["Chat da partida", "replay/chat"], ["Limpar arquivos antigos", "replay/arquivos"], ["Limpar demos", "replay/demos"],
-    ["Diagnóstico de voz", "replay/diagnostico"], ["Quadro do time", "replay/historico"], ["Cofre", "config/equipe"],
+    ["Diagnóstico de voz", "replay/diagnostico"], ["Quadro do time", "replay/historico"], ["Cofre", "config/garga"],
   ])("%s leva a %s", (q, destino) => { expect(primeiro(q)).toBe(destino); });
 
   it("o nome antigo de uma aba leva à aba", () => {

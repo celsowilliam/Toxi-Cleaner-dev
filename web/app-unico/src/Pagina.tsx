@@ -95,7 +95,7 @@ export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
           <div className="vazio" aria-hidden="true">
             <div className="vazio-linha larga" /><div className="vazio-linha" /><div className="vazio-linha curta" />
           </div>
-          <p className="texto-3 pequeno">Esta tela ainda está sendo construída. Até lá, use a do Clássico.</p>
+          <p className="texto-3 pequeno">Tela indisponível.</p>
         </article>
       </div>
     </section>

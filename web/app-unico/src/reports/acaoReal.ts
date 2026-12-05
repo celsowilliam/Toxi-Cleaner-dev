@@ -2,7 +2,7 @@ import { AcaoIndisponivel, ErroApi, SemSessao, type ClienteApi } from "../api";
 import { RespostaEstranha } from "./dados";
 import type { Caso } from "./casoAberto";
 
-// Ação real de toxi.punir em dois passos (app_unico/CONTRATO_8C.md), hoje DESLIGADA no servidor (501).
+// Ação real de toxi.punir em dois passos (app_unico/CONTRATO_8C.md). 501 = indisponível neste PC.
 // O corpo leva o id opaco do caso e letras; a resposta é conferida por inteiro; e, na dúvida sobre ter gravado, a tela
 // trava o caso e manda conferir no site (nunca repete sozinha).
 
@@ -125,7 +125,7 @@ export async function preparar(cliente: ClienteApi, caso: Caso, corpo: Corpo): P
 /** `trava`: o caso não pode ser oferecido de novo nesta tela. */
 export type Desfecho = { texto: string; erro: boolean; trava: boolean; desligada?: boolean };
 
-export const DESLIGADA = "Ainda não está ligado, use o Clássico.";
+export const DESLIGADA = "Esta ação está indisponível neste PC: nada foi feito.";
 export const INCERTO = "Resultado incerto: confira no site, não repita.";
 
 // códigos em que o servidor garante que nada foi gravado

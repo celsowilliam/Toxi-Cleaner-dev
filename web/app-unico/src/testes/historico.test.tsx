@@ -66,7 +66,7 @@ describe("Histórico > Meu trabalho", () => {
   it("fonte não ligada vira aviso, não erro estranho", async () => {
     const { cliente } = falso({ "historico/reports_gc": erro(503, "fonte_indisponivel") });
     com(cliente, <TelaMeuTrabalho />);
-    expect(await screen.findByText("Esta fonte ainda não está ligada no app novo.")).toBeTruthy();
+    expect(await screen.findByText("Esta fonte não está disponível.")).toBeTruthy();
   });
 });
 

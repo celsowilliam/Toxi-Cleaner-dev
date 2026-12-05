@@ -1,7 +1,7 @@
 """Caminho real de `toxi.resultado` (B4): só grava o Resultado de um report (Inválido ou Insuficiente), sem punir.
 
-NÃO LIGADO: nenhum `montar_fluxo` registra este caminho e o tipo está fora de `donos.PODE_SER_DO_APP`, então o app
-responde 501. Ligar é uma mudança separada, depois da revisão do Cyber e da ordem do Celso.
+Ligado no código em 30/11/2026 (decisão 19): `caminho_novo.montar_fluxo` registra. O PC que voltou ao programa antigo
+(dono "classico" gravado) responde 501.
 
 - `montar`: o caso `c_` (aprovado ou em Revisão manual) + leitura AO VIVO da página. Report resolvido ou em dúvida:
   recusa. As letras são TODAS as da página. Jogadores salvos diferentes dos da página: `divergente` (186184).

@@ -146,26 +146,26 @@ Erros: 400 `campos_invalidos`, `campo_invalido`, `admin_invalido`, `planilha_inv
 `codigo_invalido`, `codigo_vazio`, `confirmacao_ausente`; 409 `servidor_nao_configurado`, `codigo_recusado`;
 503 `nao_consegui_ler`, `nao_consegui_gravar`, `nao_consegui_abrir`, `sem_internet`, `nao_consegui_conectar`.
 
-# B4: report ao vivo (`report_vivo`) e Resultado (`toxi.resultado`), os dois desligados
+# B4: report ao vivo (`report_vivo`) e Resultado (`toxi.resultado`), ligados (decisão 19)
 
 | rota | corpo | resposta |
 |---|---|---|
 | `report_vivo/pendentes` | `{"data": "dd/mm/aaaa"}` | `{"data", "reports": [{"numero", "caso", "grupo": "aprovados" ou "revisao"}]}` (não abre navegador) |
 | `report_vivo/ler` | `{"caso": "c_..."}` | `{"caso", "numero", "situacao": "pendente" / "resolvido" / "duvida", "jogadores": [{"letra", "id", "nick"}], "reportante": {"id", "nick"}, "tipo", "modo_jogo", "partida", "descricao", "provas", "links": [], "lido_em"}` |
 
-**Hoje `ler` responde `501 leitura_desligada`** (falta o Cyber): a tela mostra como indisponível. `pendentes` funciona.
 `ler` **abre o navegador** (pode esperar o login do staff por até 10 min): chamar só quando o staff pede aquele report,
 um por vez, nunca em lote automático nem ao abrir a tela. Só com `situacao: "pendente"` a tela oferece resolver.
 Erros: 400 `campos_invalidos`, `data_invalida`, `caso_invalido`; 404 `caso_nao_encontrado`; 409 `report_nao_confere`,
 `caso_nao_consegui_ler`; 503 `leitura_indisponivel`, `dados_ilegiveis`.
 
-**Resolver só o Resultado** (hoje `501`): `preparar` com `{"tipo": "toxi.resultado", "caso", "decisao": "invalido" ou
+**Resolver só o Resultado**: `preparar` com `{"tipo": "toxi.resultado", "caso", "decisao": "invalido" ou
 "insuficiente", "letras": <todas as da leitura>, "dados": {"staff": "...", "obs": ""}}`; `confirmar` igual, mais
 `confirmacao`. `resumo`: `{"numero", "resultado", "comentario", "letras": [{"letra", "id", "nick"}], "dados"}`;
 `bloqueado: true` se os jogadores da página diferem dos salvos. Erros: 409 `staff_vazio`, `report_resolvido`,
 `report_em_duvida`, `report_nao_confere`, `resultado_recusado`, mais os do fluxo. Não clica em "Notificar report
-inválido". **Punir** a partir daqui continua em `toxi.punir` (`CONTRATO_8C.md`), que hoje só aceita casos em Revisão
-manual: num report `aprovados` ele responde 404 `caso_nao_encontrado`.
+inválido". **Punir** a partir daqui é o `toxi.punir` (`CONTRATO_8C.md`), com o mesmo `caso`: vale para `aprovados` e
+`revisao`. As letras são a posição do jogador na ficha salva (a mesma ordem da página; diferente = `bloqueado`).
+Ficha sem jogadores salvos: 409 `caso_nao_consegui_ler`; jogador sem ID: 409 `jogador_sem_id`.
 
 # `garga.punir` e `smurf.punir`: formato exato de preparar, confirmar e andamento (`caminho_garga.py`)
 
@@ -272,3 +272,13 @@ todas as contas banidas nele).
 O rascunho devolve o escolhido em `textos.motivo_ban` (e o `resumo` do preparar de garga/smurf também); no `toxi.punir`
 ele vem em `resumo.dados.motivo_ban`. Erros 400: `motivo_ban_obrigatorio`, `motivo_ban_invalido`,
 `motivo_ban_sem_ban`; sem a chave em `dados` do `toxi.punir`: `dados_invalidos`.
+
+# Ações incertas: resolver (TelaIncertas), ligado
+
+Lista: `POST /api/acoes_pendentes/lista`. Resolver, uma por vez, depois de o staff conferir no site:
+`/api/acao/preparar` `{"tipo": "registro.resolver", "id": número, "decisao": "aplicada" | "nao_aplicada"}` →
+`{"token", "expira_em", "resumo": {"id", "decisao"}}`; `/api/acao/confirmar` (token `acao`) o mesmo corpo mais
+`"confirmacao"` → `{"executada": true, "estado": "feito" | "falhou"}` (`falhou` libera nova tentativa). Nada é feito no
+site. Erros: 400 `campos_invalidos`, `id_invalido`, `decisao_invalida`, `confirmacao_ausente`; 401 `pedido_vencido`;
+403 `pedido_diferente`; 409 `nao_esta_incerta`, `ficha_mudou`, `outra_acao_em_andamento`; 501 `acao_real_desligada`
+(ações desligadas neste PC); 503 `registro_indisponivel`. Uma ação "em andamento" há mais de 10 min vira incerta.

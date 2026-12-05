@@ -88,7 +88,7 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
   };
 
   const mudar = (i: number, v: string) => setEntradas((x) => x.map((y, j) => (j === i ? v : y)));
-  if (!cliente) return <p className="aviso-tela">Abra pelo app para comparar contas.</p>;
+  if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
 
   return (
     <div className="tela-comparar">

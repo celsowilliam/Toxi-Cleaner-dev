@@ -111,13 +111,13 @@ def test_caminho_feliz_executa_uma_vez(mundo):
 
 
 # ------------------------------------------------------------------ 1: nada real alcançável
-LIGADOS = frozenset({"toxi.punir", "garga.punir", "smurf.punir", "garga.placar", "garga.planilha", "emac.marcar",
+LIGADOS = frozenset({"toxi.punir", "toxi.resultado", "garga.punir", "smurf.punir", "garga.placar", "garga.planilha", "emac.marcar",
                      "replay.planilha", "replay.drive", "replay.apagar"})
 
 
 def test_so_os_tipos_ligados_podem_ser_do_app_e_o_padrao_segue_do_classico():
     assert set(donos.DONOS.values()) == {donos.CLASSICO}      # o Clássico consulta o registro do PC, não recusa em todo PC
-    assert donos.PODE_SER_DO_APP == LIGADOS                   # toxi.resultado e toxi.devolver_rp seguem fora
+    assert donos.PODE_SER_DO_APP == LIGADOS                   # toxi.devolver_rp segue fora
     assert donos.quem_aplica("inventado") == donos.CLASSICO
     with pytest.raises(TypeError):
         donos.DONOS[TIPO] = donos.NOVO
@@ -1021,9 +1021,9 @@ def test_so_o_main_importa_o_caminho_real():
                if n.endswith(".py") and n != "caminho_novo.py"
                and any("caminho_novo" in m for m in _importados(os.path.join(base, n)))]
     assert sorted(achados) == ["app_unico/__main__.py", "app_unico/caminho_garga.py", "app_unico/caminho_resultado.py"]
-    assert not [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
-                if n.endswith(".py") and any(m.split(".")[-1] == "caminho_resultado"
-                                             for m in _importados(os.path.join(base, n)))]
+    assert [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
+            if n.endswith(".py") and any(m.split(".")[-1] == "caminho_resultado"
+                                         for m in _importados(os.path.join(base, n)))] == ["caminho_novo.py"]
     for adaptador in ("caminho_garga", "caminho_escritas", "caminho_replay"):          # só a montagem os alcança
         quem = [n for base, _, nomes in os.walk(os.path.join(RAIZ, "app_unico")) for n in nomes
                 if n.endswith(".py") and any(m.split(".")[-1] == adaptador

@@ -489,13 +489,12 @@ def test_com_a_chave_geral_desligada_o_app_nao_registra_o_caminho(mundo, tmp_pat
     assert principal.trocar_dono("app", str(tmp_path)) == 1
 
 
-@pytest.mark.parametrize("tipo", ["toxi.resultado", "toxi.devolver_rp", af.RESOLVER])
+@pytest.mark.parametrize("tipo", ["toxi.devolver_rp"])
 def test_outro_tipo_segue_501_mesmo_com_o_registro_virado(mundo, tmp_path, tipo):
-    if tipo != af.RESOLVER:
-        RegistroAcoes().definir_dono(tipo, donos.NOVO)
+    RegistroAcoes().definir_dono(tipo, donos.NOVO)
     servidor = SimpleNamespace(fluxo=None)
     principal.ligar_acoes(servidor, Tokens())
-    pedido = {"tipo": tipo, "id": 1, "decisao": "aplicada"} if tipo == af.RESOLVER else {**corpo("1"), "tipo": tipo}
+    pedido = {**corpo("1"), "tipo": tipo}
     with pytest.raises(ErroDeRota) as e:
         servidor.fluxo.preparar(pedido)
     assert e.value.status == 501 and mundo.motor.criados == []
@@ -646,7 +645,7 @@ TODOS = sorted(donos.PODE_SER_DO_APP)
 def test_pc_sem_configurar_nada_o_dono_de_tudo_que_o_app_faz_e_o_app():
     registro = RegistroAcoes()
     assert [t for t in donos.DONOS if registro.dono(t) == donos.NOVO] == [t for t in donos.DONOS if t in TODOS]
-    assert registro.dono("toxi.resultado") == registro.dono("toxi.devolver_rp") == donos.CLASSICO
+    assert registro.dono("toxi.devolver_rp") == donos.CLASSICO
 
 
 def test_emergencia_volta_tudo_ao_classico_e_pode_ser_desfeita(tmp_path):
@@ -690,7 +689,7 @@ def test_tem_pendente_ve_a_reserva_aberta_e_so_a_do_tipo():
     assert RegistroAcoes().tem_pendente(TIPO) and not RegistroAcoes().tem_pendente("garga.punir")
 
 
-@pytest.mark.parametrize("tipo, para", [("toxi.resultado", "app"), ("toxi.devolver_rp", "app"), ("inventado", "app"),
+@pytest.mark.parametrize("tipo, para", [("toxi.devolver_rp", "app"), ("inventado", "app"),
                                         ("garga.punir", "novo")])
 def test_chave_recusa_tipo_fora_da_lista_e_destino_invalido(tipo, para):
     antes = RegistroAcoes().dono(tipo)
@@ -715,3 +714,54 @@ def test_pc_novo_sem_configurar_nada_o_app_pune_e_o_classico_recusa(mundo, tmp_p
     with pytest.raises(classico.Recusado, match="Use o app novo"):
         classico.Trava(REPORT, ["111"]).reservar()
 
+
+# ------------------------------------------------------------------ report aprovado (decisão 19)
+def _salvo(monkeypatch, grupo, jogadores=({"id": "111", "nick": "Ana"}, {"id": "222", "nick": "Bia"})):
+    itens = [{"id": REPORT, "grupo": grupo, "registro": {"reportante": DENUNCIANTE, "jogadores": list(jogadores)}}]
+    monkeypatch.setitem(api._fontes, "itens", lambda: itens)
+
+
+def test_report_aprovado_e_punido_com_as_mesmas_conferencias(mundo, monkeypatch):
+    _salvo(monkeypatch, "aprovados")
+    assert executa({"A": "2", "B": "ban"})["executada"] is True
+    assert mundo.cliques == ["111", "222", "report"]
+
+
+@pytest.mark.parametrize("troca", [{"numero": "999"}, {"jogadores": [("111", "Ana"), ("333", "Bia")]},
+                                   {"jogadores": [("222", "Bia"), ("111", "Ana")]}])
+def test_report_aprovado_com_pagina_diferente_bloqueia(mundo, monkeypatch, troca):
+    _salvo(monkeypatch, "aprovados")
+    mundo.pagina.update(troca)
+    r = cn.montar_fluxo(Tokens()).preparar(corpo({"A": "2", "B": "ban"}))
+    assert r.get("bloqueado") is True and "token" not in r and mundo.cliques == []
+
+
+@pytest.mark.parametrize("grupo", ["invalidos", "hack", "smurf", "erro"])
+def test_report_que_a_limpeza_encerrou_nao_e_punido(mundo, monkeypatch, grupo):
+    _salvo(monkeypatch, grupo)
+    with pytest.raises(ErroDeRota) as e:
+        cn.montar_fluxo(Tokens()).preparar(corpo("1"))
+    assert (e.value.status, e.value.codigo) == (404, "caso_nao_encontrado") and mundo.cliques == []
+
+
+def test_aprovado_sem_jogadores_salvos_nao_e_punido(mundo, monkeypatch):
+    _salvo(monkeypatch, "aprovados", jogadores=())
+    with pytest.raises(ErroDeRota) as e:
+        cn.montar_fluxo(Tokens()).preparar(corpo("1"))
+    assert e.value.codigo == "caso_nao_consegui_ler" and mundo.cliques == []
+
+
+# ------------------------------------------------------------------ resolver incerta pelo app (ligado)
+def test_o_app_resolve_uma_incerta_em_dois_passos(mundo):
+    registro = RegistroAcoes()
+    reserva = registro.reservar(TIPO, REPORT, ["111"], espaco="gc")
+    registro.marcar_incerta(reserva)
+    tokens = Tokens()
+    servidor = SimpleNamespace(fluxo=None)
+    principal.ligar_acoes(servidor, tokens)
+    pedido = {"tipo": af.RESOLVER, "id": reserva.id, "decisao": "nao_aplicada"}
+    saida = servidor.fluxo.preparar(pedido)
+    assert registro.estado_de(TIPO, REPORT, ["111"]) == "incerto"          # preparar não muda nada
+    ident = tokens.validar(saida["token"], "acao", consumir=True)[1]["pedido"]
+    r = servidor.fluxo.confirmar({**pedido, "confirmacao": af.TEXTO_CONFIRMACAO}, ident)
+    assert r == {"executada": True, "estado": "falhou"} and mundo.cliques == []

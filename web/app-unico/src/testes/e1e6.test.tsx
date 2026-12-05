@@ -25,6 +25,7 @@ function abrir(el: JSX.Element, rotas: Record<string, (p: P) => unknown>) {
     ler: vi.fn(async (rota: string, params: P = {}) => {
       const nome = rota.replace("/api/", "");
       chamadas.push([nome, params]);
+      if (nome === "replay/preparar_tudo") return { ok: true, voz: "pronta", chat: "lido" };
       if (nome === "replay/estado") return { ok: true, pausada: false, atual: null, fila: [], feitas: [], prontas: {} };
       if (!rotas[nome]) throw new ErroApi(404, "nao_encontrado");
       return rotas[nome](params);
@@ -203,7 +204,9 @@ describe("Marcar a prova (voz, chat e momentos)", () => {
     fireEvent.click(await screen.findByRole("option", { name: /Fulano/ }));
     expect(f.pedidos("replay/chat_partida")).toEqual([]);
     fireEvent.click(within(screen.getByRole("list", { name: "Frases" })).getByRole("checkbox"));
-    fireEvent.click(botao("Ver as mensagens deste jogador"));
+    const detalhes = screen.getByText("Voz e chat na mesma prova, e momentos do áudio").closest("details")!;
+    detalhes.open = true;                                       // abrir já lê as mensagens
+    fireEvent(detalhes, new Event("toggle"));
     const lista = await screen.findByRole("list", { name: "Mensagens do jogador" });
     expect(lista.textContent).toContain("minha");
     expect(lista.textContent).not.toContain("alheia");

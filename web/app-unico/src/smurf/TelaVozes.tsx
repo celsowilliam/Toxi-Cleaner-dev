@@ -1,3 +1,5 @@
+import { AGUARDANDO } from "../AguardandoLogin";
+import { pedeLogin } from "../replay/preparar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FolderOpen, Mic, Play, Plus, RefreshCw, Square, X } from "lucide-react";
 import { useCliente } from "../contexto";
@@ -24,7 +26,7 @@ export function problemaPerfis(perfis: string[]): string {
 
 export default function TelaVozes({ intervaloMs = INTERVALO_FILA_MS }: { intervaloMs?: number }) {
   const cliente = useCliente();
-  if (!cliente) return <p className="aviso-tela">Abra pelo app para comparar vozes.</p>;
+  if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
   return <Vozes cliente={cliente} intervaloMs={intervaloMs} />;
 }
 
@@ -90,7 +92,7 @@ function Nova({ api, aoCriar }: { api: ApiReplay; aoCriar: (id: string) => void 
     pedir(async () => {
       const r = await api.mandar("smurf_nova", { perfis });
       aoCriar(String(r.comparacao ?? ""));
-    }, "Comparação criada. O Replay GC está baixando as demos e tirando as vozes.");
+    }, "Comparação criada.");
   };
   return (
     <form className="comparar-form" aria-label="Nova comparação de voz" onSubmit={(e) => { e.preventDefault(); comparar(); }}>
@@ -161,7 +163,7 @@ function Perfil({ vozes, id, p, ocupado, mandar }: { vozes: Vozes_; id: string; 
     <div className="voz-perfil" role="group" aria-label={`Voz ${p.letra}`}>
       <div className="voz-topo">
         <span className="letra">{p.letra}</span><b>{p.nick || "Nick ainda não lido"}</b>
-        <span className="texto-2 pequeno">{p.msg || ANDANDO[p.estado] || (falhou ? "Parou" : "")}</span>
+        <span className="texto-2 pequeno">{pedeLogin(p.msg) && !falhou ? AGUARDANDO : p.msg || ANDANDO[p.estado] || (falhou ? "Parou" : "")}</span>
       </div>
       {p.tem_audio ? <Ouvir vozes={vozes} comparacao={id} letra={p.letra} nome="perfil" rotulo="Ouvir tudo" />
         : <p className="texto-3 pequeno">Sem áudio pronto.</p>}

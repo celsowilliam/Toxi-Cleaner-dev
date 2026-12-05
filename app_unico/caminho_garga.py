@@ -52,14 +52,28 @@ class ContaNaoLida(RuntimeError):
 def _ler_contas_real(entradas) -> Dict[str, dict]:
     """entrada digitada (ID da GC ou Steam64) -> {id, nick, banido}. Na dúvida, ContaNaoLida."""
     from modulos.garga import core
-    from modulos.garga.painel_smurf import contas
+    from modulos.garga.painel_smurf import contas, leitor_par
     saida = {}
     with caminho_novo._sessao_leitura() as ctx:
         pagina = ctx.pages[0] if ctx.pages else ctx.new_page()
         for entrada in entradas:
-            try:
+            def ler(entrada=entrada):
                 steam = entrada if core.eh_id_steam(entrada) else contas.resolver_steam(pagina, entrada)
-                ficha = contas.ler_conta(pagina, steam)
+                return steam, contas.ler_conta(pagina, steam)
+
+            try:
+                try:
+                    steam, ficha = ler()
+                    onde = leitor_par.onde_pediu_login(ficha)
+                except contas.Falha as erro:
+                    if str(erro) != "login":
+                        raise
+                    onde, ficha = "admin", {"emac": {"gc_id": entrada}}
+                if onde:                      # o staff entra na janela e a leitura continua sozinha
+                    _entrar(core, pagina, onde, ficha)
+                    steam, ficha = ler()
+                    if leitor_par.onde_pediu_login(ficha):
+                        raise ContaNaoLida("login")
             except contas.Falha as erro:
                 raise ContaNaoLida("login" if str(erro) == "login" else "conta_nao_lida") from None
             emac, admin = ficha.get("emac"), ficha.get("admin")
@@ -73,6 +87,22 @@ def _ler_contas_real(entradas) -> Dict[str, dict]:
     return saida
 
 
+class _SemTela:
+    """O "estado" que `pedir_login` espera: aqui o aviso da tela vem de `nucleo/login`."""
+    cancelar = threading.Event()
+
+    def atualizar(self, **_):
+        pass
+
+
+def _entrar(core, pagina, onde, ficha) -> None:
+    from modulos.garga.painel_smurf import leitor_par
+    try:
+        leitor_par.pedir_login(core, type("A", (), {"login_ok": False})(), pagina, onde, ficha, _SemTela(), True)
+    except PermissionError:
+        raise ContaNaoLida("login") from None
+
+
 def _conferir_real(ids) -> Dict[str, dict]:
     """ID da GC -> {id, banido} lidos AGORA no admin do membro. Só abre e lê."""
     from modulos.garga import core
@@ -81,11 +111,18 @@ def _conferir_real(ids) -> Dict[str, dict]:
     with caminho_novo._sessao_leitura() as ctx:
         pagina = ctx.pages[0] if ctx.pages else ctx.new_page()
         for gc in ids:
+            url = f"{core.GC_BASE}/admins/membros/view/{gc}"
             try:
-                contas._abrir(pagina, f"{core.GC_BASE}/admins/membros/view/{gc}", gc)
+                try:
+                    contas._abrir(pagina, url, gc)
+                except contas.Falha as erro:
+                    if str(erro) != "login":
+                        raise
+                    _entrar(core, pagina, "admin", {"emac": {"gc_id": gc}})
+                    contas._abrir(pagina, url, gc)
                 ban = contas.ban_do_admin(pagina.evaluate(contas.JS_ADMIN_CONTA) or {})
-            except contas.Falha:
-                raise ContaNaoLida("conta_nao_lida") from None
+            except contas.Falha as erro:
+                raise ContaNaoLida("login" if str(erro) == "login" else "conta_nao_lida") from None
             visto = core._id_do_perfil_aberto(pagina)
             saida[gc] = {"id": str(visto or ""), "banido": ban.get("banido") is True}
     return saida

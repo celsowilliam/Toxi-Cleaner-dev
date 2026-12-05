@@ -12,7 +12,7 @@ import { configGarga, mensagemConfig, type Config, type Equipe } from "./garga";
 
 export default function TelaGarga() {
   const cliente = useCliente();
-  if (!cliente) return <p className="aviso-tela">Abra pelo app para ver as configurações.</p>;
+  if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
   return <Garga cliente={cliente} />;
 }
 

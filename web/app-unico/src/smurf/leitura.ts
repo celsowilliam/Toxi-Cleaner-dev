@@ -6,7 +6,7 @@ import type { Faixa, FotoPar, NomeFaixa, Voz, smurf } from "./dados";
 export type Faixas3 = Partial<Record<NomeFaixa, Faixa | "lendo">>;
 type Api = ReturnType<typeof smurf>;
 
-export const LIMITE_MS = 5 * 60 * 1000;
+export const LIMITE_MS = 11 * 60 * 1000;      // o login pode levar até 10 min; a leitura continua depois dele
 
 export function dormir(ms: number) {
   return new Promise((r) => setTimeout(r, ms));

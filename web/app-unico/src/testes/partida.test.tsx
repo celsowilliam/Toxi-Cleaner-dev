@@ -32,6 +32,7 @@ function abrir(rotas: Rotas) {
   const cliente: ClienteApi = {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, params: Record<string, unknown> = {}) => {
+      if (rota === "/api/replay/preparar_tudo") return { ok: true, chat: "lido", voz: "pronta" };           // idem: encadear.test
       if (rota === "/api/replay/estado") return { ok: true, pausada: false, atual: null, fila: [], feitas: [], prontas: {} };      // a fila do Replay tem teste próprio (replay.test)
       const nome = rota === "/api/partida/lista" ? "replay_lista" : rota.replace(/^\/api\/partida(_dados)?\//, "");
       chamadas.push(nome);

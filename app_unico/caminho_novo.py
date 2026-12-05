@@ -29,6 +29,7 @@ from app_unico import acoes_caso
 from app_unico import acoes_fluxo as af
 from app_unico.contrato import ErroDeRota
 from app_unico.secoes.caso_aberto import api as casos
+from app_unico.secoes.report_vivo import api as vivo
 from modulos.toxi import analise_report as ar
 from modulos.toxi import aplicar_punicoes as ap
 from modulos.toxi import punicoes_aplicadas
@@ -76,7 +77,7 @@ def _sessao_leitura():
         with usar_perfil(core.SESSAO_PATH, lock_local=core._lock_navegador):
             with sync_playwright() as p:
                 ctx = p.chromium.launch_persistent_context(user_data_dir=core.SESSAO_PATH, channel="msedge", headless=False,
-                                                           no_viewport=True, args=core._args_navegador(False))
+                                                           no_viewport=True, args=core._args_navegador(True))
                 try:
                     yield ctx
                 finally:
@@ -88,17 +89,15 @@ def _sessao_leitura():
 def _ler_report_real(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]], Tuple[str, str]]:
     """(número do cabeçalho, [(ID, nick)] dos jogadores do report, na ordem da página, (ID, nick) do denunciante)."""
     from modulos.garga import core
-    from toxigarga_core.seguranca.login import LoginNaoFeito, esperar_login
+    from toxigarga_core.seguranca.login import LoginNaoFeito
     url = ap.URL_REPORT_PADRAO.format(id=numero)
     with _sessao_leitura() as ctx:
         pagina = ctx.pages[0] if ctx.pages else ctx.new_page()
         try:
             pagina.goto(url, wait_until="domcontentloaded", timeout=15000)
             if core._pagina_em_login(pagina):
-                # o staff faz o login na janela; o robô só observa (F3). Sem login em 10 min: nada é lido
-                esperar_login(lambda: not core._pagina_em_login(pagina), espera_max_s=ESPERA_LOGIN_S, passo_s=2.0,
-                              dormir=lambda s: pagina.wait_for_timeout(int(s * 1000)))
-                pagina.goto(url, wait_until="domcontentloaded", timeout=15000)
+                # a janela vem sozinha para a frente; o staff entra e o robô só observa (F3). 10 min sem login: nada é lido
+                core.esperar_login_na_janela(pagina, url, espera_max_s=ESPERA_LOGIN_S)
             fim = time.monotonic() + ESPERA_CABECALHO_S
             texto = ""
             while True:
@@ -148,7 +147,7 @@ def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dic
     _conferir_motivo_ban(decisao, dados)
     base = acoes_caso.montar_do_caso(caso, decisao, letras)          # recusas da ficha salva (400/409)
     numero = base.report
-    item = casos._achar(caso)
+    item = vivo.achar(caso)
     salvos = casos._jogadores(item)                                  # mesma ordem de montar_do_caso (letra = posição)
     rep_salvo = str(((item.get("registro") or {}).get("reportante")) or "").strip()
     if avisar and decisao in DECISOES_REPORT:                       # Inválido/Insuficiente não tem punição a avisar
@@ -322,8 +321,9 @@ CAMINHO = af.Caminho(
 
 def montar_fluxo(tokens, registro: Callable[[], RegistroAcoes] = RegistroAcoes):
     """O Fluxo com os caminhos reais ligados (`donos.PODE_SER_DO_APP`). Cada um ainda depende do dono "novo" deste PC.
-    `toxi.resultado` fica de fora. Resolver ação "incerta" segue desligado.
+    Resolver ação "incerta" também está ligado (a TelaIncertas), em dois passos.
     Usa o mesmo relógio de `ficha_lida_em` (`_agora`): sem isso a validade da ficha não bateria."""
-    from app_unico import caminho_escritas, caminho_garga, caminho_replay      # aqui dentro: eles importam este módulo
-    caminhos = {TIPO: CAMINHO, **caminho_garga.CAMINHOS, **caminho_escritas.CAMINHOS, **caminho_replay.CAMINHOS}
-    return af.Fluxo(tokens, caminhos, registro, agora=_agora)
+    from app_unico import caminho_escritas, caminho_garga, caminho_replay, caminho_resultado  # eles importam este módulo
+    caminhos = {TIPO: CAMINHO, **caminho_garga.CAMINHOS, **caminho_escritas.CAMINHOS, **caminho_replay.CAMINHOS,
+                **caminho_resultado.CAMINHOS}
+    return af.Fluxo(tokens, caminhos, registro, agora=_agora, resolver_incertos=True)

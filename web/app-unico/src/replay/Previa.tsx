@@ -10,7 +10,7 @@ import { mensagemReplay } from "./dados";
 // Planilha, Drive e excluir do Replay (LEIAME, "Planilha, Drive e excluir"). Primeiro a prévia, montada pelo app; depois
 // Preparar e Confirmar (ConfirmarAcao). Sem a chave deste PC o app responde 501 e a tela manda usar o Replay GC.
 
-export const DESLIGADO = "Isto está desligado neste PC (a chave desta ação não está ligada): use o Replay GC.";
+export const DESLIGADO = "Isto está indisponível neste PC: nada foi feito.";
 
 // recusas dadas antes de o Replay fazer qualquer coisa (depois do pedido a ele, o app responde 502)
 const CODIGOS = ["rascunho_vencido", "semana_ja_gravada", "semana_nao_extraida", "semana_na_fila", "semana_vazia", "semana_inexistente",

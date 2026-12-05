@@ -1,18 +1,19 @@
 import { Fragment, useMemo, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
+import { CONFIRMACAO } from "../reports/acaoReal";
 import { useLeituraDaChave } from "../reports/dados";
 import Resolver from "../reports/Resolver";
 import Analisar from "../reports/Analisar";
 import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
-import { Atualizar, Erro, Lendo } from "./comum";
-import Lote from "./Lote";
+import { Erro, Lendo } from "./comum";
 import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
+import { emCurso, iniciar, mensagemIniciar, mensagemParar, parar, useLimpeza, type Limpeza } from "./limpeza";
 
-// ToxiCleaner > Limpar Toxi, SÓ LEITURA: o último dia limpo da equipe, o seletor de dia e os cards de UM dia (o que o
-// robô já salvou), como a lista "Reports da sessão" antiga.
-// Abrir a tela não limpa nem abre navegador. "Analisar" lê UM report ao vivo, só no clique (hoje desligado no app). O
-// report em revisão se resolve aqui mesmo, um de cada vez (Resolver).
+// ToxiCleaner > Limpar Toxi, como no antigo: o último dia limpo da equipe, a data e o botão Limpar. Limpar pede a
+// confirmação, roda o motor no Python (um report por vez, com andamento e Parar) e, no fim, mostra os cards do dia.
+// "Analisar" lê UM report ao vivo, só no clique; o report em revisão se resolve aqui mesmo (Resolver).
 
 type Api = ReturnType<typeof toxicidade>;
 
@@ -21,9 +22,8 @@ export default function TelaLimparToxi() {
   const api = useMemo(() => (cliente ? toxicidade(cliente) : null), [cliente]);
   return (
     <div className="tela-hist">
-      <Lote cliente={cliente} />
       {api && cliente ? <Conteudo api={api} cliente={cliente} />
-        : <p className="aviso-fonte" role="status">Abra pelo app para ver os reports.</p>}
+        : <p className="aviso-fonte" role="status">Sem conexão com o app.</p>}
     </div>
   );
 }
@@ -32,7 +32,7 @@ export default function TelaLimparToxi() {
 const paraCampo = (d: string) => d.split("/").reverse().join("-");
 const doCampo = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join("/") : "");
 
-function UltimoLimpo({ api, aoVer }: { api: Api; aoVer: (d: string) => void }) {
+function UltimoLimpo({ api }: { api: Api }) {
   const lido = useLeituraDaChave(() => api.ultimo(), "ultimo", mensagemUltimo);
   if (lido.carregando) return <p className="texto-3">Lendo o último dia limpo da equipe...</p>;
   // falha nunca vira "não limpo": é o erro na tela
@@ -44,32 +44,96 @@ function UltimoLimpo({ api, aoVer }: { api: Api; aoVer: (d: string) => void }) {
       <span className="texto-2">Último dia limpo da equipe</span>
       <b>{u.dia}</b>
       <span className="texto-3 pequeno">{[u.por && `por ${u.por}`, u.quando && `em ${u.quando}`].filter(Boolean).join(" ")}</span>
-      <button type="button" className="botao" onClick={() => aoVer(u.dia)}>Ver este dia</button>
     </div>
   );
 }
 
 function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
-  const [vez, setVez] = useState(0);
-  const [escolhido, setEscolhido] = useState("");
-  const lidos = useLeituraDaChave(() => api.dias(), `dias|${vez}`, mensagemToxi);
-  // sem escolha do staff: o dia mais recente deste PC
-  const dia = escolhido || lidos.dados?.[0]?.data || "";
+  const limpeza = useLimpeza(cliente);
+  const l = limpeza.dados;
+  const [escolhido, setEscolhido] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
+  const [entendi, setEntendi] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [aviso, setAviso] = useState("");
+  const data = escolhido ?? l?.data ?? "";
+  const rodando = !!l && emCurso(l);
+  // sem saber o andamento não se começa outra
+  const pode = !!data && !!l && !rodando && !enviando;
+  const fechar = () => { setConfirmando(false); setEntendi(false); };
+
+  const confirmar = () => {
+    if (!pode || !entendi) return;
+    fechar(); setEnviando(true); setAviso("");
+    iniciar(cliente, data).catch((e) => setAviso(mensagemIniciar(e)))
+      .finally(() => { setEnviando(false); limpeza.reler(); });
+  };
+  const pedirParada = () => {
+    setAviso("");
+    parar(cliente).catch((e) => setAviso(mensagemParar(e))).finally(limpeza.reler);
+  };
+
   return (
     <>
-      <UltimoLimpo key={vez} api={api} aoVer={setEscolhido} />
-      <div className="linha-dia">
+      {/* relê quando uma limpeza termina */}
+      <UltimoLimpo key={l?.estado === "terminou" ? `fim|${l.data}|${limpeza.vez}` : "inicial"} api={api} />
+      <form className="linha-dia" onSubmit={(e) => { e.preventDefault(); if (pode) { setAviso(""); setConfirmando(true); } }}>
         <label>Dia
-          <input type="date" className="campo" value={dia ? paraCampo(dia) : ""} onChange={(e) => setEscolhido(doCampo(e.target.value))} />
+          <input type="date" className="campo" value={data ? paraCampo(data) : ""}
+                 onChange={(e) => { fechar(); setEscolhido(doCampo(e.target.value)); }} />
         </label>
-        <Atualizar aoClicar={() => setVez((v) => v + 1)} />
-      </div>
-      {lidos.carregando ? <Lendo />
-        : lidos.erro || !lidos.dados ? <Erro texto={lidos.erro ?? "Não consegui ler."} />
-        : !dia ? <p className="aviso-fonte" role="status">Nenhuma limpeza salva neste PC. Escolha um dia.</p>
-        : <DoDiaEscolhido key={`${dia}|${vez}`} api={api} cliente={cliente} data={dia} />}
+        <button type="submit" className="botao primario" disabled={!pode || confirmando}>Limpar</button>
+      </form>
+      {confirmando && pode && (
+        <div className="caso-decidir" role="group" aria-label="Confirmar a limpeza">
+          <label className="marcar"><input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />{CONFIRMACAO}</label>
+          <button type="button" className="botao perigo-cheio" disabled={!entendi} onClick={confirmar}>Limpar {data}</button>
+          <button type="button" className="botao" onClick={fechar}>Cancelar</button>
+        </div>
+      )}
+      {aviso && <Erro texto={aviso} />}
+      {limpeza.erro ? <Erro texto="Não consegui ler o andamento da limpeza." />
+        : !l ? <Lendo /> : <Andamento l={l} aoParar={pedirParada} />}
+      {l && (l.estado === "terminou" || l.estado === "parou") && l.data
+        && <DoDiaEscolhido key={`${l.data}|${l.estado}|${l.feitos}|${limpeza.vez}`} api={api} cliente={cliente} data={l.data} />}
     </>
   );
+}
+
+// códigos de app_unico/limpar_toxi_job.py; outro texto aparece como veio
+const MOTIVOS_LIMPEZA: Record<string, string> = {
+  leitura_falhou: "Não consegui ler os reports do dia.", parado_pelo_staff: "Parada pedida por você.",
+  sem_resposta: "Um report ficou sem resposta: confira no site.", lote_falhou: "O motor de limpeza falhou.", incerta: "",
+};
+const reports = (n: number) => `${n} ${n === 1 ? "report" : "reports"}`;
+
+function Andamento({ l, aoParar }: { l: Limpeza; aoParar: () => void }) {
+  if (l.estado === "parado") return null;
+  if (emCurso(l)) {
+    return (
+      <div className="caso-decidir" role="status" aria-label="Limpeza em andamento">
+        <LoaderCircle size={15} className="girando" aria-hidden="true" />
+        <span>Limpando {l.data}: {reports(l.feitos)} {l.feitos === 1 ? "feito" : "feitos"}.</span>
+        {l.estado === "rodando" ? <button type="button" className="botao" onClick={aoParar}>Parar</button>
+          : <span className="texto-2">Parando ao fim do report atual.</span>}
+      </div>
+    );
+  }
+  const dito = l.motivo ? MOTIVOS_LIMPEZA[l.motivo] ?? l.motivo : "";
+  const motivo = dito ? ` ${dito}` : "";
+  if (l.estado === "terminou") {
+    return (
+      <>
+        <p className="texto-2" role="status">Limpeza de {l.data} concluída: {reports(l.feitos)}.</p>
+        {l.ultimo_dia_gravado === false && <Erro texto="A limpeza foi feita, mas o último dia limpo não foi gravado na equipe." />}
+      </>
+    );
+  }
+  if (l.estado === "incerta") {
+    return <Erro texto={`Resultado incerto na limpeza de ${l.data}, depois de ${reports(l.feitos)}: confira no site, não repita.${motivo}`} />;
+  }
+  if (l.estado === "parou") return <Erro texto={`A limpeza de ${l.data} parou depois de ${reports(l.feitos)}. Os seguintes não rodaram.${motivo}`} />;
+  return <Erro texto={`A limpeza de ${l.data} não começou.${motivo}`} />;
 }
 
 function DoDiaEscolhido({ api, cliente, data }: { api: Api; cliente: ClienteApi; data: string }) {
@@ -114,7 +178,7 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
                   onClick={() => { fechar(); setFiltro(c); }}>{t} {q}</button>
         ))}
       </div>
-      {d.semNumero > 0 && <Erro texto={`${d.semNumero === 1 ? "1 report ficou" : `${d.semNumero} reports ficaram`} fora da lista (as contagens incluem): não li o número. Confira no Clássico.`} />}
+      {d.semNumero > 0 && <Erro texto={`${d.semNumero === 1 ? "1 report ficou" : `${d.semNumero} reports ficaram`} fora da lista (as contagens incluem): não li o número. Confira no site.`} />}
       {pendentes.erro && <Erro texto={`Sem "Analisar": não sei quais reports seguem pendentes. ${pendentes.erro}`} />}
       {mostrar.length === 0 ? (filtro === "todos" ? d.total : n(filtro)) === 0 && <p className="texto-3">Nenhum report nesta categoria.</p> : (
         <ul className="cards-report">

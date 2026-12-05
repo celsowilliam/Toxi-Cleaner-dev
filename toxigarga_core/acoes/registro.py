@@ -73,9 +73,9 @@ _SQL_META = "CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT
 
 
 # Ordem do Celso (30/11/2026): sem nada gravado no PC, estas ações são do APP NOVO e o programa antigo as recusa. A volta
-# de emergência grava "classico" por cima. Fora da lista (ex.: `toxi.resultado`), continua do antigo.
+# de emergência grava "classico" por cima. Fora da lista (ex.: `toxi.devolver_rp`), continua do antigo.
 DO_APP_POR_PADRAO = frozenset({
-    "toxi.punir", "garga.punir", "smurf.punir", "garga.placar", "garga.planilha", "emac.marcar",
+    "toxi.punir", "toxi.resultado", "garga.punir", "smurf.punir", "garga.placar", "garga.planilha", "emac.marcar",
     "replay.planilha", "replay.drive", "replay.apagar",
 })
 

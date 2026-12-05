@@ -9,7 +9,7 @@ import { DECISOES, QUEM_DECIDE, casoAberto, mensagemCaso, type Caso, type Item }
 
 // Resolver um report em revisão manual, onde ele aparece (Limpar Toxi e Punir > Fila): aviso de presença, simulação
 // ("Decidir" só pergunta ao app o que aconteceria) e, separada embaixo, a ação real em dois passos (PassosReais).
-// Devolver RP segue desligado. O caso é o número e os jogadores são letras.
+// O caso é o número e os jogadores são letras.
 // Quem usa monta com key={caso}: nada passa de um report para outro.
 
 type Api = ReturnType<typeof casoAberto>;
@@ -58,14 +58,8 @@ function Detalhe({ api, cliente, pedido }: { api: Api; cliente: ClienteApi; pedi
           <>
             <p className="texto-2 pequeno">A simulação não grava nada. A ação real é separada, em dois passos.</p>
             {lido.dados.estado === "ok" ? <Decidir api={api} caso={lido.dados} />
-              : <p className="aviso-fonte" role="status">{NAO_LI} deste caso. Não dá para simular: confira no Clássico.</p>}
+              : <p className="aviso-fonte" role="status">{NAO_LI} deste caso. Não dá para simular: confira no site.</p>}
             {lido.dados.estado === "ok" && <PassosReais cliente={cliente} caso={lido.dados} />}
-            <div className="caso-real">
-              <div className="caso-decidir">
-                <button type="button" className="botao" disabled>Devolver RP</button>
-                <span className="texto-3">Desligado no app novo. Use o Clássico.</span>
-              </div>
-            </div>
           </>
         )}
     </>

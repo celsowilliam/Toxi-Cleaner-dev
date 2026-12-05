@@ -82,7 +82,7 @@ const MENSAGENS: Record<string, string> = {
   dados_ilegiveis: "Não consegui ler os reports salvos deste PC.",
 };
 
-export const LEITURA_DESLIGADA = "Analisar ainda está desligado no app novo: use o Clássico.";
+export const LEITURA_DESLIGADA = "Analisar está indisponível neste PC.";
 
 export function mensagemVivo(e: unknown): string {
   if (e instanceof AcaoIndisponivel) return LEITURA_DESLIGADA;

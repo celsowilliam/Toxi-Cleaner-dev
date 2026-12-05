@@ -13,7 +13,7 @@ import { mensagemToxi, toxicidade, type CasoDaFila } from "../toxi/dados";
 export default function TelaFila() {
   const cliente = useCliente();
   const [vez, setVez] = useState(0);
-  if (!cliente) return <div className="tela-hist"><p className="aviso-fonte" role="status">Abra pelo app para ver a fila.</p></div>;
+  if (!cliente) return <div className="tela-hist"><p className="aviso-fonte" role="status">Sem conexão com o app.</p></div>;
   return (
     <div className="tela-hist">
       <div><Atualizar aoClicar={() => setVez((v) => v + 1)} /></div>
@@ -25,7 +25,6 @@ export default function TelaFila() {
         <h3 className="hist-titulo">Smurf</h3>
         <Smurf key={vez} cliente={cliente} />
         <p className="texto-2 pequeno"><a href="#/smurf/comparar">Ver o caso de smurf aberto</a> · <a href="#/smurf/pares">Pares do EMAC</a></p>
-        <p className="texto-3 pequeno">Punir smurf está desligado no app novo: use o Clássico.</p>
       </section>
     </div>
   );
@@ -39,7 +38,7 @@ function Toxicidade({ cliente }: { cliente: ClienteApi }) {
   if (lida.erro || !lida.dados) return <Erro texto={lida.erro ?? "Não consegui ler."} />;
   const { casos, semNumero } = lida.dados;
   // o texto que veio no lugar do número não é mostrado: só a contagem
-  const foraDaLista = semNumero > 0 && <Erro texto={`${semNumero === 1 ? "1 caso ficou" : `${semNumero} casos ficaram`} fora da lista: não li o número do report. Confira no Clássico.`} />;
+  const foraDaLista = semNumero > 0 && <Erro texto={`${semNumero === 1 ? "1 caso ficou" : `${semNumero} casos ficaram`} fora da lista: não li o número do report. Confira no site.`} />;
   if (!casos.length) return foraDaLista || <p className="texto-2" role="status">Nenhum caso em revisão manual.</p>;
   return (
     <>

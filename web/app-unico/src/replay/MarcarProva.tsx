@@ -1,4 +1,7 @@
 import { useState, type ReactNode } from "react";
+import { AGUARDANDO } from "../AguardandoLogin";
+import { useCliente } from "../contexto";
+import { pedeLogin, prepararTudo } from "./preparar";
 import Previa from "./Previa";
 import { usePedido } from "./dados";
 import { Aviso } from "./Fila";
@@ -24,12 +27,16 @@ type Props = {
   abrir: (titulo: string) => ReactNode;
 };
 
-export default function MarcarProva({ api, partida, jogador, nome, frases, abrir }: Props) {
+const VOLTAS = 330;                            // 11 min de 2 em 2 s: o login do Replay pode levar 10
+
+export default function MarcarProva({ api, partida, jogador, nome, frases, abrir, intervaloMs = 2000 }: Props & { intervaloMs?: number }) {
   const [mensagens, setMensagens] = useState<Mensagem[] | null>(null);
   const [marcadas, setMarcadas] = useState<string[]>([]);
   const [prova, setProva] = useState<{ de: string; r: Prova } | null>(null);
   const [momentos, setMomentos] = useState("");
-  const [semChat, setSemChat] = useState(false);
+  const [espera, setEspera] = useState("");
+  const [pediu, setPediu] = useState(false);
+  const cliente = useCliente()!;
   const leitura = usePedido();
   const gerar = usePedido();
   const recortar = usePedido();
@@ -38,18 +45,36 @@ export default function MarcarProva({ api, partida, jogador, nome, frases, abrir
   const selecao = { frases: frases.map((f) => ({ i: f.i, ini: f.ini })), mensagens: escolhidas.map((m) => ({ i: m.i, hora: m.hora })) };
   const de = JSON.stringify(selecao);
   const tempos = lerMomentos(momentos);
+  const [falhou, setFalhou] = useState(false);
   const verChat = () => leitura.pedir(async () => {
-    setSemChat(false); setMensagens(null); setMarcadas([]);
-    const c = await api.chat(partida);
-    if (c.estado !== "lido") { setSemChat(true); return; }
+    setMensagens(null); setMarcadas([]);
+    let c = await api.chat(partida);
+    // não lido ainda: pede a leitura uma vez e acompanha
+    if (c.estado !== "lido") {
+      await prepararTudo(cliente, partida, ["chat"], c.estado === "erro");
+      for (let i = 0; i < VOLTAS; i++) {
+        c = await api.chat(partida);
+        if (c.estado === "lido" || c.estado === "erro") break;
+        setEspera(pedeLogin(c.msg) ? AGUARDANDO : c.msg || "Lendo o chat...");
+        await new Promise((r) => setTimeout(r, intervaloMs));
+      }
+    }
+    setEspera("");
+    if (c.estado !== "lido") { setFalhou(true); return; }
     setMensagens(c.mensagens.filter((m) => chaveNome(m.nome) === chaveNome(nome)));
   });
+  const abrirChat = () => { setFalhou(false); verChat(); };
   return (
-    <details>
+    <details onToggle={(e) => { if ((e.target as HTMLDetailsElement).open && !pediu) { setPediu(true); abrirChat(); } }}>
       <summary>Voz e chat na mesma prova, e momentos do áudio</summary>
-      <div className="caso-decidir"><button type="button" className="botao" disabled={leitura.ocupado} onClick={verChat}>Ver as mensagens deste jogador</button></div>
+      {espera && <p className="lendo-replay" role="status">{espera}</p>}
       <Aviso aviso={leitura.aviso} />
-      {semChat && <p className="texto-2">O chat desta partida ainda não foi lido. Leia na aba Chat.</p>}
+      {(falhou || leitura.aviso?.erro) && (
+        <div className="caso-decidir">
+          {falhou && <p className="texto-2">Não consegui ler o chat desta partida.</p>}
+          <button type="button" className="botao" disabled={leitura.ocupado} onClick={abrirChat}>Tentar de novo</button>
+        </div>
+      )}
       {mensagens && (mensagens.length === 0 ? <p className="texto-2">Nenhuma mensagem com o nick deste jogador.</p> : (
         <ul className="frases" aria-label="Mensagens do jogador">
           {mensagens.map((m) => (
@@ -60,7 +85,6 @@ export default function MarcarProva({ api, partida, jogador, nome, frases, abrir
           ))}
         </ul>
       ))}
-      <p className="semana-aviso">Com mensagens marcadas, o Replay GC abre o admin da GC com o seu login para o print. A prova fica só neste PC.</p>
       <div className="caso-decidir">
         <button type="button" className="botao primario" disabled={(!frases.length && !escolhidas.length) || gerar.ocupado}
                 onClick={() => gerar.pedir(async () => { setProva(null); setProva({ de, r: await api.provaJunta({ partida, ref: jogador, ...selecao }) }); })}>

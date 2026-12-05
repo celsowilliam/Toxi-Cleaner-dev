@@ -185,11 +185,6 @@ describe("Semana (E1)", () => {
   const abrirJogador = async () => fireEvent.click(await screen.findByRole("option", { name: /Nº 1/ }));
   const cartao = (id: string) => screen.findByRole("region", { name: `Partida ${id}` });
 
-  it("avisa que extrair e baixar demos abrem o navegador do Replay", async () => {
-    com(falso(rotas()).cliente, <TelaSemana />);
-    expect(screen.getByText(/abrir o navegador dele e ler a GC ou o report com o seu login/)).toBeTruthy();
-  });
-
   it("extrai a semana digitada, com dias e limite só quando preenchidos", async () => {
     const f = falso(rotas());
     com(f.cliente, <TelaSemana />);

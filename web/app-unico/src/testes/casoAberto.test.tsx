@@ -124,19 +124,13 @@ describe("Caso aberto: só lê e simula", () => {
     expect(guarda.setItem).not.toHaveBeenCalled();
   });
 
-  it("Devolver RP está desligado, com o aviso do Clássico, e clicar não pede nada", async () => {
+  it("o caso não tem controle do que ainda não existe", async () => {
     const f = falso();
     abrirTela(f.cliente);
-    for (const numero of ["9100001", "9100003"]) {
-      await escolher(numero);
-      const rp = (await screen.findByRole("button", { name: "Devolver RP" })) as HTMLButtonElement;
-      expect(rp.disabled).toBe(true);
-      expect(screen.getByText(/Use o Clássico/)).toBeTruthy();
-      const antes = f.chamadas.length;
-      fireEvent.click(rp);
-      expect(f.chamadas).toHaveLength(antes);
-    }
-    expect(f.agir).not.toHaveBeenCalled();
+    await escolher("9100001");
+    await screen.findByRole("region", { name: "Ação real" });
+    expect(screen.queryByRole("button", { name: "Devolver RP" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Clássico/);
   });
 
   it("nada vem escolhido e Decidir só liga com letra e decisão", async () => {

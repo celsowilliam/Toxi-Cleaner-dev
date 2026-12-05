@@ -157,3 +157,8 @@ Todos com corpo `{"erro": "<codigo>"}`. Nenhum traz nick, ID, Steam, report ou p
   até 10 min e depois responde `leitura_indisponivel`.
 - O alerta com tipo escolhido segue como está no motor. O alerta ao denunciante (`avisar_denunciante`) só foi simulado
   (testes com motor falso); a página real do denunciante e o nick dele ainda não foram lidos na GC.
+
+## Report aprovado (30/11, decisão 19)
+
+`caso` pode ser de um report **aprovado** ou em Revisão manual (`report_vivo/pendentes`). Todas as conferências são as
+mesmas: ficha salva x página ao vivo, cabeçalho e letras na hora, e o motor só grava com o report pendente no site.

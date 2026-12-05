@@ -1,5 +1,5 @@
 import {
-  Archive, Clapperboard, Flag, Gavel, House, Settings, UserSearch, type LucideIcon,
+  Clapperboard, Flag, Gavel, House, Settings, UserSearch, type LucideIcon,
 } from "lucide-react";
 
 // Menu do app único, na ordem do USO (PLANO_TELAS.md, 29/11/2026): o app abre no ToxiCleaner. Cada subseção diz o que vai ali.
@@ -112,27 +112,8 @@ export const SECOES: Secao[] = [
     subs: [
       { id: "toxi", titulo: "ToxiCleaner", apelidos: ["Limite de pontos", "Limite por jogador"],
         resumo: "O limite de pontos por jogador do Devolver RP." },
-      { id: "garga", titulo: "Garga", apelidos: ["Log das punições", "Logs"],
+      { id: "garga", titulo: "Garga", apelidos: ["Log das punições", "Logs", "Modo fantasma", "Equipe", "Cofre", "Código da equipe"],
         resumo: "O log das punições e as preferências do Garga." },
-      { id: "logins", titulo: "Logins e navegador", apelidos: ["Login", "EMAC", "Google", "Drive"],
-        resumo: "O que já está logado (GC, EMAC, Google, Drive, Metabase, Redash). Quem digita a senha é você." },
-      { id: "fantasma", titulo: "Modo fantasma", resumo: "Navegador do robô visível ou escondido." },
-      { id: "nome", titulo: "Nome", resumo: "Como você aparece no quadro do time." },
-      { id: "ia", titulo: "IA", resumo: "Sugestão de punição: o que sai do PC e se fica ligada." },
-      { id: "equipe", titulo: "Equipe", apelidos: ["Cofre", "Código da equipe"],
-        resumo: "Cofre e código da equipe." },
-      { id: "atualizacao", titulo: "Atualização", resumo: "Versão instalada e a próxima." },
-    ],
-  },
-  {
-    id: "classico", titulo: "Clássico", icone: Archive, rodape: true,
-    resumo: "As telas antigas continuam funcionando até a nova de cada uma ter teste equivalente.",
-    subs: [
-      { id: "toxi", titulo: "ToxiCleaner", resumo: "Limpar Toxi e Devolver RP no app antigo." },
-      { id: "garga", titulo: "Garga", resumo: "Scanner, Punição e Registros no app antigo." },
-      { id: "painel", titulo: "Painel de Smurf antigo",
-        resumo: "O Painel no navegador. A punição continua lá até as travas virem para cá." },
-      { id: "replay", titulo: "Replay GC", resumo: "O ReplayGC.exe, em paralelo." },
     ],
   },
 ];
@@ -141,6 +122,7 @@ export const SECAO_INICIAL = "toxi";
 
 // Endereços dos menus anteriores -> onde a tela está agora. Tela que mudar de lugar entra aqui.
 export const ROTAS_ANTIGAS: Record<string, string> = {
+  "config/fantasma": "config/garga", "config/equipe": "config/garga", "config/nome": "replay/semana",
   "reports": "toxi", "reports/toxicidade": "toxi/toxicidade", "reports/semana": "replay/semana", "reports/caso": "punir/fila",
   "partida": "replay/partida", "partida/replay": "replay/partida",
   "punir/rp": "toxi/rp",

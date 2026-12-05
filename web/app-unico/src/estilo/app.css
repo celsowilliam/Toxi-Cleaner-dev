@@ -502,3 +502,8 @@ kbd {
 .equipe-busca .campo { width: 240px; background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; }
 .log-texto { max-height: 420px; overflow: auto; margin: 0; font-size: var(--t-pequeno); }
 .caso-decidir > .previa { flex-basis: 100%; }
+
+/* Login pendente: só o aviso, em cima de tudo; os "Lendo..." somem até o staff entrar */
+.faixa-login { position: fixed; left: 50%; bottom: var(--e4); transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: var(--e2); margin: 0; padding: 10px var(--e4); background: var(--sup); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio); }
+body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: none; }
+.lendo-replay { display: flex; align-items: center; gap: var(--e2); }

@@ -72,7 +72,7 @@ describe("Replay GC > Semana: o que aparece", () => {
     render(<ClienteContexto.Provider value={cliente}><Pagina secao={s} sub={acharSub(s, "semana")} aoEscolher={() => {}} /></ClienteContexto.Provider>);
     expect(await screen.findByText("Falta gravar na planilha")).toBeTruthy();
     expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("Semana 98");
-    expect(screen.getByText(/Gravar na planilha e limpar demos pedem prévia/)).toBeTruthy();
+    expect(screen.queryByText(/Replay clássico/)).toBeNull();
     expect(screen.getByText(/3 de cheat e smurf fora/)).toBeTruthy();
     // "Falta gravar" só depende de `semanas`; linhas e vereditos são pedidos num efeito depois desse desenho
     await screen.findByRole("option", { name: /Nº 1/ });

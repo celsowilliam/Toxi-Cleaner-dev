@@ -91,7 +91,7 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
         </nav>
         <div className={`conexao ${conexao}`} role="status">
           <span className="conexao-ponto" aria-hidden="true" />
-          {conexao === "ok" ? "Conectado ao app" : conexao === "conferindo" ? "Conectando..." : "Abra pelo app"}
+          {conexao === "ok" ? "Conectado ao app" : conexao === "conferindo" ? "Conectando..." : "Sem conexão com o app"}
         </div>
       </aside>
       <main className="principal">
