@@ -154,6 +154,15 @@ describe("Punir > Registros (F1, F7)", () => {
     expect(document.querySelector(".kpi")).toBeNull();
   });
 
+  it("prova com duas pastas (dado real do ToxiBot) lê normalmente e copia as duas", async () => {
+    const duas = "https://drive.google.com/a https://drive.google.com/b";
+    abrir(<TelaRegistros />, { "punir/registros": () => dados({ toxicidade: { ...dados().toxicidade, links: [linha("100002", { prova: duas })] } }) });
+    await screen.findByRole("tab", { name: "Placar do dia" });
+    aba("Toxicidade"); aba("Links");
+    fireEvent.click(botao("Copiar a prova de 100002"));
+    expect(escrever.mock.calls.map((c) => c[0])).toEqual([duas]);
+  });
+
   it.each<[string, () => unknown, RegExp]>([
     ["503", erro(503, "nao_consegui_ler"), /Não consegui ler os registros/],
     ["sem o placar", () => dados({ placar: {} }), /Erro de leitura/],

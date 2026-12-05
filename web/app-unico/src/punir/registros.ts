@@ -18,7 +18,7 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
 const num = (...v: unknown[]) => v.every((x) => Number.isInteger(x) && (x as number) >= 0);
 const linha = (l: unknown) => obj(l) && ["id", "tipo", "status", "data", "nivel", "prova", "perfil"].every((c) => typeof l[c] === "string")
-  && /^(https?:\/\/\S+)?$/.test(l.prova as string);
+  && /^(https?:\/\/\S+( https?:\/\/\S+)*)?$/.test(l.prova as string);
 const grupo = (g: unknown): g is Obj => obj(g) && num(g.total_links) && Array.isArray(g.links) && g.links.every(linha)
   && Array.isArray(g.sessao) && g.sessao.every(linha);
 
