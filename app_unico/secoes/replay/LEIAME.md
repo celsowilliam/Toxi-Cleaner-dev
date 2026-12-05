@@ -3,7 +3,7 @@
 O app pede ao **Replay GC aberto neste PC** (127.0.0.1:8771). `POST /api/replay/<rota>`, token `ler`. Campo a mais = 400.
 Escrita responde `{"ok": true}` (mais o indicado). Erros: `{"erro": codigo}`.
 
-- 503 `replay_fechado`: mostrar "O Replay GC está fechado. Abra pelo atalho do Replay GC e tente de novo."
+- 503 `replay_fechado`: mostrar "O Replay ainda está abrindo. Aguarde alguns segundos e tente de novo." (o app sobe o Replay sozinho)
 - 502 `motor_sem_resposta` (não dá para saber se fez: reler `estado`), `nao_e_o_replay`, `replay_falhou`.
 - 409 `replay_recusou`. 400 `campo_nao_aceito`, `campo_faltando`, `<campo>_invalido`.
 
