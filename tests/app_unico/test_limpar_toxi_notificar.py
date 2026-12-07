@@ -65,3 +65,13 @@ def test_clique_que_falha_nao_repete_nem_salva(pagina):
 
 def test_so_o_app_novo_exige():
     assert limpar_app.MotorLimparApp.EXIGE_NOTIFICAR is True and BotWorker.EXIGE_NOTIFICAR is False
+
+
+@pytest.mark.parametrize("notificar,clicados", [(False, ["salvar"]), (True, ["notificar", "salvar"])])
+def test_duplicado_so_notifica_quando_a_regra_manda(pagina, notificar, clicados):
+    _Espera.sequencia = [_Elemento("select")] + ([pagina.notificar] if notificar else []) + [pagina.salvar]
+    config = {"resultado_invalido_texto_opcao": "Inválido", "comentario_staff_template": "Staff {inicial}"}
+    with classico.como_app():
+        actions.marcar_como_invalido(pagina, config, "C", True, report_id="186196", exigir_notificacao=True,
+                                     eh_duplicado=True, notificar=notificar)
+    assert _clicados(pagina) == clicados

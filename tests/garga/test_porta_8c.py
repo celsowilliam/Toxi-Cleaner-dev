@@ -431,6 +431,7 @@ def test_estatico_todo_clique_do_motor_esta_classificado():
         ("_lancar_observacao", "_clicar"),                          # aba de observações (abre)
         ("_lancar_observacao", "_clicar"), ("_lancar_observacao", "_clicar_gravando"),      # sem / com porta
         ("_salvar_resultado", "_clicar"), ("_salvar_resultado", "_clicar_gravando"),        # sem / com porta
+        ("_salvar_resultado", "_clicar_gravando"),                  # Notificar report inválido (uma vez, antes do Salvar)
         ("_aplicar_punicao", "_submeter_punicao"), ("_aplicar_punicao", "_clicar_gravando"),
     ])
 

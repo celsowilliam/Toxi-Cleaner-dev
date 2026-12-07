@@ -92,3 +92,9 @@ def test_detalhe_e_abrir_no_site_para_salvo_e_para_o_analisado(secao, monkeypatc
             api.abrir_report({"numero": numero})
         with pytest.raises(ErroDeRota):
             dia.detalhe({"numero": numero})
+
+
+@pytest.mark.parametrize("cabecalho", ["ANALISANDO REPORT ID: 188001", "ANALISANDO REPORT ID 188001", "Analisando Report ID:\n188001"])
+def test_o_cabecalho_do_site_com_dois_pontos_e_lido(cabecalho):
+    from modulos.toxi import analise_report
+    assert analise_report.extrair_dados_report(cabecalho)["report_id_pagina"] == "188001"

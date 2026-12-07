@@ -344,7 +344,8 @@ def montar_config_resultado(payload, admin_id="", invisivel=False, staff=""):
         admin_id=str(admin_id or ""), nivel_punicao=core.NIVEL_PADRAO, main_inativa=False, invisivel=bool(invisivel),
         nivel_por_alvo={}, prova="",
         contexto={"origem": "analise", "report_id": report_id, "staff": str(staff or "")},
-        toxicidade={"report_id": report_id, "url": url, "resultado": resultado, "comentario": comentario},
+        toxicidade={"report_id": report_id, "url": url, "resultado": resultado, "comentario": comentario,
+                    **({"notificar": True} if payload.get("notificar") else {})},
     )
 
 

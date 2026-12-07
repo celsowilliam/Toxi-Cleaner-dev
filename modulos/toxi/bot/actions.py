@@ -143,7 +143,7 @@ class NotificacaoIncerta(RuntimeError):
     """O clique no Notificar falhou no meio (app novo): não se sabe se saiu. Não repete o clique nem salva."""
 
 
-def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None, exigir_notificacao=False):
+def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None, exigir_notificacao=False, notificar=False):
     """Trava do Clássico (G3): o resultado do report (conta '0') entra no registro antes do 1º clique que grava. Sem
     `report_id` para antes de tudo (SemNumeroDoReport). Report resolvido ou em dúvida no site para sem gravar
     (resolvido.NaoPendente). Recusado sobe sem clicar em nada. Erro depois do 1º clique deixa a ação "incerta"; antes,
@@ -155,7 +155,8 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
     try:
         resultado = _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual,
                                           eh_duplicado, eh_hack, motivo, report_id,
-                                          _ao_clicar=lambda: clicou.append(True), exigir_notificacao=exigir_notificacao)
+                                          _ao_clicar=lambda: clicou.append(True), exigir_notificacao=exigir_notificacao,
+                                          notificar=notificar)
     except BaseException as erro:
         (trava.incerta if clicou else trava.nao_aplicada)(classico.CONTA_REPORT)
         erro.houve_clique = bool(clicou)        # quem chama só repete se for False
@@ -164,7 +165,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
     return resultado
 
 
-def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None, _ao_clicar=lambda: None, exigir_notificacao=False):
+def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None, _ao_clicar=lambda: None, exigir_notificacao=False, notificar=False):
     """Com `report_id`, confere a página antes de preencher, de notificar e de cada Salvar (ReportTrocado se for outra)."""
     _recarregar_report(driver, config, report_id)
     _conferir_alvo(driver, report_id)
@@ -206,7 +207,7 @@ def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callba
         _conferir_alvo(driver, report_id)
 
         # --- BLOCO SILENCIOSO (PULA NOTIFICAÇÃO AMARELA) ---
-        if eh_duplicado or eh_hack:
+        if (eh_duplicado or eh_hack) and not notificar:
             print("🤖 [Invalidação Silenciosa] Pulando notificação amarela...")
 
         # --- BLOCO NORMAL (CLICA NOTIFICAR JOGADOR) ---

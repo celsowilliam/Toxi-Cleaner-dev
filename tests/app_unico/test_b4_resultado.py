@@ -19,6 +19,7 @@ from app_unico.tokens import Tokens
 from modulos.garga import core
 from toxigarga_core.acoes import classico, donos
 from toxigarga_core.acoes.registro import RegistroAcoes
+from tests.garga import test_porta_8c as porta_testes
 from tests.garga.test_porta_8c import REPORT, Site
 
 DADOS = {"staff": "Celso", "obs": "sem prova"}
@@ -320,3 +321,48 @@ def test_resultado_nao_trava_os_jogadores_por_30_minutos(mundo, monkeypatch):
     fluxo = Fluxo(Tokens(), cr.CAMINHOS, RegistroAcoes, agora=lambda: relogio[0])
     assert executar(fluxo=fluxo)["executada"] is True
     assert fluxo._punidas == {}
+
+
+# ----------------------------------------------------------------- decisão 23: notificar antes de salvar
+@pytest.mark.parametrize("decisao,dados,esperado", [
+    ("invalido", {"provas": ""}, True),                                                      # sem link
+    ("invalido", {"provas": "https://gamersclub.com.br/lobby/partida/1"}, True),             # link que não vale
+    ("invalido", {"provas": "demo https://youtu.be/x"}, True),                               # mandou demo
+    ("invalido", {"provas": "https://youtu.be/x"}, False),                                   # prova de verdade
+    ("invalido", {"provas": "", "descricao": "ele usa cheat"}, False),                       # só hack: silencioso
+    ("invalido", {"provas": "", "descricao": "cheat e me xingou de lixo"}, True),            # hack e toxicidade
+    ("insuficiente", {"provas": ""}, False),
+])
+def test_quando_notifica(decisao, dados, esperado):
+    assert cr.deve_notificar(decisao, {"descricao": "xingou no chat", **dados}) is esperado
+
+
+def _cliques(site):
+    return ["notificar" if "btn-warning" in g[0] else "salvar" for g in site.gravou]
+
+
+def test_invalido_sem_prova_notifica_antes_de_salvar(mundo, monkeypatch):
+    monkeypatch.setattr(porta_testes, "GRAVAM", (*porta_testes.GRAVAM, "btn-warning"))
+    monkeypatch.setattr(core, "escolher_opcao_resultado", lambda opcoes, r: r)
+    mundo["pagina"] = pagina(provas="")
+    executar()
+    assert _cliques(mundo["site"]) == ["notificar", "salvar"]
+
+
+def test_notificar_que_falha_nao_salva(mundo, monkeypatch):
+    monkeypatch.setattr(porta_testes, "GRAVAM", (*porta_testes.GRAVAM, "btn-warning"))
+    monkeypatch.setattr(core, "escolher_opcao_resultado", lambda opcoes, r: r)
+    mundo["pagina"] = pagina(provas="")
+    mundo["site"].falha_clique = True
+    with contextlib.suppress(ErroDeRota):
+        executar()
+    assert _cliques(mundo["site"]) == ["notificar"]
+
+
+def test_sem_o_botao_de_notificar_nada_e_gravado(mundo, monkeypatch):
+    monkeypatch.setattr(core.GargaEnforcer, "_botao_notificar", lambda self, p: None)
+    monkeypatch.setattr(core, "escolher_opcao_resultado", lambda opcoes, r: r)
+    mundo["pagina"] = pagina(provas="")
+    with contextlib.suppress(ErroDeRota):
+        executar()
+    assert mundo["site"].gravou == []

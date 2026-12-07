@@ -235,6 +235,7 @@ export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pa
           </> : <>
             <p className="texto-2">Report {pronto.p.resumo.numero} · gravar <b>{pronto.p.resumo.resultado}</b></p>
             {pronto.p.resumo.comentario && <p className="texto-cru texto-2">{pronto.p.resumo.comentario}</p>}
+            {pronto.p.resumo.notificar && <p className="semana-aviso">O jogador será notificado (Notificar report inválido) antes de salvar.</p>}
             <p className="texto-3 pequeno">{pronto.p.resumo.letras.map((x) => `${x.letra}: ${x.nick || "nick não lido"} (ID ${x.id})`).join(" · ")}</p>
           </>}
           {pronto.p.token === null

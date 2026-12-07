@@ -8,7 +8,8 @@ Ligado no código em 30/11/2026 (decisão 19): `caminho_novo.montar_fluxo` regis
 - `ler_alvo`: relê a página AGORA; só é prova se o cabeçalho bater e o report seguir pendente.
 - `executar`: o `GargaEnforcer` no modo Resultado do report, pela porta. O motor confere "já resolvido" antes do Salvar e
   relê o que ficou gravado. Nenhuma conta de jogador é aberta para gravar.
-- Não clica em "Notificar report inválido" (isso é da limpeza automática do Clássico, que não está no app).
+- Decisão 23: Inválido de antijogo/toxicidade com demo ou sem link válido clica em "Notificar report inválido" antes do
+  Salvar; sem o botão ou com o clique falhando, não salva.
 
 Log: só tipo de exceção. Nunca report, ID, nick ou comentário.
 """
@@ -45,6 +46,20 @@ def _payload(numero: str, decisao: str, dados: dict) -> dict:
             "resultado_sem_punicao": RESULTADOS[decisao], "obs_resultado": dados.get("obs", "")}
 
 
+def deve_notificar(decisao: str, dados_da_pagina: dict) -> bool:
+    """Decisão 23: Inválido em antijogo/toxicidade com demo ou sem link válido. Só hack/smurf segue sem notificar."""
+    if decisao != "invalido":
+        return False
+    from app_unico.secoes.toxicidade_dia import api as dia
+    from modulos.toxi.bot import evidence, scraper
+    provas, descricao = str(dados_da_pagina.get("provas") or ""), str(dados_da_pagina.get("descricao") or "")
+    texto = f"{descricao} {provas}".lower()
+    if scraper.PADRAO_SILENCIOSO.search(texto) and scraper.gerar_resumo_descricao(descricao) in ("Outros/Sem tags", "Sem descrição"):
+        return False
+    cfg = dia._config_local()
+    return evidence.sem_prova_ou_so_demo(provas, cfg["whitelist_dominios"], cfg["blacklist_padroes"])
+
+
 def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dict] = None) -> af.Pedido:
     dados = dados or {}
     if not dados.get("staff", "").strip():
@@ -67,6 +82,7 @@ def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dic
     except ap.ErroAplicacao:
         raise ErroDeRota(409, "resultado_recusado") from None
     resumo = {"numero": numero, "resultado": resultado, "comentario": comentario,
+              "notificar": deve_notificar(decisao, pagina.dados),
               "letras": [{"letra": x, "id": da_pagina[x], "nick": str(jogadores[casos.LETRAS.index(x)].get("nick", ""))}
                          for x in sorted(letras)]}
     return af.Pedido(numero, {x: da_pagina[x] for x in letras}, resumo, _agora(), divergente)
@@ -92,7 +108,7 @@ class _Porta:
 
 def executar(pedido: af.Pedido, guarda: af.Guarda):
     try:
-        etapas = ap.montar_configs(_payload(pedido.report, guarda.decisao, guarda.dados),
+        etapas = ap.montar_configs({**_payload(pedido.report, guarda.decisao, guarda.dados), "notificar": bool(pedido.resumo.get("notificar"))},
                                    admin_id=caminho_novo._admin_id(), invisivel=False, staff=guarda.dados["staff"])
     except ap.ErroAplicacao:
         raise NadaAplicado("configuração recusada") from None

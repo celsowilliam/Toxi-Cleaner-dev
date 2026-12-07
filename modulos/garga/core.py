@@ -1868,7 +1868,8 @@ class GargaEnforcer(threading.Thread):
         if not self.resultado_final:
             return []
         r = self.resultado_final
-        acao = {"tipo": "resultado_report", "url": r["url"], "resultado": r["resultado"], "comentario": r["comentario"]}
+        acao = {"tipo": "resultado_report", "url": r["url"], "resultado": r["resultado"], "comentario": r["comentario"],
+                **({"notificar": True} if r.get("notificar") else {})}
         return [(str(r["report_id"]), [acao], INFO_RESULTADO)]
 
     def _executar_plano(self, p, plano):
@@ -2036,7 +2037,8 @@ class GargaEnforcer(threading.Thread):
     def _plano_resultado(self):
         """Resultado + comentário no report: um único passo, cujo "alvo" é o ID do report (o último pedaço da URL)."""
         r = self.toxicidade
-        acao = {"tipo": "resultado_report", "url": r["url"], "resultado": r["resultado"], "comentario": r["comentario"]}
+        acao = {"tipo": "resultado_report", "url": r["url"], "resultado": r["resultado"], "comentario": r["comentario"],
+                **({"notificar": True} if r.get("notificar") else {})}
         return [(str(r["report_id"]), [acao], INFO_RESULTADO)]
 
     # --- execução ---
@@ -2410,6 +2412,11 @@ class GargaEnforcer(threading.Thread):
             pagina.wait_for_timeout(PASSO_TITULO_REPORT_MS)
         return None
 
+    def _botao_notificar(self, pagina):
+        """O amarelo "Notificar report inválido"; None se não houver exatamente um."""
+        botao = pagina.locator("button.btn-warning:has-text('Notificar')")
+        return botao.first if botao.count() == 1 else None
+
     def _salvar_resultado(self, pagina, report_id, acao):
         """Escolhe o Resultado da análise, escreve o Comentário da Staff e clica em Salvar; depois reabre o report e confere
         o que ficou gravado. Nunca chuta uma opção: se o resultado não existir no dropdown, não salva nada."""
@@ -2438,6 +2445,10 @@ class GargaEnforcer(threading.Thread):
             botao = pagina.locator("button:has-text('Salvar')")
         if botao.count() == 0:
             return ("falhou", "Botão Salvar não encontrado. Nada foi salvo")
+        notificar = bool(acao.get("notificar"))
+        amarelo = self._botao_notificar(pagina) if notificar else None
+        if notificar and amarelo is None:       # sem notificar, não salva (decisões 21 e 23)
+            return ("falhou", "Botão Notificar report inválido não encontrado. Nada foi salvo")
         if self._esperar_numero_do_report(pagina) != str(report_id):    # a GC pode trocar de página no meio do preenchimento
             return ("falhou", f"A página mudou antes de salvar o report #{report_id}. Nada foi salvo")
         self._exigir_report_pendente(report_id)
@@ -2447,6 +2458,15 @@ class GargaEnforcer(threading.Thread):
         nao_confirmado = "Cliquei em Salvar, mas não consegui confirmar o resultado na página. Confira o report"
 
         def salvar(clique):
+            if notificar:                        # falhou aqui: o erro sobe, nada é salvo e o clique não se repete
+                _clicar_gravando(amarelo)        # dispara uma vez só, com ou sem porta
+                pagina.wait_for_timeout(1000)
+                self._exigir_report_pendente(report_id)
+                if self._esperar_numero_do_report(pagina) != str(report_id):
+                    raise RuntimeError("A página mudou depois de notificar")
+                _, _, _, depois, escrito = self._ler_formulario_resultado(pagina)
+                if _sem_acento(depois) != _sem_acento(escolha) or escrito != acao["comentario"].strip():
+                    raise RuntimeError("O formulário mudou depois de notificar. Nada foi salvo")
             clique(botao.first)
             pagina.wait_for_timeout(2000)
             _parar(pagina)

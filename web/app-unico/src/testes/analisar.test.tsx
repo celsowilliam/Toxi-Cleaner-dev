@@ -25,7 +25,7 @@ const pagina = (extra: P = {}) => ({
 type Corpo = { caso: string; decisao: string; letras: string[]; dados: P };
 const preparado = (c: Corpo, resumo: P = {}) => ({
   token: "t-acao", expira_em: 1, resumo: {
-    numero: "9100002", resultado: c.decisao === "invalido" ? "Inválido" : "Insuficiente", comentario: "comentário inventado",
+    numero: "9100002", resultado: c.decisao === "invalido" ? "Inválido" : "Insuficiente", comentario: "comentário inventado", notificar: false,
     letras: pagina().jogadores, dados: { ...c.dados }, ...resumo },
 });
 

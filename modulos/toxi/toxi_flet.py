@@ -499,6 +499,10 @@ class BotWorker(threading.Thread):
                 else:
                     categoria = resultado.get("categoria", "")
 
+                # decisão 23 (só no app novo): duplicado de antijogo/toxicidade com demo ou sem link válido também notifica
+                notificar = bool(self.EXIGE_NOTIFICAR and eh_duplicado and not eh_report_silencioso and (
+                    resultado["status"] == "invalido" or evidence.sem_prova_ou_so_demo(
+                        texto_provas_bruto, self.config["whitelist_dominios"], self.config["blacklist_padroes"])))
                 if eh_duplicado or eh_report_silencioso: resultado["status"] = "invalido"
                 if resultado["status"] == "invalido" and not categoria:
                     categoria = "Sem provas" if not resultado.get("links") else "Link inválido"
@@ -527,7 +531,7 @@ class BotWorker(threading.Thread):
                             driver, self.config, inicial_usada, self.modo_automatico,
                             callback_aguardar_manual=lambda rid=numero: self.pedir_ok_manual(rid),
                             eh_duplicado=eh_duplicado, eh_hack=eh_report_silencioso, report_id=numero,
-                            exigir_notificacao=self.EXIGE_NOTIFICAR,
+                            exigir_notificacao=self.EXIGE_NOTIFICAR, notificar=notificar,
                             motivo=actions.motivo_do_comentario(
                                 categoria, self.config, id_original if eh_duplicado else None,
                                 resultado.get("link_print") if categoria == "Link sem acesso" else None),

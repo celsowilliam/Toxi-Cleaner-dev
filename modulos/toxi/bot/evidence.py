@@ -21,6 +21,15 @@ def extrair_links(texto_provas: str):
     return URL_REGEX.findall(texto_provas)
 
 
+RE_DEMO = re.compile(r"\bdemos?\b|\.dem\b|demos\.gamersclub", re.IGNORECASE)
+
+
+def sem_prova_ou_so_demo(texto_provas: str, whitelist_dominios, blacklist_padroes) -> bool:
+    """Decisão 23 (07/12): Inválido assim em antijogo/toxicidade notifica: mandaram DEMO ou não há link válido."""
+    return bool(RE_DEMO.search(texto_provas or "")
+                or classificar_provas(texto_provas, whitelist_dominios, blacklist_padroes)["status"] != "valido")
+
+
 def classificar_provas(texto_provas: str, whitelist_dominios, blacklist_padroes):
     links = extrair_links(texto_provas)
 

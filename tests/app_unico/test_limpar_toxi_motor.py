@@ -45,7 +45,7 @@ def mundo(tmp_path, monkeypatch):
         extrair_links=lambda t: []))
 
     def marcar(driver, config, inicial, auto, callback=None, dup=False, hack=False, motivo=None, report_id=None,
-               _ao_clicar=lambda: None, exigir_notificacao=False):
+               _ao_clicar=lambda: None, exigir_notificacao=False, notificar=False):
         m.gravar(report_id, lambda: (m.cliques.append(report_id), _ao_clicar()))
 
     monkeypatch.setattr(actions, "_marcar_como_invalido", marcar)

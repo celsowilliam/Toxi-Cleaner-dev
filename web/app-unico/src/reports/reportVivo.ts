@@ -17,6 +17,7 @@ export type CorpoResultado = {
   tipo: "toxi.resultado"; caso: string; decisao: "invalido" | "insuficiente"; letras: string[]; dados: DadosResultado;
 };
 export type ResumoResultado = {
+  notificar: boolean;   // decisão 23: o jogador será notificado antes do Salvar
   numero: string; resultado: string; comentario: string; letras: Jogador[]; dados: DadosResultado;
 };
 export type PreparadoResultado = { corpo: CorpoResultado; resumo: ResumoResultado; token: string | null };
@@ -54,7 +55,7 @@ const exato = (v: unknown, chaves: string[]): v is Obj => obj(v) && Object.keys(
 const rotuloDe = (decisao: string) => RESULTADOS.find(([v]) => v === decisao)?.[1];
 
 function resumoValido(r: unknown, pagina: Pagina, corpo: CorpoResultado): r is ResumoResultado {
-  return exato(r, ["numero", "resultado", "comentario", "letras", "dados"])
+  return exato(r, ["numero", "resultado", "comentario", "letras", "dados", "notificar"]) && typeof r.notificar === "boolean"
     && r.numero === pagina.numero && r.resultado === rotuloDe(corpo.decisao) && typeof r.comentario === "string"
     && exato(r.dados, ["staff", "obs"]) && r.dados.staff === corpo.dados.staff && r.dados.obs === corpo.dados.obs
     && Array.isArray(r.letras) && r.letras.length === corpo.letras.length
