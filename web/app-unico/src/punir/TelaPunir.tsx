@@ -11,20 +11,22 @@ import { SEM_FANTASMA, useFantasma } from "../config/garga";
 // Punir > Punição (D1, D2, F5): o formulário do Garga por modalidade, como no app antigo. Monta o pedido, mostra o que
 // aconteceria e confirma em dois passos. O que foi digitado fica só nesta tela.
 
-export default function TelaPunir() {
+type PorAba = { aba?: string; aoAba?: (a: string) => void };
+
+export default function TelaPunir({ aba, aoAba }: PorAba) {
   const cliente = useCliente();
   const api = useMemo(() => (cliente ? punir(cliente) : null), [cliente]);
   if (!cliente || !api) return <p className="aviso-tela">Sem conexão com o app.</p>;
-  return <Carrega cliente={cliente} api={api} />;
+  return <Carrega cliente={cliente} api={api} aba={aba} aoAba={aoAba} />;
 }
 
 type Api = ReturnType<typeof punir>;
 
-function Carrega({ cliente, api }: { cliente: ClienteApi; api: Api }) {
+function Carrega({ cliente, api, aba, aoAba }: { cliente: ClienteApi; api: Api } & PorAba) {
   const lido = useLeituraDaChave(() => api.catalogo(), "catalogo", mensagemPunir);
   if (lido.carregando) return <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo as opções...</p>;
   if (lido.erro || !lido.dados) return <p className="faixa-erro" role="alert">{lido.erro ?? "Não consegui ler as opções."}</p>;
-  return <Punicao cliente={cliente} api={api} cat={lido.dados} />;
+  return <Punicao cliente={cliente} api={api} cat={lido.dados} aba={aba} aoAba={aoAba} />;
 }
 
 const GRUPOS: [string, string[]][] = [
@@ -32,10 +34,12 @@ const GRUPOS: [string, string[]][] = [
   ["Toxicidade", ["toxicidade"]], ["Alerta", ["alerta"]],
 ];
 
-function Punicao({ cliente, api, cat }: { cliente: ClienteApi; api: Api; cat: Catalogo }) {
+function Punicao({ cliente, api, cat, aba, aoAba }: { cliente: ClienteApi; api: Api; cat: Catalogo } & PorAba) {
   const modalidades = GRUPOS.flatMap(([, ids]) => ids).map((i) => cat.modalidades.find((m) => m.id === i)).filter((m): m is Modalidade => !!m);
   const grupos = GRUPOS.filter(([, ids]) => ids.some((i) => modalidades.some((m) => m.id === i)));
-  const [id, setId] = useState(modalidades[0]?.id ?? "");
+  const daAba = (a?: string) => GRUPOS.find(([nome]) => nome.toLowerCase() === a)?.[1].find((i) => modalidades.some((m) => m.id === i));
+  const [id, setId] = useState(daAba(aba) ?? modalidades[0]?.id ?? "");
+  useEffect(() => { const novo = daAba(aba); if (novo) setId((atual) => (GRUPOS.find(([, ids]) => ids.includes(atual))?.[1].includes(novo) ? atual : novo)); }, [aba]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [admin, setAdmin] = useState(cat.admin_id);
   const fantasma = useFantasma(cliente);
   const invisivel = fantasma.invisivel;
@@ -49,7 +53,7 @@ function Punicao({ cliente, api, cat }: { cliente: ClienteApi; api: Api; cat: Ca
       <div className="abas filtros" role="tablist" aria-label="Tipo de punição">
         {grupos.map(([nome, ids]) => (
           <button key={nome} type="button" role="tab" aria-selected={nome === grupo[0]} className={nome === grupo[0] ? "aba atual" : "aba"}
-                  onClick={() => setId(ids.find((i) => modalidades.some((m) => m.id === i))!)}>{nome}</button>
+                  onClick={() => { setId(ids.find((i) => modalidades.some((m) => m.id === i))!); aoAba?.(nome.toLowerCase()); }}>{nome}</button>
         ))}
       </div>
       <section className="detalhe punir-form" aria-label={atual.nome}>

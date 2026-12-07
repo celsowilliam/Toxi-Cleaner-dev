@@ -392,10 +392,17 @@ describe("Devolver RP", () => {
 
   const rp = () => within(principal().querySelector(".tela-hist") as HTMLElement).getByRole("button", { name: "Devolver RP" }) as HTMLButtonElement;
 
-  it("por jogador: nenhum controle e nenhum pedido", () => {
-    const f = abrir("#/toxi/rp/jogador");
-    expect(principal().querySelector("input, select")).toBeNull();
-    expect(f.chamadas).toEqual([]);
+  it("por jogador: só envia depois de Confirmar", async () => {
+    const f = abrir("#/toxi/rp/jogador", {
+      "devolver_rp/estado": () => estado({ partida: null, jogador: 77, ficha: { id: 77, rating: 1000, desafio: 1, freeze: 0 }, jogadores: [], motivos_jogador: [{ valor: "", rotulo: "Não definido" }] }),
+      "devolver_rp/preparar_jogador": () => ({ token: "t-j", expira_em: 1 }),
+      "devolver_rp/enviar_jogador": () => ({ iniciado: true }),
+    });
+    fireEvent.change(await screen.findByLabelText("RP a adicionar (negativo retira)"), { target: { value: "-5" } });
+    fireEvent.click(botao("Enviar"));
+    expect(f.agir).not.toHaveBeenCalled();
+    fireEvent.click(botao("Confirmar"));
+    await waitFor(() => expect(f.agir.mock.calls[0][1]).toMatchObject({ jogador: "77", operacao: "rp", valor: -5 }));
   });
 
   it("só envia depois de Confirmar, com os valores preenchidos", async () => {

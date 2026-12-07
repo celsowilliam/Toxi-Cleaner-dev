@@ -29,7 +29,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe("Punir > Ações incertas", () => {
   it("Ctrl+K leva à tela, que só lê a lista", async () => {
     const f = falso();
-    window.location.hash = "#/toxi/rp/jogador";            // parte de uma tela que não lê nada
+    window.location.hash = "#/toxi/rp/jogador";            // a tela de partida só lê o estado do RP
     render(<App cliente={f.cliente} />);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const campo = screen.getByRole("textbox", { name: "Ir para uma tela" });
@@ -38,7 +38,7 @@ describe("Punir > Ações incertas", () => {
     expect(await screen.findByText("9100001")).toBeTruthy();
     expect(TELAS["punir/incertas"]).toBe(TelaIncertas);
     expect(window.location.hash).toBe("#/punir/incertas");
-    expect(f.chamadas).toEqual([["/api/acoes_pendentes/lista", {}]]);
+    expect(f.chamadas.filter(([r]) => !String(r).includes("devolver_rp"))).toEqual([["/api/acoes_pendentes/lista", {}]]);
     expect(f.agir).not.toHaveBeenCalled();
   });
 

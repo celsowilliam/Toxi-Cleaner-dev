@@ -282,6 +282,9 @@ class RPWorker:
         q = int(cmd["quantidade"])
         motivo = cmd.get("motivo", "")
         confirmado = cmd.get("confirmado") is True
+        recusa = self._bloqueio()
+        if recusa:
+            raise rp.ErroRP(recusa)
         chave = rp.RegistroSessao.chave_jogador(jid, q, motivo, cmd.get("torneio_id"), cmd.get("partida_id"))
         self._emitir("rp_progresso", 0, 1, "Enviando à GC...")
         r = self._com_sessao(lambda s: s.enviar_jogador(jid, q, motivo, cmd.get("torneio_id"), cmd.get("partida_id"),
@@ -302,6 +305,9 @@ class RPWorker:
         valor = cmd["valor"]
         desafio = cmd["tipo"] == "alterar_desafio"
         rotulo = "Desafio RP" if desafio else "Freeze RP"
+        recusa = self._bloqueio()
+        if recusa:
+            raise rp.ErroRP(recusa)
         self._emitir("rp_progresso", 0, 1, f"Alterando {rotulo}...")
         def _fazer(s: rp.SessaoRP):
             f = s.alterar_desafio_rp if desafio else s.alterar_freeze_rp

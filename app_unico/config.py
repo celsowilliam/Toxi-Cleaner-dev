@@ -31,9 +31,11 @@ ACOES_REAIS_LIGADAS = True
 
 # Limpar Toxi de verdade (ordem do Celso, 05/12/2026). Lista FECHADA: só estas rotas "agir" são chamadas, e só com o token
 # `acao` (uso único, preso ao pedido). As demais "agir" continuam 501 SEM chamar a função (ex.: ferramentas_replay apaga).
-ROTAS_AGIR_LIBERADAS = frozenset({("limpar_toxi", "iniciar"), ("remocao_teste", "executar"), ("devolver_rp", "enviar")})
+ROTAS_AGIR_LIBERADAS = frozenset({("limpar_toxi", "iniciar"), ("remocao_teste", "executar"), ("devolver_rp", "enviar"),
+                                  ("devolver_rp", "enviar_jogador")})
 # Rotas de leitura que devolvem `pedido` e recebem em troca um token `acao` preso a ele (como /api/acao/preparar).
-ROTAS_QUE_EMITEM_ACAO = frozenset({("limpar_toxi", "preparar"), ("remocao_teste", "preparar"), ("devolver_rp", "preparar")})
+ROTAS_QUE_EMITEM_ACAO = frozenset({("limpar_toxi", "preparar"), ("remocao_teste", "preparar"), ("devolver_rp", "preparar"),
+                                   ("devolver_rp", "preparar_jogador")})
 
 # REMOÇÃO DE TESTE (05/12/2026, ordem do Celso): desfaz no site UMA observação ou UM cartão C1 aplicado pelo teste na conta do
 # próprio admin. Fica DESLIGADA: mude para True só durante o teste e volte a False depois. Ban não tem remoção aqui.

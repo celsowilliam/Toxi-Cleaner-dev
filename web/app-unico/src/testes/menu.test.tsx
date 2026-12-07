@@ -28,9 +28,9 @@ import TelaPunir from "../punir/TelaPunir";
 
 const SECOES_ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Configurações", "Replay GC"];
 // o menu lateral, como o do ToxiBot antigo: cabeçalhos pequenos (caixa alta pelo CSS) e lista plana
-const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Devolver RP", "Reports por semana", "Chat", "Voz", "Histórico",
-  "Smurf", "Painel de Smurf", "Comparar contas", "Vozes do Smurf", "Scanner", "Punir", "Punição", "Registros",
-  "Configurações", "Replay", "Partidas", "Demos da semana", "Arquivos antigos"];
+const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Devolver RP", "Por partida", "Por jogador", "Garga", "Scanner",
+  "Punição", "Smurf", "Compartilhamento", "Toxicidade", "Alerta", "Registros", "Painel de Smurf", "Histórico",
+  "Replay", "Reports por semana", "Chat", "Voz", "Partidas", "Configurações"];
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -46,10 +46,9 @@ describe("menu do app único", () => {
     render(<App />);
     expect(menu().querySelector(".marca")!.textContent).toBe("ToxiCleaner");
     expect(lateral()).toEqual(LATERAL);
-    expect([...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent)).toEqual(["ToxiCleaner", "Smurf", "Punir", "Replay"]);
+    expect([...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent)).toEqual(["ToxiCleaner", "Garga", "Replay"]);
     const itens = [...menu().querySelectorAll("nav li")];
-    expect(itens[itens.length - 1].textContent).toBe("Arquivos antigos");          // o grupo pequeno Replay fecha o menu
-    expect(itens.findIndex((i) => i.textContent === "Configurações")).toBeLessThan(itens.findIndex((i) => i.textContent === "Replay"));
+    expect(itens[itens.length - 1].textContent).toBe("Configurações");            // no pé, depois do espaço
     expect(menu().querySelector("nav ul ul")).toBeNull();                          // nada abre nem fecha
     expect(menu().querySelector("button")).toBeNull();
     expect(SECOES.map((s) => s.titulo)).toEqual(SECOES_ORDEM);
@@ -74,11 +73,11 @@ describe("menu do app único", () => {
 
   it("o item fica marcado também nas telas irmãs, e só um de cada vez", () => {
     const quem = (rota: string) => { const [s, x] = rota.split("/"); const m = itemAtual(s, x); return m && m.tipo === "item" ? m.titulo : undefined; };
-    expect(quem("smurf/comparar")).toBe("Comparar contas");
-    expect(quem("smurf/vozes")).toBe("Vozes do Smurf");
+    expect(quem("smurf/comparar")).toBe("Painel de Smurf");
+    expect(quem("smurf/vozes")).toBe("Painel de Smurf");
     expect(quem("punir/fila")).toBe("Punição");
     expect(quem("punir/incertas")).toBe("Punição");
-    expect(quem("replay/arquivos")).toBe("Arquivos antigos");
+    expect(quem("replay/arquivos")).toBe("Partidas");
     expect(quem("replay/historico")).toBe("Histórico");
     expect(quem("config/garga")).toBe("Configurações");
     window.location.hash = "#/punir/fila";
@@ -149,7 +148,7 @@ describe("menu do app único", () => {
     fireEvent.change(campo, { target: { value: "comparar contas" } });
     fireEvent.keyDown(campo, { key: "Enter" });
     expect(window.location.hash).toBe("#/smurf/comparar");
-    expect(link("Comparar contas").getAttribute("aria-current")).toBe("page");
+    expect(link("Painel de Smurf").getAttribute("aria-current")).toBe("page");
   });
 
   it("cada seção tem título e as abas das telas dela", () => {

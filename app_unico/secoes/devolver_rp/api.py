@@ -34,7 +34,7 @@ def reiniciar(fabrica=None, registro=None) -> None:
     """Zera a seção. `fabrica(eventos)` -> motor com `pedir` e `encerrar` (testes)."""
     _estado.clear()
     _estado.update(fabrica=fabrica, registro=registro, motor=None, eventos=queue.Queue(), pedidos={}, reservas={},
-                   fase="parado", partida=None, jogadores=[], resultados=[], resumo=None, erro=None, progresso="")
+                   fase="parado", partida=None, jogador=None, ficha=None, jogadores=[], resultados=[], resumo=None, erro=None, progresso="")
 
 
 reiniciar()
@@ -103,7 +103,13 @@ def _drenar() -> None:
         except queue.Empty:
             return
         nome = ev[0]
-        if nome == "rp_partida" and _estado["fase"] in ("buscando", "login"):
+        if nome == "rp_jogador" and _estado["fase"] in ("buscando", "login"):
+            j = ev[1]
+            if j.encontrado and j.id == _estado["jogador"]:
+                _estado.update(fase="pronta", ficha={"id": j.id, "rating": j.rating, "desafio": j.desafio_rp, "freeze": j.freeze_rp})
+            else:
+                _estado.update(fase="erro", erro="Jogador não encontrado na GC.")
+        elif nome == "rp_partida" and _estado["fase"] in ("buscando", "login"):
             p = ev[1]
             if p.encontrada and p.id == _estado["partida"] and p.jogadores:
                 _estado.update(fase="pronta", jogadores=[
@@ -138,7 +144,8 @@ def estado(params: dict) -> dict:
     _so(params, set())
     with _trava:
         _drenar()
-        return {**{k: _estado[k] for k in ("fase", "partida", "jogadores", "resultados", "resumo", "erro", "progresso")},
+        return {**{k: _estado[k] for k in ("fase", "partida", "jogador", "ficha", "jogadores", "resultados", "resumo", "erro", "progresso")},
+                "motivos_jogador": [{"valor": v, "rotulo": r} for v, r in rp.MOTIVOS_JOGADOR],
                 "motivos": [{"valor": v, "rotulo": r} for v, r in rp.MOTIVOS_PARTIDA], "limite": _limite()}
 
 
@@ -157,7 +164,7 @@ def buscar(params: dict) -> dict:
     with _trava:
         _livre()
         motor = _motor()
-        _estado.update(fase="buscando", partida=partida, jogadores=[], resultados=[], resumo=None, erro=None, progresso="",
+        _estado.update(fase="buscando", partida=partida, jogador=None, ficha=None, jogadores=[], resultados=[], resumo=None, erro=None, progresso="",
                        pedidos={})
         motor.pedir({"tipo": "buscar_partida", "id": partida})
     return {"buscando": True, "partida": partida}
@@ -243,5 +250,98 @@ def enviar(params: dict, pedido=None) -> dict:
     return {"iniciado": True}
 
 
-ROTAS_LER = {"estado": estado, "buscar": buscar, "cancelar": cancelar, "preparar": preparar}
-ROTAS_AGIR = {"enviar": enviar}
+# -- por jogador -------------------------------------------------------------------------------------
+_URL_JOGADOR = re.compile(r"(?:jogador|player)/(\d{1,12})(?![\d])", re.I)
+OPERACOES = ("rp", "desafio", "freeze")
+
+
+def buscar_jogador(params: dict) -> dict:
+    texto = str(_so(params, {"jogador"})["jogador"] or "").strip()[:300]
+    m = _URL_JOGADOR.search(texto)
+    try:
+        jogador = rp.validar_id(m.group(1) if m else texto, "ID do jogador")
+    except rp.ErroValidacao:
+        raise ErroDeRota(400, "jogador_invalido") from None
+    with _trava:
+        _livre()
+        motor = _motor()
+        _estado.update(fase="buscando", partida=None, jogador=jogador, ficha=None, jogadores=[], resultados=[], resumo=None,
+                       erro=None, progresso="", pedidos={})
+        motor.pedir({"tipo": "buscar_jogador", "id": jogador})
+    return {"buscando": True, "jogador": jogador}
+
+
+_CAMPOS_JOGADOR = {"jogador", "operacao", "valor", "motivo", "torneio", "partida"}
+
+
+def _pedido_jogador(params) -> tuple:
+    jogador, operacao, valor = params["jogador"], params["operacao"], params["valor"]
+    if _estado["fase"] != "pronta" or _estado["jogador"] is None or str(jogador) != str(_estado["jogador"]):
+        raise ErroDeRota(409, "busque_de_novo")
+    if operacao not in OPERACOES or not isinstance(valor, int) or isinstance(valor, bool):
+        raise ErroDeRota(400, "quantidade_invalida")
+    motivo, torneio, partida = "", "", ""
+    try:
+        if operacao == "rp":
+            valor = rp.validar_quantidade(valor, _limite())
+            motivo = rp.validar_motivo(params["motivo"], rp.MOTIVOS_JOGADOR)
+            if motivo == "tournament" and params["torneio"]:
+                torneio = str(rp.validar_id(params["torneio"], "ID do campeonato"))
+            if motivo == "cheater" and params["partida"]:
+                partida = str(rp.validar_id(params["partida"], "ID da partida"))
+        elif not 0 <= valor <= 1000:
+            raise ErroDeRota(400, "quantidade_invalida")
+    except rp.ErroValidacao:
+        raise ErroDeRota(400, "quantidade_invalida") from None
+    return _estado["jogador"], operacao, valor, motivo, torneio, partida
+
+
+def preparar_jogador(params: dict) -> dict:
+    _so(params, _CAMPOS_JOGADOR)
+    with _trava:
+        _drenar()
+        chave = _pedido_jogador(params)
+        _dono_do_app()
+        ident = secrets.token_hex(12)
+        _estado["pedidos"] = {ident: (chave, time.time() + config.VALIDADE_S["acao"])}
+    return {"pedido": ident, "confirmacao_exigida": CONFIRMACAO}
+
+
+def enviar_jogador(params: dict, pedido=None) -> dict:
+    _so(params, _CAMPOS_JOGADOR | {"confirmacao"})
+    with _trava:
+        _drenar()
+        guardado = _estado["pedidos"].get(str(pedido))
+        if guardado is None or guardado[1] < time.time():
+            raise ErroDeRota(401, "pedido_vencido")
+        jogador, operacao, valor, motivo, torneio, partida = chave = _pedido_jogador(params)
+        if guardado[0] != chave:
+            raise ErroDeRota(403, "pedido_diferente")
+        if params["confirmacao"] != CONFIRMACAO:
+            raise ErroDeRota(400, "confirmacao_ausente")
+        _dono_do_app()
+        _estado["pedidos"] = {}
+        motor = _motor()
+        # sem report: o mesmo valor ao mesmo jogador não repete no dia; contador (define, não soma) não repete no minuto
+        selo = time.strftime("%Y%m%d" if operacao == "rp" else "%Y%m%d%H%M")
+        nome = f"rpj-{operacao}-{selo}-{'n' if valor < 0 else 'p'}{abs(valor)}"
+        try:
+            r = _registro().reservar(TIPO, None, [str(jogador)], chave_alternativa=nome, espaco="gc")
+        except RegistroIndisponivel:
+            raise ErroDeRota(503, "registro_indisponivel") from None
+        if not r.ok:
+            raise ErroDeRota(409, "ja_registrado")
+        _estado["reservas"][jogador] = r
+        _estado.update(fase="enviando", resultados=[], resumo=None, erro=None)
+        if operacao == "rp":
+            motor.pedir({"tipo": "enviar_jogador", "id": jogador, "quantidade": valor, "motivo": motivo,
+                         "torneio_id": torneio or None, "partida_id": partida or None, "confirmado": True})
+        else:
+            motor.pedir({"tipo": f"alterar_{operacao}", "id": jogador, "valor": valor, "confirmado": True,
+                         "texto_digitado": "confirmar"})
+    return {"iniciado": True}
+
+
+ROTAS_LER = {"estado": estado, "buscar": buscar, "cancelar": cancelar, "preparar": preparar,
+             "buscar_jogador": buscar_jogador, "preparar_jogador": preparar_jogador}
+ROTAS_AGIR = {"enviar": enviar, "enviar_jogador": enviar_jogador}

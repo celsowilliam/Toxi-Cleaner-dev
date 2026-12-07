@@ -122,3 +122,27 @@ def test_a_chave_do_rp_so_vai_pelo_nome_e_volta_na_emergencia(monkeypatch, tmp_p
     assert RegistroAcoes().dono(api.TIPO) == "classico"
     assert principal.chave(api.TIPO, "app", str(tmp_path)) == 0 and RegistroAcoes().dono(api.TIPO) == "novo"
     assert principal.chave("todos", "classico", str(tmp_path)) == 0 and RegistroAcoes().dono(api.TIPO) == "classico"
+
+
+@pytest.mark.parametrize("operacao, valor, comando", [("rp", -5, "enviar_jogador"), ("desafio", 3, "alterar_desafio"),
+                                                      ("freeze", 0, "alterar_freeze")])
+def test_por_jogador_envia_uma_vez(mundo, operacao, valor, comando):
+    criados = mundo[1]
+
+    def pronto():
+        api.buscar_jogador({"jogador": "https://gamersclub.com.br/jogador/77"})
+        criados[-1].eventos.put(("rp_jogador", rp.JogadorRP(id=77, encontrado=True, rating=1000)))
+        api.estado({})
+
+    corpo_j = {"jogador": "77", "operacao": operacao, "valor": valor, "motivo": "", "torneio": "", "partida": ""}
+
+    def mandar():
+        pedido = api.preparar_jogador(corpo_j)["pedido"]
+        return api.enviar_jogador({**corpo_j, "confirmacao": C}, pedido)
+
+    pronto()
+    assert mandar() == {"iniciado": True} and criados[-1].pedidos[-1]["tipo"] == comando
+    criados[-1].eventos.put(("rp_resultado", {"jogador": 77, "quantidade": valor, "estado": "enviado"}))
+    criados[-1].eventos.put(("rp_fim", {"sucesso": 1, "erro": 0}))
+    pronto()
+    assert codigo(mandar) == "ja_registrado"

@@ -75,7 +75,7 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
 
   const secao = acharSecao(rota.secao);
   const sub = acharSub(secao, rota.sub);
-  const atualDoMenu = itemAtual(secao.id, sub.id);
+  const atualDoMenu = itemAtual(secao.id, sub.id, rota.aba);
 
   return (
     <ClienteContexto.Provider value={cliente ?? null}>
@@ -90,9 +90,9 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
               const Icone = m.icone;
               const atual = atualDoMenu === m;
               return (
-                <li key={m.titulo}>
-                  <a href={enderecoDe({ secao: m.secao, sub: m.sub })} aria-current={atual ? "page" : undefined} className={atual ? "atual" : ""}
-                     onClick={(e) => { e.preventDefault(); ir(m.secao, m.sub); }}>
+                <li key={`${m.titulo}|${m.aba ?? ""}`} className={m.aba ? "menu-filho" : undefined}>
+                  <a href={enderecoDe({ secao: m.secao, sub: m.sub, aba: m.aba })} aria-current={atual ? "page" : undefined} className={atual ? "atual" : ""}
+                     onClick={(e) => { e.preventDefault(); ir(m.secao, m.sub, m.aba); }}>
                     <Icone size={17} aria-hidden="true" /><span>{m.titulo}</span>
                   </a>
                 </li>
