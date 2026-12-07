@@ -123,18 +123,20 @@ def chave(tipo: str, para: str, pasta_saida: str, dados_classico: str = "nao_se_
             tipos += sorted(t for t in donos.SO_PELO_NOME if registro.dono(t) == "novo")
         except RegistroIndisponivel:
             tipos += sorted(donos.SO_PELO_NOME)
-    if not set(tipos) <= donos.PODE_SER_DO_APP | donos.SO_PELO_NOME or para not in ("app", "classico"):
+    # "ambos" só onde o programa antigo também reserva antes de gravar (o Devolver RP antigo não reserva)
+    permitidos = donos.PODE_SER_DO_APP if para == "ambos" else donos.PODE_SER_DO_APP | donos.SO_PELO_NOME
+    if not set(tipos) <= permitidos or para not in ("app", "classico", "ambos"):
         linhas, falhou, tipos = ["NAO TROQUEI: use todos|" + "|".join(sorted(donos.PODE_SER_DO_APP))
-                                 + " e app|classico"], True, []
-    quer = "novo" if para == "app" else "classico"
+                                 + " e app|classico|ambos"], True, []
+    quer = {"app": "novo", "ambos": "ambos"}.get(para, "classico")
     for t in tipos:
         motivo = ""
-        if quer == "novo" and not pode_agir(dados_classico):
+        if quer != "classico" and not pode_agir(dados_classico):
             motivo = "acoes desligadas ou pasta do Classico nao encontrada"
         else:
             try:
                 registro = RegistroAcoes()
-                if registro.tem_pendente(t, com_incertas=quer == "novo"):
+                if registro.tem_pendente(t, com_incertas=quer != "classico"):
                     motivo = "ha acao em andamento ou incerta deste tipo; resolva antes"
                 else:
                     registro.definir_dono(t, quer)
@@ -144,7 +146,7 @@ def chave(tipo: str, para: str, pasta_saida: str, dados_classico: str = "nao_se_
                 motivo = "registro de acoes ilegivel"
         falhou |= bool(motivo)
         linhas.append(f"{t}: NAO TROQUEI: {motivo}" if motivo else
-                      f"{t} neste PC: " + ("APP NOVO" if quer == "novo" else "CLASSICO"))
+                      f"{t} neste PC: " + {"novo": "APP NOVO", "ambos": "AMBOS"}.get(quer, "CLASSICO"))
     texto = chr(10).join(linhas)
     os.makedirs(pasta_saida, exist_ok=True)
     with open(os.path.join(pasta_saida, "chave.txt"), "w", encoding="ascii") as f:
@@ -188,7 +190,7 @@ def main(argv=None) -> int:
     ap.add_argument("--sem-janela", action="store_true", help="só sobe o servidor")
     ap.add_argument("--diagnostico", action="store_true", help="confere o build, grava diagnostico_unico.txt e sai")
     ap.add_argument("--toxi-punir", choices=("app", "classico"), help="quem aplica a punição do Toxi neste PC, e sai")
-    ap.add_argument("--chave", nargs=2, metavar=("TIPO", "DONO"), help="DONO = app ou classico, neste PC, e sai")
+    ap.add_argument("--chave", nargs=2, metavar=("TIPO", "DONO"), help="DONO = app, classico ou ambos, neste PC, e sai")
     args = ap.parse_args(argv)
     dados_classico = "nao_se_aplica"
     if getattr(sys, "frozen", False):                      # antes de carregar qualquer seção

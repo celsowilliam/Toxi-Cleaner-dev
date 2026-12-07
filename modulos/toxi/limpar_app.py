@@ -200,7 +200,7 @@ class MotorLimparApp(BotWorker):
     def _invalidar(self, numero: str, d: dict) -> dict:
         m = self._m
         try:
-            if self._registro.dono(RESULTADO) != "novo":          # o Clássico é o dono deste PC: não escreve
+            if self._registro.dono(RESULTADO) not in ("novo", "ambos"):          # o Clássico é o dono deste PC: não escreve
                 return _duvida("dono_classico")
             reserva = self._registro.reservar(RESULTADO, numero, [CONTA], espaco=ESPACO, origem=ORIGEM)
         except RegistroIndisponivel:

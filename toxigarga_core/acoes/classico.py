@@ -62,7 +62,7 @@ class Trava:
         """Tudo ou nada: se uma conta é recusada, as já reservadas são liberadas."""
         try:
             self._registro = self._criar()
-            if donos.quem_aplica(self.tipo) != donos.CLASSICO or self._registro.dono(self.tipo) != donos.CLASSICO:
+            if donos.quem_aplica(self.tipo) != donos.CLASSICO or self._registro.dono(self.tipo) not in (donos.CLASSICO, "ambos"):
                 raise Recusado(MENSAGENS["dono"])
             for conta in self.contas:
                 r = self._registro.reservar(self.tipo, None if self.chave else self.report, [conta],

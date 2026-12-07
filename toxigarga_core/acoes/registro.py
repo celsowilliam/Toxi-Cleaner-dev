@@ -336,12 +336,14 @@ class RegistroAcoes:
 
     # -- quem aplica cada tipo (fonte única entre o Clássico instalado e o app novo) ------------------
     def dono(self, tipo: str) -> str:
-        """O que foi gravado neste PC; sem nada gravado, vale `DO_APP_POR_PADRAO`. Valor estranho = "classico"."""
+        """O que foi gravado neste PC; sem nada gravado, vale `DO_APP_POR_PADRAO`. Valor estranho = "classico".
+        "ambos": os dois lados aceitam e a proteção contra repetir é a reserva por conta (`reservar`). Cópia antiga deste
+        arquivo lê "ambos" como "classico", e o programa antigo segue funcionando sem atualizar."""
         def trabalho(con):
             linha = con.execute("SELECT valor FROM meta WHERE chave=?", ("dono:" + str(tipo),)).fetchone()
             if linha is None:
                 return "novo" if str(tipo) in DO_APP_POR_PADRAO else "classico"
-            return "novo" if linha[0] == "novo" else "classico"
+            return linha[0] if linha[0] in ("novo", "ambos") else "classico"
 
         return self._executar(trabalho)
 
@@ -358,7 +360,7 @@ class RegistroAcoes:
 
     def definir_dono(self, tipo: str, dono: str) -> None:
         """Virar a chave (só depois do roteiro manual e da ordem do Celso). Nenhuma tela chama isto."""
-        if dono not in ("novo", "classico"):
+        if dono not in ("novo", "classico", "ambos"):
             raise ValueError("dono inválido")
         self._executar(lambda con: con.execute("INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)",
                                                ("dono:" + str(tipo), dono)))

@@ -58,7 +58,7 @@ def _dono_do_app() -> None:
     """O app só age se for o dono de `toxi.resultado` neste PC (a chave que o motor reserva); senão 501 (o Clássico segue)."""
     reg = _registro()
     try:
-        ok = reg.dono("toxi.resultado") == "novo"
+        ok = reg.dono("toxi.resultado") in ("novo", "ambos")
     except RegistroIndisponivel:
         raise ErroDeRota(503, "registro_indisponivel") from None
     if not ok:

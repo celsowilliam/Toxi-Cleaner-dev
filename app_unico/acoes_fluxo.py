@@ -223,7 +223,7 @@ class Fluxo:
             dono = self._registro().dono(tipo)            # a chave deste PC, no registro compartilhado
         except RegistroIndisponivel:
             raise ErroDeRota(503, "registro_indisponivel") from None
-        if dono != donos.NOVO:
+        if dono not in (donos.NOVO, "ambos"):
             raise ErroDeRota(501, "acao_real_desligada")
         if not isinstance(caso, str) or not _CASO.match(caso):
             raise ErroDeRota(400, "caso_invalido")
