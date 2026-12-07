@@ -58,7 +58,7 @@ describe("Punir > Smurf no molde limpo", () => {
 
   it.each<[string, string[], RegExp]>([
     ["compartilhamento", ["Quem", "O quê", "Prova"], /Cada conta recebe cartão: 2/],
-    ["toxicidade", ["Quem", "O quê", "Prova"], /Escolha a punição de cada jogador/],
+    ["toxicidade", ["Jogador", "Motivo", "Prova"], /Escolha a punição de cada jogador/],
     ["alerta", ["Quem", "O quê"], /não dá para desfazer/],
   ])("%s no mesmo molde", async (aba, passos, risco) => {
     const c = await abrir(aba);

@@ -1,3 +1,5 @@
+import { ArrowLeftRight } from "lucide-react";
+import { Bloco, Cabecalho } from "../formulario";
 import { useCallback, useEffect, useState } from "react";
 import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
 import { useCliente } from "../contexto";
@@ -104,12 +106,15 @@ function PorJogador({ cliente }: { cliente: ClienteApi }) {
     </div>
   );
   return (
-    <>
+    <div className="form-novo">
+      <Cabecalho icone={ArrowLeftRight} titulo="Devolver RP por jogador" sub="Busque o jogador, confira o RP e confirme o envio." />
+      <Bloco titulo="Jogador">
       <form className="linha-dia" onSubmit={(e) => { e.preventDefault(); if (jogador.trim() && !andando) { setConfirmando(null); setAviso(""); void pedir("buscar_jogador", { jogador }); } }}>
         <label>ID do jogador (GC ID)<input className="campo" value={jogador} maxLength={300} autoComplete="off" onChange={(e) => setJogador(e.target.value)} /></label>
         <button type="submit" className="botao primario" disabled={!estado || andando || !jogador.trim()}>Buscar</button>
         {(estado?.fase === "buscando" || estado?.fase === "login") && <button type="button" className="botao" onClick={() => void pedir("cancelar", {})}>Cancelar</button>}
       </form>
+      </Bloco>
       <Situacao estado={estado} />
       {aviso && <Erro texto={aviso} />}
       {estado && ficha && (
@@ -139,7 +144,7 @@ function PorJogador({ cliente }: { cliente: ClienteApi }) {
         </>
       )}
       <Resultados estado={estado} />
-    </>
+    </div>
   );
 }
 
@@ -177,12 +182,15 @@ function PorPartida({ cliente }: { cliente: ClienteApi }) {
   };
 
   return (
-    <>
+    <div className="form-novo">
+      <Cabecalho icone={ArrowLeftRight} titulo="Devolver RP por partida" sub="Busque a partida, preencha o RP de cada jogador e confirme." />
+      <Bloco titulo="Partida">
       <form className="linha-dia" onSubmit={(e) => { e.preventDefault(); if (partida.trim() && !andando) buscar(); }}>
         <label>ID ou URL da partida<input className="campo" value={partida} maxLength={300} autoComplete="off" onChange={(e) => setPartida(e.target.value)} /></label>
         <button type="submit" className="botao primario" disabled={!estado || andando || !partida.trim()}>Buscar</button>
         {(fase === "buscando" || fase === "login") && <button type="button" className="botao" onClick={() => void pedir("cancelar", {})}>Cancelar</button>}
       </form>
+      </Bloco>
       <Situacao estado={estado} />
       {aviso && <Erro texto={aviso} />}
       {estado && fase === "pronta" && (
@@ -226,6 +234,6 @@ function PorPartida({ cliente }: { cliente: ClienteApi }) {
         </>
       )}
       <Resultados estado={estado} />
-    </>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GitCompareArrows, LoaderCircle } from "lucide-react";
+import { Bloco, Cabecalho, Itens } from "../formulario";
 import { ErroApi, SemSessao } from "../api";
 import { useCliente } from "../contexto";
 import { Andamento, Resultados, type Extra } from "../ferramentas/TelaScanner";
@@ -174,10 +175,16 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
 
   return (
     <div className="tela-hist tela-scanner tela-comparar">
-      <form className="detalhe scanner-form" aria-label="Contas para comparar" onSubmit={(e) => { e.preventDefault(); comparar(); }}>
+      <form className="form-novo scanner-form" aria-label="Contas para comparar" onSubmit={(e) => { e.preventDefault(); comparar(); }}>
+        <Cabecalho icone={GitCompareArrows} titulo="Comparar contas" sub="Cole as contas e veja o que elas têm em comum. Só leitura." />
+        <div className="punir-colunas">
+        <div className="passos">
+        <Bloco titulo="Contas">
         <label className="scanner-entradas">Contas (uma por linha: Steam64, ID da GC ou URL; de 1 a 6)
           <textarea className="campo mono" rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} spellCheck={false} autoComplete="off" />
         </label>
+        </Bloco>
+        <Bloco titulo="Opções">
         <div className="scanner-opcoes">
           <label className="marcar" title="Vale quando há uma conta só">
             <input type="checkbox" checked={sozinha && ligadas} disabled={!sozinha} onChange={(e) => setLigadas(e.target.checked)} />
@@ -189,11 +196,17 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
             </label>
           )}
           <label className="marcar"><input type="checkbox" checked={invisivel} onChange={(e) => setInvisivel(e.target.checked)} />Navegador invisível</label>
+        </div>
+        </Bloco>
+        </div>
+        <aside className="punir-resumo" aria-label="Resumo">
+          <Itens itens={[["Contas", !!texto.trim()]]} />
           <button type="submit" className="botao primario" disabled={!livre || lendo}>
             {lendo ? <LoaderCircle size={15} className="girando" aria-hidden="true" /> : <GitCompareArrows size={15} aria-hidden="true" />}
             {lendo ? "Lendo..." : "Comparar"}
           </button>
           <button type="button" className="botao" disabled={!livre} onClick={limpar}>Limpar</button>
+        </aside>
         </div>
       </form>
       {aviso && <p className="aviso-fonte" role="status" aria-label="Aviso">{aviso}</p>}

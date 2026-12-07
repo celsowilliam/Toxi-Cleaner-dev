@@ -26,7 +26,7 @@ kbd {
 .marca { display: flex; align-items: center; gap: var(--e2); font-weight: 600; font-size: 15px; padding: var(--e1) var(--e2); letter-spacing: -0.01em; }
 .marca-ponto { width: 10px; height: 10px; border-radius: 3px; background: var(--acento); box-shadow: 0 0 0 3px var(--acento-fraco); }
 
-.menu nav { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+.menu nav { flex: 1; overflow-y: auto; display: flex; flex-direction: column; padding-right: 6px; margin-right: -6px; scrollbar-gutter: stable; }   /* calha: a barra não encosta nos itens */
 .menu nav li + li { margin-top: 2px; }
 .menu nav a, .menu nav .menu-abre {
   display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--raio-campo);
@@ -556,3 +556,59 @@ kbd {
 .faixa-login { position: fixed; left: 50%; bottom: var(--e4); transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: var(--e2); margin: 0; padding: 10px var(--e4); background: var(--sup); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio); }
 body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: none; }
 .lendo-replay { display: flex; align-items: center; gap: var(--e2); }
+
+/* formulários do desenho aprovado (07/12) */
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.form-novo { display: flex; flex-direction: column; gap: var(--e3); max-width: 1080px; }
+.form-cabecalho { display: flex; align-items: center; gap: 14px; }
+.form-cabecalho h3 { font-size: 19px; margin: 0; }
+.form-cabecalho p { color: var(--txt-2); font-size: 13px; margin: 0; }
+.form-cabecalho .ajuda { margin-left: auto; }
+.form-icone { width: 44px; height: 44px; border-radius: 12px; flex: 0 0 auto; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #3b5bdb, var(--acento)); }
+.passos { counter-reset: passo; display: flex; flex-direction: column; }
+.form-novo .punir-colunas { grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; }
+.bloco { background: var(--sup); border: 1px solid var(--borda); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; margin-bottom: var(--e2); }
+.bloco > .punir-passo { display: flex; align-items: center; gap: 10px; margin: 0; font-size: var(--t-corpo); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--txt); }
+.passos .bloco > .punir-passo::before { counter-increment: passo; content: counter(passo); width: 22px; height: 22px; border-radius: 50%; background: #22305a; color: #9db4ff; font-size: 12px; display: grid; place-items: center; }
+.form-novo input.campo, .form-novo select.campo, .form-novo textarea.campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: 10px; padding: 9px 12px; font: inherit; outline: none; color-scheme: dark; }
+.form-novo .campo:focus { border-color: var(--acento); box-shadow: 0 0 0 3px var(--acento-fraco); }
+.punir-jogador { display: flex; flex-direction: column; gap: var(--e2); }
+.punir-botoes.grandes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; border: 0; overflow: visible; }
+.punir-botoes.grandes label + label { border-left: 0; }
+.punir-botoes.grandes span { background: var(--bg); border: 1px solid var(--borda); border-radius: 10px; padding: 6px 12px; text-align: center; color: var(--txt); font-weight: 600; }
+.punir-botoes.grandes small { display: block; color: var(--txt-2); font-weight: 400; font-size: 11px; white-space: nowrap; }
+.punir-botoes.grandes input:checked + span { background: var(--acento); border-color: var(--acento); color: #0b1020; }
+.punir-botoes.grandes input:checked + span small { color: #1c2750; }
+.punir-botoes.grandes label.ban span { color: #ff8a8a; border-color: #4a2a33; }
+.punir-botoes.grandes label.ban input:checked + span { background: var(--perigo); border-color: var(--perigo); color: #fff; }
+.punir-botoes.grandes label.ban input:checked + span small { color: #fff; }
+.botao-link { background: none; border: 0; color: #9db4ff; cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: 6px; padding: 0; }
+.botao-link:disabled { opacity: 0.45; cursor: not-allowed; }
+.form-novo .punir-resumo { background: var(--sup); border-radius: 14px; padding: 18px; }
+.form-grande { font-size: 30px; font-weight: 700; margin: 2px 0; }
+.form-itens { list-style: none; margin: 0; padding: var(--e2) 0 0; border-top: 1px solid var(--borda); }
+.form-itens li { display: flex; gap: 9px; padding: 3px 0; color: var(--txt-2); }
+.form-itens li.ok { color: var(--txt); }
+.form-itens i { font-style: normal; width: 16px; }
+.form-itens li.ok i { color: var(--ok); }
+.form-novo .punir-resumo .botao.primario { width: 100%; justify-content: center; padding: 11px; border-radius: 10px; font-weight: 600; }
+.form-novo .punir-resumo .botao.primario:disabled { background: var(--borda); border-color: var(--borda); color: var(--txt-3); opacity: 1; }
+@media (max-width: 900px) { .form-novo .punir-colunas { grid-template-columns: 1fr; } }
+
+
+/* janela normal (até 820 px de altura): o mesmo desenho, mais justo, para caber */
+@media (max-height: 820px) {
+  .form-novo { gap: 6px; }
+  .form-icone { width: 34px; height: 34px; border-radius: 10px; }
+  .form-cabecalho h3 { font-size: 16px; }
+  .form-cabecalho p { display: none; }
+  .form-novo .punir-colunas .punir-campos, .form-novo .punir-campos { gap: 4px; }
+  .form-novo .bloco { padding: 8px 12px; gap: 6px; margin-bottom: 4px; }
+  .form-novo input.campo, .form-novo select.campo, .form-novo textarea.campo { padding: 5px 10px; }
+  .form-novo .punir-jogador { gap: 6px; }
+  .form-novo .punir-jogadores { gap: 4px; }
+  .form-novo .punir-botoes.grandes span { padding: 2px 8px; }
+  .form-novo .punir-campo { gap: 2px; }
+  .form-novo .punir-resumo { padding: 12px; gap: 8px; }
+  .form-grande { font-size: 24px; margin: 0; }
+}
