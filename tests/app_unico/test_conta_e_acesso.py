@@ -141,3 +141,26 @@ def test_ligado_exige_a_funcao(monkeypatch, secao, corpo, funcoes, ok):
 
 def test_toda_secao_do_app_esta_no_portao():
     assert {s for s, _, _ in carregar_secoes().listar()} - set(acesso.SECOES) == set()
+
+
+def test_sem_internet_com_o_token_vencido_a_leitura_segue_valendo(mundo):
+    conta, servidor, agora = mundo
+    _entrar(conta)
+    conta.acesso(ao_vivo=True)
+    agora[0] += 2 * 3600                             # o token (1 h) venceu
+    servidor.fora = True
+    assert conta.acesso(ao_vivo=False)["funcoes"] == ["punir"]
+    assert conta.acesso(ao_vivo=True) is None
+
+
+@pytest.mark.parametrize("original,funcoes,ok", [("garga.punir", ["punir"], True), ("garga.punir", ["limpar_toxi"], False),
+                                                 ("toxi.resultado", ["limpar_toxi"], True), ("", ["punir"], False)])
+def test_resolver_incerta_pede_a_funcao_da_acao_original(monkeypatch, original, funcoes, ok):
+    monkeypatch.setattr(config, "BLOQUEIO_POR_PESSOA_LIGADO", True)
+    monkeypatch.setattr(acesso, "pendencias", lambda: [{"id": 7, "tipo": original}] if original else [])
+    chamar = lambda: acesso.exigir("acao", "confirmar", {"tipo": "registro.resolver", "id": 7}, "agir", conta=Falsa(funcoes))
+    if ok:
+        chamar()
+    else:
+        with pytest.raises(ErroDeRota):
+            chamar()

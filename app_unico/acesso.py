@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from app_unico import config
 from app_unico.contrato import ErroDeRota
+from toxigarga_core.acoes.registro import pendencias
 from toxigarga_core.history import conta as contas
 
 # seção -> função que ela exige ("" = livre: o próprio login, configurações e leitura do estado do app)
@@ -21,14 +22,28 @@ SECOES = {
 }
 # o começo do tipo de `/api/acao/*` -> função
 TIPOS = {"toxi.punir": "punir", "toxi.resultado": "limpar_toxi", "toxi.devolver_rp": "devolver_rp", "garga.": "punir",
-         "smurf.": "punir", "emac.": "emac", "replay.": "replay_gc", "registro.": ""}
+         "smurf.": "punir", "emac.": "emac", "replay.": "replay_gc"}
+
+
+def _do_tipo(tipo: str):
+    return next((f for comeco, f in TIPOS.items() if tipo.startswith(comeco)), None)
+
+
+def _tipo_da_pendencia(ident) -> str:
+    """O tipo da ação "incerta" que se quer resolver; "" se não achar (negado)."""
+    try:
+        return next((str(p["tipo"]) for p in pendencias() if p["id"] == ident), "")
+    except Exception:
+        return ""
 
 
 def funcao_da_rota(secao: str, corpo: dict):
     """A função exigida, "" se livre, None se desconhecida (negada)."""
     if secao == "acao":
         tipo = str(corpo.get("tipo") or "")
-        return next((f for comeco, f in TIPOS.items() if tipo.startswith(comeco)), None)
+        if tipo == "registro.resolver":            # resolver libera repetir: pede a mesma função da ação original
+            tipo = _tipo_da_pendencia(corpo.get("id"))
+        return _do_tipo(tipo)
     return SECOES.get(secao)
 
 

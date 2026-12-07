@@ -157,3 +157,12 @@ def test_0009_codigo_sozinho_nao_abre_e_cada_funcao_pede_a_sua(banco):
     assert rpc(banco, dono, "permissao_definir", BIA, "punir", True)["ok"]
     assert placar()["ok"] is True
     assert placar("/rpc/funcao_desconhecida")["ok"] is False
+    # o autor é o logado, não o que o app mandou; e o código errado continua contando para o limite
+    banco.cursor().execute("select set_config('request.headers', '{\"x-forwarded-for\": \"10.0.0.9\"}', false)")
+    assert rpc(banco, bia, "presenca_bater", codigo, *ANA, "9100001", caminho="/rpc/presenca_bater")["ok"]
+    cur = banco.cursor()
+    cur.execute("select distinct autor_email from public.presenca_report")
+    assert cur.fetchall() == [(BIA,)]
+    for _ in range(31):
+        assert rpc(banco, bia, "equipe_validar", "errado", *ANA, caminho="/rpc/equipe_validar")["ok"] is False
+    assert validar(bia)["ok"] is False

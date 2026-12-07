@@ -91,26 +91,30 @@ class Conta:
         self._cofre.guardar(NOME_SESSAO, json.dumps(sessao))
 
     def token(self) -> Optional[str]:
-        """O token da pessoa, renovado se preciso; None se não há login válido."""
+        """O token da pessoa, renovado se preciso; None se não deu."""
+        try:
+            return self._token()
+        except ErroConta:
+            return None
+
+    def _token(self) -> str:
+        """`sem_conexao` (renovar não alcançou o servidor) é diferente de `sem_login`: só o 1º deixa valer a cópia."""
         with self._trava:
             s = self._ler(NOME_SESSAO)
             if not s:
-                return None
+                raise ErroConta("sem_login")
             if float(s.get("vence") or 0) - 60 > self._agora():
-                return s.get("acesso")
-            try:
-                status, r = self._post("/auth/v1/token?grant_type=refresh_token", {"refresh_token": s.get("renovar")})
-                if status != 200:
-                    return None
-                self._guardar(r)
-            except ErroConta:
-                return None
-            return (self._ler(NOME_SESSAO) or {}).get("acesso")
+                return str(s.get("acesso"))
+            status, r = self._post("/auth/v1/token?grant_type=refresh_token", {"refresh_token": s.get("renovar")})
+            if status == 429 or status >= 500:
+                raise ErroConta("sem_conexao")
+            if status != 200:
+                raise ErroConta("sem_login")
+            self._guardar(r)
+            return str((self._ler(NOME_SESSAO) or {}).get("acesso"))
 
     def rpc(self, nome: str, **params) -> dict:
-        token = self.token()
-        if not token:
-            raise ErroConta("sem_login")
+        token = self._token()
         status, r = self._post("/rest/v1/rpc/" + nome, params, token)
         if status == 404:
             raise ErroConta("banco_sem_acessos")          # a 0008 ainda não foi aplicada
