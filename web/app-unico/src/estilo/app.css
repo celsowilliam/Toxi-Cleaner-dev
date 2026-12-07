@@ -637,7 +637,7 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .motivo-campo { text-align: left; background: #1f2430; border: 0; border-radius: 10px; padding: 9px 12px; color: var(--txt); font: inherit; cursor: pointer; }
 .motivo-campo::after { content: "▾"; float: right; color: var(--txt-2); }
 .motivo-menu { display: flex; flex-direction: column; gap: 8px; background: #12151c; border-radius: 12px; padding: 10px; }
-.motivo-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow: auto; }
-.motivo-chips button { background: #1f2430; border: 0; border-radius: 20px; color: var(--txt); padding: 5px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+.motivo-chips { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2c3345 transparent; }
+.motivo-chips button { background: transparent; border: 0; border-radius: 9px; color: var(--txt); padding: 9px 12px; font: inherit; text-align: left; cursor: pointer; flex: none; }
 .motivo-chips button:hover, .motivo-chips button[aria-pressed="true"] { background: #26335c; }
 

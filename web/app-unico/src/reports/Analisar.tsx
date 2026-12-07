@@ -69,12 +69,13 @@ function Leitura({ p, cliente, aoFalhar }: { p: Pagina; cliente: ClienteApi; aoF
   );
   return (
     <>
+      <section className="bloco resp-caso" aria-label="Quem, relato e prova">
       <div className="resp-quem">
         {pessoa("Reportante", p.reportante.nick, p.reportante.id, "R")}
         <span className="resp-seta" aria-hidden="true">→</span>
         <div className="resp-reportados">{p.jogadores.map((j) => <div key={j.letra}>{pessoa("Reportado", j.nick, j.id, j.letra, true)}</div>)}</div>
       </div>
-      <section className="bloco resp-relato" aria-label="Relato e prova">
+      <div className="resp-queixa">
         {p.descricao && <blockquote className="texto-cru">{p.descricao}</blockquote>}
         {/* o endereço vem do report: o app abre pelo índice, no navegador, só no clique */}
         {p.links.length > 0 ? p.links.map((u, i) => (
@@ -83,6 +84,7 @@ function Leitura({ p, cliente, aoFalhar }: { p: Pagina; cliente: ClienteApi; aoF
             {p.links.length > 1 ? `Ver a prova ${i + 1}` : "Ver a prova"}
           </button>
         )) : <p className="texto-2 pequeno texto-cru">Provas: {p.provas || "nenhuma"}</p>}
+      </div>
       </section>
     </>
   );

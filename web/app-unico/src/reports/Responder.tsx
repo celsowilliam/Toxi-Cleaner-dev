@@ -1,6 +1,6 @@
 import { Motivos } from "../Motivos";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, Undo2 } from "lucide-react";
+import { Ban, Bell, CircleHelp, Gavel, Undo2 } from "lucide-react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { mensagemPunir, punir } from "../punir/dados";
@@ -31,8 +31,9 @@ type Pronto = { tipo: "punir"; p: Preparado } | { tipo: "resultado"; p: Preparad
 
 export default function Responder({ cliente, pagina, leitura }: { cliente: ClienteApi; pagina: Pagina; leitura: ReactNode }) {
   const letras = pagina.jogadores.map((j) => j.letra);
+  const novo = (): Jogador => ({ ...NOVO, prova: pagina.links[0] ?? "" });     // já vem com o link do report, editável
   const [jogadores, setJogadores] = useState<Record<string, Jogador>>(
-    () => Object.fromEntries(letras.map((l) => [l, NOVO])));
+    () => Object.fromEntries(letras.map((l) => [l, novo()])));
   const [resultado, setResultado] = useState<"" | "punir" | CorpoResultado["decisao"]>("");
   const semPunicao = resultado === "punir" ? "" : resultado;
   const [obs, setObs] = useState("");
@@ -73,7 +74,7 @@ export default function Responder({ cliente, pagina, leitura }: { cliente: Clien
     if (novo.acao && novo.acao !== "nada") { setResultado("punir"); setObs(""); }
     setJogadores((x) => ({ ...x, [l]: { ...x[l], ...novo } }));
   };
-  const prova = (j: Jogador) => pagina.links[0] || j.prova.trim();     // a do report, por padrão
+  const prova = (j: Jogador) => j.prova.trim();
   const falhas = (j: Jogador): string => {
     if (!j.acao) return "Escolha a punição (ou Nada)";
     if (cartao(j.acao) && !j.motivo) return "Escolha o motivo da punição";
@@ -84,7 +85,7 @@ export default function Responder({ cliente, pagina, leitura }: { cliente: Clien
   };
   const marcarResultado = (v: "punir" | CorpoResultado["decisao"]) => {
     descartar(); setResultado(v);
-    if (v !== "punir") setJogadores(Object.fromEntries(letras.map((l) => [l, NOVO])));    // uma coisa ou outra, nunca as duas
+    if (v !== "punir") setJogadores(Object.fromEntries(letras.map((l) => [l, novo()])));    // uma coisa ou outra, nunca as duas
     else setObs("");
   };
   const falta = (() => {
@@ -177,10 +178,8 @@ export default function Responder({ cliente, pagina, leitura }: { cliente: Clien
                   {l === primeiroBan && (lidos.dados ? <SelecaoMotivoBan cat={lidos.dados} valor={ban} aoMudar={(v) => { descartar(); setMotivoDoBan(v); }} semDetalhe />
                     : lidos.erro ? <p className="faixa-erro" role="alert">{lidos.erro}</p> : <p className="texto-3">Lendo os motivos de banimento...</p>)}
                   {comProva(j.acao) && <>
-                    {!pagina.links.length && (
-                      <label className="punir-campo"><span>Link da prova</span>
-                        <input className="campo" value={j.prova} maxLength={500} autoComplete="off" onChange={(e) => mudar(l, { prova: e.target.value })} /></label>
-                    )}
+                    <label className="punir-campo"><span>Link da prova</span>
+                      <input className="campo" value={j.prova} maxLength={500} autoComplete="off" placeholder="Cole o link da prova" onChange={(e) => mudar(l, { prova: e.target.value })} /></label>
                     <label className="punir-campo"><span>O que o jogador fez</span>
                       <textarea className="campo" rows={2} value={j.descricao} maxLength={1000} placeholder="Descreva em uma frase" onChange={(e) => mudar(l, { descricao: e.target.value })} /></label>
                   </>}
@@ -209,10 +208,13 @@ export default function Responder({ cliente, pagina, leitura }: { cliente: Clien
       <aside className="bloco resp-direita" aria-label="Resultado do report">
         <span className="texto-3 pequeno">Resultado do report</span>
         <div className="resp-resultado" role="radiogroup" aria-label="Resultado">
-          {([["punir", "Punir"], ...RESULTADOS] as const).map(([v, t]) => (
+          {([["punir", "Punir"], ...RESULTADOS] as const).map(([v, t]) => {
+            const Icone = v === "punir" ? Gavel : v === "invalido" ? Ban : CircleHelp;
+            return (
             <label key={v}><input type="radio" name={`${pagina.caso}-resultado`} value={v} aria-label={t} checked={resultado === v}
-                                  onChange={() => marcarResultado(v as "punir" | CorpoResultado["decisao"])} /><span aria-hidden="true">{t}</span></label>
-          ))}
+                                  onChange={() => marcarResultado(v as "punir" | CorpoResultado["decisao"])} /><span aria-hidden="true"><Icone size={16} />{t}</span></label>
+            );
+          })}
         </div>
         {semPunicao && (
           <label className="punir-campo"><span>Motivo (opcional)</span>
