@@ -16,6 +16,7 @@ import { TelaArquivos, TelaDemos } from "../ferramentas/Telas";
 import { TelaReplay } from "../historico/Telas";
 import TelaMeuHistorico from "../historico/MeuHistorico";
 import TelaInicio, { ATALHOS } from "../inicio/TelaInicio";
+import { TelaAcessos } from "../config/Contas";
 import { TelaAparencia, TelaConta, TelaEquipeConfig, TelaLogins, TelaSuporte } from "../config/Telas";
 import TelaLimparToxi from "../toxi/TelaLimparToxi";
 import TelaDevolverRp from "../toxi/TelaDevolverRp";
@@ -105,7 +106,7 @@ describe("menu do app único", () => {
     expect(subs("smurf")).toEqual(["Pares do EMAC", "Comparar contas", "Vozes do Smurf"]);
     expect(subs("punir")).toEqual(["Punição"]);
     expect(subs("replay")).toEqual(["Semana", "Chat", "Voz", "Partida", "Demos da semana", "Arquivos antigos", "Histórico do Replay"]);
-    expect(subs("config")).toEqual(["Minha conta", "Logins", "Aparência e menu", "Equipe", "Suporte"]);
+    expect(subs("config")).toEqual(["Minha conta", "Logins", "Aparência e menu", "Equipe", "Acessos", "Suporte"]);
   });
 
   it("o app abre no Limpar Toxi", () => {
@@ -123,7 +124,7 @@ describe("menu do app único", () => {
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
     expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar,
       TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaReplay, TelaMeuHistorico,
-      TelaLimparToxi, TelaDevolverRp, TelaPunir, TelaVoz, TelaChat, TelaConta, TelaLogins, TelaAparencia, TelaEquipeConfig, TelaSuporte]));
+      TelaLimparToxi, TelaDevolverRp, TelaPunir, TelaVoz, TelaChat, TelaConta, TelaLogins, TelaAparencia, TelaEquipeConfig, TelaSuporte, TelaAcessos]));
     for (const chave of Object.keys(TELAS)) {
       const [s, x] = chave.split("/");
       const sec = SECOES.find((y) => y.id === s)!;

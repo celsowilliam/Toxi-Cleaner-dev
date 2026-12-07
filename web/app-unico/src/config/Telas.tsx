@@ -5,12 +5,14 @@ import type { ClienteApi } from "../api";
 import { PADRAO, gravar } from "../menuPreferencias";
 import { ComConfig, DaEquipe, LogDasPunicoes, Preferencias } from "./TelaGarga";
 import TelaToxi from "./TelaToxi";
+import { ContaDoTrabalho } from "./Contas";
 
 // Configurações: Minha conta, Logins, Aparência e menu, Equipe e Suporte. Tudo vale só neste PC.
 
 export function TelaConta() {
   return (
     <div className="tela-hist">
+      <ContaDoTrabalho />
       <ComConfig>{(api, dados) => <Preferencias api={api} inicial={dados} />}</ComConfig>
       <TelaToxi />
     </div>

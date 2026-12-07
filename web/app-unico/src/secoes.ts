@@ -93,6 +93,8 @@ export const SECOES: Secao[] = [
         resumo: "A ordem do menu e os favoritos deste PC." },
       { id: "equipe", titulo: "Equipe", apelidos: ["Cofre", "Código da equipe"],
         resumo: "A conexão deste PC com a equipe." },
+      { id: "acessos", titulo: "Acessos", apelidos: ["Permissões", "Dono", "Contas da equipe"],
+        resumo: "Quem entrou, quem falta e o que cada pessoa pode usar. Só o dono." },
       { id: "suporte", titulo: "Suporte", apelidos: ["Log das punições", "Logs", "Diagnóstico de voz"],
         resumo: "O log das punições e o diagnóstico de voz." },
     ],

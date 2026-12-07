@@ -12,6 +12,7 @@ import { TelaArquivos, TelaDemos } from "./ferramentas/Telas";
 import { TelaReplay } from "./historico/Telas";
 import TelaMeuHistorico from "./historico/MeuHistorico";
 import TelaInicio from "./inicio/TelaInicio";
+import { TelaAcessos } from "./config/Contas";
 import { TelaAparencia, TelaConta, TelaEquipeConfig, TelaLogins, TelaSuporte } from "./config/Telas";
 import TelaLimparToxi from "./toxi/TelaLimparToxi";
 import TelaDevolverRp from "./toxi/TelaDevolverRp";
@@ -29,7 +30,7 @@ export const TELAS: Record<string, ComponentType<any>> = {
   "punir/aplicar": TelaPunir, 
   "replay/semana": TelaSemana, "replay/partida": TelaPartidas, "replay/voz": TelaVoz, "replay/chat": TelaChat, "replay/arquivos": TelaArquivos, "replay/demos": TelaDemos,
   "replay/historico": TelaReplay, "config/conta": TelaConta, "config/logins": TelaLogins, "config/aparencia": TelaAparencia,
-  "config/equipe": TelaEquipeConfig, "config/suporte": TelaSuporte,
+  "config/equipe": TelaEquipeConfig, "config/acessos": TelaAcessos, "config/suporte": TelaSuporte,
 };
 
 // Página de uma seção no padrão lista + detalhe: à esquerda as telas da seção, à direita o que vai na escolhida.
