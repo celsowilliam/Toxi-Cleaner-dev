@@ -20,9 +20,9 @@ export function porQue(categoria: string, motivo: string): string {
 
 type Detalhe = { provas: string; porque: string } | "erro" | null;
 
-export default function CartaoReport({ cliente, numero, categoria, situacao, motivo, hora, aviso, acoes, responder }: {
+export default function CartaoReport({ cliente, numero, categoria, situacao, motivo, hora, aviso, acoes, responder, aoClicar }: {
   cliente: ClienteApi; numero: string; categoria: string; situacao: string; motivo: string; hora?: string;
-  aviso?: ReactNode; acoes?: ReactNode; responder?: ReactNode;
+  aviso?: ReactNode; acoes?: ReactNode; responder?: ReactNode; aoClicar?: () => void;
 }) {
   const [aberto, setAberto] = useState(false);
   const [detalhe, setDetalhe] = useState<Detalhe>(null);
@@ -40,7 +40,8 @@ export default function CartaoReport({ cliente, numero, categoria, situacao, mot
     <li className={`card-report cat-${categoria}${aberto ? " aberto" : ""}`}>
       <div className="card-linha">
         <span className="ponto" aria-hidden="true" />
-        <button type="button" className="card-corpo card-abre" aria-expanded={aberto} aria-label={`Detalhes do report ${numero}`} onClick={abrir}>
+        <button type="button" className="card-corpo card-abre" aria-expanded={aoClicar ? undefined : aberto}
+                aria-label={aoClicar ? `Abrir o report ${numero} no app` : `Detalhes do report ${numero}`} onClick={aoClicar ?? abrir}>
           <span><b>#{numero}</b> <span className="card-situacao">{situacao}</span></span>
           {motivo && <span className="texto-2 pequeno texto-cru">{motivo}</span>}
           {frase && <span className="pequeno">{frase}</span>}

@@ -184,6 +184,7 @@ function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data
         {cards.map((c) => (
           <Fragment key={c.numero}>
           <CartaoReport cliente={cliente} numero={c.numero} categoria={GRUPOS[c.grupo][1]} situacao={GRUPOS[c.grupo][0]} motivo={c.motivo}
+            aoClicar={c.caso && !rodando ? () => setAberto((a) => (a?.caso === c.caso ? null : { numero: c.numero, caso: c.caso!, grupo: "analise" })) : undefined}
             acoes={c.caso && (
               <button type="button" className="botao primario" aria-label={`Analisar o report ${c.numero}`} aria-expanded={aberto?.caso === c.caso}
                       disabled={rodando} title={rodando ? "Pare a análise ou espere terminar" : undefined}

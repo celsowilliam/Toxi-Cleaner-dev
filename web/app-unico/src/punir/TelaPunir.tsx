@@ -14,20 +14,22 @@ import { SEM_FANTASMA, useFantasma } from "../config/garga";
 
 type PorAba = { aba?: string; aoAba?: (a: string) => void };
 
-export default function TelaPunir({ aba, aoAba }: PorAba) {
+type Embutido = { inicial?: Record<string, string> };   // no report: só toxicidade, com denunciante, partida e prova
+
+export default function TelaPunir({ aba, aoAba, inicial }: PorAba & Embutido) {
   const cliente = useCliente();
   const api = useMemo(() => (cliente ? punir(cliente) : null), [cliente]);
   if (!cliente || !api) return <p className="aviso-tela">Sem conexão com o app.</p>;
-  return <Carrega cliente={cliente} api={api} aba={aba} aoAba={aoAba} />;
+  return <Carrega cliente={cliente} api={api} aba={aba} aoAba={aoAba} inicial={inicial} />;
 }
 
 type Api = ReturnType<typeof punir>;
 
-function Carrega({ cliente, api, aba, aoAba }: { cliente: ClienteApi; api: Api } & PorAba) {
+function Carrega({ cliente, api, aba, aoAba, inicial }: { cliente: ClienteApi; api: Api } & PorAba & Embutido) {
   const lido = useLeituraDaChave(() => api.catalogo(), "catalogo", mensagemPunir);
   if (lido.carregando) return <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo as opções...</p>;
   if (lido.erro || !lido.dados) return <p className="faixa-erro" role="alert">{lido.erro ?? "Não consegui ler as opções."}</p>;
-  return <Punicao cliente={cliente} api={api} cat={lido.dados} aba={aba} aoAba={aoAba} />;
+  return <Punicao cliente={cliente} api={api} cat={lido.dados} aba={aba} aoAba={aoAba} inicial={inicial} />;
 }
 
 const GRUPOS: [string, string[]][] = [
@@ -42,7 +44,7 @@ const CABECALHO: Record<string, [LucideIcon, string, string]> = {
   Alerta: [Mail, "Enviar alerta", "Escolha quem recebe e a mensagem. Não é punição."],
 };
 
-function Punicao({ cliente, api, cat, aba, aoAba }: { cliente: ClienteApi; api: Api; cat: Catalogo } & PorAba) {
+function Punicao({ cliente, api, cat, aba, aoAba, inicial }: { cliente: ClienteApi; api: Api; cat: Catalogo } & PorAba & Embutido) {
   const modalidades = GRUPOS.flatMap(([, ids]) => ids).map((i) => cat.modalidades.find((m) => m.id === i)).filter((m): m is Modalidade => !!m);
   const grupos = GRUPOS.filter(([, ids]) => ids.some((i) => modalidades.some((m) => m.id === i)));
   const daAba = (a?: string) => GRUPOS.find(([nome]) => nome.toLowerCase() === a)?.[1].find((i) => modalidades.some((m) => m.id === i));
@@ -57,12 +59,12 @@ function Punicao({ cliente, api, cat, aba, aoAba }: { cliente: ClienteApi; api: 
   if (!atual || !grupo) return <p className="faixa-erro" role="alert">O app não mandou nenhuma modalidade conhecida.</p>;
   return (
     <div className="tela-hist tela-punir">
-      <div className="abas filtros" role="tablist" aria-label="Tipo de punição">
+      {!inicial && <div className="abas filtros" role="tablist" aria-label="Tipo de punição">
         {grupos.map(([nome, ids]) => (
           <button key={nome} type="button" role="tab" aria-selected={nome === grupo[0]} className={nome === grupo[0] ? "aba atual" : "aba"}
                   onClick={() => { setId(ids.find((i) => modalidades.some((m) => m.id === i))!); aoAba?.(nome.toLowerCase()); }}>{nome}</button>
         ))}
-      </div>
+      </div>}
       <section className="punir-form form-novo" aria-label={atual.nome}>
         <Cabecalho icone={CABECALHO[grupo[0]]?.[0] ?? Gavel} titulo={CABECALHO[grupo[0]]?.[1] ?? atual.nome} sub={CABECALHO[grupo[0]]?.[2] ?? ""}>
           <Ajuda key={grupo[0]}>
@@ -79,7 +81,7 @@ function Punicao({ cliente, api, cat, aba, aoAba }: { cliente: ClienteApi; api: 
           </div>
         )}
         {/* key: cada modalidade começa em branco, nada passa de uma para a outra */}
-        <Formulario key={id} api={api} cat={cat} modalidade={id} admin={admin} invisivel={invisivel}>
+        <Formulario key={id} api={api} cat={cat} modalidade={id} admin={admin} invisivel={invisivel} inicial={inicial}>
           {(mudou) => (
             <div className="punir-linha">
               <Campo rotulo="Seu ID de admin"><input className="campo mono" inputMode="numeric" value={admin} maxLength={12}
@@ -129,10 +131,10 @@ function Botoes({ rotulo, nome, valor, opcoes, aoMudar }: {
 type Jogador = { conta: string; nivel: string };
 type Valores = Record<string, string>;
 
-function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
-  api: Api; cat: Catalogo; modalidade: string; admin: string; invisivel: boolean; children: (mudou: () => void) => ReactNode;
+function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, children }: {
+  api: Api; cat: Catalogo; modalidade: string; admin: string; invisivel: boolean; inicial?: Valores; children: (mudou: () => void) => ReactNode;
 }) {
-  const [v, setV] = useState<Valores>({ nivel: cat.nivel_padrao });
+  const [v, setV] = useState<Valores>({ ...inicial, nivel: cat.nivel_padrao });
   const [inativa, setInativa] = useState(false);
   const [jogadores, setJogadores] = useState<Jogador[]>([{ conta: "", nivel: "" }]);    // a punição nunca vem escolhida
   const { estado, descartar, simular } = useSimulacao(api);

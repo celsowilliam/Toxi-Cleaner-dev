@@ -55,13 +55,13 @@ function Leitura({ p }: { p: Pagina }) {
   return (
     <>
       <p className="texto-3 pequeno">Lido no site às {p.lido_em}{partes ? ` · ${partes}` : ""}</p>
-      <table className="tabela">
+      <p><span className="texto-3 pequeno">Reportante</span> <b>{p.reportante.nick || "nick não lido"}</b> <span className="mono">{p.reportante.id}</span></p>
+      <table className="tabela" aria-label="Reportados">
         <thead><tr><th>Letra</th><th>Nick</th><th>ID GC</th></tr></thead>
         <tbody>
           {p.jogadores.map((j) => <tr key={j.letra}><td>{j.letra}</td><td>{j.nick || "Nick não lido"}</td><td className="mono">{j.id}</td></tr>)}
         </tbody>
       </table>
-      <p className="texto-2 pequeno">Denunciante: {p.reportante.nick || "nick não lido"} <span className="mono">{p.reportante.id}</span></p>
       {p.descricao && <p className="texto-cru">{p.descricao}</p>}
       {/* texto, nunca link: o endereço vem do report e ninguém o conferiu */}
       {p.links.length > 0 ? <ul className="semana-provas mono">{p.links.map((u, i) => <li key={`${i}-${u}`}>{u}</li>)}</ul>

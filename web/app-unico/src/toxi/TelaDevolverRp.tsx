@@ -1,6 +1,7 @@
 import { ArrowLeftRight } from "lucide-react";
 import { Bloco, Cabecalho } from "../formulario";
-import { useCallback, useEffect, useState } from "react";
+import "./rp.css";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { Erro } from "./comum";
@@ -99,11 +100,11 @@ function PorJogador({ cliente }: { cliente: ClienteApi }) {
     void ler();
   };
   const contador = (rotulo: string, c: "desafio" | "freeze", atual: number | null) => (
-    <div className="linha-dia">
-      <span>{rotulo} restantes: {atual ?? "—"}</span>
-      <label>Novo valor de {rotulo}<input className="campo mono" inputMode="numeric" value={campos[c]} maxLength={4} onChange={(e) => mudar(c, e.target.value)} /></label>
-      <button type="button" className="botao" disabled={!/^\d{1,3}$|^1000$/.test(campos[c])} onClick={() => setConfirmando({ operacao: c, valor: Number(campos[c]) })}>Alterar {rotulo}</button>
-    </div>
+    <Bloco titulo={rotulo}>
+      <p className="rp-numero"><b>{atual ?? "—"}</b> <span className="texto-3 pequeno">{rotulo} restantes</span></p>
+      <label className="punir-campo"><span>Novo valor de {rotulo}</span><input className="campo mono" inputMode="numeric" value={campos[c]} maxLength={4} onChange={(e) => mudar(c, e.target.value)} /></label>
+      <button type="button" className="botao primario" disabled={!/^\d{1,3}$|^1000$/.test(campos[c])} onClick={() => setConfirmando({ operacao: c, valor: Number(campos[c]) })}>Alterar {rotulo}</button>
+    </Bloco>
   );
   return (
     <div className="form-novo">
@@ -119,21 +120,27 @@ function PorJogador({ cliente }: { cliente: ClienteApi }) {
       {aviso && <Erro texto={aviso} />}
       {estado && ficha && (
         <>
-          <h3 className="hist-titulo">Jogador {ficha.id}: {ficha.rating ?? "—"} RP</h3>
-          <div className="linha-dia">
-            <label>RP a adicionar (negativo retira)<input className="campo mono" inputMode="numeric" value={campos.rp} maxLength={7} onChange={(e) => mudar("rp", e.target.value)} /></label>
-            <label>Motivo
-              <select className="campo" value={campos.motivo} onChange={(e) => mudar("motivo", e.target.value)}>
-                {(estado.motivos_jogador ?? []).map((m) => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}
-              </select>
-            </label>
-            {campos.motivo === "tournament" && <label>ID do campeonato<input className="campo mono" value={campos.torneio} maxLength={12} onChange={(e) => mudar("torneio", e.target.value)} /></label>}
-            {campos.motivo === "cheater" && <label>ID da partida<input className="campo mono" value={campos.partida} maxLength={12} onChange={(e) => mudar("partida", e.target.value)} /></label>}
-            <button type="button" className="botao primario" disabled={!rpOk} onClick={() => setConfirmando({ operacao: "rp", valor: rpValor! })}>Enviar</button>
+          <section className="bloco rp-ficha" aria-label="Jogador encontrado">
+            <div><span className="texto-3 pequeno">Jogador</span><b className="mono">{ficha.id}</b></div>
+            <div><span className="texto-3 pequeno">RP atual</span><b className="rp-atual">{ficha.rating ?? "—"} RP</b></div>
+          </section>
+          <div className="rp-tres">
+            <Bloco titulo="Ajustar RP">
+              <label className="punir-campo"><span>RP a adicionar (negativo retira)</span><input className="campo mono" inputMode="numeric" value={campos.rp} maxLength={7} onChange={(e) => mudar("rp", e.target.value)} /></label>
+              <label className="punir-campo"><span>Motivo</span>
+                <select className="campo" value={campos.motivo} onChange={(e) => mudar("motivo", e.target.value)}>
+                  {(estado.motivos_jogador ?? []).map((m) => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}
+                </select>
+              </label>
+              {campos.motivo === "tournament" && <label className="punir-campo"><span>ID do campeonato</span><input className="campo mono" value={campos.torneio} maxLength={12} onChange={(e) => mudar("torneio", e.target.value)} /></label>}
+              {campos.motivo === "cheater" && <label className="punir-campo"><span>ID da partida</span><input className="campo mono" value={campos.partida} maxLength={12} onChange={(e) => mudar("partida", e.target.value)} /></label>}
+              {campos.motivo && <p className="texto-3 pequeno">Este motivo notifica o jogador.</p>}
+              {rpOk && ficha.rating !== null && <p className={rpValor! > 0 ? "rp-previa soma" : "rp-previa tira"}>de {ficha.rating} para {ficha.rating + rpValor!}</p>}
+              <button type="button" className="botao primario" disabled={!rpOk} onClick={() => setConfirmando({ operacao: "rp", valor: rpValor! })}>Enviar</button>
+            </Bloco>
+            {contador("Desafio RP", "desafio", ficha.desafio)}
+            {contador("Freeze RP", "freeze", ficha.freeze)}
           </div>
-          {campos.motivo && <p className="texto-3 pequeno">Este motivo notifica o jogador.</p>}
-          {contador("Desafio RP", "desafio", ficha.desafio)}
-          {contador("Freeze RP", "freeze", ficha.freeze)}
           {confirmando && (
             <div className="caso-decidir" role="group" aria-label="Confirmar">
               <span>Jogador {ficha.id}: {confirmando.operacao === "rp" ? `${confirmando.valor > 0 ? "+" : ""}${confirmando.valor} RP` : `${confirmando.operacao} = ${confirmando.valor}`}. Não pode ser desfeito.</span>
@@ -148,7 +155,10 @@ function PorJogador({ cliente }: { cliente: ClienteApi }) {
   );
 }
 
-function PorPartida({ cliente }: { cliente: ClienteApi }) {
+/** `partidaInicial`: dentro do report (Analisar). Busca sozinho e preenche quem perdeu, menos os reportados. */
+export function PorPartida({ cliente, partidaInicial, reportados = [], nomes = {} }: {
+  cliente: ClienteApi; partidaInicial?: string; reportados?: string[]; nomes?: Record<string, string>;
+}) {
   const { estado, ler, andando } = useEstadoRp(cliente);
   const [partida, setPartida] = useState("");
   const [valores, setValores] = useState<Record<number, string>>({});
@@ -158,6 +168,20 @@ function PorPartida({ cliente }: { cliente: ClienteApi }) {
   const [aviso, setAviso] = useState("");
 
   const fase = estado?.fase;
+  const daqui = !partidaInicial || String(estado?.partida) === partidaInicial;   // nunca os campos de outra partida
+  const perdeu = (js: Jogador[]) => Object.fromEntries(js.filter((j) => j.sugestao && !reportados.includes(String(j.id))).map((j) => [j.id, String(j.sugestao)]));
+  const buscou = useRef(false);
+  const encheu = useRef(false);
+  useEffect(() => {
+    if (!partidaInicial || !estado || andando || buscou.current) return;
+    buscou.current = true;
+    cliente.ler("/api/devolver_rp/buscar", { partida: partidaInicial }).catch((e) => setAviso(dizer(e))).finally(ler);
+  }, [partidaInicial, estado, andando, cliente, ler]);
+  useEffect(() => {
+    if (!partidaInicial || !buscou.current || encheu.current || fase !== "pronta" || !daqui) return;
+    encheu.current = true;
+    setValores(perdeu(estado!.jogadores));
+  });
 
   const mexer = () => { setConfirmando(false); setAviso(""); };
   const pedir = (rota: string, corpo: Record<string, unknown>) => cliente.ler(`/api/devolver_rp/${rota}`, corpo).catch((e) => setAviso(dizer(e))).finally(ler);
@@ -172,7 +196,7 @@ function PorPartida({ cliente }: { cliente: ClienteApi }) {
   }
   const quantos = Object.keys(quantidades).length;
   const total = Object.values(quantidades).reduce((a, b) => a + b, 0);
-  const pronto = fase === "pronta" && quantos > 0 && !invalido && !enviando;
+  const pronto = daqui && fase === "pronta" && quantos > 0 && !invalido && !enviando;
 
   const enviar = async () => {
     if (!pronto || !estado) return;
@@ -181,8 +205,10 @@ function PorPartida({ cliente }: { cliente: ClienteApi }) {
     setEnviando(false); void ler();
   };
 
+  const sinal = (n: number) => (n > 0 ? `+${n}` : String(n));
   return (
     <div className="form-novo">
+      {!partidaInicial && <>
       <Cabecalho icone={ArrowLeftRight} titulo="Devolver RP por partida" sub="Busque a partida, preencha o RP de cada jogador e confirme." />
       <Bloco titulo="Partida">
       <form className="linha-dia" onSubmit={(e) => { e.preventDefault(); if (partida.trim() && !andando) buscar(); }}>
@@ -191,47 +217,55 @@ function PorPartida({ cliente }: { cliente: ClienteApi }) {
         {(fase === "buscando" || fase === "login") && <button type="button" className="botao" onClick={() => void pedir("cancelar", {})}>Cancelar</button>}
       </form>
       </Bloco>
+      </>}
       <Situacao estado={estado} />
       {aviso && <Erro texto={aviso} />}
-      {estado && fase === "pronta" && (
-        <>
-          <div className="punir-linha">
+      {estado && fase === "pronta" && daqui && (
+        <div className="rp-colunas">
+          <div className="rp-times">
             {["A", "B"].map((time) => (
-              <table key={time} aria-label={`Time ${time}`}>
-                <caption>Time {time}</caption>
-                <thead><tr><th>Jogador</th><th>Pontos</th><th>RP a adicionar</th></tr></thead>
-                <tbody>
-                  {estado.jogadores.filter((j) => (time === "A" ? j.time !== "B" : j.time === "B")).map((j) => (
-                    <tr key={j.id}>
-                      <td className="mono">{j.id}</td><td>{j.pontos ?? "—"}</td>
-                      <td><input className="campo mono" inputMode="numeric" aria-label={`RP de ${j.id}`} value={valores[j.id] ?? ""} maxLength={7}
-                                 onChange={(e) => { mexer(); setValores((v) => ({ ...v, [j.id]: e.target.value })); }} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <section className="bloco" key={time}>
+                <h4 className="punir-passo">Time {time}</h4>
+                <table className="rp-tabela" aria-label={`Time ${time}`}>
+                  <thead><tr><th>Jogador</th><th>Pontos</th><th>RP a adicionar</th></tr></thead>
+                  <tbody>
+                    {estado.jogadores.filter((j) => (time === "A" ? j.time !== "B" : j.time === "B")).map((j) => (
+                      <tr key={j.id} className={reportados.includes(String(j.id)) ? "reportado" : undefined}>
+                        <td>{nomes[j.id] && <b className="rp-nome">{nomes[j.id]}</b>}<span className="mono">{j.id}</span>
+                          {reportados.includes(String(j.id)) && <span className="selo selo-perigo">Reportado</span>}</td>
+                        <td className={j.pontos === null ? undefined : j.pontos > 0 ? "rp-ganhou" : j.pontos < 0 ? "rp-perdeu" : undefined}>{j.pontos === null ? "—" : sinal(j.pontos)}</td>
+                        <td><input className={valores[j.id]?.trim() ? "campo mono cheio" : "campo mono"} inputMode="numeric" aria-label={`RP de ${j.id}`} value={valores[j.id] ?? ""} maxLength={7}
+                                   onChange={(e) => { mexer(); setValores((v) => ({ ...v, [j.id]: e.target.value })); }} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
             ))}
           </div>
-          <div className="linha-dia">
-            <label>Motivo
+          <aside className="bloco rp-resumo" aria-label="Resumo da devolução">
+            <span className="texto-3 pequeno">Total a devolver</span>
+            <b className="rp-total">{sinal(total)} RP</b>
+            <span className="texto-2">{quantos} {quantos === 1 ? "jogador" : "jogadores"}</span>
+            <label className="punir-campo"><span>Motivo</span>
               <select className="campo" value={motivo} onChange={(e) => { mexer(); setMotivo(e.target.value); }}>
                 {estado.motivos.map((m) => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}
               </select>
             </label>
-            <button type="button" className="botao" onClick={() => { mexer(); setValores(Object.fromEntries(estado.jogadores.filter((j) => j.sugestao).map((j) => [j.id, String(j.sugestao)]))); }}>Preencher quem perdeu</button>
+            {motivo && <p className="texto-3 pequeno">Este motivo notifica o jogador.</p>}
+            <button type="button" className="botao" onClick={() => { mexer(); setValores(perdeu(estado.jogadores)); }}>Preencher quem perdeu</button>
             <button type="button" className="botao" onClick={() => { mexer(); setValores({}); }}>Limpar</button>
+            {invalido && <Erro texto={`Use números inteiros diferentes de zero, até ${estado.limite}.`} />}
             <button type="button" className="botao primario" disabled={!pronto || confirmando} onClick={() => setConfirmando(true)}>Devolver RP</button>
-          </div>
-          {motivo && <p className="texto-3 pequeno">Este motivo notifica o jogador.</p>}
-          {invalido && <Erro texto={`Use números inteiros diferentes de zero, até ${estado.limite}.`} />}
-          {confirmando && pronto && (
-            <div className="caso-decidir" role="group" aria-label="Confirmar a devolução">
-              <span>Partida {estado.partida}: {quantos} jogador(es), total {total > 0 ? `+${total}` : total} RP. Não pode ser desfeito.</span>
-              <button type="button" className="botao perigo-cheio" onClick={() => void enviar()}>Confirmar</button>
-              <button type="button" className="botao" onClick={() => setConfirmando(false)}>Cancelar</button>
-            </div>
-          )}
-        </>
+            {confirmando && pronto && (
+              <div className="rp-confirmar" role="group" aria-label="Confirmar a devolução">
+                <span>Partida {estado.partida}: {quantos} jogador(es), total {sinal(total)} RP. Não pode ser desfeito.</span>
+                <button type="button" className="botao perigo-cheio" onClick={() => void enviar()}>Confirmar</button>
+                <button type="button" className="botao" onClick={() => setConfirmando(false)}>Cancelar</button>
+              </div>
+            )}
+          </aside>
+        </div>
       )}
       <Resultados estado={estado} />
     </div>

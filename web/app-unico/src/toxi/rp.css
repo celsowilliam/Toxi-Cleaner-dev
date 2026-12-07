@@ -1,0 +1,23 @@
+/* Devolver RP no desenho aprovado: times em cartões, resumo ao lado; por jogador, três cartões. */
+.rp-colunas { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: var(--e3); align-items: start; }
+.rp-colunas .rp-times { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.rp-tabela { width: 100%; border-collapse: collapse; }
+.rp-tabela th { text-align: left; font-weight: 500; color: var(--txt-3, #697084); font-size: var(--t-tabela); }
+.rp-tabela td { padding: 5px 4px; border-top: 1px solid var(--borda); vertical-align: middle; }
+.rp-tabela .rp-nome { display: block; }
+.rp-tabela .selo { margin-left: var(--e2); }
+.rp-tabela input.campo { width: 84px; }
+.form-novo .rp-tabela input.cheio { border-color: var(--acento); background: var(--acento-fraco); font-weight: 700; }
+.rp-ganhou { color: var(--ok); font-weight: 600; }
+.rp-perdeu { color: var(--perigo); font-weight: 600; }
+.rp-resumo { position: sticky; top: var(--e3); }
+.rp-total, .rp-atual, .rp-numero b { font-size: 28px; }
+.rp-confirmar { display: flex; flex-direction: column; gap: var(--e2); }
+.rp-ficha { flex-direction: row; gap: 40px; }
+.rp-ficha > div { display: flex; flex-direction: column; }
+.rp-ficha b { font-size: 20px; }
+.rp-ficha b.rp-atual { font-size: 28px; }
+.rp-tres { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--e3); align-items: start; }
+.rp-previa.soma { color: var(--ok); font-weight: 600; }
+.rp-previa.tira { color: var(--perigo); font-weight: 600; }
+@media (max-width: 1000px) { .rp-colunas { grid-template-columns: minmax(0, 1fr); } }

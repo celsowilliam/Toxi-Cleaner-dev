@@ -10,6 +10,8 @@ import {
 } from "./acaoReal";
 import { RespostaEstranha, useLeituraDaChave } from "./dados";
 import { Conferencia, ENVIADA, travasDe } from "./PassosReais";
+import TelaPunir from "../punir/TelaPunir";
+import { PorPartida } from "../toxi/TelaDevolverRp";
 import { prepararResultado, type CorpoResultado, type Pagina, type PreparadoResultado } from "./reportVivo";
 
 // Responder o report dentro do app, na ordem do painel de Análise do programa antigo: um cartão por jogador (Nada,
@@ -32,6 +34,8 @@ export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pa
   const [semPunicao, setSemPunicao] = useState<"" | CorpoResultado["decisao"]>("");
   const [obs, setObs] = useState("");
   const [avisar, setAvisar] = useState(false);
+  const [outro, setOutro] = useState(false);
+  const [devolver, setDevolver] = useState(false);
   const [staff, setStaff] = useState("");
   const [motivoDoBan, setMotivoDoBan] = useState("");
   const [preparando, setPreparando] = useState(false);
@@ -109,7 +113,7 @@ export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pa
     const corpo: Corpo = {
       tipo: "toxi.punir", caso: pagina.caso, letras: punidos, decisao: Object.fromEntries(punidos.map((l) => [l, de(l).acao])),
       dados: { motivo_id: primeiro("motivo_id"), prova: primeiro("prova"), descricao: primeiro("descricao"), staff: staff.trim(), alerta: "",
-        avisar_denunciante: avisar ? "sim" : "", motivo_ban: ban, por_letra: JSON.stringify(porLetra) },
+        avisar_denunciante: avisar && pagina.reportante.id ? "sim" : "", motivo_ban: ban, por_letra: JSON.stringify(porLetra) },
     };
     preparar(cliente, { caso: pagina.caso, numero: pagina.numero, estado: "ok", letras }, corpo)
       .then((p) => {
@@ -205,8 +209,28 @@ export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pa
 
       {comBan && (lidos.dados ? <SelecaoMotivoBan cat={lidos.dados} valor={ban} aoMudar={(v) => { descartar(); setMotivoDoBan(v); }} />
         : lidos.erro ? <p className="faixa-erro" role="alert">{lidos.erro}</p> : <p className="texto-3">Lendo os motivos de banimento...</p>)}
-      {punindo && pagina.reportante.id && (
-        <label className="marcar"><input type="checkbox" checked={avisar} onChange={(e) => { descartar(); setAvisar(e.target.checked); }} />Avisar o denunciante (Denúncia bem-sucedida)</label>
+      <div className="punir-linha">
+        <button type="button" className="botao" aria-expanded={outro} onClick={() => setOutro((x) => !x)}>+ Adicionar outro reportado</button>
+        {pagina.reportante.id && (
+          <button type="button" className={avisar && punindo ? "botao primario" : "botao"} aria-pressed={avisar && punindo} disabled={!punindo}
+                  title={punindo ? "Envia 'Denúncia bem-sucedida' ao reportante, junto da punição" : "Só quando houver punição"}
+                  onClick={() => { descartar(); setAvisar((x) => !x); }}>Notificar reportante</button>
+        )}
+        {/^\d{1,12}$/.test(pagina.partida) && (
+          <button type="button" className="botao" aria-expanded={devolver} onClick={() => setDevolver((x) => !x)}>Devolver pontos</button>
+        )}
+      </div>
+      {outro && (
+        <section className="responder-jogador" aria-label="Outro reportado">
+          <p className="texto-3 pequeno">Punição à parte, com a própria confirmação: não entra no resultado gravado neste report.</p>
+          <TelaPunir aba="toxicidade" inicial={{ reportante: pagina.reportante.id, partida: pagina.partida, prova: pagina.links[0] ?? "" }} />
+        </section>
+      )}
+      {devolver && (
+        <section className="responder-jogador" aria-label="Devolver pontos da partida">
+          <PorPartida cliente={cliente} partidaInicial={pagina.partida} reportados={pagina.jogadores.map((j) => j.id)}
+                      nomes={Object.fromEntries([pagina.reportante, ...pagina.jogadores].filter((j) => j.id && j.nick).map((j) => [j.id, j.nick]))} />
+        </section>
       )}
 
       <div className="punir-linha responder-rodape">
@@ -230,7 +254,7 @@ export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pa
                   {decisao === "alerta" ? ` · ${ALERTAS.find(([a]) => a === (v.alerta || "padrao"))?.[1]}` : ""}</li>;
               })}
               {pronto.p.corpo.dados.motivo_ban && <li>Motivo do banimento: {pronto.p.corpo.dados.motivo_ban}</li>}
-              {pronto.p.corpo.dados.avisar_denunciante && <li>O denunciante será avisado.</li>}
+              {pronto.p.corpo.dados.avisar_denunciante && <li>O reportante será notificado.</li>}
             </ul>
           </> : <>
             <p className="texto-2">Report {pronto.p.resumo.numero} · gravar <b>{pronto.p.resumo.resultado}</b></p>
