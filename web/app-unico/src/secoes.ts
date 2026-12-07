@@ -149,6 +149,11 @@ export const MENU: { inicio: ItemMenu; grupos: GrupoMenu[]; rodape: ItemMenu[] }
     ] },
     { id: "replaygc", titulo: "Replay GC", itens: [
       item("semana", "Reports por semana", CalendarDays, "replay", "semana"),
+      item("partida", "Partida", Clapperboard, "replay", "partida"),
+      item("chat", "Chat", MessageSquare, "replay", "chat"),
+      item("voz", "Voz", Mic, "replay", "voz"),
+      item("demos", "Demos da semana", Film, "replay", "demos"),
+      item("arquivos", "Arquivos antigos", Archive, "replay", "arquivos"),
     ] },
     { id: "garga", titulo: "Garga", itens: [
       item("pares", "Painel de Smurf", UserSearch, "smurf", "pares"),
@@ -161,11 +166,6 @@ export const MENU: { inicio: ItemMenu; grupos: GrupoMenu[]; rodape: ItemMenu[] }
     ] },
     { id: "ferramentas", titulo: "Ferramentas", itens: [
       item("alerta", "Alerta", Mail, "punir", "aplicar", "alerta"),
-      item("chat", "Chat", MessageSquare, "replay", "chat"),
-      item("voz", "Voz", Mic, "replay", "voz"),
-      item("partida", "Partida", Clapperboard, "replay", "partida"),
-      item("demos", "Demos da semana", Film, "replay", "demos"),
-      item("arquivos", "Arquivos antigos", Archive, "replay", "arquivos"),
     ] },
   ],
   rodape: [
