@@ -153,3 +153,33 @@ def test_assina_como_o_antigo(monkeypatch, equipe, prefs, esperado):
     from app_unico.secoes.limpar_toxi import api
     monkeypatch.setattr(conexao, "config_equipe", lambda: types.SimpleNamespace(nome=equipe), raising=False)
     assert api._assinatura(prefs, "CE") == esperado
+
+
+def test_pausar_espera_antes_do_proximo_report_e_retomar_segue(mundo):
+    import time
+
+    reg = RegistroAcoes()
+    reg.definir_dono(limpar_app.RESULTADO, "ambos")
+    job = Job(limpar_app.MotorLimparApp(CONFIG, "PA", "edge", reg))
+    mundo.gravar = lambda numero, clicar: (job.pausar() if numero == "101" else None, clicar())
+    job.iniciar("04/12/2026", None)
+    time.sleep(1.5)
+    assert job.estado()["estado"] == "pausado" and job.rodando() and mundo.cliques == ["101"]   # o atual termina
+    assert job.estado()["reports"] == ["101"]
+    job.retomar()
+    job._thread.join(10)
+    assert job.estado()["estado"] == "terminou" and mundo.cliques == ["101", "102"]
+
+
+def test_parar_pausado_nao_toca_o_proximo(mundo):
+    import time
+
+    reg = RegistroAcoes()
+    reg.definir_dono(limpar_app.RESULTADO, "ambos")
+    job = Job(limpar_app.MotorLimparApp(CONFIG, "PA", "edge", reg))
+    mundo.gravar = lambda numero, clicar: (job.pausar(), clicar())
+    job.iniciar("04/12/2026", None)
+    time.sleep(1.5)
+    job.parar()
+    job._thread.join(10)
+    assert job.estado()["estado"] == "parou" and mundo.cliques == ["101"]

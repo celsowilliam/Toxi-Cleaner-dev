@@ -6,12 +6,12 @@ import { RespostaEstranha, mensagemErro } from "../reports/dados";
 // Limpar Toxi de verdade (CONTRATO_TOXI_F2_B4.md, seção `limpar_toxi`): iniciar, estado e parar. Quem limpa é o motor,
 // no Python, um report por vez; a tela só pede, acompanha e para. Nunca repete sozinha.
 
-const ESTADOS = ["parado", "rodando", "parando", "terminou", "parou", "incerta", "erro"] as const;
+const ESTADOS = ["parado", "rodando", "pausado", "parando", "terminou", "parou", "incerta", "erro"] as const;
 export type Limpeza = {
   estado: (typeof ESTADOS)[number]; data: string | null; feitos: number; parou_em: string | null; motivo: string | null;
-  ultimo_dia_gravado: boolean | null;
+  ultimo_dia_gravado: boolean | null; reports?: string[];
 };
-export const emCurso = (l: Limpeza) => l.estado === "rodando" || l.estado === "parando";
+export const emCurso = (l: Limpeza) => l.estado === "rodando" || l.estado === "pausado" || l.estado === "parando";
 export const INTERVALO_LIMPEZA_MS = 2000;
 
 type Obj = Record<string, unknown>;
@@ -26,6 +26,7 @@ async function lerEstado(cliente: ClienteApi): Promise<Limpeza> {
       || !(r.parou_em === null || (typeof r.parou_em === "string" && /^c_[A-Za-z0-9_-]{16,64}$/.test(r.parou_em)))
       || !(r.motivo === null || typeof r.motivo === "string")
       || !(r.ultimo_dia_gravado === null || typeof r.ultimo_dia_gravado === "boolean")
+      || !(r.reports === undefined || (Array.isArray(r.reports) && r.reports.every((n) => typeof n === "string" && /^\d{1,12}$/.test(n))))
       || (r.estado !== "parado" && r.data === null)) throw new RespostaEstranha();
   return r as unknown as Limpeza;
 }
@@ -68,6 +69,11 @@ export async function iniciar(cliente: ClienteApi, data: string, staff: string):
 export async function parar(cliente: ClienteApi): Promise<void> {
   const r = await cliente.ler<unknown>("/api/limpar_toxi/parar", {});
   if (!obj(r) || r.parando !== true) throw new RespostaEstranha();
+}
+
+export async function pausar(cliente: ClienteApi, retomar: boolean): Promise<void> {
+  const r = await cliente.ler<unknown>(`/api/limpar_toxi/${retomar ? "retomar" : "pausar"}`, {});
+  if (!obj(r) || r[retomar ? "retomado" : "pausado"] !== true) throw new RespostaEstranha();
 }
 
 const MENSAGENS: Record<string, string> = {

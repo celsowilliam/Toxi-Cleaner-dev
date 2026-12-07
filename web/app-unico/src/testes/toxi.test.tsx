@@ -236,6 +236,27 @@ describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
       { data: "20/11/2026", quantidade_maxima: null, staff: "PF", confirmacao: "Entendo que não pode ser desfeita" }, "t-limpar"]]);
   }, 10000);
 
+  it("Pausar pede a pausa; pausado oferece Retomar e Parar e não deixa começar outra", async () => {
+    let estado = "rodando";
+    const f = abrir("#/toxi/toxicidade", {
+      "limpar_toxi/estado": () => andamento(estado, "20/11/2026", { feitos: 1 }),
+      "limpar_toxi/pausar": () => { estado = "pausado"; return { pausado: true }; },
+      "limpar_toxi/retomar": () => { estado = "rodando"; return { retomado: true }; },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Pausar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retomar" }));
+    expect(await screen.findByRole("button", { name: "Pausar" })).toBeTruthy();
+    expect(botao("Parar")).toBeTruthy();
+    expect(limpar().disabled).toBe(true);
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("no fim, só os cards dos reports desta rodada", async () => {
+    abrir("#/toxi/toxicidade", { "limpar_toxi/estado": () => andamento("terminou", "20/11/2026", { feitos: 0, reports: [] }) });
+    await screen.findByText("Limpeza de 20/11/2026 concluída: 0 reports.");
+    await waitFor(() => expect(screen.getByText(/Nenhum report salvo em 20\/11\/2026/)).toBeTruthy());
+  });
+
   it("o último dia limpo é relido quando a limpeza termina", async () => {
     let fim = false, lidos = 0;
     abrir("#/toxi/toxicidade", {

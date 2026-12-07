@@ -8,7 +8,7 @@ import Analisar from "../reports/Analisar";
 import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
 import { Erro, Lendo } from "./comum";
 import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
-import { emCurso, iniciar, mensagemIniciar, mensagemParar, parar, staffGuardado, useLimpeza, type Limpeza } from "./limpeza";
+import { emCurso, iniciar, mensagemIniciar, mensagemParar, parar, pausar, staffGuardado, useLimpeza, type Limpeza } from "./limpeza";
 
 // ToxiCleaner > Limpar Toxi, como no antigo: o último dia limpo da equipe, a data (vem com hoje) e o botão Limpar. Um
 // clique em Limpar roda o motor no Python (um report por vez, com andamento e Parar) e, no fim, mostra os cards do dia.
@@ -82,6 +82,11 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
     parar(cliente).catch((e) => setAviso(mensagemParar(e))).finally(limpeza.reler);
   };
 
+  const pedirPausa = (retomar: boolean) => {
+    setAviso("");
+    pausar(cliente, retomar).catch(() => setAviso(retomar ? "Não consegui retomar." : "Não consegui pausar.")).finally(limpeza.reler);
+  };
+
   return (
     <>
       {/* relê quando uma limpeza termina */}
@@ -96,9 +101,9 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
       </form>
       {aviso && <Erro texto={aviso} />}
       {limpeza.erro ? <Erro texto="Não consegui ler o andamento da limpeza." />
-        : !l ? <Lendo /> : <Andamento l={l} aoParar={pedirParada} />}
-      {l && (l.estado === "terminou" || l.estado === "parou") && l.data
-        && <DoDiaEscolhido key={`${l.data}|${l.estado}|${l.feitos}|${limpeza.vez}`} api={api} cliente={cliente} data={l.data} />}
+        : !l ? <Lendo /> : <Andamento l={l} aoParar={pedirParada} aoPausar={pedirPausa} />}
+      {l && (l.estado === "terminou" || l.estado === "parou") && l.data && (!escolhido || escolhido === l.data)
+        && <DoDiaEscolhido rodada={l.reports} key={`${l.data}|${l.estado}|${l.feitos}|${limpeza.vez}`} api={api} cliente={cliente} data={l.data} />}
     </>
   );
 }
@@ -110,15 +115,17 @@ const MOTIVOS_LIMPEZA: Record<string, string> = {
 };
 const reports = (n: number) => `${n} ${n === 1 ? "report" : "reports"}`;
 
-function Andamento({ l, aoParar }: { l: Limpeza; aoParar: () => void }) {
+function Andamento({ l, aoParar, aoPausar }: { l: Limpeza; aoParar: () => void; aoPausar: (retomar: boolean) => void }) {
   if (l.estado === "parado") return null;
   if (emCurso(l)) {
     return (
       <div className="caso-decidir" role="status" aria-label="Limpeza em andamento">
-        <LoaderCircle size={15} className="girando" aria-hidden="true" />
-        <span>Limpando {l.data}: {reports(l.feitos)} {l.feitos === 1 ? "feito" : "feitos"}.</span>
-        {l.estado === "rodando" ? <button type="button" className="botao" onClick={aoParar}>Parar</button>
-          : <span className="texto-2">Parando ao fim do report atual.</span>}
+        {l.estado !== "pausado" && <LoaderCircle size={15} className="girando" aria-hidden="true" />}
+        <span>{l.estado === "pausado" ? "Pausado" : "Limpando"} {l.data}: {reports(l.feitos)} {l.feitos === 1 ? "feito" : "feitos"}.</span>
+        {l.estado !== "parando" ? <>
+          <button type="button" className="botao" onClick={() => aoPausar(l.estado === "pausado")}>{l.estado === "pausado" ? "Retomar" : "Pausar"}</button>
+          <button type="button" className="botao" onClick={aoParar}>Parar</button>
+        </> : <span className="texto-2">Parando ao fim do report atual.</span>}
       </div>
     );
   }
@@ -139,11 +146,20 @@ function Andamento({ l, aoParar }: { l: Limpeza; aoParar: () => void }) {
   return <Erro texto={`A limpeza de ${l.data} não começou.${motivo}`} />;
 }
 
-function DoDiaEscolhido({ api, cliente, data }: { api: Api; cliente: ClienteApi; data: string }) {
+/** Só os reports desta rodada, com as contagens deles: o que rodadas anteriores guardaram no mesmo dia fica de fora. */
+function soDaRodada(d: DoDia, rodada?: string[]): DoDia {
+  if (!rodada) return d;
+  const reports = d.reports.filter((r) => rodada.includes(r.numero));
+  const porCategoria: DoDia["porCategoria"] = {};
+  for (const r of reports) porCategoria[r.categoria] = (porCategoria[r.categoria] ?? 0) + 1;
+  return { ...d, reports, porCategoria, total: reports.length, revisao: porCategoria.revisao ?? 0, semNumero: 0 };
+}
+
+function DoDiaEscolhido({ api, cliente, data, rodada }: { api: Api; cliente: ClienteApi; data: string; rodada?: string[] }) {
   const lido = useLeituraDaChave(() => api.dia(data), data, mensagemToxi);
   if (lido.carregando) return <Lendo />;
   if (lido.erro || !lido.dados) return <Erro texto={lido.erro ?? "Não consegui ler."} />;
-  return <Reports d={lido.dados} cliente={cliente} />;
+  return <Reports d={soDaRodada(lido.dados, rodada)} cliente={cliente} />;
 }
 
 function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {

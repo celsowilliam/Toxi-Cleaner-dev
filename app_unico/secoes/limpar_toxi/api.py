@@ -172,7 +172,7 @@ def estado(params: dict) -> dict:
     job = _estado["job"]
     if job is None:
         return {"estado": "parado", "data": None, "feitos": 0, "parou_em": None, "motivo": None,
-                "ultimo_dia_gravado": None}
+                "ultimo_dia_gravado": None, "reports": []}
     return job.estado()
 
 
@@ -188,6 +188,29 @@ def parar(params: dict) -> dict:
     return {"parando": True}
 
 
-# `parar` é de leitura (token `ler`): só pede parada na memória; não escreve nada, nem na GC nem no disco.
-ROTAS_LER = {"estado": estado, "preparar": preparar, "parar": parar}
+def _pedir(params: dict, nome: str) -> None:
+    _so_campos(params, set())
+    job = _estado["job"]
+    if job is None:
+        raise ErroDeRota(409, "nada_rodando")
+    try:
+        getattr(job, nome)()
+    except NadaRodando:
+        raise ErroDeRota(409, "nada_rodando") from None
+
+
+def pausar(params: dict) -> dict:
+    _pedir(params, "pausar")
+    return {"pausado": True}
+
+
+def retomar(params: dict) -> dict:
+    """Só segue a rodada que o staff já iniciou com o token `acao`; não começa outra."""
+    _dono_do_app()
+    _pedir(params, "retomar")
+    return {"retomado": True}
+
+
+# `parar`, `pausar` e `retomar` são de leitura (token `ler`): só mexem na memória da rodada já autorizada.
+ROTAS_LER = {"estado": estado, "preparar": preparar, "parar": parar, "pausar": pausar, "retomar": retomar}
 ROTAS_AGIR = {"iniciar": iniciar}

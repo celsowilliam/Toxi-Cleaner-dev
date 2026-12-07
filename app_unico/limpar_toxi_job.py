@@ -17,6 +17,8 @@ log = logging.getLogger("app_unico.limpar_toxi")
 class Motor(Protocol):
     def executar(self, data: str, quantidade, ao_contar: Callable[[int], None]) -> dict: ...
     def parar(self) -> None: ...
+    def pausar(self) -> None: ...
+    def retomar(self) -> None: ...
     def gravar_ultimo_dia(self, data: str) -> bool: ...
 
 
@@ -30,7 +32,7 @@ class NadaRodando(RuntimeError):
 
 @dataclass
 class Estado:
-    estado: str = "parado"          # parado | rodando | parando | terminou | parou | incerta | erro
+    estado: str = "parado"          # parado | rodando | pausado | parando | terminou | parou | incerta | erro
     data: Optional[str] = None
     feitos: int = 0
     parou_em: Optional[str] = None
@@ -53,16 +55,16 @@ class Job:
     # -- leitura ----------------------------------------------------------------------------------
     def estado(self) -> dict:
         with self._trava:
-            return self._estado.como_dict()
+            return {**self._estado.como_dict(), "reports": list(getattr(self._motor, "vistos", []))}
 
     def rodando(self) -> bool:
         with self._trava:
-            return self._estado.estado in ("rodando", "parando")
+            return self._estado.estado in ("rodando", "pausado", "parando")
 
     # -- ações ------------------------------------------------------------------------------------
     def iniciar(self, data: str, quantidade: Optional[int]) -> str:
         with self._trava:
-            if self._estado.estado in ("rodando", "parando"):
+            if self._estado.estado in ("rodando", "pausado", "parando"):
                 raise JaRodando()
             self.id = uuid.uuid4().hex
             self._estado = Estado(estado="rodando", data=data)
@@ -70,9 +72,24 @@ class Job:
             self._thread.start()
             return self.id
 
-    def parar(self) -> None:
+    def pausar(self) -> None:
+        """Espera antes do próximo report, como no antigo: o que está em andamento termina."""
         with self._trava:
             if self._estado.estado != "rodando":
+                raise NadaRodando()
+            self._estado.estado = "pausado"
+            self._motor.pausar()
+
+    def retomar(self) -> None:
+        with self._trava:
+            if self._estado.estado != "pausado":
+                raise NadaRodando()
+            self._estado.estado = "rodando"
+            self._motor.retomar()
+
+    def parar(self) -> None:
+        with self._trava:
+            if self._estado.estado not in ("rodando", "pausado"):
                 raise NadaRodando()
             self._estado.estado = "parando"
         self._motor.parar()                              # para depois do report atual, como no antigo
