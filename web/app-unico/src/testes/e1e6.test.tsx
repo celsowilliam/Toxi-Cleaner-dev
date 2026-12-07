@@ -143,12 +143,13 @@ describe("Punir a partir da semana", () => {
     await screen.findByRole("form", { name: "Punir a partir da semana" });
     expect(screen.queryByLabelText("Motivo do banimento")).toBeNull();
     mudar("Punição", "ban");
-    mudar("Motivo", "23");
+    expect(screen.queryByLabelText("Motivo")).toBeNull();   // só ban: sem motivo de cartão
     expect((screen.getByLabelText("Motivo do banimento") as HTMLSelectElement).value).toBe("Comportamento Tóxico");
     mudar("Motivo do banimento", "Outro motivo");
     fireEvent.click(botao("Ver o que vai acontecer"));
     await screen.findByRole("region", { name: "O que vai acontecer" });
     mudar("Punição", "1");
+    mudar("Motivo", "23");
     expect(screen.queryByLabelText("Motivo do banimento")).toBeNull();
     fireEvent.click(botao("Ver o que vai acontecer"));
     await screen.findByRole("region", { name: "O que vai acontecer" });
@@ -161,7 +162,6 @@ describe("Punir a partir da semana", () => {
     fireEvent.click(botao("Punir este jogador"));
     await screen.findByRole("form", { name: "Punir a partir da semana" });
     mudar("Punição", "ban");
-    mudar("Motivo", "23");
     expect(screen.getByRole("alert").textContent).toMatch(/não dá para pedir um ban/);
     expect(botao("Ver o que vai acontecer").disabled).toBe(true);
   });

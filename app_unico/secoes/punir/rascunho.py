@@ -200,9 +200,6 @@ def _toxicidade(corpo, cfg):
     numeros = re.findall(r"\d+", partida_txt)
     if partida_txt and not numeros:
         _erro("partida_invalida")
-    motivo = corpo.get("motivo_id")
-    if not isinstance(motivo, str) or motivo not in dict(core.MOTIVOS_PUNICAO):
-        _erro("motivo_invalido")
     descricao = _texto(corpo, "descricao", "descricao", "descricao_vazia")
     prova = _texto(corpo, "prova", "prova", "prova_vazia")
     jogadores = corpo.get("jogadores")
@@ -217,6 +214,12 @@ def _toxicidade(corpo, cfg):
             _erro("conta_repetida")
         alvos.append(alvo)
         niveis[alvo] = _nivel(j["nivel"], com_ban=True)
+    # o motivo de cartão só existe se alguém leva cartão; só ban vai sem ele (o site tem o próprio motivo de ban)
+    motivo = ""
+    if any(n != core.NIVEL_BAN for n in niveis.values()):
+        motivo = corpo.get("motivo_id")
+        if not isinstance(motivo, str) or motivo not in dict(core.MOTIVOS_PUNICAO):
+            _erro("motivo_invalido")
     ban = {}
     if core.NIVEL_BAN in niveis.values():
         ban = {"motivo_ban": _motivo_ban(corpo)}
@@ -226,7 +229,7 @@ def _toxicidade(corpo, cfg):
     cfg.update(smurfs_ids=alvos, nivel_por_alvo=niveis, prova=prova, toxicidade={
         "motivo_id": motivo, "descricao": descricao, "partida_id": numeros[-1] if partida_txt else "",
         "partida_txt": partida_txt, "reportante_id": reportante, "reportante_txt": reportante_txt})
-    textos = {"motivo": dict(core.MOTIVOS_PUNICAO)[motivo], "descricao": descricao, "prova": prova,
+    textos = {"motivo": dict(core.MOTIVOS_PUNICAO).get(motivo, ""), "descricao": descricao, "prova": prova,
               "reportante": reportante, "partida": cfg["toxicidade"]["partida_id"], **ban}
     return cfg, [(a, "jogador", _rotulo_nivel(niveis[a])) for a in alvos], textos, []
 

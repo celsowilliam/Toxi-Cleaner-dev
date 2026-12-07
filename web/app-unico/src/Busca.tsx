@@ -23,9 +23,10 @@ export function buscarTelas(texto: string): Resultado[] {
   const todos: Resultado[] = [];
   for (const secao of SECOES) {
     for (const sub of secao.subs) {
-      const nomes = [sub.titulo, `${secao.titulo} ${sub.titulo}`, secao.titulo, ...(sub.apelidos ?? [])];
+      const onde = sub.grupo ?? secao.titulo;
+      const nomes = [sub.titulo, `${onde} ${sub.titulo}`, onde, ...(sub.apelidos ?? [])];
       const achado = q === "" ? sub.titulo : nomes.find((n) => normalizar(n).includes(q));
-      if (achado) todos.push({ secao, sub, destaque: achado === sub.titulo || achado.startsWith(secao.titulo) ? "" : achado });
+      if (achado) todos.push({ secao, sub, destaque: achado === sub.titulo || achado.startsWith(onde) ? "" : achado });
       for (const aba of q === "" ? [] : sub.abas ?? []) {
         const dela = [aba.titulo, ...(aba.apelidos ?? [])].find((n) => normalizar(n).includes(q));
         if (dela) todos.push({ secao, sub, aba, destaque: dela === aba.titulo ? "" : dela });
@@ -95,7 +96,7 @@ export default function Busca({ aberta, aoFechar, aoIr }: Props) {
                     className={i === ativo ? "ativo" : ""} onMouseEnter={() => setAtivo(i)} onMouseDown={(e) => { e.preventDefault(); ir(r); }}>
                   <Icone size={16} aria-hidden="true" />
                   <span className="busca-titulo">{(r.aba ?? r.sub).titulo}</span>
-                  <span className="busca-onde">{r.secao.titulo}{r.aba ? ` · ${r.sub.titulo}` : ""}{r.destaque ? ` · antes "${r.destaque}"` : ""}</span>
+                  <span className="busca-onde">{r.sub.grupo ?? r.secao.titulo}{r.aba ? ` · ${r.sub.titulo}` : ""}{r.destaque ? ` · antes "${r.destaque}"` : ""}</span>
                   {i === ativo && <CornerDownLeft size={14} aria-hidden="true" className="busca-enter" />}
                 </li>
               );

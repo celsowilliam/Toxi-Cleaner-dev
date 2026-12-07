@@ -11,6 +11,7 @@ export type Subsecao = {
   resumo: string;
   apelidos?: string[];          // nomes antigos, para o Ctrl+K achar ("Caso aberto" -> Revisão manual)
   abas?: { id: string; titulo: string; apelidos?: string[] }[];   // telas dentro da tela: "#/secao/sub/aba"
+  grupo?: string;               // sai da seção na tela e no menu (o endereço não muda): ex. "Ferramentas"
 };
 
 export type Secao = {
@@ -104,11 +105,11 @@ export const SECOES: Secao[] = [
     subs: [
       { id: "semana", titulo: "Semana", apelidos: ["Reports da semana", "Reports", "Extrair", "Planilha"],
         resumo: "Extrair, Extrair o resto, preparar, gravar na planilha e Ver resumo." },
-      { id: "chat", titulo: "Chat", apelidos: ["Chat da partida", "Log", "Alertas"],
+      { id: "chat", grupo: "Ferramentas", titulo: "Chat", apelidos: ["Chat da partida", "Log", "Alertas"],
         resumo: "O chat e o log de uma partida, com a prova das mensagens." },
-      { id: "voz", titulo: "Voz", apelidos: ["Falas", "Transcrever", "Áudio", "Demo"],
+      { id: "voz", grupo: "Ferramentas", titulo: "Voz", apelidos: ["Falas", "Transcrever", "Áudio", "Demo"],
         resumo: "A voz de uma partida, de um áudio ou de uma demo do PC." },
-      { id: "partida", titulo: "Partida",
+      { id: "partida", grupo: "Ferramentas", titulo: "Partida",
         apelidos: ["Partidas", "Replay GC", "Replay", "Mapa 2D", "Provas", "Prova pronta"],
         resumo: "Abra a partida e escolha a aba: replay 2D, voz, chat, log, alertas ou provas." },
       { id: "demos", titulo: "Demos da semana", apelidos: ["Limpar demos", "Ferramentas do Replay"],
@@ -150,12 +151,13 @@ export const MENU: ItemMenu[] = [
   { tipo: "item", titulo: "Registros", icone: ClipboardList, secao: "punir", sub: "registros", ativo: ["punir/registros"] },
   { tipo: "item", titulo: "Painel de Smurf", icone: UserSearch, secao: "smurf", sub: "pares", ativo: ["smurf/pares", "smurf/comparar", "smurf/vozes"] },
   { tipo: "item", titulo: "Histórico", icone: History, secao: "toxi", sub: "historico", ativo: ["toxi/historico", "replay/historico"] },
-  { tipo: "grupo", titulo: "Replay" },
-  { tipo: "item", titulo: "Reports por semana", icone: CalendarDays, secao: "replay", sub: "semana", ativo: ["replay/semana"] },
+  { tipo: "grupo", titulo: "Replay GC" },
+  { tipo: "item", titulo: "Reports por semana", icone: CalendarDays, secao: "replay", sub: "semana",
+    ativo: ["replay/semana", "replay/demos", "replay/arquivos", "replay/diagnostico"] },
+  { tipo: "grupo", titulo: "Ferramentas" },
   { tipo: "item", titulo: "Chat", icone: MessageSquare, secao: "replay", sub: "chat", ativo: ["replay/chat"] },
   { tipo: "item", titulo: "Voz", icone: Mic, secao: "replay", sub: "voz", ativo: ["replay/voz"] },
-  { tipo: "item", titulo: "Partidas", icone: Clapperboard, secao: "replay", sub: "partida",
-    ativo: ["replay/partida", "replay/demos", "replay/arquivos", "replay/diagnostico"] },
+  { tipo: "item", titulo: "Partida", icone: Clapperboard, secao: "replay", sub: "partida", ativo: ["replay/partida"] },
   { tipo: "espaco" },
   { tipo: "item", titulo: "Configurações", icone: Settings, secao: "config", ativo: ["config"] },
 ];

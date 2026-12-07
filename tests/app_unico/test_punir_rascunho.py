@@ -281,3 +281,18 @@ def test_motor_recusa_motivo_fora_da_lista_e_o_antigo_segue_com_o_padrao():
         motor({**cfg, "motivo_ban": "Outro"})
     del cfg["motivo_ban"]
     assert motor(cfg)._montar_plano()[0][1][0]["motivo"] == core.MOTIVO_SMURF
+
+
+def test_so_ban_dispensa_o_motivo_de_cartao_e_cartao_continua_exigindo():
+    from app_unico.secoes.punir import rascunho
+
+    def montar(*niveis):
+        corpo = {"reportante": "111111", "partida": "", "motivo_id": "", "descricao": "x", "prova": "https://x.invalid/p",
+                 "jogadores": [{"conta": str(222220 + i), "nivel": n} for i, n in enumerate(niveis)],
+                 "motivo_ban": core.MOTIVO_TOXICIDADE_BAN}
+        return rascunho._toxicidade(corpo, {})
+
+    cfg, _, textos, _ = montar(core.NIVEL_BAN)
+    assert cfg["toxicidade"]["motivo_id"] == "" and textos["motivo"] == "" and cfg["motivo_ban"] == core.MOTIVO_TOXICIDADE_BAN
+    with pytest.raises(ErroDeRota):
+        montar(core.NIVEL_BAN, "1")

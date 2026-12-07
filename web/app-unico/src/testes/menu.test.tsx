@@ -30,7 +30,7 @@ const SECOES_ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Configuraçõ
 // o menu lateral, como o do ToxiBot antigo: cabeçalhos pequenos (caixa alta pelo CSS) e lista plana
 const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Devolver RP", "Por partida", "Por jogador", "Garga", "Scanner",
   "Punição", "Smurf", "Compartilhamento", "Toxicidade", "Alerta", "Registros", "Painel de Smurf", "Histórico",
-  "Replay", "Reports por semana", "Chat", "Voz", "Partidas", "Configurações"];
+  "Replay GC", "Reports por semana", "Ferramentas", "Chat", "Voz", "Partida", "Configurações"];
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -46,7 +46,7 @@ describe("menu do app único", () => {
     render(<App />);
     expect(menu().querySelector(".marca")!.textContent).toBe("ToxiCleaner");
     expect(lateral()).toEqual(LATERAL);
-    expect([...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent)).toEqual(["ToxiCleaner", "Garga", "Replay"]);
+    expect([...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent)).toEqual(["ToxiCleaner", "Garga", "Replay GC", "Ferramentas"]);
     const itens = [...menu().querySelectorAll("nav li")];
     expect(itens[itens.length - 1].textContent).toBe("Configurações");            // no pé, depois do espaço
     expect(menu().querySelector("nav ul ul")).toBeNull();                          // nada abre nem fecha
@@ -77,7 +77,8 @@ describe("menu do app único", () => {
     expect(quem("smurf/vozes")).toBe("Painel de Smurf");
     expect(quem("punir/fila")).toBe("Punição");
     expect(quem("punir/incertas")).toBe("Punição");
-    expect(quem("replay/arquivos")).toBe("Partidas");
+    expect(quem("replay/arquivos")).toBe("Reports por semana");
+    expect(quem("replay/partida")).toBe("Partida");
     expect(quem("replay/historico")).toBe("Histórico");
     expect(quem("config/garga")).toBe("Configurações");
     window.location.hash = "#/punir/fila";
@@ -158,7 +159,7 @@ describe("menu do app único", () => {
       expect(screen.getByRole("heading", { level: 1, name: s.titulo })).toBeTruthy();
       if (s.subs.length > 1) {
         const lista = screen.getByRole("navigation", { name: `Telas de ${s.titulo}` });
-        expect(within(lista).getAllByRole("button")).toHaveLength(s.subs.length);
+        expect(within(lista).getAllByRole("button")).toHaveLength(s.subs.filter((x) => !x.grupo).length);
       }
       expect(h2()).toContain(s.subs[0].titulo);
       unmount();
@@ -184,10 +185,10 @@ describe("menu do app único", () => {
   it("escolher uma aba da página mostra a tela e marca o item do menu", () => {
     window.location.hash = "#/replay/chat";
     render(<App />);
-    fireEvent.click(within(screen.getByRole("navigation", { name: "Telas de Replay GC" })).getByRole("button", { name: "Partida" }));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Telas de Ferramentas" })).getByRole("button", { name: "Partida" }));
     expect(h2()).toContain("Partida");
     expect(window.location.hash).toBe("#/replay/partida");
-    expect(link("Partidas").getAttribute("aria-current")).toBe("page");
+    expect(link("Partida").getAttribute("aria-current")).toBe("page");
   });
 
   it("rota desconhecida ou com dado estranho cai no ToxiCleaner", () => {
@@ -230,7 +231,7 @@ describe("endereços antigos", () => {
     render(<App />);
     const [secao, sub] = novo.slice(2).split("/");
     const s = SECOES.find((x) => x.id === secao)!;
-    expect(screen.getByRole("heading", { level: 1, name: s.titulo })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: s.subs.find((x) => x.id === sub)?.grupo ?? s.titulo })).toBeTruthy();
     expect(h2()).toContain((s.subs.find((x) => x.id === sub) ?? s.subs[0]).titulo);
     expect(window.location.hash).toBe(novo);
   });

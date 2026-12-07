@@ -74,7 +74,7 @@ const conferencia = () => screen.queryByRole("region", { name: "Conferência" })
 
 function preencher(acoes: Record<string, string> = { A: "2" }) {
   Object.entries(acoes).forEach(([l, v]) => acao(l, v));
-  mudar(lista("Motivo"), "5");
+  if (!Object.values(acoes).every((v) => v === "ban")) mudar(lista("Motivo"), "5");
   mudar(texto("Prova"), "https://exemplo.invalid/prova");
   mudar(texto("Staff"), "Staff Falso");
 }
@@ -168,7 +168,7 @@ describe("Ação real: passo 1, preparar", () => {
     expect(ligado()).toBe(false);
     acao("A", "ban");              // o ban não usa o motivo da punição, só o do banimento
     await temMotivoDoBan();
-    mudar(within(secao()).getByRole("combobox", { name: "Motivo" }), "");
+    expect(within(secao()).queryByRole("combobox", { name: "Motivo" })).toBeNull();   // só ban: sem motivo de cartão
     expect(ligado()).toBe(true);
   });
 

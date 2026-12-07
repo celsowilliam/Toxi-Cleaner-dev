@@ -42,14 +42,16 @@ export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
   const Icone = secao.icone;
   const Tela = TELAS[`${secao.id}/${sub.id}`];
   if (Tela) {
+    const titulo = sub.grupo ?? secao.titulo;
+    const irmas = secao.subs.filter((s) => s.grupo === sub.grupo);
     return (
       <section className="pagina larga" aria-labelledby="titulo-secao">
         <header className="pagina-topo compacto">
           <span className="pagina-icone" aria-hidden="true"><Icone size={20} /></span>
-          <div><h1 id="titulo-secao">{secao.titulo}</h1></div>
-          {secao.subs.length > 1 && (
-            <nav className="abas" aria-label={`Telas de ${secao.titulo}`}>
-              {secao.subs.map((s) => (
+          <div><h1 id="titulo-secao">{titulo}</h1></div>
+          {irmas.length > 1 && (
+            <nav className="abas" aria-label={`Telas de ${titulo}`}>
+              {irmas.map((s) => (
                 <button key={s.id} className={s.id === sub.id ? "aba atual" : "aba"} aria-current={s.id === sub.id ? "true" : undefined}
                         onClick={() => aoEscolher(s.id)}>{s.titulo}</button>
               ))}

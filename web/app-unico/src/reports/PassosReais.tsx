@@ -42,6 +42,8 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
   // a lista só é lida quando alguém escolhe Ban
   const lidos = useLeituraDaChave(() => punir(cliente).catalogo(), comBan ? "motivos_ban" : null, mensagemPunir);
   const cat = comBan ? lidos.dados : undefined;
+  const escolhas = caso.letras.map((l) => porLetra[l]).filter(Boolean);
+  const soBan = !resultado && escolhas.length > 0 && escolhas.every((v) => v === "ban");
   const ban = comBan ? motivoBan(cat, "toxicidade", dados.motivo_ban) : "";
 
   const minhas = travasDe(cliente);
@@ -58,7 +60,7 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
     value: dados[nome],
     onChange: (e: { target: { value: string } }) => { descartar(); setDados((d) => ({ ...d, [nome]: e.target.value })); },
   });
-  const comMotivo = { ...dados, motivo_ban: ban };
+  const comMotivo = { ...dados, motivo_ban: ban, ...(soBan ? { motivo_id: "" } : {}) };
   const corpo = montarCorpo(caso, resultado, porLetra, comMotivo);
   const falta = faltaPreparar(caso, resultado, porLetra, comMotivo);
 
@@ -104,12 +106,12 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
                  aoMudar={(v) => { descartar(); setPorLetra((p) => ({ ...p, [l]: v })); }} />
       ))}
       <div className="caso-decidir">
-        <label>Motivo
+        {!soBan && <label>Motivo
           <select {...campo("motivo_id")}>
             <option value="">Escolha</option>
             {MOTIVOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
           </select>
-        </label>
+        </label>}
         <label>Prova<input className="caso-campo largo" maxLength={LIMITE_DADO} placeholder="https://..." autoComplete="off" {...campo("prova")} /></label>
         <label>Descrição<input className="caso-campo largo" maxLength={LIMITE_DADO} autoComplete="off" {...campo("descricao")} /></label>
         <label>Staff<input className="caso-campo" maxLength={LIMITE_DADO} autoComplete="off" {...campo("staff")} /></label>

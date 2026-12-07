@@ -123,6 +123,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
     || (m === "toxicidade" && jogadores.some((j) => j.nivel === cat.nivel_ban));
   const ban = bane ? motivoBan(cat, m as ModalidadeBan, val("motivo_ban")) : "";
   const doBan = bane ? { motivo_ban: ban } : {};
+  const soBan = m === "toxicidade" && jogadores.every((j) => j.nivel === cat.nivel_ban);
   const selecaoBan = bane && <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(v) => mudar("motivo_ban", v)} />;
   const principalInativa = (
     <label className="marcar"><input type="checkbox" checked={inativa} onChange={(e) => { descartar(); setInativa(e.target.checked); }} />Principal inativa há mais de 1 mês (vira alerta: cartão 1 sem tirar reputação)</label>
@@ -142,7 +143,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
       case "inversao": return { ...base, conta_atual: t("conta_atual"), contas_novas: t("contas_novas"), observacao: t("observacao"),
         nivel: val("nivel"), principal_inativa: inativa, ...doBan };
       case "compartilhamento": return { ...base, contas: t("contas"), observacao: t("observacao"), nivel: val("nivel") };
-      case "toxicidade": return { ...base, reportante: t("reportante"), partida: t("partida"), motivo_id: val("motivo_id"),
+      case "toxicidade": return { ...base, reportante: t("reportante"), partida: t("partida"), motivo_id: soBan ? "" : val("motivo_id"),
         descricao: t("descricao"), prova: t("prova"), jogadores: jogadores.map((j) => ({ conta: j.conta.trim(), nivel: j.nivel })), ...doBan };
       default: {
         // mensagem igual à padrão vai vazia (o app usa a dele); editada vai com os dois campos
@@ -156,7 +157,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
     : (m === "smurf" || m === "smurf_sem_punicao") && (!t("principal") || !t("smurfs")) ? "Falta a conta principal e pelo menos uma smurf."
     : m === "inversao" && (!t("conta_atual") || !t("contas_novas")) ? "Falta a conta punida hoje e a outra conta."
     : m === "compartilhamento" && !t("contas") ? "Falta pelo menos uma conta."
-    : m === "toxicidade" && (jogadores.some((j) => !j.conta.trim() || !j.nivel) || !val("motivo_id") || !t("prova") || !t("reportante") || !t("descricao"))
+    : m === "toxicidade" && (jogadores.some((j) => !j.conta.trim() || !j.nivel) || (!soBan && !val("motivo_id")) || !t("prova") || !t("reportante") || !t("descricao"))
       ? "Falta: cada jogador com a punição, o motivo, a prova, quem denunciou e o que aconteceu."
     : m === "alerta" && (!val("alerta") || !t("contas") || !assunto.trim() || !mensagem.trim()) ? "Falta o tipo de alerta, a mensagem e pelo menos uma conta."
     : bane && !ban ? "Falta o motivo do banimento."
@@ -198,12 +199,12 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
                        onClick={() => { descartar(); setJogadores((x) => [...x, { conta: "", nivel: "" }]); }}><Plus size={14} aria-hidden="true" />Adicionar jogador</button></div>
         </fieldset>
         <div className="punir-linha">
-          <Campo rotulo="Motivo da punição">
+          {!soBan && <Campo rotulo="Motivo da punição">
             <select className="campo" value={val("motivo_id")} onChange={(e) => mudar("motivo_id", e.target.value)}>
               <option value="">Selecione o motivo</option>
               {cat.motivos.map((x) => <option key={x.valor} value={x.valor}>{x.rotulo}</option>)}
             </select>
-          </Campo>
+          </Campo>}
           {texto("Partida (opcional)", "partida", "ID ou link da partida")}
         </div>
         <div className="punir-linha">{texto("Link da prova", "prova", "Cole o link da prova", 500)}{texto("Quem denunciou", "reportante", conta)}</div>

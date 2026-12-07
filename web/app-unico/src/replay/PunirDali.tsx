@@ -57,13 +57,13 @@ function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo })
   const bane = v.nivel === cat.nivel_ban;
   const ban = bane ? motivoBan(cat, "toxicidade", v.motivoBan) : "";
   const falta = !/^\d{1,12}$/.test(v.admin.trim()) ? "Falta o seu ID de admin."
-    : !v.nivel || !v.motivo || !v.prova.trim() || !v.reportante || !v.descricao.trim()
+    : !v.nivel || (!bane && !v.motivo) || !v.prova.trim() || !v.reportante || !v.descricao.trim()
       ? "Falta: a punição, o motivo, a prova, quem denunciou e o que aconteceu."
     : bane && !ban ? "Falta o motivo do banimento."
     : v.descricao.trim().length > 1000 ? "O texto passa de 1000 caracteres: encurte."
     : "";
   const enviar = () => simular({ modalidade: "toxicidade", admin_id: v.admin.trim(), reportante: v.reportante, partida,
-    motivo_id: v.motivo, descricao: v.descricao.trim(), prova: v.prova.trim(), jogadores: [{ conta: jogador.id_gc, nivel: v.nivel }],
+    motivo_id: bane ? "" : v.motivo, descricao: v.descricao.trim(), prova: v.prova.trim(), jogadores: [{ conta: jogador.id_gc, nivel: v.nivel }],
     ...(bane ? { motivo_ban: ban } : {}) });
   return (
     <form className="punir-campos detalhe" aria-label="Punir a partir da semana" onSubmit={(e) => { e.preventDefault(); if (!falta) enviar(); }}>
@@ -82,11 +82,11 @@ function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo })
             {cat.niveis.map((n) => <option key={n.valor} value={n.valor}>{n.rotulo}</option>)}
             <option value={cat.nivel_ban}>Ban</option>
           </select></label>
-        <label className="punir-campo"><span>Motivo</span>
+        {!bane && <label className="punir-campo"><span>Motivo</span>
           <select className="campo" value={v.motivo} onChange={(e) => mudar("motivo", e.target.value)}>
             <option value="">Selecione o motivo</option>
             {cat.motivos.map((x) => <option key={x.valor} value={x.valor}>{x.rotulo}</option>)}
-          </select></label>
+          </select></label>}
       </div>
       {bane && <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(x) => mudar("motivoBan", x)} />}
       <label className="punir-campo"><span>Link da prova</span>
