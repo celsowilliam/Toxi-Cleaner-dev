@@ -10,6 +10,9 @@ export const PAGINAS_DO_REPLAY: Record<string, string> = {
   "replay/semana": "/report", "replay/partida": "/", "replay/voz": "/voz", "replay/chat": "/chat",
   "replay/historico": "/historico", "smurf/vozes": "/smurf",
 };
+// O nome do quadro diz à página o que esconder (vale também depois de navegar lá dentro): nas ferramentas, a barra toda;
+// no grupo Replay GC, os links de Voz, Chat e Smurf. Aberto sozinho no navegador, o Replay não muda.
+const DO_REPLAY = ["/report", "/historico"];
 const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads";
 export const TENTATIVAS = 8;
 export const ESPERA_MS = 1500;
@@ -63,7 +66,7 @@ function Quadro({ cliente, caminho, titulo, pura, children }: Props & { cliente:
           <button type="button" className="botao" onClick={() => setDoApp(true)}><ExternalLink size={14} aria-hidden="true" />Tela do app</button>
         </div>
       )}
-      <iframe className="replay-quadro" title={`Replay GC: ${titulo}`} src={ORIGEM_REPLAY + caminho} sandbox={SANDBOX}
+      <iframe className="replay-quadro" name={DO_REPLAY.includes(caminho) ? "app-replay" : "app-ferramenta"} title={`Replay GC: ${titulo}`} src={ORIGEM_REPLAY + caminho} sandbox={SANDBOX}
               allow="clipboard-write; autoplay; fullscreen" />
     </>
   );

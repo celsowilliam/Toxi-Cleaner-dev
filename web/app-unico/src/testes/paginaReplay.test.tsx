@@ -30,6 +30,8 @@ describe("páginas do Replay GC dentro do app", () => {
     const quadro = (await screen.findByTitle(/^Replay GC: /)) as HTMLIFrameElement;
     expect(quadro.getAttribute("src")).toBe(`http://127.0.0.1:8771${caminho}`);
     expect(quadro.getAttribute("sandbox")).not.toContain("allow-top-navigation");
+    // o Replay esconde a barra pelo nome do quadro (ferramenta: toda; grupo Replay GC: Voz, Chat e Smurf)
+    expect(quadro.getAttribute("name")).toBe(["replay/semana", "replay/historico"].includes(chave) ? "app-replay" : "app-ferramenta");
   });
 
   it("Reports por semana é só a página original: nem bloco nem botão nosso em cima", async () => {
