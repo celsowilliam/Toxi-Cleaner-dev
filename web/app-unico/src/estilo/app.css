@@ -495,7 +495,21 @@ kbd {
 .linha-dia label { display: flex; flex-direction: column; gap: 4px; }
 .linha-dia .campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; color-scheme: dark; }
 .toxi-dia .detalhe-topo { max-width: 880px; }
-.punir-form { max-width: 880px; min-height: 0; }
+.punir-form { max-width: 1100px; min-height: 0; }
+.punir-colunas { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--e5); align-items: start; }
+.punir-resumo { position: sticky; top: var(--e3); max-height: calc(100vh - 2 * var(--e5)); overflow-y: auto; display: flex; flex-direction: column; gap: var(--e3); background: var(--sup-2); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: var(--e3); }
+.punir-resumo .punir-passo { margin: 0; }
+@media (max-width: 900px) { .punir-colunas { grid-template-columns: 1fr; } .punir-resumo { position: static; max-height: none; } }
+.punir-colunas .punir-campos { gap: var(--e2); }
+.punir-colunas .punir-passo { margin: var(--e1) 0 0; }
+.punir-campo.curto { flex: 0 0 auto; min-width: 0; }
+.punir-botoes { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--borda); border-radius: var(--raio-campo); overflow: hidden; }
+.punir-botoes label { position: relative; cursor: pointer; }
+.punir-botoes label + label { border-left: 1px solid var(--borda); }
+.punir-botoes input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.punir-botoes span { display: block; padding: 5px 11px; color: var(--txt-2); }
+.punir-botoes input:checked + span { background: var(--acento-fraco); color: var(--txt); font-weight: 600; }
+.punir-botoes input:focus-visible + span { outline: 2px solid var(--acento); outline-offset: -2px; }
 .punir-campos, .punir-modalidades, .punir-simulacao { display: flex; flex-direction: column; gap: var(--e3); }
 .punir-modalidades .marcar span { display: flex; flex-direction: column; }
 .punir-campo { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 220px; }

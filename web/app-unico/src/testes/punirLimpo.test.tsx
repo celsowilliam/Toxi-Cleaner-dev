@@ -26,7 +26,7 @@ const recolhido = (c: HTMLElement) => c.querySelector("details.punir-opcional") 
 describe("Punir > Smurf no molde limpo", () => {
   it("mostra quem, o quê, prova e um botão; o opcional vem recolhido e a explicação fica no '?'", async () => {
     const c = await abrir();
-    expect([...c.querySelectorAll(".punir-passo")].map((h) => h.textContent)).toEqual(["Quem", "O quê", "Prova"]);
+    expect([...c.querySelectorAll(".punir-campos .punir-passo")].map((h) => h.textContent)).toEqual(["Quem", "O quê", "Prova"]);
     expect(c.querySelectorAll("button[type=submit]")).toHaveLength(1);
     expect(recolhido(c).open).toBe(false);
     for (const n of ["Observação da principal", "Seu ID de admin"]) expect(recolhido(c).contains(screen.getByLabelText(n))).toBe(true);
@@ -62,7 +62,7 @@ describe("Punir > Smurf no molde limpo", () => {
     ["alerta", ["Quem", "O quê"], /não dá para desfazer/],
   ])("%s no mesmo molde", async (aba, passos, risco) => {
     const c = await abrir(aba);
-    expect([...c.querySelectorAll(".punir-passo")].map((h) => h.textContent)).toEqual(passos);
+    expect([...c.querySelectorAll(".punir-campos .punir-passo")].map((h) => h.textContent)).toEqual(passos);
     expect(c.querySelectorAll("button[type=submit]")).toHaveLength(1);
     expect(recolhido(c).open).toBe(false);
     expect(recolhido(c).contains(screen.getByLabelText("Seu ID de admin"))).toBe(true);
@@ -73,8 +73,8 @@ describe("Punir > Smurf no molde limpo", () => {
   it("toxicidade: o aviso conta quem leva ban e quem leva cartão", async () => {
     const c = await abrir("toxicidade");
     fireEvent.click(screen.getByRole("button", { name: "Adicionar jogador" }));
-    fireEvent.change(screen.getByLabelText("Punição do jogador 1"), { target: { value: "ban" } });
-    fireEvent.change(screen.getByLabelText("Punição do jogador 2"), { target: { value: "1" } });
+    fireEvent.click(screen.getByLabelText("Punição do jogador 1").querySelector('input[value="ban"]')!);
+    fireEvent.click(screen.getByLabelText("Punição do jogador 2").querySelector('input[value="1"]')!);
     expect(c.querySelector("form .semana-aviso")!.textContent).toBe("1 jogador com ban permanente. 1 jogador com cartão.");
   });
 });

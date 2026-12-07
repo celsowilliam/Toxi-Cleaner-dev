@@ -203,7 +203,7 @@ describe("Punir a partir da semana confirma em dois passos", () => {
     fireEvent.click(botao("Punir este jogador")!);
     fireEvent.change(await screen.findByLabelText("Punição"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "23" } });
-    fireEvent.click(botao("Ver o que vai acontecer")!);
+    fireEvent.click(botao("Revisar")!);
     expect(await screen.findByText(/Erro de leitura/)).toBeTruthy();
   });
 });

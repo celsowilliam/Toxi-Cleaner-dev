@@ -99,6 +99,22 @@ function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   return <label className="punir-campo"><span>{rotulo}</span>{children}</label>;
 }
 
+/** A punição em botões (C1..C5, Ban): um clique, sem abrir lista. O texto inteiro fica no title e no leitor de tela. */
+function Botoes({ rotulo, nome, valor, opcoes, aoMudar }: {
+  rotulo: string; nome: string; valor: string; opcoes: { valor: string; rotulo: string }[]; aoMudar: (v: string) => void;
+}) {
+  return (
+    <div className="punir-botoes" role="radiogroup" aria-label={rotulo}>
+      {opcoes.map((o) => (
+        <label key={o.valor} title={o.rotulo}>
+          <input type="radio" name={nome} value={o.valor} aria-label={o.rotulo} checked={valor === o.valor} onChange={() => aoMudar(o.valor)} />
+          <span aria-hidden="true">{/^[1-5]$/.test(o.valor) ? `C${o.valor}` : o.rotulo}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 type Jogador = { conta: string; nivel: string };
 type Valores = Record<string, string>;
 
@@ -120,14 +136,12 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
     <Campo rotulo={rotulo}><input className="campo" value={val(c)} placeholder={dica} maxLength={max} autoComplete="off" onChange={(e) => mudar(c, e.target.value)} /></Campo>
   );
   const area = (rotulo: string, c: string, dica: string, max: number) => (
-    <Campo rotulo={rotulo}><textarea className="campo" rows={3} value={val(c)} placeholder={dica} maxLength={max} onChange={(e) => mudar(c, e.target.value)} /></Campo>
+    <Campo rotulo={rotulo}><textarea className="campo" rows={2} value={val(c)} placeholder={dica} maxLength={max} onChange={(e) => mudar(c, e.target.value)} /></Campo>
   );
   const nivel = (
-    <Campo rotulo="Nível da punição">
-      <select className="campo" value={val("nivel")} onChange={(e) => mudar("nivel", e.target.value)}>
-        {cat.niveis.map((n) => <option key={n.valor} value={n.valor}>{n.rotulo}</option>)}
-      </select>
-    </Campo>
+    <div className="punir-campo curto"><span>Nível da punição</span>
+      <Botoes rotulo="Nível da punição" nome="nivel" valor={val("nivel")} opcoes={cat.niveis} aoMudar={(x) => mudar("nivel", x)} />
+    </div>
   );
   // modalidades que banem; na toxicidade, só com algum jogador em Ban
   const bane = m === "smurf" || m === "smurf_sem_punicao" || m === "inversao"
@@ -191,20 +205,18 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
     : bane && !ban ? "Falta o motivo do banimento."
     : "";
   const opcional = (extra?: ReactNode) => (
-    <>
-      <p className="semana-aviso">{risco}</p>
-      <details className="punir-opcional" open={semAdmin}>
-        <summary>Opcional</summary>
-        <div className="punir-campos">{extra}{children(descartar)}</div>
-      </details>
-    </>
+    <details className="punir-opcional" open={semAdmin}>
+      <summary>Opcional</summary>
+      <div className="punir-campos">{extra}{children(descartar)}</div>
+    </details>
   );
   const passo = (nome: string) => <h4 className="punir-passo">{nome}</h4>;
   const conta = "ID, Steam64 ou link do perfil";
   const varias = "Um ID ou link por linha";
 
   return (
-    <form className="punir-campos" aria-label="Pedido de punição" onSubmit={(e) => { e.preventDefault(); if (!falta) simular(corpo()); }}>
+    <form className="punir-colunas" aria-label="Pedido de punição" onSubmit={(e) => { e.preventDefault(); if (!falta) simular(corpo()); }}>
+      <div className="punir-campos">
       {(m === "smurf" || m === "smurf_sem_punicao") && <>
         <h4 className="punir-passo">Quem</h4>
         {texto(m === "smurf" ? "Conta principal (recebe o cartão)" : "Conta principal (só observação)", "principal", conta)}
@@ -240,11 +252,8 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
             <div key={i} className="punir-linha">
               <input className="campo" value={j.conta} placeholder="ID ou link do jogador" aria-label={`Jogador ${i + 1}`} maxLength={600}
                      onChange={(e) => jogador(i, "conta", e.target.value)} />
-              <select className="campo" value={j.nivel} aria-label={`Punição do jogador ${i + 1}`} onChange={(e) => jogador(i, "nivel", e.target.value)}>
-                <option value="">Punição</option>
-                {cat.niveis.map((n) => <option key={n.valor} value={n.valor}>{n.rotulo}</option>)}
-                <option value={cat.nivel_ban}>Ban</option>
-              </select>
+              <Botoes rotulo={`Punição do jogador ${i + 1}`} nome={`punicao-${i}`} valor={j.nivel} aoMudar={(x) => jogador(i, "nivel", x)}
+                      opcoes={[...cat.niveis, { valor: cat.nivel_ban, rotulo: "Ban" }]} />
               {jogadores.length > 1 && <button type="button" className="botao-icone" aria-label={`Tirar jogador ${i + 1}`}
                   onClick={() => { descartar(); setJogadores((x) => x.filter((_, k) => k !== i)); }}><X size={14} /></button>}
             </div>
@@ -252,7 +261,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
           <div><button type="button" className="botao" disabled={jogadores.length >= cat.max_contas}
                        onClick={() => { descartar(); setJogadores((x) => [...x, { conta: "", nivel: "" }]); }}><Plus size={14} aria-hidden="true" />Adicionar jogador</button></div>
         </fieldset>
-        {texto("Quem denunciou", "reportante", conta)}
+        <div className="punir-linha">{texto("Quem denunciou", "reportante", conta)}{texto("Partida (opcional)", "partida", "ID ou link da partida")}</div>
         {passo("O quê")}
         <div className="punir-linha">
           {!soBan && <Campo rotulo="Motivo da punição">
@@ -266,7 +275,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
         {passo("Prova")}
         {texto("Link da prova", "prova", "Cole o link da prova", 500)}
         {area("O que o jogador disse ou fez", "descricao", "Escreva o que aconteceu na partida", 1000)}
-        {opcional(texto("Partida (opcional)", "partida", "ID ou link da partida"))}
+        {opcional()}
       </>}
       {m === "alerta" && <>
         {passo("Quem")}{area("Jogadores que recebem", "contas", varias, 600)}
@@ -279,12 +288,19 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
         </Campo>
         {padrao && <>
           <Campo rotulo="Assunto"><input className="campo" value={assunto} maxLength={200} onChange={(e) => mudar("assunto", e.target.value)} /></Campo>
-          <Campo rotulo="Texto da mensagem"><textarea className="campo" rows={6} value={mensagem} maxLength={4000} onChange={(e) => mudar("texto", e.target.value)} /></Campo>
+          <Campo rotulo="Texto da mensagem"><textarea className="campo" rows={5} value={mensagem} maxLength={4000} onChange={(e) => mudar("texto", e.target.value)} /></Campo>
         </>}
         {opcional()}
       </>}
-      <div className="caso-decidir"><BotaoSimular desligado={Boolean(falta) || !!estado.lendo} /></div>
-      <Simulacao estado={estado} falta={falta} />
+      </div>
+      <aside className="punir-resumo" aria-label="Resumo">
+        <h4 className="punir-passo">Resumo</h4>
+        <p className="semana-aviso">{risco}</p>
+        {!falta && !estado.r && <p className="texto-2 pequeno">Pronto para revisar.</p>}
+        {falta && <p className="texto-2 pequeno">{falta}</p>}
+        <BotaoSimular desligado={Boolean(falta) || !!estado.lendo} />
+        <Simulacao estado={estado} />
+      </aside>
     </form>
   );
 }

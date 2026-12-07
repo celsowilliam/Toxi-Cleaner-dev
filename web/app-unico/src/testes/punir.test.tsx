@@ -57,8 +57,13 @@ function falso(rotas: Rotas = {}) {
 }
 const com = (c: ClienteApi, el: JSX.Element) => render(<ClienteContexto.Provider value={c}>{el}</ClienteContexto.Provider>);
 const campo = (nome: string | RegExp) => screen.getByLabelText(nome) as HTMLInputElement;
-const mudar = (nome: string | RegExp, value: string) => fireEvent.change(campo(nome), { target: { value } });
-const ver = () => screen.getByRole("button", { name: "Ver o que vai acontecer" }) as HTMLButtonElement;
+const marcado = (nome: string) => campo(nome).querySelector<HTMLInputElement>("input:checked")?.value ?? "";
+const mudar = (nome: string | RegExp, value: string) => {
+  const el = campo(nome);
+  if (el.getAttribute("role") === "radiogroup") fireEvent.click(el.querySelector(`input[value="${value}"]`)!);
+  else fireEvent.change(el, { target: { value } });
+};
+const ver = () => screen.getByRole("button", { name: "Revisar" }) as HTMLButtonElement;
 const simulacao = () => screen.queryByRole("region", { name: "O que vai acontecer" });
 const aba = (nome: string) => fireEvent.click(screen.getByRole("tab", { name: nome }));
 const escolherRadio = (nome: RegExp) => fireEvent.click(screen.getByRole("radio", { name: nome }));
@@ -86,7 +91,7 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
   it("abrir só lê o catálogo; os quatro tipos e as três opções de smurf aparecem; o ID de admin vem preenchido", async () => {
     const f = await abrir();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Smurf", "Compartilhamento", "Toxicidade", "Alerta"]);
-    expect(screen.getAllByRole("radio").map((r) => r.closest("label")!.querySelector("b")!.textContent))
+    expect(within(screen.getByRole("radiogroup", { name: "O que fazer" })).getAllByRole("radio").map((r) => r.closest("label")!.querySelector("b")!.textContent))
       .toEqual(["Smurf e punir a principal", "Smurf sem punir a principal", "Inverter punição"]);
     expect(campo("Seu ID de admin").value).toBe("123");
     expect(ver().disabled).toBe(true);
@@ -213,7 +218,7 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
   it("toxicidade: a punição de cada jogador não vem escolhida, aceita Ban e respeita o máximo", async () => {
     const f = await abrir();
     aba("Toxicidade");
-    expect(campo("Punição do jogador 1").value).toBe("");
+    expect(marcado("Punição do jogador 1")).toBe("");
     const mais = screen.getByRole("button", { name: "Adicionar jogador" }) as HTMLButtonElement;
     fireEvent.click(mais); fireEvent.click(mais);
     expect(mais.disabled).toBe(true);

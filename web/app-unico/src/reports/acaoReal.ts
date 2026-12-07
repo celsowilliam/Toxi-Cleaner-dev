@@ -172,7 +172,7 @@ const NADA_FEITO: Record<string, string> = {
   motivo_ban_invalido: "O motivo do banimento não é aceito. Prepare de novo.",
   motivo_ban_sem_ban: "Não há ban na decisão: o motivo do banimento foi recusado.",
   // garga.punir e smurf.punir (F5)
-  rascunho_vencido: "O pedido venceu. Clique em \"Ver o que vai acontecer\" de novo.",
+  rascunho_vencido: "O pedido venceu. Clique em \"Revisar\" de novo.",
   tipo_diferente: "O pedido foi recusado.",
   smurf_ja_banida: "Uma das smurfs já está banida.",
   conta_nao_lida: "Não consegui ler uma das contas no site.",

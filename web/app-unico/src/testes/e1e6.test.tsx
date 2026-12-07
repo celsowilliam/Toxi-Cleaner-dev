@@ -113,10 +113,10 @@ describe("Punir a partir da semana", () => {
     await screen.findByRole("form", { name: "Punir a partir da semana" });
     expect((screen.getByLabelText("Punição") as HTMLSelectElement).value).toBe("");
     expect((screen.getByLabelText("Motivo") as HTMLSelectElement).value).toBe("");
-    expect(botao("Ver o que vai acontecer").disabled).toBe(true);
+    expect(botao("Revisar").disabled).toBe(true);
     mudar("Punição", "1");
     mudar("Motivo", "23");
-    fireEvent.click(botao("Ver o que vai acontecer"));
+    fireEvent.click(botao("Revisar"));
     await screen.findByRole("region", { name: "O que vai acontecer" });
     expect(f.pedidos("punir/rascunho")).toEqual([{ modalidade: "toxicidade", admin_id: "7", reportante: "501", partida: "9000001",
       motivo_id: "23", descricao: "Voice: frase", prova: LINK, jogadores: [{ conta: "111", nivel: "1" }] }]);
@@ -146,12 +146,12 @@ describe("Punir a partir da semana", () => {
     expect(screen.queryByLabelText("Motivo")).toBeNull();   // só ban: sem motivo de cartão
     expect((screen.getByLabelText("Motivo do banimento") as HTMLSelectElement).value).toBe("Comportamento Tóxico");
     mudar("Motivo do banimento", "Outro motivo");
-    fireEvent.click(botao("Ver o que vai acontecer"));
+    fireEvent.click(botao("Revisar"));
     await screen.findByRole("region", { name: "O que vai acontecer" });
     mudar("Punição", "1");
     mudar("Motivo", "23");
     expect(screen.queryByLabelText("Motivo do banimento")).toBeNull();
-    fireEvent.click(botao("Ver o que vai acontecer"));
+    fireEvent.click(botao("Revisar"));
     await screen.findByRole("region", { name: "O que vai acontecer" });
     expect(f.pedidos("punir/rascunho").map((p) => p.motivo_ban)).toEqual(["Outro motivo", undefined]);
     expect("motivo_ban" in f.pedidos("punir/rascunho")[1]).toBe(false);
@@ -163,7 +163,7 @@ describe("Punir a partir da semana", () => {
     await screen.findByRole("form", { name: "Punir a partir da semana" });
     mudar("Punição", "ban");
     expect(screen.getByRole("alert").textContent).toMatch(/não dá para pedir um ban/);
-    expect(botao("Ver o que vai acontecer").disabled).toBe(true);
+    expect(botao("Revisar").disabled).toBe(true);
   });
 
   it("jogador banido não tem o botão", () => {

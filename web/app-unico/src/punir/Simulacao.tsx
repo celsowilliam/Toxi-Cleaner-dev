@@ -4,7 +4,7 @@ import { useCliente } from "../contexto";
 import ConfirmarPunir from "./ConfirmarPunir";
 import { mensagemPunir, type Rascunho, type punir } from "./dados";
 
-// "Ver o que vai acontecer": pede o rascunho ao app e mostra os avisos e os textos; as contas aparecem uma vez só, na
+// "Revisar": pede o rascunho ao app e mostra os avisos e os textos; as contas aparecem uma vez só, na
 // conferência ao vivo, com a confirmação em dois passos (ConfirmarPunir). Qualquer campo mudado descarta o que estava na tela.
 
 type Estado = { lendo?: boolean; r?: Rascunho; erro?: string };
@@ -52,5 +52,5 @@ export function Simulacao({ estado, falta }: { estado: Estado; falta?: string })
 }
 
 export function BotaoSimular({ desligado }: { desligado: boolean }) {
-  return <button type="submit" className="botao primario" disabled={desligado}><Eye size={15} aria-hidden="true" />Ver o que vai acontecer</button>;
+  return <button type="submit" className="botao primario" disabled={desligado}><Eye size={15} aria-hidden="true" />Revisar</button>;
 }

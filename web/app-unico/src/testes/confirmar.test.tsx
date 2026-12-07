@@ -54,7 +54,7 @@ async function atePreparar() {
   await simular();
 }
 async function simular() {
-  fireEvent.click(botao("Ver o que vai acontecer")!);
+  fireEvent.click(botao("Revisar")!);
 }
 const confirmar = async () => {
   fireEvent.click(await screen.findByRole("checkbox", { name: "Entendo que não pode ser desfeita" }));
@@ -136,7 +136,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Resultado incerto: confira no site, não repita.");
     fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100002" } });
     fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100001 100002" } });
-    fireEvent.click(botao("Ver o que vai acontecer")!);
+    fireEvent.click(botao("Revisar")!);
     expect((await screen.findByRole("alert")).textContent).toBe("Resultado incerto: confira no site, não repita.");
     expect(botao("Preparar a punição")).toBeNull();
     expect(f.agir).toHaveBeenCalledTimes(1);
