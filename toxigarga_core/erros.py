@@ -1,11 +1,11 @@
 """Tratamento central de falha: exceção -> o que aconteceu, por que (causa provável) e o que fazer, em português simples.
 
-Quem chama diz ONDE (tela, passo, report) e se algo FOI GRAVADO. O detalhe técnico vai para o log, nunca para a tela:
-ver `detalhe_tecnico`, que tira link, e-mail, Steam, IP e números longos.
+Quem chama diz ONDE (tela, passo, report) e se algo FOI GRAVADO. O detalhe técnico (`detalhe_tecnico`) vai para o log, nunca
+para a tela.
 """
 from __future__ import annotations
 
-import re
+import os
 
 # (marca no tipo ou na mensagem, o que aconteceu, causa provável, o que fazer). A 1ª que bater vale.
 _CAUSAS = (
@@ -23,6 +23,16 @@ _CAUSAS = (
     ("err_internet_disconnected", "Sem conexão", "a internet deste PC caiu", "confira a internet e rode de novo"),
     ("err_name_not_resolved", "Não achei o site", "a internet deste PC caiu", "confira a internet e rode de novo"),
     ("err_connection", "Não consegui conectar", "a internet caiu ou a GC está fora", "tente de novo em alguns minutos"),
+    ("limite_de_leituras", "A nuvem da equipe recusou a leitura", "muitas leituras em pouco tempo", "espere alguns minutos"),
+    ("registro_indisponivel", "Não consegui abrir o registro de ações deste PC", "o arquivo está em uso ou danificado",
+     "feche o app e o Clássico, abra e tente de novo"),
+    ("motor_indisponivel", "O robô não pôde ser preparado", "instalação incompleta neste PC", "avise o time"),
+    ("refresherror", "O Google recusou o acesso", "o login do Google venceu", "faça o login do Google de novo"),
+    ("invalid_grant", "O Google recusou o acesso", "o login do Google venceu", "faça o login do Google de novo"),
+    ("gaierror", "Sem conexão", "a internet deste PC caiu", "confira a internet e tente de novo"),
+    ("connectionerror", "Não consegui conectar", "a internet caiu ou o site está fora", "tente de novo em alguns minutos"),
+    ("urlerror", "Não consegui conectar", "a internet caiu ou o site está fora", "tente de novo em alguns minutos"),
+    ("permissionerror", "Não consegui abrir um arquivo", "ele está aberto em outro programa", "feche o programa e tente de novo"),
     ("login", "O site pediu login", "a sessão venceu", "faça o login na janela do navegador"),
     ("nosuchelement", "Não achei um campo ou botão na página", "o site mudou ou carregou incompleto",
      "analise na GC; se repetir, avise o time"),
@@ -33,9 +43,7 @@ _CAUSAS = (
     ("invalidsession", "O navegador do robô caiu", "ele travou ou foi fechado", "rode de novo"),
     ("webdriver", "O navegador do robô falhou", "navegador travado ou atualizando", "feche o app, abra e rode de novo"),
 )
-_PADRAO = ("Aconteceu um erro inesperado", "não identificada", "analise na GC; se repetir, avise o time")
-_SIGILO = ((re.compile(r"(?:https?://|www\.)\S+"), "[link]"), (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[email]"),
-           (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"), "[ip]"), (re.compile(r"\b\d{7,}\b"), "[numero]"))
+_PADRAO = ("Aconteceu um erro inesperado", "não identificada", "tente de novo; se repetir, avise o time")
 
 
 def explicar(erro: BaseException) -> dict:
@@ -56,8 +64,9 @@ def frase(erro: BaseException, passo: str, gravou) -> str:
 
 
 def detalhe_tecnico(erro: BaseException) -> str:
-    linhas = str(erro).replace("Message: ", "").strip().splitlines()
-    texto = linhas[0][:200] if linhas else ""
-    for padrao, troca in _SIGILO:
-        texto = padrao.sub(troca, texto)
-    return f"{type(erro).__name__}: {texto}"
+    """Tipo e arquivo:linha. A mensagem fica de fora: pode trazer nick, link ou ID de jogador."""
+    quadro = erro.__traceback__
+    while quadro is not None and quadro.tb_next is not None:
+        quadro = quadro.tb_next
+    onde = "" if quadro is None else f" em {os.path.basename(quadro.tb_frame.f_code.co_filename)}:{quadro.tb_lineno}"
+    return type(erro).__name__ + onde

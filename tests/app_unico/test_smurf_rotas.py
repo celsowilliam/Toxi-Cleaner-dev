@@ -232,5 +232,5 @@ def test_pelo_servidor_erro_inesperado_vira_500_sem_dado_no_log(pedir, sessao, c
     with caplog.at_level(logging.DEBUG):
         r = pedir("POST", "/api/smurf/pares_buscar", {"desde": "2026-11-20T00:00", "ate": "2026-11-21T00:00"}, token=sessao)
     api.definir_motor(None)
-    assert r.status == 500 and r.json() == {"erro": "erro_interno"}
+    assert r.status == 500 and r.json()["erro"] == "erro_interno" and set(r.json()) == {"erro", "falha"}
     assert STEAM_A not in caplog.text and "exemplo.test" not in caplog.text and STEAM_A not in json.dumps(r.json())

@@ -23,6 +23,8 @@ from urllib.parse import unquote, urlsplit, parse_qs
 
 from . import config
 from .arquivos import IndiceArquivos, intervalo
+from toxigarga_core import erros
+
 from .contrato import ErroDeRota, NOME_VALIDO, Registro
 from .tokens import Tokens
 
@@ -120,6 +122,11 @@ class _Manipulador(BaseHTTPRequestHandler):
 
     def _erro(self, status: int, codigo: str, rota: str = "?") -> None:
         self._json(status, {"erro": codigo}, rota)
+
+    def _falha(self, status: int, codigo: str, rota: str, causa: BaseException) -> None:
+        """Falha de verdade: a tela recebe a explicação em português; o log, o detalhe técnico sem dado sensível."""
+        log.warning("rota %s falhou: %s", rota, erros.detalhe_tecnico(causa))
+        self._json(status, {"erro": codigo, "falha": erros.explicar(causa)}, rota)
 
     # -- verbos ----------------------------------------------------------------------------------------
     def do_GET(self):
@@ -292,10 +299,11 @@ class _Manipulador(BaseHTTPRequestHandler):
         try:
             resposta = chamar()
         except ErroDeRota as e:
-            return self._erro(e.status, e.codigo, rota)
+            if e.status < 500 or e.status == 501:
+                return self._erro(e.status, e.codigo, rota)
+            return self._falha(e.status, e.codigo, rota, e.__context__ or e)
         except Exception as e:                                            # E2
-            log.warning("rota %s falhou (%s)", rota, type(e).__name__)
-            return self._erro(500, "erro_interno", rota)
+            return self._falha(500, "erro_interno", rota, e)
         if not isinstance(resposta, dict):
             log.warning("rota %s devolveu %s", rota, type(resposta).__name__)
             return self._erro(500, "erro_interno", rota)

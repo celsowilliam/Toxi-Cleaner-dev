@@ -1,0 +1,35 @@
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { criarCliente } from "../api";
+import { FalhaCentral } from "../FalhaCentral";
+
+afterEach(cleanup);
+const resposta = (status: number, corpo: object) => new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } });
+const cliente = (busca: () => Promise<Response>) => criarCliente({ fetch: busca as unknown as typeof fetch, armazenamento: null,
+  local: { hash: "", pathname: "/", search: "" } });
+const causa = { o_que: "O site demorou demais", por_que: "GC lenta", fazer: "tente de novo" };
+
+describe("aviso central de falha", () => {
+  it("mostra onde, o que, por quê, se gravou e o que fazer", async () => {
+    render(<FalhaCentral />);
+    await act(() => cliente(async () => resposta(503, { erro: "x", falha: causa })).ler("/api/replay/quadro").catch(() => {}));
+    const t = screen.getByRole("region", { name: "O que deu errado" }).textContent;
+    for (const parte of ["Onde: App, ao ler os dados", "O site demorou demais", "GC lenta", "nada foi gravado", "tente de novo"]) expect(t).toContain(parte);
+  });
+
+  it("numa ação, nunca jura que não gravou", async () => {
+    render(<FalhaCentral />);
+    await act(() => cliente(async () => { throw new TypeError("rede"); }).agir("/api/devolver_rp/enviar", {}, "t").catch(() => {}));
+    const t = screen.getByRole("region", { name: "O que deu errado" }).textContent;
+    expect(t).toContain("Não sei: confira no site");
+    expect(t).toContain("ao enviar");
+  });
+
+  it("recusa prevista (4xx) não abre o aviso", async () => {
+    render(<FalhaCentral />);
+    const ouvir = vi.fn();
+    await act(() => cliente(async () => resposta(409, { erro: "ja_rodando" })).ler("/api/limpar_toxi/estado").catch(ouvir));
+    expect(ouvir).toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "O que deu errado" })).toBeNull();
+  });
+});

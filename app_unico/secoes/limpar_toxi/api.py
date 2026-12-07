@@ -142,6 +142,9 @@ def iniciar(params: dict, pedido=None) -> dict:
     _dono_do_app()
     with _trava:
         _estado["pedidos"].pop(str(pedido), None)            # uso único: o pedido não serve para outro início
+        janela = _estado.get("login_drive")
+        if janela is not None and janela.is_alive():        # a limpeza usa o mesmo perfil do navegador
+            raise ErroDeRota(409, "login_drive_aberto")
         job_atual = _estado["job"]
         if job_atual is not None and job_atual.rodando():
             raise ErroDeRota(409, "ja_rodando")

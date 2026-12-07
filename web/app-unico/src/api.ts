@@ -28,6 +28,19 @@ export class AcaoIndisponivel extends Error {
   constructor() { super("Esta ação está indisponível neste PC."); this.name = "AcaoIndisponivel"; }
 }
 
+export type Explicacao = { o_que: string; por_que: string; fazer: string };
+/** Uma falha para o aviso central. `gravou`: false = nada foi gravado; null = não dá para saber. */
+export type Falha = Explicacao & { rota: string; gravou: false | null };
+const ouvintes = new Set<(f: Falha) => void>();
+export function aoFalhar(ouvir: (f: Falha) => void): () => void {
+  ouvintes.add(ouvir);
+  return () => { ouvintes.delete(ouvir); };
+}
+function explicacao(v: unknown): Explicacao | null {
+  const e = v as Partial<Explicacao> | null | undefined;
+  return e && typeof e.o_que === "string" && typeof e.por_que === "string" && typeof e.fazer === "string" ? e as Explicacao : null;
+}
+
 /** Erro previsto do servidor: `codigo` é curto e sem dado de jogador (ex.: "escopo_invalido"). */
 export class ErroApi extends Error {
   constructor(public status: number, public codigo: string) { super(codigo); this.name = "ErroApi"; }
@@ -84,13 +97,19 @@ export function criarCliente(op: Opcoes = {}): ClienteApi {
   };
 
   const postar = async <T>(rota: string, corpo: string, credencial: string, deAcao = false): Promise<T> => {
+    const avisar = (e: Explicacao) => ouvintes.forEach((ouvir) => ouvir({ ...e, rota, gravou: deAcao ? null : false }));
     const r = await buscar(rota, {
       method: "POST", body: corpo, cache: "no-store", credentials: "same-origin",
       headers: { "Content-Type": "application/json", ...(credencial ? { Authorization: `Bearer ${credencial}` } : {}) },
+    }).catch((e) => {
+      avisar({ o_que: "O app não respondeu", por_que: "ele foi fechado ou travou", fazer: "feche a janela e abra de novo" });
+      throw e;
     });
     const dados = await lerJson(r);
     if (r.status === 401 && !deAcao) { guardar(""); throw new SemSessao(); }
     if (r.status === 501) throw new AcaoIndisponivel();
+    // 4xx é recusa prevista (a própria tela explica); 5xx é falha, e ganha o aviso completo
+    if (r.status >= 500) avisar(explicacao(dados.falha) ?? { o_que: "Aconteceu um erro inesperado", por_que: "não identificada", fazer: "tente de novo; se repetir, avise o time" });
     if (!r.ok) throw new ErroApi(r.status, typeof dados.erro === "string" ? dados.erro : "erro");
     return dados as T;
   };

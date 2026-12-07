@@ -94,6 +94,7 @@ const MENSAGENS: Record<string, string> = {
   token_ja_usado: "Este pedido já foi usado: veja o andamento antes de pedir de novo.",
   registro_indisponivel: "Não consegui ler o registro de ações: nada foi feito.",
   nada_rodando: "Não há limpeza rodando.",
+  login_drive_aberto: "Feche a janela de login do Google antes de limpar: nada foi feito.",
 };
 
 /** Recusa conhecida do app = nada começou. Qualquer outra falha: não dá para jurar, manda conferir o andamento. */

@@ -17,6 +17,7 @@ import sys
 import uuid
 
 from toxigarga_core import erros
+from modulos.toxi.bot.actions import SemNumeroDoReport
 from modulos.toxi.toxi_flet import BotWorker
 from toxigarga_core.acoes import classico
 from toxigarga_core.acoes.registro import RegistroIndisponivel
@@ -63,7 +64,10 @@ class MotorLimparApp(BotWorker):
         if self._incerta:
             return {"estado": "incerta", "motivo": "incerta"}
         if self._fim == "erro":
-            return {"estado": "erro", "motivo": "lote_falhou"}
+            causa = self._erro_da_rodada
+            motivo = "lote_falhou" if causa is None else erros.frase(causa, "Ao abrir e listar o dia" if not self.vistos
+                                                                     else "No meio da limpeza", False if not self.vistos else None)
+            return {"estado": "erro", "motivo": motivo}
         if self._parar.is_set():
             return {"estado": "parou", "motivo": "parado_pelo_staff"}
         if self._fim:
@@ -73,7 +77,9 @@ class MotorLimparApp(BotWorker):
     def _motivo(self, erro, passo) -> str:
         log.warning("report: %s falhou: %s", passo, erros.detalhe_tecnico(erro))
         self._runlog.escrever(f"detalhe | {passo} | {erros.detalhe_tecnico(erro)}")
-        clicou = getattr(erro, "houve_clique", False)
+        # sem a marca do `actions` numa falha de gravação, não se jura que nada foi gravado
+        antes = passo == "ler" or isinstance(erro, (classico.Recusado, SemNumeroDoReport))
+        clicou = getattr(erro, "houve_clique", not antes)
         return erros.frase(erro, self._PASSOS[passo], None if clicou else False)
 
     def emitir_resultado(self, numero, status, *resto, **chaves):

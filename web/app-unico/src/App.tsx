@@ -1,3 +1,4 @@
+import { FalhaCentral } from "./FalhaCentral";
 import { useCallback, useEffect, useState } from "react";
 import Busca from "./Busca";
 import Pagina from "./Pagina";
@@ -106,6 +107,7 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
         </div>
       </aside>
       <main className="principal">
+        <FalhaCentral />
         <Pagina secao={secao} sub={sub} aba={rota.aba} aoEscolher={(id) => ir(secao.id, id)} aoAba={(a) => ir(secao.id, sub.id, a)} />
       </main>
       <Busca aberta={buscando} aoFechar={() => setBuscando(false)} aoIr={ir} />

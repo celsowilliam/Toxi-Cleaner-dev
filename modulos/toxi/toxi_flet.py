@@ -162,6 +162,7 @@ class BotWorker(threading.Thread):
         except Exception:
             return os.path.join(raiz_dados(), "logs")
 
+    _erro_da_rodada = None
     TENTATIVAS = 1          # o app novo repete (3); aqui uma vez, como sempre foi
     PAUSA_REPETIR = 3
 
@@ -557,6 +558,7 @@ class BotWorker(threading.Thread):
 
         except Exception as e:
             import traceback
+            self._erro_da_rodada = e
             self.log("❌ ERRO CRÍTICO DETALHADO NO BOT:\n" + traceback.format_exc())
             self.fila.put(("notificar", "Erro Crítico", "O bot parou inesperadamente. Olhe o log!"))
             self.fila.put(("fim", total_processados, encontrados_dia, "erro"))
