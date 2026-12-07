@@ -93,15 +93,14 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     expect(f.chamadas).toEqual([["punir/catalogo", {}]]);
   });
 
-  it("smurf: manda só os campos do contrato, mostra conta por conta e nada a confirmar antes do preparar", async () => {
+  it("smurf: manda só os campos do contrato, não repete as contas e nada a confirmar antes do preparar", async () => {
     const f = await abrir();
     smurfPreenchido();
     expect(await enviar(f)).toEqual({ modalidade: "smurf", admin_id: "123", principal: "100001", smurfs: "100002\n100003",
       obs_principal: "", obs_smurfs: "", nivel: "2", principal_inativa: false, motivo_ban: SMURF });
     const r = await screen.findByRole("region", { name: "O que vai acontecer" });
     expect(r.textContent).toContain("Simulação: nada foi feito.");
-    expect(within(r).getAllByRole("row").slice(1).map((l) => l.textContent)).toEqual(
-      ["ASmurf100002Banir (permaban automático)", "BPrincipal100001Cartão 2 (10 dias)"]);
+    expect(within(r).queryByRole("table")).toBeNull();                              // as contas só na conferência ao vivo
     expect(within(r).queryByRole("button", { name: "Confirmar e punir" })).toBeNull();      // antes do preparar não há o que confirmar
     expect(f.agir).not.toHaveBeenCalled();
     expect(f.chamadas.map(([n]) => n).filter((n) => n !== "acao/preparar")).toEqual(["punir/catalogo", "punir/rascunho"]);

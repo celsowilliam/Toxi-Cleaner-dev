@@ -7,7 +7,7 @@ import TelaPunir from "../punir/TelaPunir";
 afterEach(cleanup);
 
 const catalogo = (admin = "123") => ({
-  modalidades: [["smurf", "Smurf e punir a principal"], ["smurf_sem_punicao", "Smurf sem punir a principal"], ["inversao", "Inverter punição"], ["compartilhamento", "Compartilhamento de conta"]]
+  modalidades: [["smurf", "Smurf e punir a principal"], ["smurf_sem_punicao", "Smurf sem punir a principal"], ["inversao", "Inverter punição"], ["compartilhamento", "Compartilhamento de conta"], ["toxicidade", "Toxicidade"], ["alerta", "Alerta"]]
     .map(([id, nome]) => ({ id, nome, explicacao: `explica ${id}`, tipo: "x", campos: [], campos_do_par: [] })),
   niveis: [{ valor: "1", rotulo: "1 (leve)" }, { valor: "2", rotulo: "2" }], nivel_padrao: "2", nivel_ban: "ban", motivos: [], alertas: [], max_contas: 12,
   motivos_ban: [{ valor: "9", rotulo: "Smurf" }], motivo_ban_padrao: { smurf: "9", smurf_sem_punicao: "9", inversao: "9", toxicidade: "9" },
@@ -56,10 +56,25 @@ describe("Punir > Smurf no molde limpo", () => {
     expect(recolhido(await abrir("smurf", "")).open).toBe(true);
   });
 
-  it("as outras modalidades seguem como antes", async () => {
-    const c = await abrir("compartilhamento");
-    expect(c.querySelector("details")).toBeNull();
-    expect(screen.getByText("explica compartilhamento")).toBeTruthy();
-    expect(screen.getByLabelText("Seu ID de admin")).toBeTruthy();
+  it.each<[string, string[], RegExp]>([
+    ["compartilhamento", ["Quem", "O quê", "Prova"], /Cada conta recebe cartão: 2/],
+    ["toxicidade", ["Quem", "O quê", "Prova"], /Escolha a punição de cada jogador/],
+    ["alerta", ["Quem", "O quê"], /não dá para desfazer/],
+  ])("%s no mesmo molde", async (aba, passos, risco) => {
+    const c = await abrir(aba);
+    expect([...c.querySelectorAll(".punir-passo")].map((h) => h.textContent)).toEqual(passos);
+    expect(c.querySelectorAll("button[type=submit]")).toHaveLength(1);
+    expect(recolhido(c).open).toBe(false);
+    expect(recolhido(c).contains(screen.getByLabelText("Seu ID de admin"))).toBe(true);
+    expect(c.querySelector("form .semana-aviso")!.textContent).toMatch(risco);
+    expect((c.querySelector("details.ajuda") as HTMLDetailsElement).textContent).toContain(`explica ${aba}`);
+  });
+
+  it("toxicidade: o aviso conta quem leva ban e quem leva cartão", async () => {
+    const c = await abrir("toxicidade");
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar jogador" }));
+    fireEvent.change(screen.getByLabelText("Punição do jogador 1"), { target: { value: "ban" } });
+    fireEvent.change(screen.getByLabelText("Punição do jogador 2"), { target: { value: "1" } });
+    expect(c.querySelector("form .semana-aviso")!.textContent).toBe("1 jogador com ban permanente. 1 jogador com cartão.");
   });
 });

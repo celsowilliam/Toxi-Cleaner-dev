@@ -47,11 +47,8 @@ function Punicao({ cliente, api, cat, aba, aoAba }: { cliente: ClienteApi; api: 
   const grupo = grupos.find(([, ids]) => ids.includes(id));
 
   if (!atual || !grupo) return <p className="faixa-erro" role="alert">O app não mandou nenhuma modalidade conhecida.</p>;
-  // Smurf no molde limpo (quem, o quê, prova, um botão); as outras três seguem como antes até o Celso aprovar
-  const limpo = grupo[0] === "Smurf";
   return (
     <div className="tela-hist tela-punir">
-      {!limpo && <p className="texto-2 pequeno">Monte o pedido e confira o que aconteceria; para punir, Preparar e Confirmar.</p>}
       <div className="abas filtros" role="tablist" aria-label="Tipo de punição">
         {grupos.map(([nome, ids]) => (
           <button key={nome} type="button" role="tab" aria-selected={nome === grupo[0]} className={nome === grupo[0] ? "aba atual" : "aba"}
@@ -59,31 +56,20 @@ function Punicao({ cliente, api, cat, aba, aoAba }: { cliente: ClienteApi; api: 
         ))}
       </div>
       <section className="detalhe punir-form" aria-label={atual.nome}>
-        {limpo && (
-          <div className="punir-linha punir-tipo">
+        <div className="punir-linha punir-tipo">
+          {grupo[1].length > 1 ? (
             <div className="punir-modalidades emlinha" role="radiogroup" aria-label="O que fazer">
               {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => (
                 <label key={m.id} className="marcar"><input type="radio" name="modalidade" checked={m.id === id} onChange={() => setId(m.id)} /><b>{m.nome}</b></label>
               ))}
             </div>
-            <Ajuda>
-              {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => <p key={m.id}><b>{m.nome}:</b> {m.explicacao}</p>)}
-              <p>{DETALHE_BAN}</p>
-              <p>O botão só mostra o resumo, com as contas conferidas no site. Punir pede a confirmação.</p>
-            </Ajuda>
-          </div>
-        )}
-        {!limpo && grupo[1].length > 1 && (
-          <div className="punir-modalidades" role="radiogroup" aria-label="O que fazer">
-            {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => (
-              <label key={m.id} className="marcar">
-                <input type="radio" name="modalidade" checked={m.id === id} onChange={() => setId(m.id)} />
-                <span><b>{m.nome}</b><small className="texto-3">{m.explicacao}</small></span>
-              </label>
-            ))}
-          </div>
-        )}
-        {!limpo && grupo[1].length === 1 && <><h3 className="hist-titulo">{atual.nome}</h3><p className="texto-2">{atual.explicacao}</p></>}
+          ) : <h3 className="hist-titulo">{atual.nome}</h3>}
+          <Ajuda key={grupo[0]}>
+            {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => <p key={m.id}><b>{m.nome}:</b> {m.explicacao}</p>)}
+            {grupo[0] !== "Compartilhamento" && grupo[0] !== "Alerta" && <p>{DETALHE_BAN}</p>}
+            <p>O botão só mostra o resumo, com as contas conferidas no site. Nada é feito sem a confirmação.</p>
+          </Ajuda>
+        </div>
         {/* key: cada modalidade começa em branco, nada passa de uma para a outra */}
         <Formulario key={id} api={api} cat={cat} modalidade={id} admin={admin} invisivel={invisivel}>
           {(mudou) => (
@@ -150,16 +136,23 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
   const doBan = bane ? { motivo_ban: ban } : {};
   const soBan = m === "toxicidade" && jogadores.every((j) => j.nivel === cat.nivel_ban);
   const doSmurf = m === "smurf" || m === "smurf_sem_punicao" || m === "inversao";
-  const selecaoBan = bane && <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(v) => mudar("motivo_ban", v)} semDetalhe={doSmurf} />;
+  const selecaoBan = bane && <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(v) => mudar("motivo_ban", v)} semDetalhe />;
   const [semAdmin] = useState(() => !/^\d{1,12}$/.test(admin.trim()));     // sem o ID, o recolhido já vem aberto
   const cartao = cat.niveis.find((n) => n.valor === val("nivel"))?.rotulo ?? "";
   // o risco fica à vista, sem abrir nada
-  const risco = !doSmurf ? "" : [
+  const quantos = (n: number) => `${n} ${n === 1 ? "jogador" : "jogadores"}`;
+  const banidos = jogadores.filter((j) => j.nivel === cat.nivel_ban).length;
+  const cartoes = jogadores.filter((j) => j.nivel && j.nivel !== cat.nivel_ban).length;
+  const risco = doSmurf ? [
     m === "inversao" ? "A conta punida hoje será DESBANIDA e as outras levam ban permanente." : "As smurfs levam ban permanente.",
     m === "smurf_sem_punicao" ? "A principal só recebe observação."
       : inativa ? "Principal marcada como inativa: vira alerta (cartão 1 sem tirar reputação)."
       : `A ${m === "inversao" ? "desbanida" : "principal"} recebe cartão: ${cartao}.`,
-  ].join(" ");
+  ].join(" ")
+    : m === "compartilhamento" ? `Cada conta recebe cartão: ${cartao}.`
+    : m === "toxicidade" ? [banidos ? `${quantos(banidos)} com ban permanente.` : "", cartoes ? `${quantos(cartoes)} com cartão.` : ""].filter(Boolean).join(" ")
+      || "Escolha a punição de cada jogador."
+    : "A mensagem é enviada a cada conta e não dá para desfazer. Sem punição.";
   const principalInativa = (
     <label className="marcar"><input type="checkbox" checked={inativa} onChange={(e) => { descartar(); setInativa(e.target.checked); }} />Principal inativa há mais de 1 mês (vira alerta: cartão 1 sem tirar reputação)</label>
   );
@@ -197,6 +190,16 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
     : m === "alerta" && (!val("alerta") || !t("contas") || !assunto.trim() || !mensagem.trim()) ? "Falta o tipo de alerta, a mensagem e pelo menos uma conta."
     : bane && !ban ? "Falta o motivo do banimento."
     : "";
+  const opcional = (extra?: ReactNode) => (
+    <>
+      <p className="semana-aviso">{risco}</p>
+      <details className="punir-opcional" open={semAdmin}>
+        <summary>Opcional</summary>
+        <div className="punir-campos">{extra}{children(descartar)}</div>
+      </details>
+    </>
+  );
+  const passo = (nome: string) => <h4 className="punir-passo">{nome}</h4>;
   const conta = "ID, Steam64 ou link do perfil";
   const varias = "Um ID ou link por linha";
 
@@ -218,18 +221,19 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
         <h4 className="punir-passo">Prova</h4>
         {m === "inversao" ? area("Observação", "observacao", "Link da prova ou o que você viu", 1000)
           : area("Observação das smurfs", "obs_smurfs", "Link da prova ou o que você viu", 1000)}
-        <p className="semana-aviso">{risco}</p>
-        <details className="punir-opcional" open={semAdmin}>
-          <summary>Opcional</summary>
-          <div className="punir-campos">
-            {m !== "inversao" && area("Observação da principal", "obs_principal", "Opcional", 1000)}
-            {m !== "smurf_sem_punicao" && principalInativa}
-            {children(descartar)}
-          </div>
-        </details>
+        {opcional(<>
+          {m !== "inversao" && area("Observação da principal", "obs_principal", "Opcional", 1000)}
+          {m !== "smurf_sem_punicao" && principalInativa}
+        </>)}
       </>}
-      {m === "compartilhamento" && <>{area("Contas que compartilharam", "contas", varias, 600)}{area("Observação", "observacao", "Opcional", 1000)}{nivel}</>}
+      {m === "compartilhamento" && <>
+        {passo("Quem")}{area("Contas que compartilharam", "contas", varias, 600)}
+        {passo("O quê")}<div className="punir-linha">{nivel}</div>
+        {passo("Prova")}{area("Observação", "observacao", "Link da prova ou o que você viu", 1000)}
+        {opcional()}
+      </>}
       {m === "toxicidade" && <>
+        {passo("Quem")}
         <fieldset className="punir-jogadores">
           <legend>Jogadores e punição</legend>
           {jogadores.map((j, i) => (
@@ -248,6 +252,8 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
           <div><button type="button" className="botao" disabled={jogadores.length >= cat.max_contas}
                        onClick={() => { descartar(); setJogadores((x) => [...x, { conta: "", nivel: "" }]); }}><Plus size={14} aria-hidden="true" />Adicionar jogador</button></div>
         </fieldset>
+        {texto("Quem denunciou", "reportante", conta)}
+        {passo("O quê")}
         <div className="punir-linha">
           {!soBan && <Campo rotulo="Motivo da punição">
             <select className="campo" value={val("motivo_id")} onChange={(e) => mudar("motivo_id", e.target.value)}>
@@ -255,12 +261,16 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
               {cat.motivos.map((x) => <option key={x.valor} value={x.valor}>{x.rotulo}</option>)}
             </select>
           </Campo>}
-          {texto("Partida (opcional)", "partida", "ID ou link da partida")}
+          {selecaoBan}
         </div>
-        <div className="punir-linha">{texto("Link da prova", "prova", "Cole o link da prova", 500)}{texto("Quem denunciou", "reportante", conta)}</div>
+        {passo("Prova")}
+        {texto("Link da prova", "prova", "Cole o link da prova", 500)}
         {area("O que o jogador disse ou fez", "descricao", "Escreva o que aconteceu na partida", 1000)}
+        {opcional(texto("Partida (opcional)", "partida", "ID ou link da partida"))}
       </>}
       {m === "alerta" && <>
+        {passo("Quem")}{area("Jogadores que recebem", "contas", varias, 600)}
+        {passo("O quê")}
         <Campo rotulo="Tipo de alerta">
           <select className="campo" value={val("alerta")} onChange={(e) => { descartar(); setV((x) => ({ contas: x.contas, alerta: e.target.value })); }}>
             <option value="">Selecione o alerta</option>
@@ -271,10 +281,8 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
           <Campo rotulo="Assunto"><input className="campo" value={assunto} maxLength={200} onChange={(e) => mudar("assunto", e.target.value)} /></Campo>
           <Campo rotulo="Texto da mensagem"><textarea className="campo" rows={6} value={mensagem} maxLength={4000} onChange={(e) => mudar("texto", e.target.value)} /></Campo>
         </>}
-        {area("Jogadores que recebem", "contas", varias, 600)}
+        {opcional()}
       </>}
-      {!doSmurf && selecaoBan}
-      {!doSmurf && children(descartar)}
       <div className="caso-decidir"><BotaoSimular desligado={Boolean(falta) || !!estado.lendo} /></div>
       <Simulacao estado={estado} falta={falta} />
     </form>

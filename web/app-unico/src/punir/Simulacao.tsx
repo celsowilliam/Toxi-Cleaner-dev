@@ -4,8 +4,8 @@ import { useCliente } from "../contexto";
 import ConfirmarPunir from "./ConfirmarPunir";
 import { mensagemPunir, type Rascunho, type punir } from "./dados";
 
-// "Ver o que vai acontecer": pede o rascunho ao app e mostra conta por conta; embaixo, a confirmação em dois passos
-// (ConfirmarPunir). Qualquer campo mudado descarta o que estava na tela.
+// "Ver o que vai acontecer": pede o rascunho ao app e mostra os avisos e os textos; as contas aparecem uma vez só, na
+// conferência ao vivo, com a confirmação em dois passos (ConfirmarPunir). Qualquer campo mudado descarta o que estava na tela.
 
 type Estado = { lendo?: boolean; r?: Rascunho; erro?: string };
 
@@ -22,7 +22,6 @@ export function useSimulacao(api: ReturnType<typeof punir>) {
   return { estado, descartar, simular };
 }
 
-const PAPEIS: Record<string, string> = { smurf: "Smurf", principal: "Principal", compartilhou: "Compartilhou", jogador: "Jogador" };
 const TEXTOS: Record<string, string> = {
   obs_principal: "Observação da principal", obs_smurfs: "Observação das smurfs", observacao: "Observação", motivo: "Motivo",
   descricao: "O que aconteceu", prova: "Prova", reportante: "Quem denunciou", partida: "Partida", mensagem: "Mensagem",
@@ -40,14 +39,6 @@ export function Simulacao({ estado, falta }: { estado: Estado; falta?: string })
         <div className="punir-simulacao" role="region" aria-label="O que vai acontecer">
           <p><b>Simulação: nada foi feito.</b></p>
           {estado.r.avisos.map((a) => <p key={a} className="semana-aviso">{a}</p>)}
-          <table className="tabela">
-            <thead><tr><th>Letra</th><th>Papel</th><th>Conta</th><th>O que acontece</th></tr></thead>
-            <tbody>
-              {estado.r.contas.map((c) => (
-                <tr key={c.letra}><td>{c.letra}</td><td>{PAPEIS[c.papel] ?? c.papel}</td><td className="mono">{c.entrada}</td><td>{c.acao}</td></tr>
-              ))}
-            </tbody>
-          </table>
           <dl className="punir-textos">
             {Object.entries(estado.r.textos).filter(([, v]) => v).map(([k, v]) => (
               <div key={k}><dt className="texto-3 pequeno">{TEXTOS[k] ?? k}</dt><dd className="texto-cru">{v}</dd></div>
