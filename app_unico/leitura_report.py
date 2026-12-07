@@ -106,3 +106,31 @@ def _ler_no_navegador(numero: str) -> Pagina:
 
 def ler(numero: str) -> Pagina:
     return (_leitor or _ler_no_navegador)(str(numero))
+
+
+_leitor_nicks: Optional[Callable] = None     # teste troca
+_nicks: dict = {}                            # por ID, nesta abertura do app; falha não entra
+
+
+def ler_nicks(ids) -> dict:
+    """ID -> nick lido no perfil do jogador, como o antigo. SÓ para a tela: as travas comparam o que a página do report
+    mostra. Sem navegador ou com falha, volta o que der (nunca levanta)."""
+    faltam = [i for i in dict.fromkeys(str(i) for i in ids) if i.isdigit() and i not in _nicks]
+    if faltam:
+        try:
+            if _leitor_nicks is not None:
+                _nicks.update(_leitor_nicks(faltam))
+            elif _leitor is None:                # com o leitor do report trocado (teste), não abre navegador
+                from types import SimpleNamespace
+                from modulos.toxi import leitor_nick
+                with _sessao() as ctx:
+                    sessao = SimpleNamespace(pagina=ctx.pages[0] if ctx.pages else ctx.new_page())
+                    for jid in faltam:
+                        try:
+                            _nicks[jid] = leitor_nick.ler_nick(sessao, jid)
+                        except Exception as erro:
+                            log.warning("nick não lido (%s)", type(erro).__name__)
+        except Exception as erro:
+            log.warning("nicks não lidos (%s)", type(erro).__name__)
+    return {str(i): _nicks[str(i)] for i in ids if str(i) in _nicks}
+

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { trocar } from "./trocar";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
@@ -70,7 +71,7 @@ const grupo = (l: string) => within(secao()).queryByRole("radiogroup", { name: `
 const marcado = (l: string) => (within(grupo(l)!).getAllByRole("radio") as HTMLInputElement[]).find((r) => r.checked)!.value;
 const acao = (l: string, v: string) => fireEvent.click((within(grupo(l)!).getAllByRole("radio") as HTMLInputElement[]).find((r) => r.value === v)!);
 const texto = (nome: string) => within(secao()).getByRole("textbox", { name: nome }) as HTMLInputElement;
-const mudar = (el: Element, value: string) => fireEvent.change(el, { target: { value } });
+const mudar = (el: Element, value: string) => trocar(el, value);
 const botao = (nome: string) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
 const entendo = () => screen.getByRole("checkbox", { name: "Entendo que não pode ser desfeita" }) as HTMLInputElement;
 const conferencia = () => screen.queryByRole("region", { name: "Conferência" });

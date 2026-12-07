@@ -1,7 +1,9 @@
+import { trocar } from "./trocar";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
 import App from "../App";
+import Analisar from "../reports/Analisar";
 
 // B4, "Analisar" no Limpar Toxi (CONTRATO_PUNIR.md, report_vivo e toxi.resultado). Servidor falso, dados inventados.
 
@@ -58,15 +60,16 @@ function abrir(o: Opcoes = {}) {
 
 const analisar = async (n = "9100002") => fireEvent.click(await screen.findByRole("button", { name: `Analisar o report ${n}` }));
 const painel = () => screen.getByRole("region", { name: "Reports de 21/11/2026" }).querySelector("article") as HTMLElement;
-const resultado = () => screen.findByRole("region", { name: "Resultado sem punição" });
-const doResultado = () => screen.queryByRole("region", { name: "Resultado sem punição" });
+const resultado = () => screen.findByRole("complementary", { name: "Resultado do report" });
+const doResultado = () => screen.queryByRole("complementary", { name: "Resultado do report" });
 const botao = (n: string) => screen.queryByRole("button", { name: n }) as HTMLButtonElement | null;
 const marcar = (s: HTMLElement, nome: string) => fireEvent.click(within(s).getByRole("radio", { name: nome }));
 const escrever = (nome: string, value: string) => fireEvent.change(screen.getByRole("textbox", { name: nome }), { target: { value } });
+const assinar = async () => fireEvent.change(await screen.findByRole("textbox", { name: "Staff" }), { target: { value: "Staff Falso" } });
 async function atePreparar(decisao = "Inválido") {
   await analisar();
   marcar(await resultado(), decisao);
-  escrever("Staff", "Staff Falso");
+  await assinar();
   fireEvent.click(botao("Concluir")!);
 }
 const confirmar = async () => {
@@ -97,7 +100,7 @@ describe("Analisar um report (B4)", () => {
     const f = abrir({ ler: () => { throw new AcaoIndisponivel(); } });
     await analisar();
     expect((await screen.findByRole("alert")).textContent).toBe("Analisar está indisponível neste PC.");
-    expect(screen.queryByRole("region", { name: "Resultado sem punição" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Resultado do report" })).toBeNull();
     expect(f.de("report_vivo/ler")).toEqual([["report_vivo/ler", { caso: C2 }]]);
   });
 
@@ -108,7 +111,7 @@ describe("Analisar um report (B4)", () => {
       await analisar();
       expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
       expect(painel().textContent).not.toContain("Falso");
-      expect(screen.queryByRole("region", { name: "Resultado sem punição" })).toBeNull();
+      expect(screen.queryByRole("complementary", { name: "Resultado do report" })).toBeNull();
     });
 
   it.each([["resolvido", /Já resolvido/], ["duvida", /Confira no site/]])("%s: não oferece gravar", async (situacao, texto) => {
@@ -164,7 +167,7 @@ describe("Analisar um report (B4)", () => {
     await analisar();
     marcar(await resultado(), "Insuficiente");
     expect(botao("Concluir")!.disabled).toBe(true);
-    escrever("Staff", "Staff Falso");
+    await assinar();
     fireEvent.click(botao("Concluir")!);
     await screen.findByRole("region", { name: "Conferência" });
     escrever("Motivo (opcional)", "outra");
@@ -214,13 +217,11 @@ describe("Analisar um report (B4)", () => {
         return { letra: l, salvo: q, pagina: { ...q }, bate: true }; }) } });
   const jogadorA = () => {
     marcar(screen.getByRole("radiogroup", { name: "Punição do jogador A" }), "C2");
-    fireEvent.change(screen.getByRole("combobox", { name: "Motivo da punição" }), { target: { value: "5" } });
-    escrever("Descrição (obrigatória)", "xingou");
-    fireEvent.click(botao("Concluir jogador")!);
+    trocar(screen.getByRole("combobox", { name: "Motivo da punição" }), "5");
+    escrever("O que o jogador fez", "xingou");
   };
   const jogadorB = () => {
     marcar(screen.getByRole("radiogroup", { name: "Punição do jogador B" }), "Nada");
-    fireEvent.click(botao("Concluir jogador")!);
   };
 
   it("o em revisão também se responde aqui", async () => {
@@ -233,10 +234,10 @@ describe("Analisar um report (B4)", () => {
     const f = abrir({ preparar: (c) => preparadoPunir(c) });
     await analisar();
     await resultado();
-    escrever("Staff", "Staff Falso");
+    await assinar();
     jogadorA();
     expect(botao("Concluir")!.disabled).toBe(true);                          // falta o jogador B
-    expect(doResultado()).toBeNull();                                        // com punição não há Inválido/Insuficiente
+    expect((within(doResultado()!).getByRole("radio", { name: "Inválido" }) as HTMLInputElement).checked).toBe(false);
     jogadorB();
     fireEvent.click(botao("Concluir")!);
     await screen.findByRole("region", { name: "Conferência" });
@@ -252,20 +253,18 @@ describe("Analisar um report (B4)", () => {
     const f = abrir({ preparar: (c) => preparadoPunir(c) });
     await analisar();
     await resultado();
-    escrever("Staff", "Staff Falso");
+    await assinar();
     jogadorA(); jogadorB();
     fireEvent.click(botao("Concluir")!);
     await screen.findByRole("region", { name: "Conferência" });
-    fireEvent.click(screen.getByRole("button", { name: /Falso Alfa/ }));
-    escrever("Descrição (obrigatória)", "outra");
+    escrever("O que o jogador fez", "outra");
     expect(screen.queryByRole("region", { name: "Conferência" })).toBeNull();
-    expect(botao("Concluir")!.disabled).toBe(true);                          // o jogador mexido pede concluir de novo
     expect(f.agir).not.toHaveBeenCalled();
     cleanup();
     abrir({ preparar: (c) => preparadoPunir(c, { id: "7000003" }) });
     await analisar();
     await resultado();
-    escrever("Staff", "Staff Falso");
+    await assinar();
     jogadorA(); jogadorB();
     fireEvent.click(botao("Concluir")!);
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura|não bate/);
@@ -281,5 +280,32 @@ describe("Analisar um report (B4)", () => {
     expect(await screen.findByRole("region", { name: "Responder o report" })).toBeTruthy();
     expect(f.de("report_vivo/ler")).toEqual([["report_vivo/ler", { caso: C2 }]]);
     expect(f.agir).not.toHaveBeenCalled();
+  });
+});
+
+describe("Tela de responder enxuta (07/12)", () => {
+  it("assina com o primeiro nome da equipe, sem campo; Inválido apaga as punições marcadas", async () => {
+    const chamadas: [string, P][] = [];
+    const cliente = { abrirSessao: async () => true, temSessao: () => true, sair: () => {}, agir: vi.fn(),
+      ler: vi.fn(async (rota: string, p: P = {}) => {
+        chamadas.push([rota, p]);
+        if (rota === "/api/config_garga/ler") return { equipe: { conectada: true, nome: "Celso Falso" } };
+        if (rota === "/api/report_vivo/ler") return pagina();
+        if (rota === "/api/acao/preparar") return preparado(p as unknown as Corpo);
+        throw new ErroApi(404, "nao_encontrado");
+      }) } as unknown as ClienteApi;
+    render(<Analisar cliente={cliente} pendente={{ numero: "9100002", caso: C2, grupo: "aprovados" }} aoFechar={() => {}} />);
+    const a = await screen.findByRole("radiogroup", { name: "Punição do jogador A" });
+    marcar(a, "C2");
+    marcar(screen.getByRole("complementary", { name: "Resultado do report" }), "Inválido");
+    expect((within(a).getByRole("radio", { name: "C2" }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByRole("textbox", { name: "Staff" })).toBeNull();
+    await waitFor(() => expect(botao("Concluir")!.disabled).toBe(false));
+    fireEvent.click(botao("Concluir")!);
+    await screen.findByRole("region", { name: "Conferência" });
+    expect(chamadas.find(([r]) => r === "/api/acao/preparar")![1]).toMatchObject({ dados: { staff: "Celso" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ver a prova" }));
+    expect(chamadas[chamadas.length - 1]).toEqual(["/api/report_vivo/abrir_prova", { caso: C2, indice: 0 }]);
+    expect(cliente.agir).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { Motivos } from "../Motivos";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Gavel, LoaderCircle, Mail, Plus, TriangleAlert, Users, UserX, X, type LucideIcon } from "lucide-react";
 import { Bloco, Cabecalho, Itens } from "../formulario";
@@ -293,12 +294,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
         </Bloco>
         <Bloco titulo="Motivo">
           <div className="punir-linha">
-            {!soBan && <Campo rotulo="Motivo da punição">
-              <select className="campo" value={val("motivo_id")} onChange={(e) => mudar("motivo_id", e.target.value)}>
-                <option value="">Selecione o motivo</option>
-                {cat.motivos.map((x) => <option key={x.valor} value={x.valor}>{x.rotulo}</option>)}
-              </select>
-            </Campo>}
+            {!soBan && <Motivos rotulo="Motivo da punição" valor={val("motivo_id")} opcoes={cat.motivos.map((x) => [x.valor, x.rotulo] as const)} aoMudar={(v) => mudar("motivo_id", v)} />}
             {selecaoBan}
           </div>
           <div className="punir-linha">{texto("Quem denunciou", "reportante", conta)}{texto("Partida (opcional)", "partida", "ID ou link da partida")}</div>

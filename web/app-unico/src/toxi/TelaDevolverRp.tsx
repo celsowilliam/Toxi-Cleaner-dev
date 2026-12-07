@@ -1,3 +1,4 @@
+import { Motivos } from "../Motivos";
 import { ArrowLeftRight } from "lucide-react";
 import { Bloco, Cabecalho } from "../formulario";
 import "./rp.css";
@@ -127,11 +128,7 @@ function PorJogador({ cliente }: { cliente: ClienteApi }) {
           <div className="rp-tres">
             <Bloco titulo="Ajustar RP">
               <label className="punir-campo"><span>RP a adicionar (negativo retira)</span><input className="campo mono" inputMode="numeric" value={campos.rp} maxLength={7} onChange={(e) => mudar("rp", e.target.value)} /></label>
-              <label className="punir-campo"><span>Motivo</span>
-                <select className="campo" value={campos.motivo} onChange={(e) => mudar("motivo", e.target.value)}>
-                  {(estado.motivos_jogador ?? []).map((m) => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}
-                </select>
-              </label>
+              <Motivos rotulo="Motivo" valor={campos.motivo} opcoes={(estado.motivos_jogador ?? []).map((m) => [m.valor, m.rotulo] as const)} aoMudar={(v) => mudar("motivo", v)} />
               {campos.motivo === "tournament" && <label className="punir-campo"><span>ID do campeonato</span><input className="campo mono" value={campos.torneio} maxLength={12} onChange={(e) => mudar("torneio", e.target.value)} /></label>}
               {campos.motivo === "cheater" && <label className="punir-campo"><span>ID da partida</span><input className="campo mono" value={campos.partida} maxLength={12} onChange={(e) => mudar("partida", e.target.value)} /></label>}
               {campos.motivo && <p className="texto-3 pequeno">Este motivo notifica o jogador.</p>}
@@ -247,11 +244,7 @@ export function PorPartida({ cliente, partidaInicial, reportados = [], nomes = {
             <span className="texto-3 pequeno">Total a devolver</span>
             <b className="rp-total">{sinal(total)} RP</b>
             <span className="texto-2">{quantos} {quantos === 1 ? "jogador" : "jogadores"}</span>
-            <label className="punir-campo"><span>Motivo</span>
-              <select className="campo" value={motivo} onChange={(e) => { mexer(); setMotivo(e.target.value); }}>
-                {estado.motivos.map((m) => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}
-              </select>
-            </label>
+            <Motivos rotulo="Motivo" valor={motivo} opcoes={estado.motivos.map((m) => [m.valor, m.rotulo] as const)} aoMudar={(v) => { mexer(); setMotivo(v); }} />
             {motivo && <p className="texto-3 pequeno">Este motivo notifica o jogador.</p>}
             <button type="button" className="botao" onClick={() => { mexer(); setValores(perdeu(estado.jogadores)); }}>Preencher quem perdeu</button>
             <button type="button" className="botao" onClick={() => { mexer(); setValores({}); }}>Limpar</button>

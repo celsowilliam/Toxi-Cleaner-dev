@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { Motivos } from "../Motivos";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Bell, Undo2 } from "lucide-react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { mensagemPunir, punir } from "../punir/dados";
 import { SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
-import { staffGuardado } from "../toxi/limpeza";
+import { nomeStaff } from "../toxi/limpeza";
 import {
   ALERTAS, CONFIRMACAO, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confirmar, erroAoPreparar, preparar,
   type Corpo, type Desfecho, type Preparado,
@@ -14,29 +16,31 @@ import TelaPunir from "../punir/TelaPunir";
 import { PorPartida } from "../toxi/TelaDevolverRp";
 import { prepararResultado, type CorpoResultado, type Pagina, type PreparadoResultado } from "./reportVivo";
 
-// Responder o report dentro do app, na ordem do painel de Análise do programa antigo: um cartão por jogador (Nada,
-// Alerta, C1..C5, Ban, com o que cada punição pede), "sem punição" (Inválido/Insuficiente), avisar o denunciante e
-// Concluir. Concluir só PREPARA: o app relê o site, mostra a conferência e só grava com a confirmação.
+// Responder o report dentro do app: à esquerda quem, o relato e um cartão de níveis por reportado; à direita UMA escolha
+// de resultado, o resumo e UM Concluir. Concluir só PREPARA: o app relê o site, mostra a conferência e só grava com a
+// confirmação.
 
 const OPCOES = [["nada", "Nada"], ...PUNICOES] as const;
-type Jogador = { acao: string; motivo: string; alerta: string; prova: string; descricao: string; concluido: boolean; aberto: boolean };
-const NOVO: Jogador = { acao: "", motivo: "", alerta: "", prova: "", descricao: "", concluido: false, aberto: false };
+type Jogador = { acao: string; motivo: string; alerta: string; prova: string; descricao: string };
+const NOVO: Jogador = { acao: "", motivo: "", alerta: "", prova: "", descricao: "" };
 const cartao = (a: string) => /^[1-5]$/.test(a);
 const comProva = (a: string) => cartao(a) || a === "ban";
 const rotuloAcao = (a: string) => OPCOES.find(([v]) => v === a)?.[1] ?? "Sem decisão";
 
 type Pronto = { tipo: "punir"; p: Preparado } | { tipo: "resultado"; p: PreparadoResultado };
 
-export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pagina: Pagina }) {
+export default function Responder({ cliente, pagina, leitura }: { cliente: ClienteApi; pagina: Pagina; leitura: ReactNode }) {
   const letras = pagina.jogadores.map((j) => j.letra);
   const [jogadores, setJogadores] = useState<Record<string, Jogador>>(
-    () => Object.fromEntries(letras.map((l, n) => [l, { ...NOVO, aberto: n === 0 }])));
-  const [semPunicao, setSemPunicao] = useState<"" | CorpoResultado["decisao"]>("");
+    () => Object.fromEntries(letras.map((l) => [l, NOVO])));
+  const [resultado, setResultado] = useState<"" | "punir" | CorpoResultado["decisao"]>("");
+  const semPunicao = resultado === "punir" ? "" : resultado;
   const [obs, setObs] = useState("");
   const [avisar, setAvisar] = useState(false);
   const [outro, setOutro] = useState(false);
   const [devolver, setDevolver] = useState(false);
   const [staff, setStaff] = useState("");
+  const [semNome, setSemNome] = useState(false);   // só então o campo aparece
   const [motivoDoBan, setMotivoDoBan] = useState("");
   const [preparando, setPreparando] = useState(false);
   const [pronto, setPronto] = useState<Pronto | null>(null);
@@ -44,31 +48,32 @@ export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pa
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
   const vez = useRef(0);
   const enviou = useRef(false);
-  // o nome salvo na equipe já vem preenchido; sem ele o staff escreve
+  // assina com o nome salvo na equipe; sem ele o staff escreve
   useEffect(() => {
     let vivo = true;
-    staffGuardado(cliente).then((n) => { if (vivo && n) setStaff((atual) => atual || n); }, () => {});
+    nomeStaff(cliente).then((n) => { if (!vivo) return; if (n) setStaff(n); else setSemNome(true); });
     return () => { vivo = false; };
   }, [cliente]);
 
   const punidos = letras.filter((l) => jogadores[l].acao && jogadores[l].acao !== "nada");
   const punindo = punidos.length > 0;
   const comBan = punidos.some((l) => jogadores[l].acao === "ban");
-  const lidos = useLeituraDaChave(() => punir(cliente).catalogo(), comBan ? "motivos_ban" : null, mensagemPunir);
+  const lidos = useLeituraDaChave(() => punir(cliente).catalogo(), "catalogo", mensagemPunir);
+  const duracao = (v: string) => (v === "ban" ? "permanente" : /\((.*)\)/.exec(lidos.dados?.niveis.find((n) => n.valor === v)?.rotulo ?? "")?.[1] ?? "");
   const ban = comBan ? motivoBan(lidos.dados, "toxicidade", motivoDoBan) : "";
 
   const minhas = travasDe(cliente);
   const trava = minhas.get(pagina.caso);
-  if (desfecho?.desligada) return <p className="texto-2" role="status">{DESLIGADA}</p>;
-  if (trava) return <p className={trava.erro ? "faixa-erro" : "texto-2"} role={trava.erro ? "alert" : "status"}>{trava.texto}</p>;
+  if (desfecho?.desligada) return <>{leitura}<p className="texto-2" role="status">{DESLIGADA}</p></>;
+  if (trava) return <>{leitura}<p className={trava.erro ? "faixa-erro" : "texto-2"} role={trava.erro ? "alert" : "status"}>{trava.texto}</p></>;
 
   const descartar = () => { vez.current += 1; setPreparando(false); setPronto(null); setEntendi(false); setDesfecho(null); };
   const mudar = (l: string, novo: Partial<Jogador>) => {
     descartar();
-    if (novo.acao && novo.acao !== "nada") { setSemPunicao(""); setObs(""); }
-    setJogadores((x) => ({ ...x, [l]: { ...x[l], ...novo, concluido: false } }));
+    if (novo.acao && novo.acao !== "nada") { setResultado("punir"); setObs(""); }
+    setJogadores((x) => ({ ...x, [l]: { ...x[l], ...novo } }));
   };
-  const prova = (j: Jogador) => j.prova.trim() || pagina.links[0] || "";
+  const prova = (j: Jogador) => pagina.links[0] || j.prova.trim();     // a do report, por padrão
   const falhas = (j: Jogador): string => {
     if (!j.acao) return "Escolha a punição (ou Nada)";
     if (cartao(j.acao) && !j.motivo) return "Escolha o motivo da punição";
@@ -77,19 +82,19 @@ export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pa
     if (comProva(j.acao) && !j.descricao) return "Escreva a descrição (pode ser só um espaço)";
     return "";
   };
-  const concluir = (l: string) => setJogadores((x) => {
-    const proximo = letras.find((o) => o !== l && !x[o].concluido);
-    return Object.fromEntries(letras.map((o) => [o, { ...x[o], concluido: o === l ? true : x[o].concluido, aberto: o === proximo }]));
-  });
-  const alternar = (l: string) => setJogadores((x) => Object.fromEntries(letras.map((o) => [o, { ...x[o], aberto: o === l && !x[o].aberto }])));
-
+  const marcarResultado = (v: "punir" | CorpoResultado["decisao"]) => {
+    descartar(); setResultado(v);
+    if (v !== "punir") setJogadores(Object.fromEntries(letras.map((l) => [l, NOVO])));    // uma coisa ou outra, nunca as duas
+    else setObs("");
+  };
   const falta = (() => {
-    if (!punindo) return semPunicao ? "" : "Puna um jogador ou marque o report como Inválido ou Insuficiente";
-    if (letras.some((l) => !jogadores[l].acao)) return "Escolha a punição de cada jogador (ou Nada)";
-    if (letras.some((l) => !jogadores[l].concluido)) return "Conclua cada jogador";
+    if (!resultado) return "Escolha o resultado.";
+    if (!punindo) return semPunicao ? "" : "Marque a punição do jogador.";
+    const ruim = letras.map((l) => falhas(jogadores[l])).find(Boolean);
+    if (ruim) return ruim;
     if (comBan && !ban) return "Escolha o motivo do banimento";
     return "";
-  })() || (staff.trim() ? "" : "Escreva o seu nome (Staff)");
+  })() || (staff.trim() ? "" : semNome ? "Escreva o seu nome (Staff)" : "Lendo o seu nome...");
 
   const pedir = () => {
     if (falta) return;
@@ -137,108 +142,94 @@ export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pa
     });
   };
 
+  const nome = (l: string) => pagina.jogadores.find((x) => x.letra === l)!.nick || `Jogador ${l}`;
+  const resumo = falta ? falta
+    : punindo ? `${punidos.map((l) => `${nome(l)} recebe ${rotuloAcao(jogadores[l].acao)}`).join(". ")}.${avisar && pagina.reportante.id ? " O reportante é notificado." : ""}`
+    : `O report é marcado como ${RESULTADOS.find(([v]) => v === semPunicao)?.[1]}.`;
+  const primeiroBan = punidos.find((l) => jogadores[l].acao === "ban");
   return (
-    <section className="responder punir-campos" aria-label="Responder o report">
-      {pagina.jogadores.map(({ letra: l, nick, id }) => {
-        const j = jogadores[l];
-        return (
-          <div key={l} className={j.concluido ? "responder-jogador feito" : "responder-jogador"}>
-            <button type="button" className="responder-cabeca" aria-expanded={j.aberto} onClick={() => alternar(l)}>
-              <b>{nick || "Nick não lido"}</b> <span className="mono texto-3">{id}</span>
-              <span className="responder-estado">{!j.acao ? "Sem decisão" : `${rotuloAcao(j.acao)}${j.concluido ? " · concluído" : " · falta concluir"}`}</span>
-            </button>
-            {j.aberto && (
-              <div className="punir-campos">
-                <div className="punir-botoes" role="radiogroup" aria-label={`Punição do jogador ${l}`}>
-                  {OPCOES.map(([v, t]) => (
-                    <label key={v}><input type="radio" name={`${pagina.caso}-${l}`} value={v} aria-label={t} checked={j.acao === v}
-                                          onChange={() => mudar(l, { acao: v })} /><span aria-hidden="true">{t}</span></label>
-                  ))}
-                </div>
-                {j.acao === "alerta" && (
-                  <label className="punir-campo"><span>Tipo de alerta (mensagem enviada ao jogador)</span>
-                    <select className="campo" value={j.alerta} onChange={(e) => mudar(l, { alerta: e.target.value })}>
-                      <option value="">Alerta padrão</option>
-                      {ALERTAS.filter(([v]) => v !== "padrao").map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                    </select>
-                  </label>
-                )}
-                {comProva(j.acao) && <>
-                  <div className="punir-linha">
-                    {cartao(j.acao) && (
-                      <label className="punir-campo"><span>Motivo da punição</span>
-                        <select className="campo" value={j.motivo} onChange={(e) => mudar(l, { motivo: e.target.value })}>
-                          <option value="">Escolha</option>
-                          {MOTIVOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                        </select>
-                      </label>
-                    )}
-                    <label className="punir-campo"><span>Link da prova</span>
-                      <input className="campo" value={j.prova} maxLength={500} autoComplete="off" title={pagina.links[0]}
-                             placeholder={pagina.links.length ? "Vazio = usa o do report" : "Cole o link da prova"}
-                             onChange={(e) => mudar(l, { prova: e.target.value })} /></label>
-                  </div>
-                  <label className="punir-campo"><span>Descrição (obrigatória)</span>
-                    <textarea className="campo" rows={2} value={j.descricao} maxLength={1000} placeholder="O que este jogador fez (pode ser só um espaço)"
-                              onChange={(e) => mudar(l, { descricao: e.target.value })} /></label>
-                </>}
-                <div className="punir-linha">
-                  {j.acao && falhas(j) && <span className="texto-3 pequeno">{falhas(j)}</span>}
-                  <button type="button" className="botao" disabled={!!falhas(j)} onClick={() => concluir(l)}>Concluir jogador</button>
-                </div>
+    <section className="responder resp-grade" aria-label="Responder o report">
+      <div className="resp-esquerda">
+        {leitura}
+        {pagina.jogadores.map(({ letra: l }, posicao) => {
+          const j = jogadores[l];
+          return (
+            <div key={l} className="bloco" role="group" aria-label={`Reportado ${l}`}>
+              <span className="texto-3 pequeno">Punição de {nome(l)}</span>
+              <div className="resp-niveis" role="radiogroup" aria-label={`Punição do jogador ${l}`}>
+                {OPCOES.map(([v, t]) => (
+                  <label key={v} className={v === "ban" ? "ban" : undefined}><input type="radio" name={`${pagina.caso}-${l}`} value={v} aria-label={t} checked={j.acao === v}
+                                        onChange={() => mudar(l, { acao: v })} /><span aria-hidden="true">{t}{cartao(v) && <small>{duracao(v)}</small>}</span></label>
+                ))}
               </div>
-            )}
-          </div>
-        );
-      })}
+              {j.acao && j.acao !== "nada" && (
+                <div className="resp-extra">
+                  {j.acao === "alerta" && (
+                    <label className="punir-campo"><span>Tipo de alerta (mensagem enviada ao jogador)</span>
+                      <select className="campo" value={j.alerta} onChange={(e) => mudar(l, { alerta: e.target.value })}>
+                        <option value="">Alerta padrão</option>
+                        {ALERTAS.filter(([v]) => v !== "padrao").map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {cartao(j.acao) && <Motivos rotulo="Motivo da punição" valor={j.motivo} opcoes={MOTIVOS} aoMudar={(v) => mudar(l, { motivo: v })} />}
+                  {l === primeiroBan && (lidos.dados ? <SelecaoMotivoBan cat={lidos.dados} valor={ban} aoMudar={(v) => { descartar(); setMotivoDoBan(v); }} semDetalhe />
+                    : lidos.erro ? <p className="faixa-erro" role="alert">{lidos.erro}</p> : <p className="texto-3">Lendo os motivos de banimento...</p>)}
+                  {comProva(j.acao) && <>
+                    {!pagina.links.length && (
+                      <label className="punir-campo"><span>Link da prova</span>
+                        <input className="campo" value={j.prova} maxLength={500} autoComplete="off" onChange={(e) => mudar(l, { prova: e.target.value })} /></label>
+                    )}
+                    <label className="punir-campo"><span>O que o jogador fez</span>
+                      <textarea className="campo" rows={2} value={j.descricao} maxLength={1000} placeholder="Descreva em uma frase" onChange={(e) => mudar(l, { descricao: e.target.value })} /></label>
+                  </>}
+                </div>
+              )}
+              {posicao === letras.length - 1 && (
+                <button type="button" className="resp-link" aria-expanded={outro} onClick={() => setOutro((x) => !x)}>+ Adicionar outro reportado</button>
+              )}
+            </div>
+          );
+        })}
+        {outro && (
+          <section className="bloco" aria-label="Outro reportado">
+            <p className="texto-3 pequeno">Punição à parte: não entra no resultado deste report.</p>
+            <TelaPunir aba="toxicidade" inicial={{ reportante: pagina.reportante.id, partida: pagina.partida, prova: pagina.links[0] ?? "" }} />
+          </section>
+        )}
+        {devolver && (
+          <section aria-label="Devolver pontos da partida">
+            <PorPartida cliente={cliente} partidaInicial={pagina.partida} reportados={pagina.jogadores.map((j) => j.id)}
+                        nomes={Object.fromEntries([pagina.reportante, ...pagina.jogadores].filter((j) => j.id && j.nick).map((j) => [j.id, j.nick]))} />
+          </section>
+        )}
+      </div>
 
-      {!punindo && (
-        <section className="responder-jogador" aria-label="Resultado sem punição">
-          <h4 className="punir-passo">Sem punição? Marque o report</h4>
-          <div className="punir-botoes" role="radiogroup" aria-label="Resultado">
-            {RESULTADOS.map(([v, t]) => (
-              <label key={v}><input type="radio" name={`${pagina.caso}-resultado`} value={v} aria-label={t} checked={semPunicao === v}
-                                    onChange={() => { descartar(); setSemPunicao(v as CorpoResultado["decisao"]); }} /><span aria-hidden="true">{t}</span></label>
-            ))}
-          </div>
+      <aside className="bloco resp-direita" aria-label="Resultado do report">
+        <span className="texto-3 pequeno">Resultado do report</span>
+        <div className="resp-resultado" role="radiogroup" aria-label="Resultado">
+          {([["punir", "Punir"], ...RESULTADOS] as const).map(([v, t]) => (
+            <label key={v}><input type="radio" name={`${pagina.caso}-resultado`} value={v} aria-label={t} checked={resultado === v}
+                                  onChange={() => marcarResultado(v as "punir" | CorpoResultado["decisao"])} /><span aria-hidden="true">{t}</span></label>
+          ))}
+        </div>
+        {semPunicao && (
           <label className="punir-campo"><span>Motivo (opcional)</span>
-            <input className="campo" value={obs} maxLength={300} autoComplete="off" placeholder="Ex.: duplicado, sem prova, prova sem acesso"
-                   onChange={(e) => { descartar(); setObs(e.target.value); }} /></label>
-        </section>
-      )}
-
-      {comBan && (lidos.dados ? <SelecaoMotivoBan cat={lidos.dados} valor={ban} aoMudar={(v) => { descartar(); setMotivoDoBan(v); }} />
-        : lidos.erro ? <p className="faixa-erro" role="alert">{lidos.erro}</p> : <p className="texto-3">Lendo os motivos de banimento...</p>)}
-      <div className="punir-linha">
-        <button type="button" className="botao" aria-expanded={outro} onClick={() => setOutro((x) => !x)}>+ Adicionar outro reportado</button>
-        {pagina.reportante.id && (
-          <button type="button" className={avisar && punindo ? "botao primario" : "botao"} aria-pressed={avisar && punindo} disabled={!punindo}
-                  title={punindo ? "Envia 'Denúncia bem-sucedida' ao reportante, junto da punição" : "Só quando houver punição"}
-                  onClick={() => { descartar(); setAvisar((x) => !x); }}>Notificar reportante</button>
+            <input className="campo" value={obs} maxLength={300} autoComplete="off" onChange={(e) => { descartar(); setObs(e.target.value); }} /></label>
         )}
-        {/^\d{1,12}$/.test(pagina.partida) && (
-          <button type="button" className="botao" aria-expanded={devolver} onClick={() => setDevolver((x) => !x)}>Devolver pontos</button>
+        <div className="resp-sec">
+          <button type="button" className={avisar && punindo ? "botao primario" : "botao"} aria-label="Notificar reportante" aria-pressed={avisar && punindo}
+                  disabled={!punindo || !pagina.reportante.id} title={punindo ? "Envia 'Denúncia bem-sucedida' ao reportante, junto da punição" : "Só quando houver punição"}
+                  onClick={() => { descartar(); setAvisar((x) => !x); }}><Bell size={14} aria-hidden="true" />Notificar</button>
+          <button type="button" className="botao" aria-expanded={devolver} disabled={!/^\d{1,12}$/.test(pagina.partida)}
+                  onClick={() => setDevolver((x) => !x)}><Undo2 size={14} aria-hidden="true" />Devolver pontos</button>
+        </div>
+        {semNome && (
+          <label className="punir-campo"><span>Staff</span>
+            <input className="campo" value={staff} maxLength={LIMITE_DADO} autoComplete="off" onChange={(e) => { descartar(); setStaff(e.target.value); }} /></label>
         )}
-      </div>
-      {outro && (
-        <section className="responder-jogador" aria-label="Outro reportado">
-          <p className="texto-3 pequeno">Punição à parte, com a própria confirmação: não entra no resultado gravado neste report.</p>
-          <TelaPunir aba="toxicidade" inicial={{ reportante: pagina.reportante.id, partida: pagina.partida, prova: pagina.links[0] ?? "" }} />
-        </section>
-      )}
-      {devolver && (
-        <section className="responder-jogador" aria-label="Devolver pontos da partida">
-          <PorPartida cliente={cliente} partidaInicial={pagina.partida} reportados={pagina.jogadores.map((j) => j.id)}
-                      nomes={Object.fromEntries([pagina.reportante, ...pagina.jogadores].filter((j) => j.id && j.nick).map((j) => [j.id, j.nick]))} />
-        </section>
-      )}
-
-      <div className="punir-linha responder-rodape">
-        <label className="punir-campo curto"><span>Staff</span>
-          <input className="campo" value={staff} maxLength={LIMITE_DADO} autoComplete="off" onChange={(e) => { descartar(); setStaff(e.target.value); }} /></label>
-        <span className="texto-2 pequeno">{falta || "Pronto para concluir: o app confere o site antes."}</span>
-        <button type="button" className="botao primario" disabled={!!falta || preparando} onClick={pedir}>Concluir</button>
-      </div>
+        <p className="texto-2 pequeno resp-resumo">{resumo}</p>
+        <button type="button" className="botao primario resp-concluir" disabled={!!falta || preparando} onClick={pedir}>Concluir</button>
       {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo o site...</p>}
       {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto}</p>}
       {pronto && (
@@ -272,6 +263,7 @@ export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pa
             )}
         </div>
       )}
+      </aside>
     </section>
   );
 }

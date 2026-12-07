@@ -1,3 +1,4 @@
+import { Motivos } from "../Motivos";
 import { useMemo, useState } from "react";
 import { useCliente } from "../contexto";
 import { mensagemPunir, punir, type Catalogo } from "../punir/dados";
@@ -82,11 +83,7 @@ function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo })
             {cat.niveis.map((n) => <option key={n.valor} value={n.valor}>{n.rotulo}</option>)}
             <option value={cat.nivel_ban}>Ban</option>
           </select></label>
-        {!bane && <label className="punir-campo"><span>Motivo</span>
-          <select className="campo" value={v.motivo} onChange={(e) => mudar("motivo", e.target.value)}>
-            <option value="">Selecione o motivo</option>
-            {cat.motivos.map((x) => <option key={x.valor} value={x.valor}>{x.rotulo}</option>)}
-          </select></label>}
+        {!bane && <Motivos rotulo="Motivo" valor={v.motivo} opcoes={cat.motivos.map((x) => [x.valor, x.rotulo] as const)} aoMudar={(x) => mudar("motivo", x)} />}
       </div>
       {bane && <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(x) => mudar("motivoBan", x)} />}
       <label className="punir-campo"><span>Link da prova</span>

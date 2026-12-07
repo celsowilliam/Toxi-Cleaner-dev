@@ -1,3 +1,4 @@
+import { trocar } from "./trocar";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
@@ -202,7 +203,7 @@ describe("Punir a partir da semana confirma em dois passos", () => {
     render(<ClienteContexto.Provider value={cliente}><PunirDali jogador={jogador} vereditos={vereditos} /></ClienteContexto.Provider>);
     fireEvent.click(botao("Punir este jogador")!);
     fireEvent.change(await screen.findByLabelText("Punição"), { target: { value: "1" } });
-    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "23" } });
+    trocar(screen.getByLabelText("Motivo"), "23");
     fireEvent.click(botao("Aplicar punição")!);
     expect(await screen.findByText(/Erro de leitura/)).toBeTruthy();
   });

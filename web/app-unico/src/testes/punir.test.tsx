@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { trocar } from "./trocar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
@@ -61,7 +62,7 @@ const marcado = (nome: string) => campo(nome).querySelector<HTMLInputElement>("i
 const mudar = (nome: string | RegExp, value: string) => {
   const el = campo(nome);
   if (el.getAttribute("role") === "radiogroup") fireEvent.click(el.querySelector(`input[value="${value}"]`)!);
-  else fireEvent.change(el, { target: { value } });
+  else trocar(el, value);
 };
 const ver = () => screen.getByRole("button", { name: "Aplicar punição" }) as HTMLButtonElement;
 const simulacao = () => screen.queryByRole("dialog", { name: "Confirmar punição" });
@@ -143,7 +144,9 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
   it("smurf: a lista do app vem inteira, com Smurf pré-escolhido, e vai o que o staff escolher", async () => {
     const f = await abrir();
     expect(doBan()!.value).toBe(SMURF);
-    expect([...doBan()!.options].map((o) => o.value)).toEqual(BANS);
+    fireEvent.click(doBan()!);
+    expect([...doBan()!.parentElement!.querySelectorAll<HTMLElement>("[data-valor]")].map((o) => o.dataset.valor)).toEqual(BANS);
+    fireEvent.click(doBan()!);
     smurfPreenchido();
     mudar("Motivo do banimento", BANS[1]);
     expect((await enviar(f)).motivo_ban).toBe(BANS[1]);

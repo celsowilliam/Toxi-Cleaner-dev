@@ -616,3 +616,28 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .card-abre { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; }
 .card-detalhe { border-top: 1px solid var(--borda); padding-top: var(--e2); display: flex; flex-direction: column; gap: var(--e2); overflow-wrap: anywhere; }
 
+/* bordas suaves (desenho de 07/12), no app inteiro: sem contornos; níveis numa trilha única */
+.bloco, .detalhe, .card-report, .atalho { border-color: transparent; background: #171b24; border-radius: 16px; }
+.botao { border-color: transparent; background: #1f2430; border-radius: 10px; }
+.botao.primario { background: var(--acento); color: #0b1020; }
+.botao.perigo-cheio { background: var(--perigo); }
+.campo, .caso-campo, .form-novo input.campo, .form-novo select.campo, .form-novo textarea.campo { border-color: transparent; background: #1f2430; border-radius: 10px; }
+.campo:focus, .caso-campo:focus, .form-novo .campo:focus { border-color: transparent; box-shadow: 0 0 0 2px #7c9cff55; }
+.punir-botoes, .punir-botoes.grandes { border: 0; background: #12151c; border-radius: 14px; padding: 4px; gap: 4px; }
+.punir-botoes label + label, .punir-botoes.grandes label + label { border-left: 0; }
+.punir-botoes span, .punir-botoes.grandes span { border: 0; border-radius: 11px; background: transparent; }
+.punir-botoes label:hover span { background: #222838; }
+.punir-botoes input:checked + span { background: #26335c; }
+.punir-botoes.grandes input:checked + span { background: var(--acento); color: #0b1020; }
+.punir-botoes.grandes label.ban span { color: #ff9a9a; border: 0; }
+.punir-botoes.grandes label.ban:hover span { background: #33202a; }
+.punir-botoes.grandes label.ban input:checked + span { background: var(--perigo); color: #fff; }
+.motivo { display: flex; flex-direction: column; gap: 6px; min-width: 220px; flex: 1; }
+.motivo > span { color: var(--txt-2); font-size: 12px; }
+.motivo-campo { text-align: left; background: #1f2430; border: 0; border-radius: 10px; padding: 9px 12px; color: var(--txt); font: inherit; cursor: pointer; }
+.motivo-campo::after { content: "▾"; float: right; color: var(--txt-2); }
+.motivo-menu { display: flex; flex-direction: column; gap: 8px; background: #12151c; border-radius: 12px; padding: 10px; }
+.motivo-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow: auto; }
+.motivo-chips button { background: #1f2430; border: 0; border-radius: 20px; color: var(--txt); padding: 5px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+.motivo-chips button:hover, .motivo-chips button[aria-pressed="true"] { background: #26335c; }
+

@@ -9,6 +9,7 @@ A ação (Resultado ou punição) é só por `/api/acao/*`. Nada de dado de joga
 """
 import logging
 import time
+import webbrowser
 
 from app_unico import leitura_report
 from app_unico.contrato import ErroDeRota
@@ -21,6 +22,8 @@ GRUPOS_PENDENTES = ("aprovados", "revisao")      # os outros a limpeza já gravo
 _agora = time.time
 # A rota `ler` abre a página do report (pode reservá-lo no site): ligada por ordem do Celso; False volta a 501
 LEITURA_AO_VIVO_LIGADA = True
+_provas: dict = {}          # caso -> links da última leitura: a tela pede pelo índice, nunca manda endereço
+_abrir_url = webbrowser.open
 
 
 def _campos(params, esperados: set) -> dict:
@@ -84,14 +87,31 @@ def ler(params: dict) -> dict:
     pagina = ler_pagina(numero)
     d = pagina.dados
     links = [x for x in (ar.url_abrivel(link) for link in ar.extrair_links(d.get("provas", ""))) if x]
+    _provas[opaco] = links
+    reportante = str(d.get("perfil_reportante", ""))
+    sem_nick = [str(j["id"]) for j in d["jogadores"] if not j.get("nick")] + ([] if d.get("nick_reportante") else [reportante])
+    nicks = leitura_report.ler_nicks(sem_nick)
     return {"caso": opaco, "numero": numero, "situacao": pagina.situacao,
-            "jogadores": [{"letra": casos.LETRAS[n], "id": str(j["id"]), "nick": str(j.get("nick", ""))}
+            "jogadores": [{"letra": casos.LETRAS[n], "id": str(j["id"]), "nick": str(j.get("nick") or nicks.get(str(j["id"]), ""))}
                           for n, j in enumerate(d["jogadores"])],
-            "reportante": {"id": d.get("perfil_reportante", ""), "nick": d.get("nick_reportante", "")},
+            "reportante": {"id": d.get("perfil_reportante", ""), "nick": d.get("nick_reportante") or nicks.get(reportante, "")},
             "tipo": d.get("tipo_report", ""), "modo_jogo": d.get("modo_jogo", ""), "partida": d.get("id_partida", ""),
             "descricao": d.get("descricao", ""), "provas": d.get("provas", ""), "links": links,
             "lido_em": time.strftime("%H:%M", time.localtime(_agora()))}
 
 
-ROTAS_LER = {"pendentes": pendentes, "ler": ler}
+def abrir_prova(params: dict) -> dict:
+    """Abre no navegador deste PC um link de prova do report que acabou de ser lido (só http/https)."""
+    p = _campos(params, {"caso", "indice"})
+    links = _provas.get(p["caso"]) if isinstance(p["caso"], str) else None
+    i = p["indice"]
+    if not links or isinstance(i, bool) or not str(i).isdigit() or int(i) >= len(links):
+        raise ErroDeRota(404, "prova_nao_listada")
+    url = links[int(i)]
+    if not url.lower().startswith(("https://", "http://")) or not _abrir_url(url):
+        raise ErroDeRota(503, "navegador_nao_abriu")
+    return {"aberto": True}
+
+
+ROTAS_LER = {"pendentes": pendentes, "ler": ler, "abrir_prova": abrir_prova}
 ROTAS_AGIR = {}

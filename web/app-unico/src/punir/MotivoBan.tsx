@@ -1,3 +1,4 @@
+import { Motivos } from "../Motivos";
 import type { Catalogo } from "./dados";
 
 // Motivo do banimento (select#pMotivoBan do site; CONTRATO_PUNIR.md). A lista e o padrão vêm SÓ do app
@@ -20,12 +21,7 @@ export function SelecaoMotivoBan({ cat, valor, aoMudar, semDetalhe }: { cat: Cat
   if (!cat.motivos_ban.length) return <p className="faixa-erro" role="alert">{SEM_MOTIVOS_BAN}</p>;
   return (
     <>
-    <label className="punir-campo"><span>{ROTULO_BAN}</span>
-      <select className="campo" value={valor} onChange={(e) => aoMudar(e.target.value)}>
-        {!valor && <option value="">Escolha</option>}
-        {cat.motivos_ban.map((m) => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}
-      </select>
-    </label>
+    <Motivos rotulo={ROTULO_BAN} valor={valor} opcoes={cat.motivos_ban.map((m) => [m.valor, m.rotulo] as const)} aoMudar={aoMudar} />
     {!semDetalhe && <p className="texto-3 pequeno">{DETALHE_BAN}</p>}
     </>
   );

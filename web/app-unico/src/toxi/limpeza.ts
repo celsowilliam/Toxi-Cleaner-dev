@@ -36,6 +36,16 @@ async function lerEstado(cliente: ClienteApi): Promise<Limpeza> {
  * A inicial do staff (1 a 8 letras), tirada do nome que já está guardado: o da equipe em Configurações > Garga e, sem ele,
  * o do quadro do time. Nunca se pergunta; sem nome guardado devolve "".
  */
+/** Quem assina o report, como no antigo: o nome salvo na equipe (o primeiro nome), nunca a sigla. */
+export async function nomeStaff(cliente: ClienteApi): Promise<string> {
+  const primeiro = (n: unknown) => (typeof n === "string" ? n.trim().split(/\s+/)[0] ?? "" : "");
+  try {
+    const c = await cliente.ler<{ equipe?: { conectada?: unknown; nome?: unknown } }>("/api/config_garga/ler", {});
+    if (c?.equipe?.conectada === true && primeiro(c.equipe.nome)) return primeiro(c.equipe.nome);
+  } catch { /* tenta o quadro */ }
+  try { return primeiro((await cliente.ler<{ nome?: unknown }>("/api/replay/quadro", {}))?.nome); } catch { return ""; }
+}
+
 export async function staffGuardado(cliente: ClienteApi): Promise<string> {
   const nomes: string[] = [];
   try {

@@ -1,3 +1,4 @@
+import { Motivos } from "../Motivos";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
@@ -106,12 +107,8 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
                  aoMudar={(v) => { descartar(); setPorLetra((p) => ({ ...p, [l]: v })); }} />
       ))}
       <div className="caso-decidir">
-        {!soBan && <label>Motivo
-          <select {...campo("motivo_id")}>
-            <option value="">Escolha</option>
-            {MOTIVOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-          </select>
-        </label>}
+        {!soBan && <Motivos rotulo="Motivo" valor={String(campo("motivo_id").value ?? "")} opcoes={MOTIVOS}
+                            aoMudar={(v) => campo("motivo_id").onChange({ target: { value: v } } as never)} />}
         <label>Prova<input className="caso-campo largo" maxLength={LIMITE_DADO} placeholder="https://..." autoComplete="off" {...campo("prova")} /></label>
         <label>Descrição<input className="caso-campo largo" maxLength={LIMITE_DADO} autoComplete="off" {...campo("descricao")} /></label>
         <label>Staff<input className="caso-campo" maxLength={LIMITE_DADO} autoComplete="off" {...campo("staff")} /></label>

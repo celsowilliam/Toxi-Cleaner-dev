@@ -1,3 +1,4 @@
+import { trocar } from "./trocar";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
@@ -36,7 +37,7 @@ function abrir(el: JSX.Element, rotas: Record<string, (p: P) => unknown>) {
   return { chamadas, pedidos, agir };
 }
 const botao = (nome: string | RegExp) => screen.getByRole("button", { name: nome }) as HTMLButtonElement;
-const mudar = (nome: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(nome), { target: { value } });
+const mudar = (nome: string | RegExp, value: string) => trocar(screen.getByLabelText(nome), value);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 async function semAcao(f: { agir: ReturnType<typeof vi.fn>; chamadas: [string, P][] }, regiao: string) {

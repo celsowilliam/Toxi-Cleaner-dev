@@ -366,3 +366,29 @@ def test_sem_o_botao_de_notificar_nada_e_gravado(mundo, monkeypatch):
     with contextlib.suppress(ErroDeRota):
         executar()
     assert mundo["site"].gravou == []
+
+
+def test_nomes_vem_do_perfil_so_na_tela_e_a_prova_abre_pelo_indice(mundo, monkeypatch):
+    sem_nick = [{"id": "111", "nick": ""}, {"id": "222", "nick": ""}]
+    mundo["pagina"] = pagina(jogadores=sem_nick)
+    monkeypatch.setattr(lr, "_nicks", {})
+    monkeypatch.setattr(lr, "_leitor_nicks", lambda ids: {i: "Nome" + i for i in ids})
+    abertos = []
+    monkeypatch.setattr(vivo, "_abrir_url", lambda u: abertos.append(u) or True)
+    caso = casos._caso_id(REPORT)
+    r = vivo.ler({"caso": caso})
+    assert [j["nick"] for j in r["jogadores"]] == ["Nome111", "Nome222"] and r["reportante"]["nick"] == "Nome999"
+    assert vivo.ler_pagina(REPORT).dados["jogadores"] == sem_nick          # as travas não veem o nome do perfil
+    assert vivo.abrir_prova({"caso": caso, "indice": 0}) == {"aberto": True} and abertos == r["links"][:1]
+    for ruim in (1, -1, True, "x"):
+        recusa("prova_nao_listada", lambda: vivo.abrir_prova({"caso": caso, "indice": ruim}))
+
+
+def test_nick_que_falha_nao_derruba_a_leitura(mundo, monkeypatch):
+    def falha(ids):
+        raise RuntimeError("sem navegador")
+
+    mundo["pagina"] = pagina(jogadores=[{"id": "333", "nick": ""}])
+    monkeypatch.setattr(lr, "_nicks", {})
+    monkeypatch.setattr(lr, "_leitor_nicks", falha)
+    assert vivo.ler({"caso": casos._caso_id(REPORT)})["jogadores"][0]["nick"] == ""
