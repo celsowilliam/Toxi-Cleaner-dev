@@ -23,7 +23,9 @@ function ler(cliente: ClienteApi, p: Pendente): Promise<Pagina> {
   return promessa;
 }
 
-export default function Analisar({ cliente, pendente, aoFechar }: { cliente: ClienteApi; pendente: Pendente; aoFechar: () => void }) {
+export default function Analisar({ cliente, pendente, aoFechar, aoConcluir }: {
+  cliente: ClienteApi; pendente: Pendente; aoFechar: () => void; aoConcluir?: () => void;
+}) {
   const [lido, setLido] = useState<{ pagina?: Pagina; erro?: string }>({});
   useEffect(() => {
     let vivo = true;
@@ -61,7 +63,7 @@ export default function Analisar({ cliente, pendente, aoFechar }: { cliente: Cli
       {!!p?.outros_do_dia?.length && <p className="semana-aviso" role="note">Mesmo reportado em outros reports do dia: {p.outros_do_dia.map((n) => `#${n}`).join(", ")}</p>}
       {lido.erro ? <p className="faixa-erro" role="alert">{lido.erro}</p>
         : !p ? <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo o site...</p>
-        : p.situacao === "pendente" ? <Responder cliente={cliente} pagina={p} leitura={<Leitura p={p} cliente={cliente} aoFalhar={setAviso} />} />
+        : p.situacao === "pendente" ? <Responder cliente={cliente} pagina={p} aoConcluir={aoConcluir} leitura={<Leitura p={p} cliente={cliente} aoFalhar={setAviso} />} />
         : (
           <>
             <Leitura p={p} cliente={cliente} aoFalhar={setAviso} />

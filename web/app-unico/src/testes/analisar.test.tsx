@@ -156,10 +156,9 @@ describe("Analisar um report (B4)", () => {
       letras: ["A", "B"], dados: { staff: "Staff Falso", obs: "" } }]]);
     expect(botao("Confirmar")!.disabled).toBe(true);
     await confirmar();
-    expect(await screen.findByText("Ação gravada.")).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("region", { name: "Report em tela inteira" }).textContent).toContain("1 concluído"));
     expect(f.agir.mock.calls).toEqual([["/api/acao/confirmar", { tipo: "toxi.resultado", caso: C2, decisao: "invalido",
       letras: ["A", "B"], dados: { staff: "Staff Falso", obs: "" }, confirmacao: "Entendo que não pode ser desfeita" }, "t-acao"]]);
-    expect(botao("Concluir")).toBeNull();
   });
 
   it("sem staff não prepara; mudar um campo descarta o preparado", async () => {
@@ -327,3 +326,55 @@ describe("Tela de responder enxuta (07/12)", () => {
     expect(cliente.agir).not.toHaveBeenCalled();
   });
 });
+
+describe("Tela inteira (07/12)", () => {
+  const cards = [{ numero: "9100002", grupo: "valido", motivo: "", caso: C2 }, { numero: "9100001", grupo: "revisao", motivo: "x", caso: C1 }];
+  const ler = (p: P) => (p.caso === C2 ? pagina() : pagina({ caso: C1, numero: "9100001" }));
+  const preparar = (c: Corpo) => preparado(c, { numero: c.caso === C2 ? "9100002" : "9100001" });
+  const cheia = () => screen.getByRole("region", { name: "Report em tela inteira" });
+  const entrar = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir o report 9100002 no app" }));
+    await within(cheia()).findByRole("region", { name: "Responder o report" });
+  };
+
+  it("setas trocam, o rascunho fica, digitando não troca, Voltar fecha", async () => {
+    abrir({ ler, estado: { analise: true, cards } });
+    await entrar();
+    expect(cheia().textContent).toContain("1 de 2");
+    marcar(await resultado(), "Inválido");
+    escrever("Motivo (opcional)", "meu rascunho");
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Motivo (opcional)" }), { key: "ArrowDown" });
+    expect(cheia().textContent).toContain("1 de 2");
+    fireEvent.keyDown(window.document.body, { key: "ArrowDown" });
+    await waitFor(() => expect(cheia().textContent).toContain("2 de 2"));
+    await within(cheia()).findByRole("region", { name: "Responder o report" });
+    expect(screen.queryByRole("textbox", { name: "Motivo (opcional)" })).toBeNull();
+    fireEvent.keyDown(window.document.body, { key: "ArrowUp" });
+    expect(((await screen.findByRole("textbox", { name: "Motivo (opcional)" })) as HTMLInputElement).value).toBe("meu rascunho");
+    fireEvent.click(botao("Voltar")!);
+    expect(screen.queryByRole("region", { name: "Report em tela inteira" })).toBeNull();
+  });
+
+  it("concluir marca o check e vai ao próximo pendente; incerto não anda nem ganha check", async () => {
+    abrir({ ler, preparar, estado: { analise: true, cards } });
+    await entrar();
+    marcar(await resultado(), "Inválido");
+    await assinar();
+    fireEvent.click(botao("Concluir")!);
+    await confirmar();
+    await waitFor(() => expect(cheia().textContent).toContain("2 de 2 · 1 concluído"));
+    expect(within(cheia()).getByRole("img", { name: "Concluído" })).toBeTruthy();
+    fireEvent.click(within(cheia()).getByRole("tab", { name: "Pendentes" }));
+    expect(within(within(cheia()).getByRole("navigation", { name: "Outros reports" })).queryByText("#9100002")).toBeNull();
+    cleanup();
+    abrir({ ler, preparar, estado: { analise: true, cards }, confirmar: () => { throw new ErroApi(502, "resultado_incerto"); } });
+    await entrar();
+    marcar(await resultado(), "Inválido");
+    await assinar();
+    fireEvent.click(botao("Concluir")!);
+    await confirmar();
+    await screen.findByRole("alert");
+    expect(cheia().textContent).toContain("1 de 2 · 0 concluídos");
+  });
+});
+

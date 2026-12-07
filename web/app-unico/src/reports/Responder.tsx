@@ -27,22 +27,34 @@ const cartao = (a: string) => /^[1-5]$/.test(a);
 const comProva = (a: string) => cartao(a) || a === "ban";
 const rotuloAcao = (a: string) => OPCOES.find(([v]) => v === a)?.[1] ?? "Sem decisão";
 
+// rascunho de cada report: fica na memória enquanto o app está aberto (nunca a conferência: essa se pede de novo)
+type Rascunho = { jogadores: Record<string, Jogador>; resultado: "" | "punir" | CorpoResultado["decisao"]; obs: string; avisar: boolean; motivoDoBan: string; contas: string };
+const rascunhos = new WeakMap<ClienteApi, Map<string, Rascunho>>();
+const doCliente = (c: ClienteApi) => rascunhos.get(c) ?? rascunhos.set(c, new Map()).get(c)!;
+
 type Pronto = { tipo: "punir"; p: Preparado } | { tipo: "resultado"; p: PreparadoResultado };
 
-export default function Responder({ cliente, pagina, leitura }: { cliente: ClienteApi; pagina: Pagina; leitura: ReactNode }) {
+export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
+  cliente: ClienteApi; pagina: Pagina; leitura: ReactNode; aoConcluir?: () => void;
+}) {
   const letras = pagina.jogadores.map((j) => j.letra);
   const novo = (): Jogador => ({ ...NOVO, prova: pagina.links[0] ?? "" });     // já vem com o link do report, editável
+  // 186184: o rascunho só volta se as contas lidas são as mesmas de quando foi escrito
+  const contas = pagina.jogadores.map((j) => j.id).join();
+  const [antes] = useState(() => { const r = doCliente(cliente).get(pagina.caso); return r?.contas === contas ? r : undefined; });
   const [jogadores, setJogadores] = useState<Record<string, Jogador>>(
-    () => Object.fromEntries(letras.map((l) => [l, novo()])));
-  const [resultado, setResultado] = useState<"" | "punir" | CorpoResultado["decisao"]>("");
+    () => antes?.jogadores ?? Object.fromEntries(letras.map((l) => [l, novo()])));
+  const [resultado, setResultado] = useState<"" | "punir" | CorpoResultado["decisao"]>(antes?.resultado ?? "");
   const semPunicao = resultado === "punir" ? "" : resultado;
-  const [obs, setObs] = useState("");
-  const [avisar, setAvisar] = useState(false);
+  const [obs, setObs] = useState(antes?.obs ?? "");
+  const [avisar, setAvisar] = useState(antes?.avisar ?? false);
   const [outro, setOutro] = useState(false);
   const [devolver, setDevolver] = useState(false);
   const [staff, setStaff] = useState("");
   const [semNome, setSemNome] = useState(false);   // só então o campo aparece
-  const [motivoDoBan, setMotivoDoBan] = useState("");
+  const [motivoDoBan, setMotivoDoBan] = useState(antes?.motivoDoBan ?? "");
+  useEffect(() => { doCliente(cliente).set(pagina.caso, { jogadores, resultado, obs, avisar, motivoDoBan, contas }); },
+            [cliente, pagina.caso, jogadores, resultado, obs, avisar, motivoDoBan, contas]);
   const [preparando, setPreparando] = useState(false);
   const [pronto, setPronto] = useState<Pronto | null>(null);
   const [entendi, setEntendi] = useState(false);
@@ -141,6 +153,7 @@ export default function Responder({ cliente, pagina, leitura }: { cliente: Clien
     confirmar(cliente, { corpo: x.corpo, token: x.token }).then((d) => {
       if (d.trava) minhas.set(pagina.caso, d); else minhas.delete(pagina.caso);
       setDesfecho({ ...d });
+      if (d.trava && !d.erro) aoConcluir?.();
     });
   };
 

@@ -5,7 +5,8 @@ import { useCliente } from "../contexto";
 import Incertas from "../punir/TelaIncertas";
 import { useLeituraDaChave } from "../reports/dados";
 import Resolver from "../reports/Resolver";
-import Analisar from "../reports/Analisar";
+import TelaCheia from "../reports/TelaCheia";
+import { feito } from "../reports/feitos";
 import CartaoReport from "../reports/CartaoReport";
 import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
 import { Erro, Lendo } from "./comum";
@@ -183,7 +184,7 @@ function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data
       <ul className="cards-report">
         {cards.map((c) => (
           <Fragment key={c.numero}>
-          <CartaoReport cliente={cliente} numero={c.numero} categoria={GRUPOS[c.grupo][1]} situacao={GRUPOS[c.grupo][0]} motivo={c.motivo}
+          <CartaoReport cliente={cliente} numero={c.numero} categoria={GRUPOS[c.grupo][1]} situacao={GRUPOS[c.grupo][0]} motivo={c.motivo} feito={!!c.caso && feito(cliente, c.caso)}
             aoClicar={c.caso && !rodando ? () => setAberto((a) => (a?.caso === c.caso ? null : { numero: c.numero, caso: c.caso!, grupo: "analise" })) : undefined}
             acoes={c.caso && (
               <button type="button" className="botao primario" aria-label={`Analisar o report ${c.numero}`} aria-expanded={aberto?.caso === c.caso}
@@ -192,12 +193,13 @@ function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data
                 Analisar
               </button>
             )} />
-          {c.caso && aberto?.caso === c.caso && (
-            <li className="card-resolver"><Analisar key={c.caso} cliente={cliente} pendente={aberto} aoFechar={() => setAberto(null)} /></li>
-          )}
           </Fragment>
         ))}
       </ul>
+      {aberto && (
+        <TelaCheia cliente={cliente} atual={aberto} aoTrocar={setAberto} aoVoltar={() => setAberto(null)}
+                   itens={cards.filter((c) => c.caso).map((c) => ({ numero: c.numero, caso: c.caso!, grupo: "analise" as const }))} />
+      )}
     </section>
   );
 }
@@ -261,17 +263,12 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
             const p = pendentes.dados?.find((x) => x.numero === r.numero);
             return (
               <Fragment key={r.numero}>
-                <Cartao cliente={cliente} r={r} aberto={!!r.caso && r.caso === aberto} analisando={!!p && analise?.caso === p.caso}
+                <Cartao cliente={cliente} r={r} concluido={!!p && feito(cliente, p.caso)} aberto={!!r.caso && r.caso === aberto} analisando={!!p && analise?.caso === p.caso}
                         aoResolver={() => { setAnalise(null); setAberto((a) => (a === r.caso ? "" : r.caso!)); }}
                         aoAnalisar={p && (() => { setAberto(""); setAnalise((a) => (a?.caso === p.caso ? null : p)); })} />
                 {r.caso && r.caso === aberto && (
                   <li className="card-resolver">
                     <Resolver key={r.caso} cliente={cliente} pedido={{ caso: r.caso, numero: r.numero }} aoFechar={() => setAberto("")} />
-                  </li>
-                )}
-                {p && analise?.caso === p.caso && (
-                  <li className="card-resolver">
-                    <Analisar key={p.caso} cliente={cliente} pendente={p} aoFechar={() => setAnalise(null)} />
                   </li>
                 )}
               </Fragment>
@@ -280,15 +277,19 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
         </ul>
       )}
       </>}
+      {analise && (
+        <TelaCheia cliente={cliente} atual={analise} aoTrocar={setAnalise} aoVoltar={() => setAnalise(null)}
+                   itens={pendentes.dados ?? [analise]} />
+      )}
     </section>
   );
 }
 
-function Cartao({ cliente, r, aberto, analisando, aoResolver, aoAnalisar }: {
-  cliente: ClienteApi; r: Report; aberto: boolean; analisando: boolean; aoResolver: () => void; aoAnalisar?: () => void;
+function Cartao({ cliente, r, concluido, aberto, analisando, aoResolver, aoAnalisar }: {
+  cliente: ClienteApi; r: Report; concluido: boolean; aberto: boolean; analisando: boolean; aoResolver: () => void; aoAnalisar?: () => void;
 }) {
   return (
-    <CartaoReport cliente={cliente} numero={r.numero} categoria={r.categoria} situacao={r.situacao} motivo={r.motivo} hora={r.hora}
+    <CartaoReport cliente={cliente} numero={r.numero} categoria={r.categoria} situacao={r.situacao} motivo={r.motivo} hora={r.hora} feito={concluido}
       aviso={r.categoria === "erro" && !r.motivo.includes("Não sei se gravou") && <span className="pequeno">Não foi salvo: se seguir pendente no site, o Limpar tenta de novo.</span>}
       acoes={<>
         {aoAnalisar && (

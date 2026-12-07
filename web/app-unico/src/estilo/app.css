@@ -640,4 +640,4 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .motivo-chips { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2c3345 transparent; }
 .motivo-chips button { background: transparent; border: 0; border-radius: 9px; color: var(--txt); padding: 9px 12px; font: inherit; text-align: left; cursor: pointer; flex: none; }
 .motivo-chips button:hover, .motivo-chips button[aria-pressed="true"] { background: #26335c; }
-
+.card-feito { color: var(--ok); font-size: var(--t-tabela); font-weight: 600; }
