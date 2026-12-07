@@ -27,7 +27,7 @@ import TelaPunir from "../punir/TelaPunir";
 const SECOES_ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Configurações", "Replay GC"];
 // o menu lateral, como o do ToxiBot antigo: cabeçalhos pequenos (caixa alta pelo CSS) e lista plana
 const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Devolver RP", "Por partida", "Por jogador", "Garga", "Scanner",
-  "Punição", "Smurf", "Compartilhamento", "Toxicidade", "Alerta", "Registros", "Painel de Smurf", "Histórico",
+  "Punição", "Smurf", "Compartilhamento de conta", "Toxicidade", "Alerta", "Registros", "Painel de Smurf", "Histórico",
   "Replay GC", "Reports por semana", "Ferramentas", "Chat", "Voz", "Partida", "Configurações"];
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
@@ -35,7 +35,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const menu = () => screen.getByRole("complementary", { name: "Menu" });
 const link = (nome: string) => within(menu()).getByRole("link", { name: nome }) as HTMLAnchorElement;
-const lateral = () => [...menu().querySelectorAll("nav li:not(.menu-espaco)")].map((li) => li.textContent);
+const lateral = () => [...menu().querySelectorAll("nav li:not(.menu-espaco)")].map((li) => (li.querySelector(":scope > button") ?? li).textContent);
+const grupo = (nome: string) => within(menu()).getByRole("button", { name: nome });
 const subs = (id: string) => SECOES.find((s) => s.id === id)!.subs.map((x) => x.titulo);
 const h2 = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 
@@ -47,8 +48,8 @@ describe("menu do app único", () => {
     expect([...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent)).toEqual(["ToxiCleaner", "Garga", "Replay GC", "Ferramentas"]);
     const itens = [...menu().querySelectorAll("nav li")];
     expect(itens[itens.length - 1].textContent).toBe("Configurações");            // no pé, depois do espaço
-    expect(menu().querySelector("nav ul ul")).toBeNull();                          // nada abre nem fecha
-    expect(menu().querySelector("button")).toBeNull();
+    expect([...menu().querySelectorAll("button")].map((b) => [b.textContent, b.getAttribute("aria-expanded")]))
+      .toEqual([["Devolver RP", "false"], ["Punição", "false"]]);                   // começam fechados
     expect(SECOES.map((s) => s.titulo)).toEqual(SECOES_ORDEM);
   });
 
@@ -79,8 +80,23 @@ describe("menu do app único", () => {
     expect(quem("config/garga")).toBe("Configurações");
     window.location.hash = "#/punir/aplicar";
     render(<App />);
-    expect(menu().querySelectorAll("a[aria-current]")).toHaveLength(1);
-    expect(link("Punição").getAttribute("aria-current")).toBe("page");
+    expect(menu().querySelectorAll("a[aria-current]")).toHaveLength(0);
+    expect(grupo("Punição").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("Devolver RP e Punição só abrem e fecham, e abrem sozinhos na tela de dentro", () => {
+    render(<App />);
+    const antes = window.location.hash;
+    fireEvent.click(grupo("Punição"));
+    expect(grupo("Punição").getAttribute("aria-expanded")).toBe("true");
+    expect(window.location.hash).toBe(antes);                                      // não tem tela própria
+    fireEvent.click(grupo("Punição"));
+    expect(grupo("Punição").getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(link("Por jogador"));
+    expect(grupo("Devolver RP").getAttribute("aria-expanded")).toBe("true");
+    expect(link("Por jogador").getAttribute("aria-current")).toBe("page");
+    fireEvent.click(grupo("Devolver RP"));                                        // dá para fechar mesmo estando dentro
+    expect(grupo("Devolver RP").getAttribute("aria-expanded")).toBe("false");
   });
 
   it("cada grupo tem as telas decididas", () => {
@@ -96,10 +112,10 @@ describe("menu do app único", () => {
     expect(screen.getByRole("heading", { level: 1, name: "ToxiCleaner" })).toBeTruthy();
     expect(h2()).toContain("Limpar Toxi");
     expect(link("Limpar Toxi").getAttribute("aria-current")).toBe("page");
-    fireEvent.click(link("Devolver RP"));
-    expect(window.location.hash).toBe("#/toxi/rp");
+    fireEvent.click(grupo("Devolver RP"));
+    fireEvent.click(link("Por partida"));
+    expect(window.location.hash).toBe("#/toxi/rp/partida");
     expect(h2()).toContain("Devolver RP");
-    expect(link("Devolver RP").getAttribute("aria-current")).toBe("page");
     expect(link("Limpar Toxi").getAttribute("aria-current")).toBeNull();
   });
 

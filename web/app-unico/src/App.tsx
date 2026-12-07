@@ -2,7 +2,8 @@ import { FalhaCentral } from "./FalhaCentral";
 import { useCallback, useEffect, useState } from "react";
 import Busca from "./Busca";
 import Pagina from "./Pagina";
-import { MENU, ROTAS_ANTIGAS, SECAO_INICIAL, SECOES, acharSecao, acharSub, itemAtual } from "./secoes";
+import { ChevronRight } from "lucide-react";
+import { MENU, ROTAS_ANTIGAS, SECAO_INICIAL, SECOES, acharSecao, acharSub, itemAtual, type ItemMenu } from "./secoes";
 import type { ClienteApi } from "./api";
 import { ClienteContexto } from "./contexto";
 
@@ -77,6 +78,21 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
   const secao = acharSecao(rota.secao);
   const sub = acharSub(secao, rota.sub);
   const atualDoMenu = itemAtual(secao.id, sub.id, rota.aba);
+  const noGrupo = atualDoMenu?.tipo === "item" ? `${atualDoMenu.secao}/${atualDoMenu.sub}` : "";
+  // o que o usuário abriu ou fechou; ao entrar numa tela de dentro, o grupo volta a abrir sozinho
+  const [mexidos, setMexidos] = useState<Record<string, boolean>>({});
+  useEffect(() => { setMexidos((m) => { const { [noGrupo]: _, ...resto } = m; return resto; }); }, [noGrupo, rota.aba]);
+
+  const linkDe = (m: Extract<ItemMenu, { tipo: "item" }>) => {
+    const Icone = m.icone;
+    const atual = atualDoMenu === m;
+    return (
+      <a href={enderecoDe({ secao: m.secao, sub: m.sub, aba: m.aba })} aria-current={atual ? "page" : undefined} className={atual ? "atual" : ""}
+         onClick={(e) => { e.preventDefault(); ir(m.secao, m.sub, m.aba); }}>
+        <Icone size={17} aria-hidden="true" /><span>{m.titulo}</span>
+      </a>
+    );
+  };
 
   return (
     <ClienteContexto.Provider value={cliente ?? null}>
@@ -88,14 +104,24 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
             {MENU.map((m, i) => {
               if (m.tipo === "grupo") return <li key={i} className="menu-grupo" role="presentation">{m.titulo}</li>;
               if (m.tipo === "espaco") return <li key={i} className="menu-espaco" role="presentation" />;
+              const chave = `${m.secao}/${m.sub}`;
+              const dos = (x: ItemMenu) => x.tipo === "item" && !!x.aba && x.secao === m.secao && x.sub === m.sub;
+              if (m.aba && MENU.some((x) => x.tipo === "item" && x.abre && x.secao === m.secao && x.sub === m.sub)) return null;
+              if (!m.abre) return <li key={`${m.titulo}|${m.aba ?? ""}`}>{linkDe(m)}</li>;
+              const aberto = mexidos[chave] ?? noGrupo === chave;
               const Icone = m.icone;
-              const atual = atualDoMenu === m;
               return (
-                <li key={`${m.titulo}|${m.aba ?? ""}`} className={m.aba ? "menu-filho" : undefined}>
-                  <a href={enderecoDe({ secao: m.secao, sub: m.sub, aba: m.aba })} aria-current={atual ? "page" : undefined} className={atual ? "atual" : ""}
-                     onClick={(e) => { e.preventDefault(); ir(m.secao, m.sub, m.aba); }}>
+                <li key={m.titulo}>
+                  <button type="button" className="menu-abre" aria-expanded={aberto} aria-controls={`menu-${m.sub}`}
+                          onClick={() => setMexidos((x) => ({ ...x, [chave]: !aberto }))}>
                     <Icone size={17} aria-hidden="true" /><span>{m.titulo}</span>
-                  </a>
+                    <ChevronRight size={15} className="menu-seta" aria-hidden="true" />
+                  </button>
+                  <div id={`menu-${m.sub}`} className={aberto ? "menu-gaveta aberta" : "menu-gaveta"}>
+                    <ul>
+                      {MENU.filter(dos).map((f) => f.tipo === "item" && <li key={f.aba} className="menu-filho">{linkDe(f)}</li>)}
+                    </ul>
+                  </div>
                 </li>
               );
             })}

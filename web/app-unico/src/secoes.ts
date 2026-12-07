@@ -126,7 +126,7 @@ export const SECAO_INICIAL = "toxi";
 // nem fechar. Cada item abre uma tela e fica marcado também nas telas irmãs dela (`ativo`: "secao/sub", ou só "secao").
 // O resto das telas (Comparar contas, Vozes do Smurf, Arquivos...) abre pelas abas da página e pelo Ctrl+K.
 export type ItemMenu =
-  | { tipo: "item"; titulo: string; icone: LucideIcon; secao: string; sub?: string; aba?: string; ativo: string[] }
+  | { tipo: "item"; titulo: string; icone: LucideIcon; secao: string; sub?: string; aba?: string; ativo: string[]; abre?: boolean }   // abre: só abre e fecha os filhos, sem tela própria
   | { tipo: "grupo"; titulo: string }
   | { tipo: "espaco" };
 
@@ -134,14 +134,14 @@ export const MENU: ItemMenu[] = [
   { tipo: "item", titulo: "Início", icone: House, secao: "inicio", sub: "painel", ativo: ["inicio"] },
   { tipo: "grupo", titulo: "ToxiCleaner" },
   { tipo: "item", titulo: "Limpar Toxi", icone: Flag, secao: "toxi", sub: "toxicidade", ativo: ["toxi/toxicidade"] },
-  { tipo: "item", titulo: "Devolver RP", icone: ArrowLeftRight, secao: "toxi", sub: "rp", ativo: ["toxi/rp"] },
+  { tipo: "item", titulo: "Devolver RP", icone: ArrowLeftRight, secao: "toxi", sub: "rp", ativo: ["toxi/rp"], abre: true },
   { tipo: "item", titulo: "Por partida", icone: Gamepad2, secao: "toxi", sub: "rp", aba: "partida", ativo: [] },
   { tipo: "item", titulo: "Por jogador", icone: User, secao: "toxi", sub: "rp", aba: "jogador", ativo: [] },
   { tipo: "grupo", titulo: "Garga" },
   { tipo: "item", titulo: "Scanner", icone: ScanSearch, secao: "smurf", sub: "scanner", ativo: ["smurf/scanner"] },
-  { tipo: "item", titulo: "Punição", icone: Gavel, secao: "punir", sub: "aplicar", ativo: ["punir/aplicar"] },
+  { tipo: "item", titulo: "Punição", icone: Gavel, secao: "punir", sub: "aplicar", ativo: ["punir/aplicar"], abre: true },
   { tipo: "item", titulo: "Smurf", icone: UserX, secao: "punir", sub: "aplicar", aba: "smurf", ativo: [] },
-  { tipo: "item", titulo: "Compartilhamento", icone: Users, secao: "punir", sub: "aplicar", aba: "compartilhamento", ativo: [] },
+  { tipo: "item", titulo: "Compartilhamento de conta", icone: Users, secao: "punir", sub: "aplicar", aba: "compartilhamento", ativo: [] },
   { tipo: "item", titulo: "Toxicidade", icone: TriangleAlert, secao: "punir", sub: "aplicar", aba: "toxicidade", ativo: [] },
   { tipo: "item", titulo: "Alerta", icone: Mail, secao: "punir", sub: "aplicar", aba: "alerta", ativo: [] },
   { tipo: "item", titulo: "Registros", icone: ClipboardList, secao: "punir", sub: "registros", ativo: ["punir/registros"] },
