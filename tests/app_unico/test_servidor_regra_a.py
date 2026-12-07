@@ -76,12 +76,14 @@ def test_a2_sem_token_401_e_token_inventado_401(app, pedir):
     assert pedir("POST", "/api/teste/eco", {}, token="inventado").status == 401
 
 
-def test_a2_token_ler_vence_em_12h(app, pedir, tokens, relogio):
+def test_a2_token_ler_vence_em_12h_sem_uso(app, pedir, tokens, relogio):
     token, _ = tokens.trocar_chave(tokens.nova_abertura())
     assert pedir("POST", "/api/teste/eco", {}, token=token).status == 200
     relogio.avancar(12 * 3600 - 1)
     assert pedir("POST", "/api/teste/eco", {}, token=token).status == 200
-    relogio.avancar(2)
+    relogio.avancar(12 * 3600 - 1)                                                # o uso renovou
+    assert pedir("POST", "/api/teste/eco", {}, token=token).status == 200
+    relogio.avancar(12 * 3600 + 1)
     assert pedir("POST", "/api/teste/eco", {}, token=token).status == 401
 
 

@@ -137,6 +137,12 @@ export function criarCliente(op: Opcoes = {}): ClienteApi {
   };
 }
 
+/** 2ª abertura do app: a janela recebe uma chave nova e só o "#" da URL muda, então nada recarrega e a sessão velha (já
+    derrubada) ficaria para sempre. Recarregar faz a troca da chave nova. */
+export function vigiarChaveNova(janela: Pick<Window, "addEventListener"> & { location: { hash: string; reload(): void } } = window) {
+  janela.addEventListener("hashchange", () => { if (/(?:^#|&)k=[A-Za-z0-9_-]{16,}/.test(janela.location.hash)) janela.location.reload(); });
+}
+
 function localStorageSeguro(): Storage | null {
   try { return window.localStorage; } catch { return null; }
 }

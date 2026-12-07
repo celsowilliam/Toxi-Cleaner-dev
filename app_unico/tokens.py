@@ -1,6 +1,6 @@
 """Tokens por escopo (A2) e chave de abertura de uso único (A3). Tudo em memória: nada em disco, nada em log.
 
-- `ler`:     12 h, sessão. Nunca executa ação.
+- `ler`:     sessão; vence com 12 h sem uso. Nunca executa ação.
 - `arquivo`: 10 min, preso a UM caso.
 - `acao`:    uso único, 120 s, preso ao pedido preparado.
 - chave de abertura: uso único; troca por uma sessão `ler`. Uma abertura nova do app invalida as sessões anteriores.
@@ -90,6 +90,8 @@ class Tokens:
                 return "ausente", None
             if d["escopo"] != escopo:
                 return "escopo", None
+            if d["escopo"] == "ler":                         # em uso, a sessão se renova: janela aberta não "termina"
+                self._tokens[token]["vence"] = agora + config.VALIDADE_S["ler"]
             if d["escopo"] == "acao" or consumir:
                 self._tokens.pop(token, None)
                 self._usados[token] = d["vence"]

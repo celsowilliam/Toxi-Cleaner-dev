@@ -9,8 +9,9 @@ import "./estilo/tokens.css";
 import "./estilo/app.css";
 import App from "./App";
 import AguardandoLogin from "./AguardandoLogin";
-import { criarCliente } from "./api";
+import { criarCliente, vigiarChaveNova } from "./api";
 
+vigiarChaveNova();
 const cliente = criarCliente();
 
 createRoot(document.getElementById("raiz")!).render(
