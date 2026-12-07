@@ -249,6 +249,24 @@ describe("Analisar um report (B4)", () => {
     expect(f.agir).toHaveBeenCalledTimes(1);
   });
 
+  it.each([["o reportante da tela", "7000009", true], ["outra conta", "7000003", false]])(
+    "notificar reportante: a linha R com %s", async (_n, id, passa) => {
+      abrir({ preparar: (c) => {
+        const base = preparadoPunir(c);
+        const q = { id, nick: "" };
+        base.resumo.letras.push({ letra: "R", salvo: q, pagina: { ...q }, bate: true });
+        return base;
+      } });
+      await analisar();
+      await resultado();
+      await assinar();
+      jogadorA(); jogadorB();
+      fireEvent.click(botao("Notificar reportante")!);
+      fireEvent.click(botao("Concluir")!);
+      if (passa) expect(await screen.findByRole("region", { name: "Conferência" })).toBeTruthy();
+      else expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+    });
+
   it("punir: mudar depois de preparar descarta; conferência com outra conta não confirma", async () => {
     const f = abrir({ preparar: (c) => preparadoPunir(c) });
     await analisar();

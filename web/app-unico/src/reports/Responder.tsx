@@ -7,7 +7,7 @@ import { mensagemPunir, punir } from "../punir/dados";
 import { SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
 import { nomeStaff } from "../toxi/limpeza";
 import {
-  ALERTAS, CONFIRMACAO, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confirmar, erroAoPreparar, preparar,
+  ALERTAS, CONFIRMACAO, DENUNCIANTE, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confirmar, erroAoPreparar, preparar,
   type Corpo, type Desfecho, type Preparado,
 } from "./acaoReal";
 import { RespostaEstranha, useLeituraDaChave } from "./dados";
@@ -124,7 +124,8 @@ export default function Responder({ cliente, pagina, leitura }: { cliente: Clien
       .then((p) => {
         // 186184: o número e as contas da conferência têm de ser os que estavam na tela quando o staff decidiu
         if (p.resumo.numero !== pagina.numero
-            || p.resumo.letras.some((x) => x.salvo.id !== pagina.jogadores.find((j) => j.letra === x.letra)?.id)) throw new RespostaEstranha();
+            || p.resumo.letras.some((x) => x.salvo.id !== (x.letra === DENUNCIANTE ? pagina.reportante.id   // a linha "R" é o reportante
+              : pagina.jogadores.find((j) => j.letra === x.letra)?.id))) throw new RespostaEstranha();
         feito({ tipo: "punir", p });
       }).catch(falhou);
   };
