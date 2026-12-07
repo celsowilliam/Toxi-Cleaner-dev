@@ -8,13 +8,11 @@ import TelaSemana from "./reports/TelaSemana";
 import TelaPartidas from "./partida/TelaPartidas";
 import TelaVoz from "./replay/TelaVoz";
 import TelaChat from "./replay/TelaChat";
-import { TelaArquivos, TelaDemos, TelaDiagnostico } from "./ferramentas/Telas";
+import { TelaArquivos, TelaDemos } from "./ferramentas/Telas";
 import { TelaReplay } from "./historico/Telas";
 import TelaMeuHistorico from "./historico/MeuHistorico";
 import TelaInicio from "./inicio/TelaInicio";
-import TelaToxi from "./config/TelaToxi";
-import TelaGarga from "./config/TelaGarga";
-import TelaRegistros from "./punir/TelaRegistros";
+import { TelaAparencia, TelaConta, TelaEquipeConfig, TelaLogins, TelaSuporte } from "./config/Telas";
 import TelaLimparToxi from "./toxi/TelaLimparToxi";
 import TelaDevolverRp from "./toxi/TelaDevolverRp";
 import TelaPunir from "./punir/TelaPunir";
@@ -30,7 +28,8 @@ export const TELAS: Record<string, ComponentType<any>> = {
   "smurf/comparar": TelaComparar, "smurf/vozes": TelaVozes, "smurf/pares": TelaPares,
   "punir/aplicar": TelaPunir, 
   "replay/semana": TelaSemana, "replay/partida": TelaPartidas, "replay/voz": TelaVoz, "replay/chat": TelaChat, "replay/arquivos": TelaArquivos, "replay/demos": TelaDemos,
-  "replay/diagnostico": TelaDiagnostico, "replay/historico": TelaReplay, "config/toxi": TelaToxi, "config/garga": TelaGarga, "punir/registros": TelaRegistros,
+  "replay/historico": TelaReplay, "config/conta": TelaConta, "config/logins": TelaLogins, "config/aparencia": TelaAparencia,
+  "config/equipe": TelaEquipeConfig, "config/suporte": TelaSuporte,
 };
 
 // Página de uma seção no padrão lista + detalhe: à esquerda as telas da seção, à direita o que vai na escolhida.

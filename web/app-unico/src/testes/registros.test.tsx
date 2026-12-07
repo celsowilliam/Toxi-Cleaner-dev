@@ -2,8 +2,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
-import TelaGarga from "../config/TelaGarga";
+import { ComConfig, DaEquipe, LogDasPunicoes, Preferencias } from "../config/TelaGarga";
 import TelaRegistros from "../punir/TelaRegistros";
+
+const TelaGarga = () => (
+  <><ComConfig>{(api, d) => <><Preferencias api={api} inicial={d} /><DaEquipe api={api} inicial={d.equipe} /></>}</ComConfig><LogDasPunicoes /></>
+);
 
 // Servidor falso no formato de app_unico/CONTRATO_PUNIR.md (registros e log). Só dados inventados.
 type P = Record<string, unknown>;

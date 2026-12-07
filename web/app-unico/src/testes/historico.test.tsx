@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
 import TelaMeuHistorico from "../historico/MeuHistorico";
-import { contarDecisoes, somarPorPessoa, TelaEquipe, TelaLimpezas, TelaMeuTrabalho, TelaPlacar, TelaReplay } from "../historico/Telas";
+import { contarDecisoes, somarPorPessoa, TelaRegistrosDaEquipe as TelaEquipe, TelaLimpezas, TelaMeuTrabalho, TelaPlacar, TelaReplay } from "../historico/Telas";
 
 // Servidor falso nos formatos do Toxi (historico) e do Replay (historico_replay). Jogador falso: JogadorTeste / 9000001.
 type Rotas = Record<string, (p: Record<string, unknown>) => unknown>;
@@ -79,29 +79,49 @@ describe("Histórico > Equipe", () => {
   it("a lista não mostra o alvo; só o detalhe do registro aberto mostra", async () => {
     const { cliente } = falso({ "historico/equipe": () => regs });
     com(cliente, <TelaEquipe />);
-    const lista = await screen.findByRole("listbox", { name: "Registros da equipe" });
-    expect(within(lista).getByText("Ban · StaffTeste")).toBeTruthy();
+    const lista = await screen.findByRole("listbox", { name: "Registros" });
+    expect(within(lista).getByText("smurf · Ban · StaffTeste")).toBeTruthy();
     expect(screen.queryByText(/JogadorTeste/)).toBeNull();
     expect(screen.queryByText(/9000001/)).toBeNull();
-    fireEvent.click(within(lista).getByText("Ban · StaffTeste"));
+    fireEvent.click(within(lista).getByText("smurf · Ban · StaffTeste"));
     expect(screen.getByRole("heading", { name: "Baniu JogadorTeste" })).toBeTruthy();
     expect(screen.getByText("Report #187312")).toBeTruthy();
   });
 
-  it("Punições do Garga pede só o módulo garga; a Equipe segue sem filtro", async () => {
+  it("Toxicidade e Smurf filtram a lista sem pedir de novo", async () => {
     const { cliente, chamadas } = falso({ "historico/equipe": () => regs });
-    const { unmount } = com(cliente, <TelaMeuHistorico aba="garga" />);
-    await screen.findByRole("listbox", { name: "Registros da equipe" });
-    unmount();
-    com(cliente, <TelaMeuHistorico aba="equipe" />);
-    await screen.findByRole("listbox", { name: "Registros da equipe" });
-    expect(chamadas.map(([, p]) => p)).toEqual([{ acao: "todos", limite: 300, modulo: "garga" }, { acao: "todos", limite: 300 }]);
+    com(cliente, <TelaMeuHistorico />);
+    const quantos = () => within(screen.getByRole("listbox", { name: "Registros" })).queryAllByRole("option").map((o) => o.textContent);
+    await screen.findByRole("listbox", { name: "Registros" });
+    expect(quantos()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("tab", { name: "Toxicidade" }));
+    expect(quantos()).toEqual([expect.stringContaining("OutroStaff")]);
+    fireEvent.click(screen.getByRole("tab", { name: "Smurf" }));
+    expect(quantos()).toEqual([expect.stringContaining("StaffTeste")]);
+    expect(chamadas.map(([, p]) => p)).toEqual([{ acao: "todos", limite: 300 }]);
+  });
+
+  it("Só este PC: busca nos registros daqui e o jogador só aparece no detalhe", async () => {
+    const linha = (id: string, tipo: string) => ({ id, tipo, status: "Punida", data: "01/01/2026", nivel: "", prova: "", perfil: `https://beta.gamersclub.com.br/player/${id}` });
+    const { cliente } = falso({ "historico/equipe": () => regs, "punir/registros": () => ({
+      incertas: [], admin_id: "1", placar: null, planilhas: [], planilha: "", lido_em: "10:00", smurf: { total_links: 1, links: [linha("9000001", "Smurf")], sessao: [] },
+      toxicidade: { total_links: 1, links: [linha("9000002", "Toxicidade")], sessao: [], resumo: { punidos: 0, banidos: 0, alertas: 0, por_nivel: {} } } }) });
+    com(cliente, <TelaEquipe />);
+    fireEvent.change(await screen.findByLabelText("De onde"), { target: { value: "pc" } });
+    await screen.findByText("Smurf · Punida");
+    expect(screen.queryByText("9000001")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar" }), { target: { value: "9000002" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    expect(await screen.findByText("Toxicidade · Punida")).toBeTruthy();
+    expect(screen.queryByText("Smurf · Punida")).toBeNull();
+    fireEvent.click(screen.getByText("Toxicidade · Punida"));
+    expect(screen.getByRole("heading", { name: "9000002" })).toBeTruthy();
   });
 
   it("busca no app e Atualizar lê de novo", async () => {
     const { cliente, chamadas } = falso({ "historico/equipe": () => regs });
     com(cliente, <TelaEquipe />);
-    await screen.findByRole("listbox", { name: "Registros da equipe" });
+    await screen.findByRole("listbox", { name: "Registros" });
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar" }), { target: { value: " 187312 " } });
     expect(chamadas).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
@@ -116,8 +136,8 @@ describe("Histórico > Equipe", () => {
     let vez = 0;
     const { cliente, chamadas } = falso({ "historico/equipe": () => { vez += 1; if (vez > 1) throw new ErroApi(409, "equipe_nao_conectada"); return regs; } });
     com(cliente, <TelaEquipe />);
-    await screen.findByRole("listbox", { name: "Registros da equipe" });
-    fireEvent.click(screen.getByRole("tab", { name: "Cartão" }));
+    await screen.findByRole("listbox", { name: "Registros" });
+    fireEvent.change(screen.getByLabelText("Ação"), { target: { value: "cartao" } });
     expect(await screen.findByText(/não está conectado à equipe/)).toBeTruthy();
     expect(chamadas[chamadas.length - 1]?.[1]).toEqual({ acao: "cartao", limite: 300 });
   });

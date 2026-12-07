@@ -46,14 +46,14 @@ export const SECOES: Secao[] = [
           { id: "partida", titulo: "Por partida", apelidos: ["RP partida", "Devolver RP por partida"] },
           { id: "jogador", titulo: "Por jogador", apelidos: ["RP jogador", "Devolver RP por jogador"] },
         ] },
-      { id: "historico", titulo: "Meu histórico", apelidos: ["Histórico"],
-        resumo: "O seu trabalho, o da equipe, o placar e as limpezas por dia.",
+      { id: "historico", titulo: "Histórico", apelidos: ["Meu histórico", "Registros"],
+        resumo: "Os registros de toxicidade e smurf, o seu trabalho, o placar e as limpezas.",
         abas: [
+          { id: "registros", titulo: "Registros", apelidos: ["Punições do Garga", "Histórico do Garga", "Registros da equipe"] },
           { id: "meu", titulo: "Meu trabalho", apelidos: ["Reports GC", "Estatísticas"] },
-          { id: "equipe", titulo: "Equipe" },
-          { id: "garga", titulo: "Punições do Garga", apelidos: ["Histórico do Garga"] },
           { id: "placar", titulo: "Placar" },
           { id: "limpezas", titulo: "Limpezas por dia", apelidos: ["Histórico GC"] },
+          { id: "dia", titulo: "Hoje no Garga", apelidos: ["Placar do dia", "Nuvem", "Links punidos"] },
         ] },
     ],
   },
@@ -79,18 +79,22 @@ export const SECOES: Secao[] = [
           { id: "smurf", titulo: "Smurf" }, { id: "compartilhamento", titulo: "Compartilhamento" },
           { id: "toxicidade", titulo: "Toxicidade" }, { id: "alerta", titulo: "Alerta" },
         ] },
-      { id: "registros", titulo: "Registros", apelidos: ["Placar do dia", "Nuvem", "Links punidos"],
-        resumo: "O placar do dia, a sessão e os links do Garga." },
     ],
   },
   {
     id: "config", titulo: "Configurações", icone: Settings, rodape: true,
     resumo: "Uma página para tudo o que hoje fica espalhado em três telas.",
     subs: [
-      { id: "toxi", titulo: "ToxiCleaner", apelidos: ["Limite de pontos", "Limite por jogador"],
-        resumo: "O limite de pontos por jogador do Devolver RP." },
-      { id: "garga", titulo: "Garga", apelidos: ["Log das punições", "Logs", "Modo fantasma", "Equipe", "Cofre", "Código da equipe"],
-        resumo: "O log das punições e as preferências do Garga." },
+      { id: "conta", titulo: "Minha conta", apelidos: ["Limite de pontos", "Limite por jogador", "Modo fantasma", "ID de admin", "Planilha", "Garga"],
+        resumo: "O seu ID de admin, a planilha, o modo fantasma e o limite do Devolver RP." },
+      { id: "logins", titulo: "Logins", apelidos: ["Entrar", "Google", "Drive"],
+        resumo: "Quem está logado neste PC e o botão Entrar." },
+      { id: "aparencia", titulo: "Aparência e menu", apelidos: ["Menu", "Favoritos", "Restaurar padrão"],
+        resumo: "A ordem do menu e os favoritos deste PC." },
+      { id: "equipe", titulo: "Equipe", apelidos: ["Cofre", "Código da equipe"],
+        resumo: "A conexão deste PC com a equipe." },
+      { id: "suporte", titulo: "Suporte", apelidos: ["Log das punições", "Logs", "Diagnóstico de voz"],
+        resumo: "O log das punições e o diagnóstico de voz." },
     ],
   },
   {
@@ -110,8 +114,6 @@ export const SECOES: Secao[] = [
         resumo: "As demos baixadas na semana, com a confirmação de hoje antes de apagar." },
       { id: "arquivos", titulo: "Arquivos antigos", apelidos: ["Limpar arquivos antigos", "Limpeza", "Ferramentas do Replay"],
         resumo: "O que passou do prazo de guarda. Só apaga o que você confirmar." },
-      { id: "diagnostico", titulo: "Diagnóstico de voz", apelidos: ["Ferramentas do Replay"],
-        resumo: "Por que a voz de um jogador não sai ou não é transcrita." },
       { id: "historico", titulo: "Histórico do Replay", apelidos: ["Quadro do time", "Vereditos"],
         resumo: "O quadro do time do Replay: quem extraiu, gerou e analisou, e as decisões de cada semana." },
     ],
@@ -163,8 +165,8 @@ export const MENU: { inicio: ItemMenu; grupos: GrupoMenu[]; rodape: ItemMenu[] }
     ] },
   ],
   rodape: [
-    item("historico", "Histórico", History, "toxi", "historico", undefined, ["toxi/historico", "punir/registros", "replay/historico"]),
-    item("config", "Configurações", Settings, "config", undefined, undefined, ["config", "replay/diagnostico"]),
+    item("historico", "Histórico", History, "toxi", "historico", undefined, ["toxi/historico", "replay/historico"]),
+    item("config", "Configurações", Settings, "config", undefined, undefined, ["config"]),
   ],
 };
 
@@ -180,17 +182,18 @@ export function itemAtual(secao: string, sub: string, aba?: string): ItemMenu | 
 
 // Endereços dos menus anteriores -> onde a tela está agora. Tela que mudar de lugar entra aqui.
 export const ROTAS_ANTIGAS: Record<string, string> = {
-  "config/fantasma": "config/garga", "config/equipe": "config/garga", "config/nome": "replay/semana",
+  "config/fantasma": "config/conta", "config/toxi": "config/conta", "config/garga": "config/conta", "punir/registros": "toxi/historico/dia",
+  "replay/diagnostico": "config/suporte", "config/nome": "replay/semana",
   "reports": "toxi", "reports/toxicidade": "toxi/toxicidade", "reports/semana": "replay/semana", "reports/caso": "replay/semana",
   "punir/fila": "replay/semana", "punir/incertas": "toxi/toxicidade",
   "partida": "replay/partida", "partida/replay": "replay/partida",
   "punir/rp": "toxi/rp",
   "toxi/revisao": "replay/semana", "toxi/limpeza": "toxi/toxicidade", "smurf/caso": "smurf/comparar",
-  "historico": "toxi/historico", "historico/meu": "toxi/historico/meu", "historico/equipe": "toxi/historico/equipe",
+  "historico": "toxi/historico", "historico/meu": "toxi/historico/meu", "historico/equipe": "toxi/historico",
   "historico/placar": "toxi/historico/placar", "historico/limpezas": "toxi/historico/limpezas",
   "historico/replay": "replay/historico",
   "ferramentas": "smurf/comparar", "ferramentas/scanner": "smurf/comparar", "smurf/scanner": "smurf/comparar", "ferramentas/arquivos": "replay/arquivos",
-  "ferramentas/demos": "replay/demos", "ferramentas/diagnostico": "replay/diagnostico",
+  "ferramentas/demos": "replay/demos", "ferramentas/diagnostico": "config/suporte",
 };
 
 export function acharSecao(id: string): Secao {

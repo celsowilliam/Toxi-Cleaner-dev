@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
@@ -7,14 +7,8 @@ import { mensagemRegistros, registros } from "../punir/registros";
 import { useLeituraDaChave } from "../reports/dados";
 import { configGarga, mensagemConfig, type Config, type Equipe } from "./garga";
 
-// Configurações > Garga (F8), como no Clássico: modo fantasma, ID de admin, planilha, pasta dos logs e código da equipe
+// Peças das Configurações (F8), como no Clássico: modo fantasma, ID de admin, planilha, pasta dos logs e código da equipe
 // (tudo vale só neste PC), e o fim do log das punições com os segredos mascarados pelo app.
-
-export default function TelaGarga() {
-  const cliente = useCliente();
-  if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
-  return <Garga cliente={cliente} />;
-}
 
 type Api = ReturnType<typeof configGarga>;
 type Aviso = { texto: string; erro: boolean } | null;
@@ -41,7 +35,13 @@ function usePedido() {
   return { ocupado, aviso, pedir, limpar: () => setAviso(null) };
 }
 
-function Garga({ cliente }: { cliente: ClienteApi }) {
+/** Lê a configuração uma vez; sem ler, não há formulário com padrão. */
+export function ComConfig({ children }: { children: (api: Api, dados: Config) => ReactNode }) {
+  const cliente = useCliente();
+  return cliente ? <Lida cliente={cliente}>{children}</Lida> : <p className="aviso-tela">Sem conexão com o app.</p>;
+}
+
+function Lida({ cliente, children }: { cliente: ClienteApi; children: (api: Api, dados: Config) => ReactNode }) {
   const api = useMemo(() => configGarga(cliente), [cliente]);
   const [vez, setVez] = useState(0);
   const [lido, setLido] = useState<{ dados?: Config; erro?: string }>({});
@@ -51,25 +51,24 @@ function Garga({ cliente }: { cliente: ClienteApi }) {
     api.ler().then((dados) => { if (vivo) setLido({ dados }); }, (e) => { if (vivo) setLido({ erro: mensagemConfig(e) }); });
     return () => { vivo = false; };
   }, [api, vez]);
-  return (
-    <div className="tela-hist">
-      {lido.erro ? (
-        <>
-          <p className="faixa-erro" role="alert">{lido.erro}</p>
-          <div><button type="button" className="botao" onClick={() => setVez((v) => v + 1)}>Tentar de novo</button></div>
-        </>
-      ) : !lido.dados ? <Lendo /> : (
-        <>
-          <Preferencias api={api} inicial={lido.dados} />
-          <DaEquipe api={api} inicial={lido.dados.equipe} />
-        </>
-      )}
-      <Log cliente={cliente} api={api} />
-    </div>
-  );
+  if (lido.erro) {
+    return (
+      <>
+        <p className="faixa-erro" role="alert">{lido.erro}</p>
+        <div><button type="button" className="botao" onClick={() => setVez((v) => v + 1)}>Tentar de novo</button></div>
+      </>
+    );
+  }
+  return lido.dados ? <>{children(api, lido.dados)}</> : <Lendo />;
 }
 
-function Preferencias({ api, inicial }: { api: Api; inicial: Config }) {
+export function LogDasPunicoes() {
+  const cliente = useCliente();
+  const api = useMemo(() => (cliente ? configGarga(cliente) : null), [cliente]);
+  return cliente && api ? <Log cliente={cliente} api={api} /> : <p className="aviso-tela">Sem conexão com o app.</p>;
+}
+
+export function Preferencias({ api, inicial }: { api: Api; inicial: Config }) {
   const [salvo, setSalvo] = useState({ invisivel: inicial.invisivel, admin_id: inicial.admin_id, planilha: inicial.planilha });
   const [v, setV] = useState(salvo);
   const { ocupado, aviso, pedir, limpar } = usePedido();
@@ -101,7 +100,7 @@ function Preferencias({ api, inicial }: { api: Api; inicial: Config }) {
   );
 }
 
-function DaEquipe({ api, inicial }: { api: Api; inicial: Equipe }) {
+export function DaEquipe({ api, inicial }: { api: Api; inicial: Equipe }) {
   const [equipe, setEquipe] = useState(inicial);
   const [codigo, setCodigo] = useState("");
   const [gcid, setGcid] = useState(inicial.gcid);

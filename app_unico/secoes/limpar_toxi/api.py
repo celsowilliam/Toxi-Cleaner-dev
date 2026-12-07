@@ -242,12 +242,24 @@ def login_drive(params: dict) -> dict:
             try:
                 if (_estado.get("abrir_login") or _abrir_login_do_drive)():
                     _estado["drive_logado"] = job
+                    _estado["drive_entrou"] = True
             except Exception as erro:
                 logging.getLogger("app_unico.limpar_toxi").warning("login do Drive falhou (%s)", type(erro).__name__)
 
         _estado["login_drive"] = threading.Thread(target=esperar, daemon=True)
         _estado["login_drive"].start()
     return {"aberto": True}
+
+
+def logins(params: dict) -> dict:
+    """O que este app SABE do login do Google desde que abriu; nada é aberto nem conferido aqui."""
+    _so_campos(params, set())
+    janela, job = _estado.get("login_drive"), _estado["job"]
+    if janela is not None and janela.is_alive():
+        return {"drive": "aguardando"}
+    if job is not None and _estado.get("drive_logado") is not job and job.estado().get("drive_sem_login"):
+        return {"drive": "sem_login"}
+    return {"drive": "entrou" if _estado.get("drive_entrou") else "nao_conferido"}
 
 
 def parar(params: dict) -> dict:
@@ -289,5 +301,5 @@ def retomar(params: dict) -> dict:
 
 # `parar`, `pausar` e `retomar` são de leitura (token `ler`): só mexem na memória da rodada já autorizada.
 ROTAS_LER = {"estado": estado, "preparar": preparar, "parar": parar, "pausar": pausar, "retomar": retomar,
-             "login_drive": login_drive, "analisar": analisar, "abrir_report": abrir_report}
+             "login_drive": login_drive, "analisar": analisar, "abrir_report": abrir_report, "logins": logins}
 ROTAS_AGIR = {"iniciar": iniciar}

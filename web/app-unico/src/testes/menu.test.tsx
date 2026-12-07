@@ -12,13 +12,11 @@ import TelaSemana from "../reports/TelaSemana";
 import TelaPartidas from "../partida/TelaPartidas";
 import TelaVoz from "../replay/TelaVoz";
 import TelaChat from "../replay/TelaChat";
-import { TelaArquivos, TelaDemos, TelaDiagnostico } from "../ferramentas/Telas";
+import { TelaArquivos, TelaDemos } from "../ferramentas/Telas";
 import { TelaReplay } from "../historico/Telas";
 import TelaMeuHistorico from "../historico/MeuHistorico";
 import TelaInicio, { ATALHOS } from "../inicio/TelaInicio";
-import TelaToxi from "../config/TelaToxi";
-import TelaGarga from "../config/TelaGarga";
-import TelaRegistros from "../punir/TelaRegistros";
+import { TelaAparencia, TelaConta, TelaEquipeConfig, TelaLogins, TelaSuporte } from "../config/Telas";
 import TelaLimparToxi from "../toxi/TelaLimparToxi";
 import TelaDevolverRp from "../toxi/TelaDevolverRp";
 import TelaPunir from "../punir/TelaPunir";
@@ -69,7 +67,7 @@ describe("menu do app único", () => {
     expect(grupo("Punir").getAttribute("aria-expanded")).toBe("false");            // não é filho do Punir do Garga
     fireEvent.click(link("Configurações"));
     expect(window.location.hash).toBe("#/config");
-    expect(h2()).toContain("ToxiCleaner");
+    expect(h2()).toContain("Minha conta");
   });
 
   it("o item fica marcado também nas telas irmãs, e só um de cada vez", () => {
@@ -79,9 +77,7 @@ describe("menu do app único", () => {
     expect(quem("replay/arquivos")).toBe("Arquivos antigos");
     expect(quem("replay/partida")).toBe("Partida");
     expect(quem("replay/historico")).toBe("Histórico");
-    expect(quem("punir/registros")).toBe("Histórico");                            // ainda abre pelas abas; vira um só no item 4
-    expect(quem("replay/diagnostico")).toBe("Configurações");
-    expect(quem("config/garga")).toBe("Configurações");
+    expect(quem("config/suporte")).toBe("Configurações");
     window.location.hash = "#/punir/aplicar";
     render(<App />);
     expect(menu().querySelectorAll("a[aria-current]")).toHaveLength(0);
@@ -104,11 +100,12 @@ describe("menu do app único", () => {
   });
 
   it("cada grupo tem as telas decididas", () => {
-    expect(subs("toxi")).toEqual(["Limpar Toxi", "Devolver RP", "Meu histórico"]);
-    expect(SECOES[1].subs[2].abas!.map((a) => a.titulo)).toEqual(["Meu trabalho", "Equipe", "Punições do Garga", "Placar", "Limpezas por dia"]);
+    expect(subs("toxi")).toEqual(["Limpar Toxi", "Devolver RP", "Histórico"]);
+    expect(SECOES[1].subs[2].abas!.map((a) => a.titulo)).toEqual(["Registros", "Meu trabalho", "Placar", "Limpezas por dia", "Hoje no Garga"]);
     expect(subs("smurf")).toEqual(["Pares do EMAC", "Comparar contas", "Vozes do Smurf"]);
-    expect(subs("punir")).toEqual(["Punição", "Registros"]);
-    expect(subs("replay")).toEqual(["Semana", "Chat", "Voz", "Partida", "Demos da semana", "Arquivos antigos", "Diagnóstico de voz", "Histórico do Replay"]);
+    expect(subs("punir")).toEqual(["Punição"]);
+    expect(subs("replay")).toEqual(["Semana", "Chat", "Voz", "Partida", "Demos da semana", "Arquivos antigos", "Histórico do Replay"]);
+    expect(subs("config")).toEqual(["Minha conta", "Logins", "Aparência e menu", "Equipe", "Suporte"]);
   });
 
   it("o app abre no Limpar Toxi", () => {
@@ -125,8 +122,8 @@ describe("menu do app único", () => {
 
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
     expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar,
-      TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
-      TelaLimparToxi, TelaDevolverRp, TelaPunir, TelaVoz, TelaChat, TelaToxi, TelaGarga, TelaRegistros]));
+      TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaReplay, TelaMeuHistorico,
+      TelaLimparToxi, TelaDevolverRp, TelaPunir, TelaVoz, TelaChat, TelaConta, TelaLogins, TelaAparencia, TelaEquipeConfig, TelaSuporte]));
     for (const chave of Object.keys(TELAS)) {
       const [s, x] = chave.split("/");
       const sec = SECOES.find((y) => y.id === s)!;
@@ -140,19 +137,19 @@ describe("menu do app único", () => {
   });
 
   it.each<[string, string, string]>([
-    ["meu", "Meu trabalho", "meu"], ["equipe", "Equipe", "equipe"], ["placar", "Placar", "placar"],
-    ["limpezas", "Limpezas por dia", "limpezas"], ["nao", "Meu trabalho", "aba desconhecida cai na primeira"],
-  ])("Meu histórico: a aba %s abre %s (%s)", (aba, titulo) => {
+    ["meu", "Meu trabalho", "meu"], ["dia", "Hoje no Garga", "dia"], ["placar", "Placar", "placar"],
+    ["limpezas", "Limpezas por dia", "limpezas"], ["nao", "Registros", "aba desconhecida cai na primeira"],
+  ])("Histórico: a aba %s abre %s (%s)", (aba, titulo) => {
     window.location.hash = `#/toxi/historico/${aba}`;
     render(<App />);
-    const abas = screen.getByRole("tablist", { name: "Meu histórico" });
+    const abas = screen.getByRole("tablist", { name: "Histórico" });
     expect(within(abas).getByRole("tab", { name: titulo }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("Meu histórico: trocar de aba muda o endereço", () => {
     window.location.hash = "#/toxi/historico";
     render(<App />);
-    fireEvent.click(within(screen.getByRole("tablist", { name: "Meu histórico" })).getByRole("tab", { name: "Placar" }));
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Histórico" })).getByRole("tab", { name: "Placar" }));
     expect(window.location.hash).toBe("#/toxi/historico/placar");
   });
 
@@ -293,11 +290,11 @@ const ANTIGAS: [string, string][] = [
   ["#/smurf/pares", "#/smurf/pares"], ["#/smurf/caso", "#/smurf/comparar"], ["#/smurf/comparar", "#/smurf/comparar"],
   ["#/punir/fila", "#/replay/semana"], ["#/punir/rp", "#/toxi/rp"], ["#/punir/incertas", "#/toxi/toxicidade"],
   ["#/historico", "#/toxi/historico"], ["#/historico/meu", "#/toxi/historico/meu"],
-  ["#/historico/equipe", "#/toxi/historico/equipe"], ["#/historico/placar", "#/toxi/historico/placar"],
+  ["#/historico/equipe", "#/toxi/historico"], ["#/historico/placar", "#/toxi/historico/placar"],
   ["#/historico/limpezas", "#/toxi/historico/limpezas"], ["#/historico/replay", "#/replay/historico"],
   ["#/ferramentas", "#/smurf/comparar"], ["#/ferramentas/scanner", "#/smurf/comparar"], ["#/smurf/scanner", "#/smurf/comparar"],
   ["#/ferramentas/arquivos", "#/replay/arquivos"], ["#/ferramentas/demos", "#/replay/demos"],
-  ["#/ferramentas/diagnostico", "#/replay/diagnostico"], ["#/config/equipe", "#/config/garga"],
+  ["#/ferramentas/diagnostico", "#/config/suporte"], ["#/config/garga", "#/config/conta"], ["#/punir/registros", "#/toxi/historico/dia"],
 ];
 
 describe("endereços antigos", () => {
@@ -345,12 +342,12 @@ describe("o Ctrl+K acha pelos nomes antigos", () => {
     ["Limpar Toxi", "toxi/toxicidade"], ["Toxicidade do dia", "toxi/toxicidade"], ["Reports", "toxi/toxicidade"],
     ["Caso aberto", "replay/semana"], ["Veredito", "replay/semana"], ["Revisão manual", "replay/semana"], ["Caso de smurf", "smurf/comparar"], ["Vozes do Smurf", "smurf/vozes"], ["Devolver RP", "toxi/rp"],
     ["Devolver RP por jogador", "toxi/rp/jogador"], ["RP partida", "toxi/rp/partida"], ["Limpeza", "toxi/toxicidade"], ["Histórico", "toxi/historico"],
-    ["Meu trabalho", "toxi/historico/meu"], ["Reports GC", "toxi/historico/meu"], ["Equipe", "toxi/historico/equipe"],
+    ["Meu trabalho", "toxi/historico/meu"], ["Reports GC", "toxi/historico/meu"], ["Equipe", "config/equipe"],
     ["Placar", "toxi/historico/placar"], ["Limpezas por dia", "toxi/historico/limpezas"], ["Histórico GC", "toxi/historico/limpezas"],
     ["Início", "inicio/painel"], ["Painel de Smurf", "smurf/pares"], ["OSINT", "smurf/comparar"], ["Ferramentas", "smurf/comparar"],
     ["Aplicar punições", "punir/aplicar"], ["Punição", "punir/aplicar"], ["Ações incertas", "toxi/toxicidade"], ["Semana", "replay/semana"], ["Partidas", "replay/partida"],
     ["Mapa 2D", "replay/partida"], ["Voz", "replay/voz"], ["Chat da partida", "replay/chat"], ["Limpar arquivos antigos", "replay/arquivos"], ["Limpar demos", "replay/demos"],
-    ["Diagnóstico de voz", "replay/diagnostico"], ["Quadro do time", "replay/historico"], ["Cofre", "config/garga"],
+    ["Diagnóstico de voz", "config/suporte"], ["Quadro do time", "replay/historico"], ["Cofre", "config/equipe"],
   ])("%s leva a %s", (q, destino) => { expect(primeiro(q)).toBe(destino); });
 
   it("o nome antigo de uma aba leva à aba", () => {

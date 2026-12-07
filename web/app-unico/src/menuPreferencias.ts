@@ -5,6 +5,7 @@ import { MENU, type GrupoMenu, type ItemMenu } from "./secoes";
 export type Preferencias = { grupos: string[]; itens: Record<string, string[]>; favoritos: string[] };
 
 const CHAVE = "menu.v1";
+export const MUDOU = "menu-preferencias";
 export const PADRAO: Preferencias = { grupos: [], itens: {}, favoritos: [] };
 
 const textos = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -26,6 +27,7 @@ export function gravar(p: Preferencias): void {
     if (p === PADRAO) localStorage.removeItem(CHAVE);
     else localStorage.setItem(CHAVE, JSON.stringify(p));
   } catch { /* sem armazenamento: vale só até fechar */ }
+  window.dispatchEvent(new Event(MUDOU));      // o menu aberto se atualiza (Configurações > Aparência e menu)
 }
 
 function naOrdem<T extends { id: string }>(padrao: T[], salvos: string[] = []): T[] {

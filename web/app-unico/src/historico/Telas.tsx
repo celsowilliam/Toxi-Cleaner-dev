@@ -1,6 +1,10 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import { useCliente } from "../contexto";
+import type { ClienteApi } from "../api";
+import Copiar from "../Copiar";
+import { registros } from "../punir/registros";
+import { AbrirPerfil } from "../replay/Abrir";
 import {
   ACOES, PERIODOS, ROTULO_ACAO, historico, hojeIso, useLeitura, type LinhaPlacar, type RegistroEquipe, type ReportsGc,
 } from "./dados";
@@ -169,40 +173,70 @@ function limparEmoji(t: string) {
   return t.replace(/[☀-➿️\u{1F300}-\u{1FAFF}]/gu, "").trim();
 }
 
-// ------------------------------------------------------------------ Equipe: quem baniu e quem puniu quem
-export function TelaEquipe({ modulo = "todos" }: { modulo?: "todos" | "garga" }) {
-  const api = useApi();
+// ------------------------------------------------------------------ Registros: a equipe (nuvem) e este PC, num lugar só
+const TIPOS = [["todos", "Todos"], ["toxi", "Toxicidade"], ["smurf", "Smurf"]] as const;
+
+/** O filtro pelo tipo gravado pelo motor (modulos/garga/core.py, INFO_*). Alerta e o resto só aparecem em "Todos". */
+export function grupoDoTipo(tipo: string): "toxi" | "smurf" | "" {
+  return /^(toxicidade|resultado)/i.test(tipo) ? "toxi" : /^(smurf|principal|compartilhamento)/i.test(tipo) ? "smurf" : "";
+}
+
+export function TelaRegistrosDaEquipe() {
+  const cliente = useCliente();
+  const [fonte, setFonte] = useState<"equipe" | "pc">("equipe");
+  const [tipo, setTipo] = useState<string>("todos");
   const [acao, setAcao] = useState("todos");
   const [texto, setTexto] = useState("");
   const [busca, setBusca] = useState("");
   const [vez, setVez] = useState(0);
-  const r = useLeitura(api ? () => api.equipe(acao, busca, modulo) : null, `${modulo}|${acao}|${busca}|${vez}`);
-  const [aberto, setAberto] = useState<RegistroEquipe | null>(null);
   return (
     <div className="tela-hist">
       <div className="barra-busca">
-        <div className="abas" role="tablist" aria-label="Ação">
-          {ACOES.map(([v, rot]) => (
-            <button key={v} role="tab" aria-selected={acao === v} className={acao === v ? "aba atual" : "aba"}
-                    onClick={() => { setAcao(v); setAberto(null); }}>{rot}</button>
+        <div className="abas" role="tablist" aria-label="Tipo">
+          {TIPOS.map(([v, rot]) => (
+            <button key={v} type="button" role="tab" aria-selected={tipo === v} className={tipo === v ? "aba atual" : "aba"} onClick={() => setTipo(v)}>{rot}</button>
           ))}
         </div>
-        <form className="equipe-busca" onSubmit={(e) => { e.preventDefault(); setAberto(null); setBusca(texto.trim()); setVez((v) => v + 1); }}>
+        <form className="equipe-busca" onSubmit={(e) => { e.preventDefault(); setBusca(texto.trim()); setVez((v) => v + 1); }}>
           <input className="campo" type="search" value={texto} maxLength={80} aria-label="Buscar" placeholder="ID, admin, report ou motivo"
                  onChange={(e) => setTexto(e.target.value)} />
           <button type="submit" className="botao">Buscar</button>
-          <button type="button" className="botao" onClick={() => { setAberto(null); setVez((v) => v + 1); }}>Atualizar</button>
+          <button type="button" className="botao" onClick={() => setVez((v) => v + 1)}>Atualizar</button>
         </form>
+        <label>De onde
+          <select className="campo" value={fonte} onChange={(e) => setFonte(e.target.value as "equipe" | "pc")}>
+            <option value="equipe">Equipe</option>
+            <option value="pc">Só este PC</option>
+          </select>
+        </label>
       </div>
+      {fonte === "equipe" ? <DaEquipe key={`${busca}|${vez}`} tipo={tipo} busca={busca} acao={acao} aoAcao={setAcao} />
+        : cliente ? <DestePc key={`${tipo}|${vez}`} cliente={cliente} tipo={tipo} busca={busca} /> : <p className="aviso-fonte" role="status">Sem conexão com o app.</p>}
+    </div>
+  );
+}
+
+function DaEquipe({ tipo, busca, acao, aoAcao }: { tipo: string; busca: string; acao: string; aoAcao: (a: string) => void }) {
+  const api = useApi();
+  const r = useLeitura(api ? () => api.equipe(acao, busca) : null, acao);
+  const [aberto, setAberto] = useState<RegistroEquipe | null>(null);
+  const lista = (r.dados?.registros ?? []).filter((x) => tipo === "todos" || grupoDoTipo(x.tipo) === tipo);
+  return (
+    <>
+      <label>Ação
+        <select className="campo" value={acao} onChange={(e) => { aoAcao(e.target.value); setAberto(null); }}>
+          {ACOES.map(([v, rot]) => <option key={v} value={v}>{rot}</option>)}
+        </select>
+      </label>
       <Estado carregando={r.carregando} erro={r.erro}>
         <div className="lista-detalhe largo">
-          <div className="lista" role="listbox" aria-label="Registros da equipe">
-            {(r.dados?.registros ?? []).length === 0 ? <p className="lista-vazia texto-3">Nenhum registro.</p>
-              : r.dados!.registros.map((x) => (
-                // a lista não mostra o alvo: só a ação, quem fez e quando
-                <button key={x.id} role="option" aria-selected={aberto?.id === x.id} className={aberto?.id === x.id ? "item atual" : "item"}
+          <div className="lista" role="listbox" aria-label="Registros">
+            {lista.length === 0 ? <p className="lista-vazia texto-3">Nenhum registro.</p>
+              : lista.map((x) => (
+                // a lista não mostra o alvo: só o tipo, a ação, quem fez e quando
+                <button key={x.id} type="button" role="option" aria-selected={aberto?.id === x.id} className={aberto?.id === x.id ? "item atual" : "item"}
                         onClick={() => setAberto(x)}>
-                  <span className="item-titulo">{ROTULO_ACAO[x.acao] ?? "Registro"} · {x.quem || "—"}</span>
+                  <span className="item-titulo">{x.tipo ? `${x.tipo} · ` : ""}{ROTULO_ACAO[x.acao] ?? "Registro"} · {x.quem || "—"}</span>
                   <span className="item-passo">{x.quando}</span>
                 </button>
               ))}
@@ -218,7 +252,48 @@ export function TelaEquipe({ modulo = "todos" }: { modulo?: "todos" | "garga" })
           </article>
         </div>
       </Estado>
-    </div>
+    </>
+  );
+}
+
+function DestePc({ cliente, tipo, busca }: { cliente: ClienteApi; tipo: string; busca: string }) {
+  const api = useMemo(() => registros(cliente), [cliente]);
+  const lido = useLeitura(() => api.ler(), "pc");
+  const [aberto, setAberto] = useState<number | null>(null);
+  const q = busca.toLowerCase();
+  const d = lido.dados;
+  const todas = d ? [...(tipo === "smurf" ? [] : d.toxicidade.links), ...(tipo === "toxi" ? [] : d.smurf.links)] : [];
+  const lista = todas.filter((l) => !q || [l.id, l.tipo, l.status, l.data, l.prova].join(" ").toLowerCase().includes(q));
+  const linha = aberto === null ? undefined : lista[aberto];
+  const perfil = linha ? /\/player\/(\d{1,12})$/.exec(linha.perfil)?.[1] ?? "" : "";
+  return (
+    <Estado carregando={lido.carregando} erro={lido.erro}>
+      <div className="lista-detalhe largo">
+        <div className="lista" role="listbox" aria-label="Registros">
+          {lista.length === 0 ? <p className="lista-vazia texto-3">Nenhum registro.</p>
+            : lista.map((l, i) => (
+              <button key={`${l.id}|${l.data}|${i}`} type="button" role="option" aria-selected={aberto === i} className={aberto === i ? "item atual" : "item"}
+                      onClick={() => setAberto(i)}>
+                <span className="item-titulo">{l.tipo} · {l.status}</span>
+                <span className="item-passo">{l.data}</span>
+              </button>
+            ))}
+        </div>
+        <article className="detalhe" aria-label="Registro aberto">
+          {!linha ? <p className="texto-3">Abra um registro para ver o caso.</p> : (
+            <>
+              <div className="detalhe-topo"><h2 className="mono">{linha.id}</h2><span className="selo">{linha.tipo}</span></div>
+              <p className="texto-3 pequeno">{linha.status} · {linha.data}{linha.nivel ? ` · nível ${linha.nivel}` : ""}</p>
+              <div className="caso-decidir">
+                {perfil === linha.id && <AbrirPerfil jogador={perfil} nome={`Abrir o perfil de ${linha.id}`} />}
+                <Copiar texto={linha.perfil} rotulo="Copiar link" nome={`Copiar o link do perfil de ${linha.id}`} />
+                {linha.prova && <Copiar texto={linha.prova} rotulo="Copiar prova" nome={`Copiar a prova de ${linha.id}`} />}
+              </div>
+            </>
+          )}
+        </article>
+      </div>
+    </Estado>
   );
 }
 

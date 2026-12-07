@@ -1,6 +1,6 @@
 import { ChevronRight, Star } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { PADRAO, favoritosDe, gravar, gruposNaOrdem, ler, mover, type Preferencias } from "./menuPreferencias";
+import { MUDOU, PADRAO, favoritosDe, gravar, gruposNaOrdem, ler, mover, type Preferencias } from "./menuPreferencias";
 import { MENU, itemAtual, type ItemMenu } from "./secoes";
 
 type Props = { secao: string; sub: string; aba?: string; aoIr: (secao: string, sub?: string, aba?: string) => void };
@@ -9,7 +9,12 @@ type Peca = { onde: string; id: string };
 
 export default function MenuLateral({ secao, sub, aba, aoIr }: Props) {
   const [prefs, setPrefs] = useState<Preferencias>(ler);
-  const salvar = (p: Preferencias) => { gravar(p); setPrefs(p); };
+  const salvar = (p: Preferencias) => { setPrefs(p); gravar(p); };
+  useEffect(() => {                                       // restaurado em Configurações
+    const reler = () => setPrefs((atual) => { const novo = ler(); return JSON.stringify(novo) === JSON.stringify(atual) ? atual : novo; });
+    window.addEventListener(MUDOU, reler);
+    return () => window.removeEventListener(MUDOU, reler);
+  }, []);
   const grupos = gruposNaOrdem(prefs);
   const favoritos = favoritosDe(prefs);
   const atual = itemAtual(secao, sub, aba);
