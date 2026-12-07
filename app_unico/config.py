@@ -10,6 +10,7 @@ LIMITE_CORPO = 64 * 1024     # A1: 64 KB
 # Passo 7: escuta das páginas antigas do Replay (secoes/partida), em ORIGEM SEPARADA para o JS delas nunca alcançar o
 # token do app. Fixa, porque o volume por jogador fica no localStorage dessa origem.
 PORTA_PAGINAS = 8773
+PORTA_REPLAY = 8771           # as páginas do próprio Replay GC, mostradas em iframe (07/12); a mesma de secoes/replay/motor.py
 
 # A2: validade por escopo (segundos)
 VALIDADE_S = {"ler": 12 * 3600, "arquivo": 10 * 60, "acao": 120}

@@ -18,6 +18,8 @@ import TelaRegistros from "./punir/TelaRegistros";
 import TelaLimparToxi from "./toxi/TelaLimparToxi";
 import TelaDevolverRp from "./toxi/TelaDevolverRp";
 import TelaPunir from "./punir/TelaPunir";
+import PaginaDoReplay, { PAGINAS_DO_REPLAY } from "./replay/PaginaDoReplay";
+import ValidosDoSite from "./reports/ValidosDoSite";
 
 // Telas que já existem (o resto mostra o que vem). Tela pronta: as outras telas da seção viram abas.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -37,7 +39,9 @@ type Props = { secao: Secao; sub: Subsecao; aba?: string; aoEscolher: (id: strin
 
 export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
   const Icone = secao.icone;
-  const Tela = TELAS[`${secao.id}/${sub.id}`];
+  const chave = `${secao.id}/${sub.id}`;
+  const Tela = TELAS[chave];
+  const pagina = PAGINAS_DO_REPLAY[chave];
   if (Tela) {
     const titulo = sub.grupo ?? secao.titulo;
     const irmas = secao.subs.filter((s) => s.grupo === sub.grupo);
@@ -56,7 +60,12 @@ export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
           )}
         </header>
         <h2 id="titulo-sub" className="so-leitor">{sub.titulo}</h2>
-        <Tela {...(sub.abas ? { aba, aoAba } : {})} />
+        {pagina ? (
+          // os válidos do site não existem nas páginas do Replay: continuam em cima delas
+          <PaginaDoReplay key={chave} caminho={pagina} titulo={sub.titulo} antes={chave === "replay/semana" ? <ValidosDoSite /> : undefined}>
+            <Tela />
+          </PaginaDoReplay>
+        ) : <Tela {...(sub.abas ? { aba, aoAba } : {})} />}
       </section>
     );
   }

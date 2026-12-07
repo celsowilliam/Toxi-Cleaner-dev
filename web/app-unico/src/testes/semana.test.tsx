@@ -71,6 +71,9 @@ describe("Replay GC > Semana: o que aparece", () => {
     const { cliente, chamadas } = falso(rotas());
     const s = acharSecao("replay");
     render(<ClienteContexto.Provider value={cliente}><Pagina secao={s} sub={acharSub(s, "semana")} aoEscolher={() => {}} /></ClienteContexto.Provider>);
+    // a tela abre na página do próprio Replay GC; a do app fica a um clique
+    const doApp = await screen.findByRole("button", { name: "Tela do app" }).catch(() => null);
+    if (doApp) fireEvent.click(doApp);
     expect(await screen.findByText("Falta gravar na planilha")).toBeTruthy();
     expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("Semana 98");
     expect(screen.queryByText(/Replay clássico/)).toBeNull();

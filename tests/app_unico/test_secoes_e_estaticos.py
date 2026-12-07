@@ -125,7 +125,7 @@ def test_estatico_tem_csp_self_e_nenhuma_pagina_carrega_de_fora(com_build):
     for diretiva in ("default-src 'self'", "script-src 'self'", "connect-src 'self'", "object-src 'none'", "frame-ancestors 'none'"):
         assert diretiva in csp
     # única exceção (passo 7): o iframe das páginas do Replay, nesta porta local e em nenhuma outra diretiva
-    resto = csp.replace("frame-src http://127.0.0.1:8773", "")
+    resto = csp.replace("frame-src http://127.0.0.1:8773 http://127.0.0.1:8771", "")
     assert "http" not in resto and "unsafe" not in csp and "*" not in csp
     assert cab["cache-control"] == "no-store"
 
@@ -227,7 +227,7 @@ def test_csp_do_app_so_deixa_em_iframe_as_paginas_do_replay():
     from app_unico.secoes.partida import paginas
     from app_unico.servidor import CSP
     diretivas = [d.strip() for d in CSP.split(";")]
-    assert [d for d in diretivas if d.startswith("frame-src")] == ["frame-src http://127.0.0.1:8773"]
+    assert [d for d in diretivas if d.startswith("frame-src")] == ["frame-src http://127.0.0.1:8773 http://127.0.0.1:8771"]
     assert "frame-ancestors 'none'" in diretivas
     assert paginas.PORTA == config.PORTA_PAGINAS
     assert config.PORTA_PAGINAS not in (config.PORTA_PADRAO, config.PORTA_RESERVA, 8771)      # outra origem

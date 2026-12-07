@@ -56,6 +56,8 @@ kbd {
 .menu-linha:hover > .menu-estrela, .menu-estrela:focus-visible, .menu-estrela[aria-pressed="true"] { opacity: 1; }
 .menu-estrela[aria-pressed="true"] { color: var(--acento); }
 .menu-estrela[aria-pressed="true"] svg { fill: currentColor; }
+.replay-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--e2); margin-bottom: var(--e2); }
+.replay-quadro { width: 100%; height: calc(100vh - 170px); min-height: 420px; border: 1px solid var(--borda); border-radius: var(--raio-campo); background: #0e1116; }
 .menu-restaurar { border: 0; background: none; font: inherit; font-size: var(--t-pequeno); color: var(--txt-3); cursor: pointer; padding: var(--e2) 10px; text-align: left; }
 
 .conexao { display: flex; align-items: center; gap: var(--e2); padding: var(--e2) 10px; font-size: var(--t-pequeno); color: var(--txt-3); }
