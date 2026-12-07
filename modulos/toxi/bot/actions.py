@@ -1,7 +1,7 @@
 import time
 from toxigarga_core.acoes import classico, resolvido
 from toxigarga_core.seguranca import checar_elemento
-from modulos.toxi.bot.scraper import ReportTrocado, exigir_report, numero_do_report_aberto
+from modulos.toxi.bot.scraper import ReportTrocado, exigir_report, numero_do_report_aberto, _esperar_cabecalho
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait, Select
@@ -119,6 +119,7 @@ def _conferir_em_aba_nova(driver, config, report_id):
     driver.switch_to.new_window("tab")
     try:
         driver.get(config["url_analisar_template"].format(id=str(report_id)))
+        _esperar_cabecalho(driver)
         _conferir_alvo(driver, report_id)
         _conferir_pendente(driver, report_id)
     finally:
@@ -131,6 +132,7 @@ def _conferir_em_aba_nova(driver, config, report_id):
 def _recarregar_report(driver, config, report_id):
     """Recarrega o report pelo número antes de preencher: a leitura da trava vem da página de agora."""
     driver.get(config["url_analisar_template"].format(id=str(report_id)))
+    _esperar_cabecalho(driver)      # a GC desenha a página depois do get: sem esperar, a conferência recusa tudo
 
 
 def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None):

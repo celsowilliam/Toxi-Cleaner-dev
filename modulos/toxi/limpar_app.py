@@ -94,9 +94,7 @@ class MotorLimparApp(BotWorker):
 
     # -- eventos do robô ---------------------------------------------------------------------------
     def _evento(self, ev) -> None:
-        if ev[0] == "log":                             # o mesmo arquivo de execução do antigo
-            self._runlog.escrever(str(ev[1]))
-        elif ev[0] == "contador":
+        if ev[0] == "contador":
             self._feitos = ev[1]
             self._ao_contar(ev[1])
         elif ev[0] == "fim":
