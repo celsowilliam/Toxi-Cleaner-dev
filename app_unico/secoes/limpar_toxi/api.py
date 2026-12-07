@@ -17,7 +17,7 @@ import threading
 import time
 import webbrowser
 
-from app_unico import config
+from app_unico import acoes_fluxo, config
 from app_unico.contrato import ErroDeRota
 from app_unico.limpar_toxi_job import Job, JaRodando, NadaRodando
 from app_unico.lote_limpar import validar_quantidade
@@ -147,7 +147,7 @@ def iniciar(params: dict, pedido=None) -> dict:
         if janela is not None and janela.is_alive():        # a limpeza usa o mesmo perfil do navegador
             raise ErroDeRota(409, "login_drive_aberto")
         job_atual = _estado["job"]
-        if job_atual is not None and job_atual.rodando():
+        if job_atual is not None and job_atual.rodando() or acoes_fluxo.em_execucao():
             raise ErroDeRota(409, "ja_rodando")
         fabrica = _estado["fabrica"] or _fabrica_padrao
         try:
@@ -176,7 +176,7 @@ def analisar(params: dict) -> dict:
         if janela is not None and janela.is_alive():
             raise ErroDeRota(409, "login_drive_aberto")
         atual = _estado["job"]
-        if atual is not None and atual.rodando():
+        if atual is not None and atual.rodando() or acoes_fluxo.em_execucao():
             raise ErroDeRota(409, "ja_rodando")
         try:
             motor = (_estado["fabrica"] or _fabrica_padrao)("analise")
@@ -209,6 +209,13 @@ def _campos_com_confirmacao(params) -> tuple:
     return _data_valida(params["data"]), validar_quantidade(params["quantidade_maxima"]), _staff_valido(params["staff"])
 
 
+def rodando() -> bool:
+    """Limpeza ou Analisar em curso (a ação real num report espera). Pela trava: não passa no meio de um início."""
+    with _trava:
+        job = _estado["job"]
+        return job is not None and job.rodando()
+
+
 def fichas_da_analise() -> dict:
     """Número -> ficha (como a da limpeza) dos reports da análise atual que dá para responder no app: de 1 a 6 jogadores,
     todos com ID. É o "salvo" que a ação real compara com a página ao vivo (186184)."""
@@ -220,7 +227,7 @@ def fichas_da_analise() -> dict:
     for numero, dados in list(getattr(motor, "fichas", {}).items()):
         jogadores = (dados or {}).get("jogadores") or []
         if (str(numero).isdigit() and 1 <= len(jogadores) <= 6 and all(str(j.get("id", "")).isdigit() for j in jogadores)
-                and dados.get("report_id_pagina") in ("", str(numero))):
+                and dados.get("report_id_pagina") == str(numero)):
             fichas[str(numero)] = {"id": str(numero), "grupo": "analise", "registro": {
                 "jogadores": [{"id": str(j["id"]), "nick": str(j.get("nick", ""))} for j in jogadores],
                 "reportante": str(dados.get("perfil_reportante") or "")}}

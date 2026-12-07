@@ -65,8 +65,16 @@ def test_o_analisado_pode_ser_respondido_no_app_pela_ficha_lida(secao, monkeypat
     motor.fichas = {"101": ficha}
     caso = api.estado({})["cards"][0]["caso"]
     assert vivo.achar(caso)["registro"] == {"jogadores": [{"id": "777", "nick": "Falso"}], "reportante": "888"}
-    for ruim in ({**ficha, "report_id_pagina": "999"}, {**ficha, "jogadores": []}, {**ficha, "jogadores": [{"id": "x"}]}):
+    for ruim in ({**ficha, "report_id_pagina": "999"}, {**ficha, "report_id_pagina": ""}, {**ficha, "jogadores": []}, {**ficha, "jogadores": [{"id": "x"}]}):
         motor.fichas = {"101": ruim}
         assert "caso" not in api.estado({})["cards"][0]
         with pytest.raises(ErroDeRota):
             vivo.achar(caso)
+
+
+def test_com_acao_real_em_execucao_o_analisar_nao_comeca(secao, monkeypatch):
+    from app_unico import acoes_fluxo
+    monkeypatch.setattr(acoes_fluxo, "em_execucao", lambda: True)
+    with pytest.raises(ErroDeRota) as e:
+        api.analisar({"data": "04/12/2026"})
+    assert e.value.codigo == "ja_rodando" and api._estado["job"] is None

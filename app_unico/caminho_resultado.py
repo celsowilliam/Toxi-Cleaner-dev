@@ -49,6 +49,8 @@ def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dic
     dados = dados or {}
     if not dados.get("staff", "").strip():
         raise ErroDeRota(409, "staff_vazio")
+    from app_unico.caminho_novo import sem_limpeza_rodando
+    sem_limpeza_rodando()
     item = vivo.achar(caso)
     numero = str(item["id"])
     pagina = vivo.ler_pagina(numero)

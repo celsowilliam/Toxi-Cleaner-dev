@@ -785,3 +785,11 @@ def test_por_jogador_estranho_e_recusado_antes_de_ler(mundo, por_letra):
     with pytest.raises(ErroDeRota) as e:
         cn.montar_fluxo(Tokens()).preparar(corpo({"A": "1"}, ("A",), {**DADOS, "por_letra": por_letra}))
     assert e.value.codigo == "dados_invalidos" and mundo.cliques == []
+
+
+def test_com_a_limpeza_ou_o_analisar_rodando_nao_prepara(mundo, monkeypatch):
+    from app_unico.secoes.limpar_toxi import api as limpeza
+    monkeypatch.setitem(limpeza._estado, "job", SimpleNamespace(rodando=lambda: True))
+    with pytest.raises(ErroDeRota) as e:
+        cn.montar_fluxo(Tokens()).preparar(corpo("1"))
+    assert e.value.codigo == "outra_acao_em_andamento" and mundo.cliques == []

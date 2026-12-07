@@ -194,6 +194,13 @@ def _alvo(tipo: str, decisao: str, p: Pedido) -> str:
     return hashlib.sha256(json.dumps(dados, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+_em_execucao = threading.Event()     # há ação real sendo executada: a limpeza usa o mesmo navegador e espera
+
+
+def em_execucao() -> bool:
+    return _em_execucao.is_set()
+
+
 class Fluxo:
     def __init__(self, tokens, caminhos: Optional[Dict[str, Caminho]] = None,
                  registro: Callable[[], RegistroAcoes] = RegistroAcoes, agora: Callable[[], float] = time.time,
@@ -316,9 +323,11 @@ class Fluxo:
             raise ErroDeRota(400, "confirmacao_ausente")
         if not self._executando.acquire(blocking=False):
             raise ErroDeRota(409, "outra_acao_em_andamento")
+        _em_execucao.set()
         try:
             return self._executar(e, caminho, guardado["alvo"])
         finally:
+            _em_execucao.clear()
             self._executando.release()
 
     def _executar(self, e: dict, caminho: Caminho, alvo: str) -> dict:

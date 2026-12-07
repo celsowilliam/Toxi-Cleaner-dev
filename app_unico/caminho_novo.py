@@ -143,6 +143,12 @@ def _por_letra(dados: dict) -> dict:
     return valor
 
 
+def sem_limpeza_rodando() -> None:
+    from app_unico.secoes.limpar_toxi import api as limpeza
+    if limpeza.rodando():
+        raise ErroDeRota(409, "outra_acao_em_andamento")
+
+
 def _conferir_por_letra(decisao, dados: dict) -> None:
     from modulos.garga import alertas, core
     por_letra = _por_letra(dados)
@@ -176,6 +182,7 @@ def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dic
         raise ErroDeRota(400, "dados_invalidos")
     _conferir_motivo_ban(decisao, dados)
     _conferir_por_letra(decisao, dados)
+    sem_limpeza_rodando()
     base = acoes_caso.montar_do_caso(caso, decisao, letras)          # recusas da ficha salva (400/409)
     numero = base.report
     item = vivo.achar(caso)

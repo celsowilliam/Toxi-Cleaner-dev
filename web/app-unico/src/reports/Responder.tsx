@@ -223,13 +223,14 @@ export default function Responder({ cliente, pagina }: { cliente: ClienteApi; pa
             <Conferencia p={pronto.p} semDados />
             <ul className="texto-2 pequeno texto-cru">
               {pronto.p.corpo.letras.map((l) => {
-                const j = jogadores[l];
-                return <li key={l}>Jogador {l}: {rotuloAcao(j.acao)}{cartao(j.acao) ? ` · ${MOTIVOS.find(([v]) => v === j.motivo)?.[1]}` : ""}
-                  {comProva(j.acao) ? ` · ${prova(j)} · ${j.descricao.trim() || "Toxicidade (padrão)"}` : ""}
-                  {j.acao === "alerta" ? ` · ${ALERTAS.find(([v]) => v === (j.alerta || "padrao"))?.[1]}` : ""}</li>;
+                const decisao = (pronto.p.corpo.decisao as Record<string, string>)[l];
+                const v = JSON.parse(pronto.p.corpo.dados.por_letra!)[l] as Record<string, string>;   // o que vai de fato
+                return <li key={l}>Jogador {l}: {rotuloAcao(decisao)}{v.motivo_id ? ` · ${MOTIVOS.find(([m]) => m === v.motivo_id)?.[1]}` : ""}
+                  {v.prova ? ` · ${v.prova} · ${v.descricao || "Toxicidade (padrão)"}` : ""}
+                  {decisao === "alerta" ? ` · ${ALERTAS.find(([a]) => a === (v.alerta || "padrao"))?.[1]}` : ""}</li>;
               })}
-              {ban && <li>Motivo do banimento: {ban}</li>}
-              {avisar && <li>O denunciante será avisado.</li>}
+              {pronto.p.corpo.dados.motivo_ban && <li>Motivo do banimento: {pronto.p.corpo.dados.motivo_ban}</li>}
+              {pronto.p.corpo.dados.avisar_denunciante && <li>O denunciante será avisado.</li>}
             </ul>
           </> : <>
             <p className="texto-2">Report {pronto.p.resumo.numero} · gravar <b>{pronto.p.resumo.resultado}</b></p>
