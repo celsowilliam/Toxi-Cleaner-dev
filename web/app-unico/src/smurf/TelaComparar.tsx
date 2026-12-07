@@ -168,7 +168,8 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
   };
   const aoLer = useCallback((steams: string[]) => setVarridas(steams), []);
   const doCaso = (foto?.steams ?? []).filter(Boolean);
-  const mesmasContas = doCaso.length > 0 && doCaso.every((x) => varridas.includes(x));
+  // a letra só vale para as duas leituras com a mesma quantidade e a mesma Steam em cada posição: Punir vai por letra
+  const mesmasContas = doCaso.length > 0 && doCaso.length === varridas.length && doCaso.every((x, i) => varridas[i] === x);
   if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
 
   return (
@@ -204,8 +205,8 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
       {apiScan && varredura?.estado === "pronto" && <Resultados key={vez} api={apiScan} extras={extrasDa(foto)} aoLer={aoLer} />}
       {erro && <p className="faixa-erro" role="alert">{erro}</p>}
       {foto && anterior && <p className="texto-2 pequeno">Último caso aberto no app. Preencha as contas para comparar outras.</p>}
-      {foto && anterior && varridas.length > 0 && !mesmasContas && (
-        <p className="faixa-erro" role="alert">A varredura acima e o caso abaixo são de contas diferentes.</p>
+      {foto?.estado === "pronto" && varridas.length > 0 && !mesmasContas && (
+        <p className="faixa-erro" role="alert">As letras da varredura acima não são as do caso abaixo. Para punir, confira as contas pelo caso.</p>
       )}
       {foto && foto.estado === "pronto" && <div className="detalhe caso-cheio"><VistaCaso foto={foto} faixas={faixas} voz={voz} semFicha={mesmasContas} /></div>}
       {foto && foto.estado === "erro" && <p className="faixa-erro">{foto.mensagem || "Não consegui ler as contas."}</p>}

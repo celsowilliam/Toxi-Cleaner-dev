@@ -247,3 +247,28 @@ gc:9000003`);
   });
 });
 
+
+describe("Comparar contas: a letra nunca vale para duas contas", () => {
+  const ficha = (letra: string, steam: string) => ({ letra, nick: `Nick ${steam.slice(-1)}`, steam_id: steam, gc_id: "", login_steam: "", criado_em: "",
+    horas_cs: "", verificado: false, assinante: "Não", ban: null, partidas_meses: [], contas_ligadas: 0, voz: { texto: "", confirmados: 0 } });
+  const varridas = (steams: string[]) => ({
+    "ferramentas_scanner/estado": () => ({ estado: "pronto", codigo: "", feitos: 2, total: 2, contas: steams.length, mensagem: "" }),
+    "ferramentas_scanner/contas": () => ({ contas: steams.map((s, i) => ficha("AB"[i], s)) }),
+    "ferramentas_scanner/resumo": () => ({ batem: { windows: 0, hardware: 0, pc: 0, voz: 0 }, texto: "resumo", vinculos: [],
+      ligadas: { grupo: 0, recentes: 0, lidas: 0, pendentes: 0, pendentes_recentes: 0, sugestao: 0, meses: 3 } }),
+  });
+  const aviso = /As letras da varredura acima não são as do caso/;
+
+  it.each<[string, string[]]>([["ordem trocada", [S[1], S[0]]], ["uma conta faltou na varredura", [S[1]]]])("%s: avisa e mostra a ficha do caso", async (_n, steams) => {
+    com(falso(varridas(steams)).cliente, <TelaComparar intervaloMs={5} />);
+    expect(await screen.findByText(aviso)).toBeTruthy();
+    expect(document.querySelector("section.fichas")).toBeTruthy();
+  });
+
+  it("mesma ordem: sem aviso e sem repetir a ficha", async () => {
+    com(falso(varridas([S[0], S[1]])).cliente, <TelaComparar intervaloMs={5} />);
+    await screen.findByLabelText("Contas do caso");
+    await waitFor(() => expect(document.querySelector("section.fichas")).toBeNull());
+    expect(screen.queryByText(aviso)).toBeNull();
+  });
+});
