@@ -32,7 +32,18 @@ export default function Analisar({ cliente, pendente, aoFechar }: { cliente: Cli
     return () => { vivo = false; };
   }, [cliente, pendente.caso]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [aviso, setAviso] = useState("");
-  const p = lido.pagina;
+  const [nomes, setNomes] = useState<Record<string, string>>({});
+  // aberto do guardado pode vir sem nome: pede depois, a tela não espera
+  useEffect(() => {
+    const pg = lido.pagina;
+    if (!pg || ![pg.reportante, ...pg.jogadores].some((j) => j.id && !j.nick)) return;
+    let vivo = true;
+    cliente.ler<{ nomes?: Record<string, string> }>("/api/report_vivo/nomes", { caso: pg.caso })
+      .then((r) => { if (vivo && r?.nomes) setNomes(r.nomes); }, () => {});
+    return () => { vivo = false; };
+  }, [cliente, lido.pagina]);
+  const nomeado = <T extends { id: string; nick: string }>(j: T): T => ({ ...j, nick: j.nick || (typeof nomes[j.id] === "string" ? nomes[j.id] : "") });
+  const p = lido.pagina && { ...lido.pagina, reportante: nomeado(lido.pagina.reportante), jogadores: lido.pagina.jogadores.map(nomeado) };
   const visto = useRef(false);
   return (
     <article className="detalhe resolver" aria-label="Análise do report" ref={(el) => { if (el && p && !visto.current) { visto.current = true; el.scrollIntoView?.({ block: "start" }); } }}>
@@ -47,6 +58,7 @@ export default function Analisar({ cliente, pendente, aoFechar }: { cliente: Cli
         <button type="button" className="botao" aria-label="Fechar" title="Fechar" onClick={aoFechar}><X size={15} aria-hidden="true" /></button>
       </div>
       {aviso && <p className="faixa-erro" role="alert">{aviso}</p>}
+      {!!p?.outros_do_dia?.length && <p className="semana-aviso" role="note">Mesmo reportado em outros reports do dia: {p.outros_do_dia.map((n) => `#${n}`).join(", ")}</p>}
       {lido.erro ? <p className="faixa-erro" role="alert">{lido.erro}</p>
         : !p ? <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo o site...</p>
         : p.situacao === "pendente" ? <Responder cliente={cliente} pagina={p} leitura={<Leitura p={p} cliente={cliente} aoFalhar={setAviso} />} />

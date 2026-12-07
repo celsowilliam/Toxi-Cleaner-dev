@@ -9,6 +9,7 @@ export type Pendente = { numero: string; caso: string; grupo: "aprovados" | "rev
 export type Situacao = "pendente" | "resolvido" | "duvida";
 export type Jogador = Conta & { letra: string };
 export type Pagina = {
+  outros_do_dia?: string[];   // outros pendentes do dia com algum dos mesmos reportados
   caso: string; numero: string; situacao: Situacao; jogadores: Jogador[]; reportante: Conta; tipo: string;
   modo_jogo: string; partida: string; descricao: string; provas: string; links: string[]; lido_em: string;
 };

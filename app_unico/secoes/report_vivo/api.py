@@ -11,7 +11,7 @@ import logging
 import time
 import webbrowser
 
-from app_unico import leitura_report
+from app_unico import guardados, leitura_report
 from app_unico.contrato import ErroDeRota
 from app_unico.secoes.caso_aberto import api as casos
 from modulos.toxi import analise_report as ar
@@ -79,25 +79,62 @@ def pendentes(params: dict) -> dict:
                                        "grupo": i["grupo"]} for i in do_dia]}
 
 
+def _ids(dados: dict) -> list:
+    return [str(j["id"]) for j in dados["jogadores"]] + [str(dados.get("perfil_reportante") or "")]
+
+
+def _outros_do_dia(item: dict) -> list:
+    """Números dos outros pendentes do mesmo dia em que algum destes reportados também aparece."""
+    def reportados(i):
+        return {str(j.get("id") or "") for j in casos._jogadores(i)} - {""}
+
+    meus, dia = reportados(item), str(item.get("data_report") or "")[:10]
+    return sorted(str(i["id"]) for i in _pendentes() if str(i["id"]) != str(item["id"])
+                  and str(i.get("data_report") or "")[:10] == dia and reportados(i) & meus)
+
+
 def ler(params: dict) -> dict:
+    """Com o report já guardado neste PC, responde na hora, sem abrir navegador; senão lê o site e guarda. A ação real
+    sempre relê o site (`ler_pagina`), nunca o guardado."""
     opaco = _campos(params, {"caso"})["caso"]
     if not LEITURA_AO_VIVO_LIGADA:
         raise ErroDeRota(501, "leitura_desligada")
-    numero = str(achar(opaco)["id"])
-    pagina = ler_pagina(numero)
-    d = pagina.dados
+    item = achar(opaco)
+    numero = str(item["id"])
+    salvo = guardados.ler(numero)
+    if salvo:
+        d, quando = salvo
+        situacao, nicks = "pendente", guardados.nicks(_ids(d))
+    else:
+        pagina = ler_pagina(numero)
+        d, situacao, quando = pagina.dados, pagina.situacao, _agora()
+        nicks = leitura_report.ler_nicks([i for i in _ids(d) if i])
+        guardados.guardar_nicks(nicks)
+        if situacao == "pendente":
+            guardados.guardar(numero, d)
     links = [x for x in (ar.url_abrivel(link) for link in ar.extrair_links(d.get("provas", ""))) if x]
     _provas[opaco] = links
     reportante = str(d.get("perfil_reportante", ""))
-    sem_nick = [str(j["id"]) for j in d["jogadores"] if not j.get("nick")] + ([] if d.get("nick_reportante") else [reportante])
-    nicks = leitura_report.ler_nicks(sem_nick)
-    return {"caso": opaco, "numero": numero, "situacao": pagina.situacao,
+    return {"caso": opaco, "numero": numero, "situacao": situacao,
             "jogadores": [{"letra": casos.LETRAS[n], "id": str(j["id"]), "nick": str(j.get("nick") or nicks.get(str(j["id"]), ""))}
                           for n, j in enumerate(d["jogadores"])],
             "reportante": {"id": d.get("perfil_reportante", ""), "nick": d.get("nick_reportante") or nicks.get(reportante, "")},
             "tipo": d.get("tipo_report", ""), "modo_jogo": d.get("modo_jogo", ""), "partida": d.get("id_partida", ""),
             "descricao": d.get("descricao", ""), "provas": d.get("provas", ""), "links": links,
-            "lido_em": time.strftime("%H:%M", time.localtime(_agora()))}
+            "outros_do_dia": _outros_do_dia(item), "lido_em": time.strftime("%H:%M", time.localtime(quando))}
+
+
+def nomes(params: dict) -> dict:
+    """Os nomes que faltaram num report aberto do guardado: lidos no perfil, só para a tela."""
+    numero = str(achar(_campos(params, {"caso"})["caso"])["id"])
+    salvo = guardados.ler(numero)
+    if not salvo:
+        return {"nomes": {}}
+    ids = [i for i in _ids(salvo[0]) if i]
+    achados = guardados.nicks(ids)
+    novos = leitura_report.ler_nicks([i for i in ids if i not in achados])
+    guardados.guardar_nicks(novos)
+    return {"nomes": {**achados, **novos}}
 
 
 def abrir_prova(params: dict) -> dict:
@@ -113,5 +150,5 @@ def abrir_prova(params: dict) -> dict:
     return {"aberto": True}
 
 
-ROTAS_LER = {"pendentes": pendentes, "ler": ler, "abrir_prova": abrir_prova}
+ROTAS_LER = {"pendentes": pendentes, "ler": ler, "nomes": nomes, "abrir_prova": abrir_prova}
 ROTAS_AGIR = {}

@@ -392,3 +392,30 @@ def test_nick_que_falha_nao_derruba_a_leitura(mundo, monkeypatch):
     monkeypatch.setattr(lr, "_nicks", {})
     monkeypatch.setattr(lr, "_leitor_nicks", falha)
     assert vivo.ler({"caso": casos._caso_id(REPORT)})["jogadores"][0]["nick"] == ""
+
+
+# ----------------------------------------------------------------- guardados neste PC (07/12)
+def test_segunda_abertura_vem_do_guardado_cifrado_e_a_acao_rele_o_site(mundo):
+    from app_unico import guardados
+    caso = casos._caso_id(REPORT)
+    mundo["pagina"] = pagina(report_id_pagina=REPORT, descricao="segredo do relato")
+    primeira = vivo.ler({"caso": caso})
+    lidas = len(mundo["lidas"])
+    assert vivo.ler({"caso": caso})["descricao"] == "segredo do relato" == primeira["descricao"] and len(mundo["lidas"]) == lidas
+    bruto = open(os.path.join(guardados._pasta, "reports_lidos.bin"), "rb").read()
+    assert b"segredo" not in bruto and b"exemplo.test" not in bruto
+    assert "email_reportante" not in guardados.ler(REPORT)[0]
+    mundo["pagina"] = pagina(situacao="resolvido")          # o site mudou: o guardado não autoriza nada
+    recusa("report_resolvido", lambda: executar())
+    assert mundo["site"].gravou == []
+
+
+def test_guardado_vence_em_40_dias_e_pagina_de_outro_report_nao_entra(mundo, monkeypatch):
+    from app_unico import guardados
+    guardados.guardar("1", {"jogadores": [{"id": "9"}], "report_id_pagina": "2"})
+    assert guardados.ler("1") is None
+    guardados.guardar("1", {"jogadores": [{"id": "9"}], "report_id_pagina": "1"})
+    assert guardados.ler("1")
+    agora = guardados._agora()
+    monkeypatch.setattr(guardados, "_agora", lambda: agora + 41 * 86400)
+    assert guardados.ler("1") is None

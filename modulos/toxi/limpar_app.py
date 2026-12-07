@@ -155,6 +155,8 @@ class MotorLimparApp(BotWorker):
     # -- eventos do robô ---------------------------------------------------------------------------
     def _evento(self, ev) -> None:
         if ev[0] == "dados_report":
+            from app_unico import guardados            # abrir o report depois é instantâneo (Limpar e Analisar)
+            guardados.guardar(ev[1], ev[2])
             if self.analise:
                 self.fichas[str(ev[1])] = ev[2]
         elif ev[0] == "contador":

@@ -47,6 +47,13 @@ def _nunca_acao_real(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _guardados_em_pasta_de_teste(monkeypatch, tmp_path_factory):
+    """Nenhum teste lê nem grava o cache real de reports deste PC."""
+    from app_unico import guardados
+    monkeypatch.setattr(guardados, "_pasta", str(tmp_path_factory.mktemp("guardados")))
+
+
+@pytest.fixture(autouse=True)
 def _presenca_nunca_na_nuvem(monkeypatch):
     """Nenhum teste daqui fala com a nuvem da equipe: sem cliente de mentira passado de propósito, é "não deu para saber"."""
     from toxigarga_core.history import presenca
