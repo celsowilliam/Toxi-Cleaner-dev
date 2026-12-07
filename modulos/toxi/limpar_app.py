@@ -65,8 +65,9 @@ class MotorLimparApp(BotWorker):
             return {"estado": "incerta", "motivo": "incerta"}
         if self._fim == "erro":
             causa = self._erro_da_rodada
-            motivo = "lote_falhou" if causa is None else erros.frase(causa, "Ao abrir e listar o dia" if not self.vistos
-                                                                     else "No meio da limpeza", False if not self.vistos else None)
+            intacto = not self.vistos and not self._tentou_gravar
+            motivo = "lote_falhou" if causa is None else erros.frase(
+                causa, "Ao abrir e listar o dia" if intacto else "No meio da limpeza", False if intacto else None)
             return {"estado": "erro", "motivo": motivo}
         if self._parar.is_set():
             return {"estado": "parou", "motivo": "parado_pelo_staff"}

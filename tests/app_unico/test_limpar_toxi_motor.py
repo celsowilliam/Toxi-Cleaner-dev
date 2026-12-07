@@ -266,3 +266,21 @@ def test_ja_resolvido_no_site_nao_repete(mundo, sem_pausa):
     mundo.gravar = resolvido_por_outro
     rodar()
     assert len(vezes) == 1
+
+
+@pytest.mark.parametrize("tentou, esperado", [(False, "Nada foi gravado"), (True, "Não sei se gravou")])
+def test_queda_da_rodada_sem_card_so_jura_se_nao_tentou_gravar(monkeypatch, tentou, esperado):
+    def cai(self):
+        self._tentou_gravar, self._fim, self._erro_da_rodada = tentou, "erro", TimeoutError("x")
+
+    monkeypatch.setattr(limpar_app.MotorLimparApp, "run", cai)
+    motor = limpar_app.MotorLimparApp(CONFIG, "PA", "edge", RegistroAcoes())
+    assert esperado in motor.executar("04/12/2026", None, lambda n: None)["motivo"]
+
+
+def test_a_gravacao_marca_que_tentou(mundo):
+    reg = RegistroAcoes()
+    reg.definir_dono(limpar_app.RESULTADO, "ambos")
+    motor = limpar_app.MotorLimparApp(CONFIG, "PA", "edge", reg)
+    motor.executar("04/12/2026", None, lambda n: None)
+    assert mundo.cliques and motor._tentou_gravar

@@ -56,3 +56,15 @@ describe("falha de tarefa em segundo plano (resposta 200)", () => {
     expect(screen.getByRole("region", { name: "O que deu errado" }).textContent).toContain("Não sei: confira no site");
   });
 });
+
+describe("na dúvida, não sei se gravou", () => {
+  it.each(["/api/config_garga/salvar", "/api/config_garga/equipe_conectar", "/api/replay/veredito", "/api/replay/final",
+    "/api/limpar_toxi/estado"])("%s em 5xx ou queda", async (rota) => {
+    const ouvir = vi.fn();
+    const parar = aoFalhar(ouvir);
+    await cliente(async () => resposta(500, { erro: "x", falha: causa })).ler(rota).catch(() => {});
+    await cliente(async () => { throw new TypeError("rede"); }).ler(rota).catch(() => {});
+    expect(ouvir.mock.calls.map((c) => c[0].gravou)).toEqual([null, null]);
+    parar();
+  });
+});

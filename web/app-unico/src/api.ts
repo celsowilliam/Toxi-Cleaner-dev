@@ -18,6 +18,9 @@ export const CONTRATO = {
 
 export const LIMITE_CORPO = 64 * 1024;
 const NOME = "[a-z][a-z0-9_]{0,40}";
+// Só nestas uma falha garante que nada foi gravado. O resto (inclusive estado/andamento, com um robô rodando) é "não sei".
+const SO_LEITURA = new Set(["arquivos", "buscar", "catalogo", "contagens", "dia", "dias", "fila", "ler", "linhas", "lista", "log",
+  "partida", "quadro", "registros", "resumo", "semanas", "ultimo", "vereditos"]);
 const ROTA_VALIDA = new RegExp(`^/api/${NOME}/${NOME}$`);
 
 export class SemSessao extends Error {
@@ -98,7 +101,7 @@ export function criarCliente(op: Opcoes = {}): ClienteApi {
 
   const jaAvisado = new Map<string, string>();     // o andamento é lido várias vezes: avisa cada falha uma vez
   const postar = async <T>(rota: string, corpo: string, credencial: string, deAcao = false): Promise<T> => {
-    const avisar = (e: Explicacao) => ouvintes.forEach((ouvir) => ouvir({ ...e, rota, gravou: deAcao ? null : false }));
+    const avisar = (e: Explicacao) => ouvintes.forEach((ouvir) => ouvir({ ...e, rota, gravou: !deAcao && SO_LEITURA.has(rota.split("/").pop()!) ? false : null }));
     const r = await buscar(rota, {
       method: "POST", body: corpo, cache: "no-store", credentials: "same-origin",
       headers: { "Content-Type": "application/json", ...(credencial ? { Authorization: `Bearer ${credencial}` } : {}) },

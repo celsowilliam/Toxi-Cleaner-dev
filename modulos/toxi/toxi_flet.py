@@ -163,6 +163,7 @@ class BotWorker(threading.Thread):
             return os.path.join(raiz_dados(), "logs")
 
     _erro_da_rodada = None
+    _tentou_gravar = False  # depois da 1ª tentativa, queda da rodada nunca afirma que nada foi gravado
     TENTATIVAS = 1          # o app novo repete (3); aqui uma vez, como sempre foi
     PAUSA_REPETIR = 3
 
@@ -515,6 +516,7 @@ class BotWorker(threading.Thread):
                         if not self.modo_automatico:
                             self.fila.put(("notificar", "Ação Necessária (Manual)", f"Valide o report #{numero}."))
                         
+                        self._tentou_gravar = True
                         self._tentar(lambda: actions.marcar_como_invalido(
                             driver, self.config, inicial_usada, self.modo_automatico,
                             callback_aguardar_manual=lambda rid=numero: self.pedir_ok_manual(rid),
