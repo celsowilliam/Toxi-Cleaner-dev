@@ -32,21 +32,38 @@ export default function MenuLateral({ secao, sub, aba, aoIr }: Props) {
   };
 
   const arrastando = useRef<Peca | null>(null);
-  const arraste = (onde: string, id: string) => ({
+  const [origem, setOrigem] = useState("");                // "onde/id" do que está sendo arrastado
+  const [queda, setQueda] = useState<{ chave: string; lado: "antes" | "depois" } | null>(null);
+  const soltar = () => { arrastando.current = null; setOrigem(""); setQueda(null); };
+  const idsDe = (onde: string) => (onde === "" ? grupos.map((g) => g.id) : grupos.find((g) => g.id === onde)!.itens.map((m) => m.id));
+  const arraste = (onde: string, id: string, base = "") => ({
     draggable: true,
-    onDragStart: (e: DragEvent) => { e.stopPropagation(); arrastando.current = { onde, id }; e.dataTransfer?.setData("text/plain", id); },
-    onDragOver: (e: DragEvent) => { if (arrastando.current?.onde === onde) e.preventDefault(); },
+    className: [base, origem === `${onde}/${id}` ? "origem" : "", queda?.chave === `${onde}/${id}` ? `cai-${queda.lado}` : ""].join(" ").trim() || undefined,
+    onDragStart: (e: DragEvent) => {
+      e.stopPropagation(); arrastando.current = { onde, id }; e.dataTransfer?.setData("text/plain", id);
+      const el = e.currentTarget as HTMLElement;
+      el.classList.add("arrastado");                       // o navegador fotografa o item já com fundo e contorno
+      setTimeout(() => { el.classList.remove("arrastado"); if (arrastando.current) setOrigem(`${onde}/${id}`); }, 0);
+    },
+    onDragOver: (e: DragEvent) => {
+      const de = arrastando.current;
+      if (de?.onde !== onde) return;
+      e.preventDefault(); e.stopPropagation();
+      const ids = idsDe(onde);                             // descendo, cai depois do alvo; subindo, antes
+      const chave = `${onde}/${id}`, lado = ids.indexOf(de.id) < ids.indexOf(id) ? "depois" : "antes";
+      if (de.id === id) setQueda(null); else if (queda?.chave !== chave) setQueda({ chave, lado });
+    },
     onDrop: (e: DragEvent) => {
       const de = arrastando.current;
       if (!de || de.onde !== onde) return;
-      e.preventDefault(); e.stopPropagation(); arrastando.current = null;
+      e.preventDefault(); e.stopPropagation(); soltar();
       trocar(de, id);
     },
-    onDragEnd: () => { arrastando.current = null; },
+    onDragEnd: soltar,
     onKeyDown: (e: KeyboardEvent) => {                     // o mesmo pelo teclado: Alt + seta
       if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
       e.preventDefault(); e.stopPropagation();
-      const ids = onde === "" ? grupos.map((g) => g.id) : grupos.find((g) => g.id === onde)!.itens.map((m) => m.id);
+      const ids = idsDe(onde);
       const alvo = ids[ids.indexOf(id) + (e.key === "ArrowUp" ? -1 : 1)];
       if (alvo) trocar({ onde, id }, alvo);
     },
@@ -103,7 +120,7 @@ export default function MenuLateral({ secao, sub, aba, aoIr }: Props) {
         {favoritos.length > 0 && <li className="menu-grupo" role="presentation">Favoritos</li>}
         {favoritos.map((m) => <li key={`fav-${m.id}`}>{comEstrela(m, false)}</li>)}
         {grupos.map((g) => [
-          <li key={g.id} className="menu-grupo" tabIndex={0} title="Arraste (ou Alt + setas) para mudar de lugar" {...arraste("", g.id)}>{g.titulo}</li>,
+          <li key={g.id} tabIndex={0} title="Arraste (ou Alt + setas) para mudar de lugar" {...arraste("", g.id, "menu-grupo")}>{g.titulo}</li>,
           ...g.itens.map((m) => entrada(g.id, m)),
         ])}
         <li className="menu-espaco" role="presentation" />

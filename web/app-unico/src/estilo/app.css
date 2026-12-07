@@ -47,6 +47,19 @@ kbd {
 .menu nav .menu-filho a { padding-left: 24px; }
 .menu nav .menu-espaco { flex: 1; margin: 0; min-height: var(--e2); }
 .menu nav li[draggable="true"] { cursor: grab; }
+/* arrastar: o que segue o ponteiro tem fundo e contorno (sem texto por cima de texto), o lugar de origem esmaece e uma
+   linha mostra onde vai cair */
+.menu nav li.arrastado { background: var(--sup-3); outline: 1px solid var(--acento); outline-offset: -1px; border-radius: 6px; }
+.menu nav li.origem { opacity: 0.35; }
+.menu nav li.cai-antes { box-shadow: 0 -2px 0 var(--acento); }
+.menu nav li.cai-depois { box-shadow: 0 2px 0 var(--acento); }
+
+/* barra de rolagem fina e discreta no app todo (as páginas do Replay GC, em outra origem, têm as delas) */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--borda); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: var(--borda-forte); }
+::-webkit-scrollbar-button { display: none; }
 .menu-linha { position: relative; }
 .menu-linha > a { padding-right: 30px; }
 .menu-estrela {

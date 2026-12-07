@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import App, { lerRota } from "../App";
@@ -25,9 +25,9 @@ import TelaPunir from "../punir/TelaPunir";
 const SECOES_ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Configurações", "Replay GC"];
 // o menu lateral na ordem padrão (plano de 07/12)
 const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Punir toxicidade", "Devolver RP", "Por partida", "Por jogador",
-  "Replay GC", "Reports por semana",
+  "Replay GC", "Reports por semana", "Partida", "Chat", "Voz", "Demos da semana", "Arquivos antigos",
   "Garga", "Painel de Smurf", "Comparar contas", "Vozes do Smurf", "Punir", "Smurf", "Compartilhamento",
-  "Ferramentas", "Alerta", "Chat", "Voz", "Partida", "Demos da semana", "Arquivos antigos", "Histórico", "Configurações"];
+  "Ferramentas", "Alerta", "Histórico", "Configurações"];
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -246,12 +246,26 @@ describe("menu do jeito de cada PC", () => {
     render(<App />);
     arrastar(cabecalho("Ferramentas"), cabecalho("ToxiCleaner"));
     expect(titulos()).toEqual(["Ferramentas", "ToxiCleaner", "Replay GC", "Garga"]);
-    expect(antes("Chat", "Limpar Toxi")).toBe(true);
+    expect(antes("Alerta", "Limpar Toxi")).toBe(true);
     fireEvent.click(within(menu()).getByRole("button", { name: "Restaurar padrão" }));
     expect(lateral()).toEqual(LATERAL);
     cleanup();
     render(<App />);
     expect(lateral()).toEqual(LATERAL);
+  });
+
+  it("arrastando: origem esmaecida e linha onde vai cair; ao soltar limpa", () => {
+    vi.useFakeTimers();
+    render(<App />);
+    const li = (n: string) => de(n).closest("li")!;
+    fireEvent.dragStart(li("Limpar Toxi"));
+    act(() => { vi.runAllTimers(); });
+    expect(li("Limpar Toxi").className).toContain("origem");
+    fireEvent.dragOver(li("Punir toxicidade"));
+    expect(li("Punir toxicidade").className).toContain("cai-depois");
+    fireEvent.dragEnd(li("Limpar Toxi"));
+    expect(document.querySelector(".origem, .cai-antes, .cai-depois")).toBeNull();
+    vi.useRealTimers();
   });
 
   it("Alt + setas move pelo teclado", () => {
