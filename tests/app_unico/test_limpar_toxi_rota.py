@@ -232,3 +232,19 @@ def test_servidor_agir_fora_da_lista_segue_501_sem_chamar(app, pedir, sessao, to
     r = pedir("POST", "/api/ferramentas_replay/antigos_apagar", {}, token=tk)
     assert r.status == 501 and r.json()["erro"] == "acao_real_desligada"
     assert chamadas == []
+
+
+def test_login_do_drive_abre_uma_janela_e_nunca_durante_a_limpeza(monkeypatch):
+    """Protege: o perfil do Drive não é aberto duas vezes (a limpeza usa o mesmo)."""
+    import threading
+    solta, abertas = threading.Event(), []
+    monkeypatch.setitem(api._estado, "abrir_login", lambda: abertas.append(1) or solta.wait(5))
+    monkeypatch.setitem(api._estado, "login_drive", None)
+    assert api.login_drive({}) == {"aberto": True} and api.login_drive({}) == {"aberto": True}
+    solta.set()
+    api._estado["login_drive"].join(5)
+    assert abertas == [1]
+    monkeypatch.setitem(api._estado, "job", type("J", (), {"rodando": lambda s: True, "_thread": None})())
+    with pytest.raises(ErroDeRota) as e:
+        api.login_drive({})
+    assert e.value.codigo == "ja_rodando"

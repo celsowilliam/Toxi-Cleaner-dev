@@ -10,6 +10,7 @@
 O motor é criado só em `iniciar`: `definir_fabrica` (testes) ou o motor real (modulos/toxi/limpar_app.py).
 """
 import datetime
+import logging
 import re
 import secrets
 import threading
@@ -172,8 +173,40 @@ def estado(params: dict) -> dict:
     job = _estado["job"]
     if job is None:
         return {"estado": "parado", "data": None, "feitos": 0, "parou_em": None, "motivo": None,
-                "ultimo_dia_gravado": None, "reports": []}
-    return job.estado()
+                "ultimo_dia_gravado": None, "reports": [], "drive_sem_login": False}
+    r = job.estado()
+    if _estado.get("drive_logado") is job:                   # logou depois desta rodada: o aviso sai
+        r["drive_sem_login"] = False
+    return r
+
+
+def _abrir_login_do_drive() -> bool:
+    from modulos.toxi.bot import drive_check
+    from modulos.toxi.toxi_flet import carregar_preferencias_usuario
+    return drive_check.modo_login(str(carregar_preferencias_usuario().get("navegador", "edge")))
+
+
+def login_drive(params: dict) -> dict:
+    """Abre a janela do Google no perfil do verificador. Quem digita é o staff; o robô só espera o Drive aparecer."""
+    _so_campos(params, set())
+    with _trava:
+        job = _estado["job"]
+        if job is not None and job.rodando():                # a limpeza está usando o mesmo perfil
+            raise ErroDeRota(409, "ja_rodando")
+        aberta = _estado.get("login_drive")
+        if aberta is not None and aberta.is_alive():
+            return {"aberto": True}
+
+        def esperar():
+            try:
+                if (_estado.get("abrir_login") or _abrir_login_do_drive)():
+                    _estado["drive_logado"] = job
+            except Exception as erro:
+                logging.getLogger("app_unico.limpar_toxi").warning("login do Drive falhou (%s)", type(erro).__name__)
+
+        _estado["login_drive"] = threading.Thread(target=esperar, daemon=True)
+        _estado["login_drive"].start()
+    return {"aberto": True}
 
 
 def parar(params: dict) -> dict:
@@ -212,5 +245,6 @@ def retomar(params: dict) -> dict:
 
 
 # `parar`, `pausar` e `retomar` são de leitura (token `ler`): só mexem na memória da rodada já autorizada.
-ROTAS_LER = {"estado": estado, "preparar": preparar, "parar": parar, "pausar": pausar, "retomar": retomar}
+ROTAS_LER = {"estado": estado, "preparar": preparar, "parar": parar, "pausar": pausar, "retomar": retomar,
+             "login_drive": login_drive}
 ROTAS_AGIR = {"iniciar": iniciar}

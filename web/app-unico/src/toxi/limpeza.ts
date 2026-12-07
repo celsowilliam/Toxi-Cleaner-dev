@@ -9,7 +9,7 @@ import { RespostaEstranha, mensagemErro } from "../reports/dados";
 const ESTADOS = ["parado", "rodando", "pausado", "parando", "terminou", "parou", "incerta", "erro"] as const;
 export type Limpeza = {
   estado: (typeof ESTADOS)[number]; data: string | null; feitos: number; parou_em: string | null; motivo: string | null;
-  ultimo_dia_gravado: boolean | null; reports?: string[];
+  ultimo_dia_gravado: boolean | null; reports?: string[]; drive_sem_login?: boolean;
 };
 export const emCurso = (l: Limpeza) => l.estado === "rodando" || l.estado === "pausado" || l.estado === "parando";
 export const INTERVALO_LIMPEZA_MS = 2000;
@@ -74,6 +74,11 @@ export async function parar(cliente: ClienteApi): Promise<void> {
 export async function pausar(cliente: ClienteApi, retomar: boolean): Promise<void> {
   const r = await cliente.ler<unknown>(`/api/limpar_toxi/${retomar ? "retomar" : "pausar"}`, {});
   if (!obj(r) || r[retomar ? "retomado" : "pausado"] !== true) throw new RespostaEstranha();
+}
+
+export async function loginDrive(cliente: ClienteApi): Promise<void> {
+  const r = await cliente.ler<unknown>("/api/limpar_toxi/login_drive", {});
+  if (!obj(r) || r.aberto !== true) throw new RespostaEstranha();
 }
 
 const MENSAGENS: Record<string, string> = {

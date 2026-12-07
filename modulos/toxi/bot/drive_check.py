@@ -297,6 +297,7 @@ def modo_login(navegador="edge", espera_max=900):
             except Exception:
                 pass
         print("LOGADO" if logado else "NAO_LOGADO_NO_TEMPO", flush=True)
+        return logado
     finally:
         driver.quit()
 

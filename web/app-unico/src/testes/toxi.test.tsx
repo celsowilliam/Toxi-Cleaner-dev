@@ -251,6 +251,18 @@ describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
     expect(f.agir).not.toHaveBeenCalled();
   });
 
+  it("Drive sem login: aviso curto com botão que abre a tela; sem aviso quando está tudo certo", async () => {
+    const f = abrir("#/toxi/toxicidade", {
+      "limpar_toxi/estado": () => andamento("terminou", "20/11/2026", { drive_sem_login: true }),
+      "limpar_toxi/login_drive": () => ({ aberto: true }),
+    });
+    const a = await screen.findByRole("status", { name: "Login do Google Drive" });
+    expect(a.textContent).toContain("vai para revisão manual");
+    fireEvent.click(botao("Abrir login do Google"));
+    await waitFor(() => expect(f.chamadas.some(([n]) => n === "limpar_toxi/login_drive")).toBe(true));
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
   it("no fim, só os cards dos reports desta rodada", async () => {
     abrir("#/toxi/toxicidade", { "limpar_toxi/estado": () => andamento("terminou", "20/11/2026", { feitos: 0, reports: [] }) });
     await screen.findByText("Limpeza de 20/11/2026 concluída: 0 reports.");

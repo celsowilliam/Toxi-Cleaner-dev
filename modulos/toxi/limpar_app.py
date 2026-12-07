@@ -41,6 +41,7 @@ class MotorLimparApp(BotWorker):
         self._ao_contar = lambda n: None
         self._feitos = 0
         self.vistos: list = []          # números desta rodada: a tela mostra só os cards deles
+        self.drive_sem_login = False
         self._fim = ""
         self._incerta = False
         self._iniciada_em = None
@@ -67,6 +68,8 @@ class MotorLimparApp(BotWorker):
     def emitir_resultado(self, numero, *resto, **chaves):
         super().emitir_resultado(numero, *resto, **chaves)              # histórico, arquivo e equipe, como no antigo
         self.vistos.append(str(numero))
+        if self._drive is not None and self._drive.sessao_ok is False:
+            self.drive_sem_login = True
         try:
             estado = self._registro.estado_de(RESULTADO, numero, [classico.CONTA_REPORT])
         except (RegistroIndisponivel, ValueError):

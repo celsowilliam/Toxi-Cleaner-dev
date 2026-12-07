@@ -8,7 +8,7 @@ import Analisar from "../reports/Analisar";
 import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
 import { Erro, Lendo } from "./comum";
 import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
-import { emCurso, iniciar, mensagemIniciar, mensagemParar, parar, pausar, staffGuardado, useLimpeza, type Limpeza } from "./limpeza";
+import { emCurso, iniciar, loginDrive, mensagemIniciar, mensagemParar, parar, pausar, staffGuardado, useLimpeza, type Limpeza } from "./limpeza";
 
 // ToxiCleaner > Limpar Toxi, como no antigo: o último dia limpo da equipe, a data (vem com hoje) e o botão Limpar. Um
 // clique em Limpar roda o motor no Python (um report por vez, com andamento e Parar) e, no fim, mostra os cards do dia.
@@ -102,6 +102,15 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
       {aviso && <Erro texto={aviso} />}
       {limpeza.erro ? <Erro texto="Não consegui ler o andamento da limpeza." />
         : !l ? <Lendo /> : <Andamento l={l} aoParar={pedirParada} aoPausar={pedirPausa} />}
+      {l?.drive_sem_login && (
+        <div className="caso-decidir" role="status" aria-label="Login do Google Drive">
+          <span>Faça o login no Google do Drive para conferir provas em link do Drive. Sem isso, o report vai para revisão manual.</span>
+          <button type="button" className="botao" disabled={rodando} title={rodando ? "Disponível quando a limpeza acabar" : undefined}
+                  onClick={() => { setAviso(""); loginDrive(cliente).catch(() => setAviso("Não consegui abrir a tela de login.")).finally(limpeza.reler); }}>
+            Abrir login do Google
+          </button>
+        </div>
+      )}
       {l && (l.estado === "terminou" || l.estado === "parou") && l.data && (!escolhido || escolhido === l.data)
         && <DoDiaEscolhido rodada={l.reports} key={`${l.data}|${l.estado}|${l.feitos}|${limpeza.vez}`} api={api} cliente={cliente} data={l.data} />}
     </>

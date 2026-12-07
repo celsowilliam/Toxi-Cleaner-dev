@@ -55,7 +55,8 @@ class Job:
     # -- leitura ----------------------------------------------------------------------------------
     def estado(self) -> dict:
         with self._trava:
-            return {**self._estado.como_dict(), "reports": list(getattr(self._motor, "vistos", []))}
+            return {**self._estado.como_dict(), "reports": list(getattr(self._motor, "vistos", [])),
+                    "drive_sem_login": bool(getattr(self._motor, "drive_sem_login", False))}
 
     def rodando(self) -> bool:
         with self._trava:
