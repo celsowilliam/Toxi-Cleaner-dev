@@ -492,6 +492,14 @@ kbd {
 .punir-campos .campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 6px var(--e2); font: inherit; }
 .punir-campos textarea.campo { resize: vertical; }
 .punir-jogadores { display: flex; flex-direction: column; gap: var(--e2); border: 0; margin: 0; padding: 0; }
+.punir-modalidades.emlinha { flex-direction: row; flex-wrap: wrap; }
+.punir-tipo { justify-content: space-between; align-items: flex-start; }
+.punir-passo { margin: var(--e2) 0 0; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--txt-3); }
+.ajuda > summary { list-style: none; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--borda); display: grid; place-items: center; color: var(--txt-3); margin-left: auto; }
+.ajuda > summary::-webkit-details-marker { display: none; }
+.ajuda > div { max-width: 460px; }
+.punir-opcional > summary { cursor: pointer; color: var(--txt-2); }
+.punir-opcional > div { margin-top: var(--e3); }
 .punir-textos { display: flex; flex-direction: column; gap: var(--e2); margin: 0; }
 .punir-textos dd { margin: 0; }
 .tela-punir .filtros { margin-left: 0; align-self: flex-start; }

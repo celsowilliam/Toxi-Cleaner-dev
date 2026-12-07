@@ -4,7 +4,7 @@ import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import { mensagemPunir, punir, type Catalogo, type Modalidade } from "./dados";
-import { SelecaoMotivoBan, motivoBan, type ModalidadeBan } from "./MotivoBan";
+import { DETALHE_BAN, SelecaoMotivoBan, motivoBan, type ModalidadeBan } from "./MotivoBan";
 import { BotaoSimular, Simulacao, useSimulacao } from "./Simulacao";
 import { SEM_FANTASMA, useFantasma } from "../config/garga";
 
@@ -47,9 +47,11 @@ function Punicao({ cliente, api, cat, aba, aoAba }: { cliente: ClienteApi; api: 
   const grupo = grupos.find(([, ids]) => ids.includes(id));
 
   if (!atual || !grupo) return <p className="faixa-erro" role="alert">O app não mandou nenhuma modalidade conhecida.</p>;
+  // Smurf no molde limpo (quem, o quê, prova, um botão); as outras três seguem como antes até o Celso aprovar
+  const limpo = grupo[0] === "Smurf";
   return (
     <div className="tela-hist tela-punir">
-      <p className="texto-2 pequeno">Monte o pedido e confira o que aconteceria; para punir, Preparar e Confirmar.</p>
+      {!limpo && <p className="texto-2 pequeno">Monte o pedido e confira o que aconteceria; para punir, Preparar e Confirmar.</p>}
       <div className="abas filtros" role="tablist" aria-label="Tipo de punição">
         {grupos.map(([nome, ids]) => (
           <button key={nome} type="button" role="tab" aria-selected={nome === grupo[0]} className={nome === grupo[0] ? "aba atual" : "aba"}
@@ -57,7 +59,21 @@ function Punicao({ cliente, api, cat, aba, aoAba }: { cliente: ClienteApi; api: 
         ))}
       </div>
       <section className="detalhe punir-form" aria-label={atual.nome}>
-        {grupo[1].length > 1 && (
+        {limpo && (
+          <div className="punir-linha punir-tipo">
+            <div className="punir-modalidades emlinha" role="radiogroup" aria-label="O que fazer">
+              {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => (
+                <label key={m.id} className="marcar"><input type="radio" name="modalidade" checked={m.id === id} onChange={() => setId(m.id)} /><b>{m.nome}</b></label>
+              ))}
+            </div>
+            <Ajuda>
+              {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => <p key={m.id}><b>{m.nome}:</b> {m.explicacao}</p>)}
+              <p>{DETALHE_BAN}</p>
+              <p>O botão só mostra o resumo, com as contas conferidas no site. Punir pede a confirmação.</p>
+            </Ajuda>
+          </div>
+        )}
+        {!limpo && grupo[1].length > 1 && (
           <div className="punir-modalidades" role="radiogroup" aria-label="O que fazer">
             {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => (
               <label key={m.id} className="marcar">
@@ -67,7 +83,7 @@ function Punicao({ cliente, api, cat, aba, aoAba }: { cliente: ClienteApi; api: 
             ))}
           </div>
         )}
-        {grupo[1].length === 1 && <><h3 className="hist-titulo">{atual.nome}</h3><p className="texto-2">{atual.explicacao}</p></>}
+        {!limpo && grupo[1].length === 1 && <><h3 className="hist-titulo">{atual.nome}</h3><p className="texto-2">{atual.explicacao}</p></>}
         {/* key: cada modalidade começa em branco, nada passa de uma para a outra */}
         <Formulario key={id} api={api} cat={cat} modalidade={id} admin={admin} invisivel={invisivel}>
           {(mudou) => (
@@ -81,6 +97,15 @@ function Punicao({ cliente, api, cat, aba, aoAba }: { cliente: ClienteApi; api: 
         </Formulario>
       </section>
     </div>
+  );
+}
+
+function Ajuda({ children }: { children: ReactNode }) {
+  return (
+    <details className="ajuda">
+      <summary aria-label="Explicação" title="Explicação">?</summary>
+      <div className="texto-2 pequeno">{children}</div>
+    </details>
   );
 }
 
@@ -124,7 +149,17 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
   const ban = bane ? motivoBan(cat, m as ModalidadeBan, val("motivo_ban")) : "";
   const doBan = bane ? { motivo_ban: ban } : {};
   const soBan = m === "toxicidade" && jogadores.every((j) => j.nivel === cat.nivel_ban);
-  const selecaoBan = bane && <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(v) => mudar("motivo_ban", v)} />;
+  const doSmurf = m === "smurf" || m === "smurf_sem_punicao" || m === "inversao";
+  const selecaoBan = bane && <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(v) => mudar("motivo_ban", v)} semDetalhe={doSmurf} />;
+  const [semAdmin] = useState(() => !/^\d{1,12}$/.test(admin.trim()));     // sem o ID, o recolhido já vem aberto
+  const cartao = cat.niveis.find((n) => n.valor === val("nivel"))?.rotulo ?? "";
+  // o risco fica à vista, sem abrir nada
+  const risco = !doSmurf ? "" : [
+    m === "inversao" ? "A conta punida hoje será DESBANIDA e as outras levam ban permanente." : "As smurfs levam ban permanente.",
+    m === "smurf_sem_punicao" ? "A principal só recebe observação."
+      : inativa ? "Principal marcada como inativa: vira alerta (cartão 1 sem tirar reputação)."
+      : `A ${m === "inversao" ? "desbanida" : "principal"} recebe cartão: ${cartao}.`,
+  ].join(" ");
   const principalInativa = (
     <label className="marcar"><input type="checkbox" checked={inativa} onChange={(e) => { descartar(); setInativa(e.target.checked); }} />Principal inativa há mais de 1 mês (vira alerta: cartão 1 sem tirar reputação)</label>
   );
@@ -168,15 +203,30 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
   return (
     <form className="punir-campos" aria-label="Pedido de punição" onSubmit={(e) => { e.preventDefault(); if (!falta) simular(corpo()); }}>
       {(m === "smurf" || m === "smurf_sem_punicao") && <>
+        <h4 className="punir-passo">Quem</h4>
         {texto(m === "smurf" ? "Conta principal (recebe o cartão)" : "Conta principal (só observação)", "principal", conta)}
         {area("Smurfs (serão banidas)", "smurfs", varias, 600)}
-        <div className="punir-linha">{area("Observação da principal", "obs_principal", "Opcional", 1000)}{area("Observação das smurfs", "obs_smurfs", "Opcional", 1000)}</div>
-        {m === "smurf" && <>{nivel}{principalInativa}</>}
       </>}
       {m === "inversao" && <>
+        <h4 className="punir-passo">Quem</h4>
         {texto("Conta punida hoje (será desbanida e recebe o cartão)", "conta_atual", conta)}
         {area("Contas que serão banidas como smurf", "contas_novas", varias, 600)}
-        {area("Observação", "observacao", "Opcional", 1000)}{nivel}{principalInativa}
+      </>}
+      {doSmurf && <>
+        <h4 className="punir-passo">O quê</h4>
+        <div className="punir-linha">{m !== "smurf_sem_punicao" && nivel}{selecaoBan}</div>
+        <h4 className="punir-passo">Prova</h4>
+        {m === "inversao" ? area("Observação", "observacao", "Link da prova ou o que você viu", 1000)
+          : area("Observação das smurfs", "obs_smurfs", "Link da prova ou o que você viu", 1000)}
+        <p className="semana-aviso">{risco}</p>
+        <details className="punir-opcional" open={semAdmin}>
+          <summary>Opcional</summary>
+          <div className="punir-campos">
+            {m !== "inversao" && area("Observação da principal", "obs_principal", "Opcional", 1000)}
+            {m !== "smurf_sem_punicao" && principalInativa}
+            {children(descartar)}
+          </div>
+        </details>
       </>}
       {m === "compartilhamento" && <>{area("Contas que compartilharam", "contas", varias, 600)}{area("Observação", "observacao", "Opcional", 1000)}{nivel}</>}
       {m === "toxicidade" && <>
@@ -223,8 +273,8 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
         </>}
         {area("Jogadores que recebem", "contas", varias, 600)}
       </>}
-      {selecaoBan}
-      {children(descartar)}
+      {!doSmurf && selecaoBan}
+      {!doSmurf && children(descartar)}
       <div className="caso-decidir"><BotaoSimular desligado={Boolean(falta) || !!estado.lendo} /></div>
       <Simulacao estado={estado} falta={falta} />
     </form>

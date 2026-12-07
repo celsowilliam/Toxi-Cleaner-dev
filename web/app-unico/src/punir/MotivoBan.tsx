@@ -16,7 +16,7 @@ export function motivoBan(cat: Catalogo | undefined, modalidade: ModalidadeBan, 
   return cat?.motivos_ban.some((m) => m.valor === v) ? v : "";
 }
 
-export function SelecaoMotivoBan({ cat, valor, aoMudar }: { cat: Catalogo; valor: string; aoMudar: (v: string) => void }) {
+export function SelecaoMotivoBan({ cat, valor, aoMudar, semDetalhe }: { cat: Catalogo; valor: string; aoMudar: (v: string) => void; semDetalhe?: boolean }) {
   if (!cat.motivos_ban.length) return <p className="faixa-erro" role="alert">{SEM_MOTIVOS_BAN}</p>;
   return (
     <>
@@ -26,7 +26,7 @@ export function SelecaoMotivoBan({ cat, valor, aoMudar }: { cat: Catalogo; valor
         {cat.motivos_ban.map((m) => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}
       </select>
     </label>
-    <p className="texto-3 pequeno">{DETALHE_BAN}</p>
+    {!semDetalhe && <p className="texto-3 pequeno">{DETALHE_BAN}</p>}
     </>
   );
 }
