@@ -4,7 +4,7 @@ import { ErroApi, type ClienteApi } from "../api";
 import App, { lerRota } from "../App";
 import { buscarTelas } from "../Busca";
 import Pagina, { TELAS } from "../Pagina";
-import { MENU, ROTAS_ANTIGAS, SECOES, itemAtual } from "../secoes";
+import { ITENS_DO_MENU, ROTAS_ANTIGAS, SECOES, itemAtual } from "../secoes";
 import TelaComparar from "../smurf/TelaComparar";
 import TelaPares from "../smurf/TelaPares";
 import TelaVozes from "../smurf/TelaVozes";
@@ -24,10 +24,10 @@ import TelaDevolverRp from "../toxi/TelaDevolverRp";
 import TelaPunir from "../punir/TelaPunir";
 
 const SECOES_ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Configurações", "Replay GC"];
-// o menu lateral, como o do ToxiBot antigo: cabeçalhos pequenos (caixa alta pelo CSS) e lista plana
-const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Devolver RP", "Por partida", "Por jogador", "Garga", "Comparar contas",
-  "Punição", "Smurf", "Compartilhamento de conta", "Toxicidade", "Alerta", "Registros", "Painel de Smurf", "Histórico",
-  "Replay GC", "Reports por semana", "Ferramentas", "Chat", "Voz", "Partida", "Configurações"];
+// o menu lateral na ordem padrão (plano de 07/12)
+const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Punir toxicidade", "Reports por semana", "Devolver RP", "Por partida", "Por jogador",
+  "Garga", "Painel de Smurf", "Comparar contas", "Vozes do Smurf", "Punir", "Smurf", "Compartilhamento",
+  "Ferramentas", "Alerta", "Chat", "Voz", "Partida", "Demos da semana", "Arquivos antigos", "Histórico", "Configurações"];
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -40,57 +40,62 @@ const subs = (id: string) => SECOES.find((s) => s.id === id)!.subs.map((x) => x.
 const h2 = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 
 describe("menu do app único", () => {
-  it("a barra lateral é a do ToxiBot antigo: logo e nome, grupos em caixa alta, lista plana e Configurações no pé", () => {
+  it("a barra lateral segue o plano: Início, três grupos e o rodapé com Histórico e Configurações", () => {
     render(<App />);
     expect(menu().querySelector(".marca")!.textContent).toBe("ToxiCleaner");
     expect(lateral()).toEqual(LATERAL);
-    expect([...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent)).toEqual(["ToxiCleaner", "Garga", "Replay GC", "Ferramentas"]);
-    const itens = [...menu().querySelectorAll("nav li")];
-    expect(itens[itens.length - 1].textContent).toBe("Configurações");            // no pé, depois do espaço
-    expect([...menu().querySelectorAll("button")].map((b) => [b.textContent, b.getAttribute("aria-expanded")]))
-      .toEqual([["Devolver RP", "false"], ["Punição", "false"]]);                   // começam fechados
+    expect([...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent)).toEqual(["ToxiCleaner", "Garga", "Ferramentas"]);
+    expect([...menu().querySelectorAll("button.menu-abre")].map((b) => [b.textContent, b.getAttribute("aria-expanded")]))
+      .toEqual([["Devolver RP", "false"], ["Punir", "false"]]);                     // começam fechados
+    expect(within(menu()).queryByRole("button", { name: "Restaurar padrão" })).toBeNull();
     expect(SECOES.map((s) => s.titulo)).toEqual(SECOES_ORDEM);
   });
 
   it("cada item do menu abre uma tela que existe, e o endereço guarda só secao/tela", () => {
-    for (const m of MENU) {
-      if (m.tipo !== "item") continue;
+    for (const m of ITENS_DO_MENU) {
       const sec = SECOES.find((s) => s.id === m.secao)!;
-      const sub = m.sub ?? sec.subs[0].id;
-      expect(sec.subs.some((x) => x.id === sub), m.titulo).toBe(true);
-      expect(TELAS[`${m.secao}/${sub}`], m.titulo).toBeTruthy();
+      const sub = sec.subs.find((x) => x.id === (m.sub ?? sec.subs[0].id))!;
+      expect(sub, m.titulo).toBeTruthy();
+      expect(TELAS[`${m.secao}/${sub.id}`], m.titulo).toBeTruthy();
+      if (m.aba) expect(sub.abas!.some((a) => a.id === m.aba), m.titulo).toBe(true);
     }
     render(<App />);
     fireEvent.click(link("Painel de Smurf"));
     expect(window.location.hash).toBe("#/smurf/pares");
     expect(link("Painel de Smurf").getAttribute("aria-current")).toBe("page");
+    fireEvent.click(link("Punir toxicidade"));
+    expect(window.location.hash).toBe("#/punir/aplicar/toxicidade");
+    expect(link("Punir toxicidade").getAttribute("aria-current")).toBe("page");
+    expect(grupo("Punir").getAttribute("aria-expanded")).toBe("false");            // não é filho do Punir do Garga
     fireEvent.click(link("Configurações"));
     expect(window.location.hash).toBe("#/config");
     expect(h2()).toContain("ToxiCleaner");
   });
 
   it("o item fica marcado também nas telas irmãs, e só um de cada vez", () => {
-    const quem = (rota: string) => { const [s, x] = rota.split("/"); const m = itemAtual(s, x); return m && m.tipo === "item" ? m.titulo : undefined; };
+    const quem = (rota: string) => { const [s, x] = rota.split("/"); return itemAtual(s, x)?.titulo; };
     expect(quem("smurf/comparar")).toBe("Comparar contas");
-    expect(quem("smurf/vozes")).toBe("Painel de Smurf");
-    expect(quem("replay/arquivos")).toBe("Reports por semana");
+    expect(quem("smurf/vozes")).toBe("Vozes do Smurf");
+    expect(quem("replay/arquivos")).toBe("Arquivos antigos");
     expect(quem("replay/partida")).toBe("Partida");
     expect(quem("replay/historico")).toBe("Histórico");
+    expect(quem("punir/registros")).toBe("Histórico");                            // ainda abre pelas abas; vira um só no item 4
+    expect(quem("replay/diagnostico")).toBe("Configurações");
     expect(quem("config/garga")).toBe("Configurações");
     window.location.hash = "#/punir/aplicar";
     render(<App />);
     expect(menu().querySelectorAll("a[aria-current]")).toHaveLength(0);
-    expect(grupo("Punição").getAttribute("aria-expanded")).toBe("true");
+    expect(grupo("Punir").getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("Devolver RP e Punição só abrem e fecham, e abrem sozinhos na tela de dentro", () => {
+  it("Devolver RP e Punir só abrem e fecham, e abrem sozinhos na tela de dentro", () => {
     render(<App />);
     const antes = window.location.hash;
-    fireEvent.click(grupo("Punição"));
-    expect(grupo("Punição").getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(grupo("Punir"));
+    expect(grupo("Punir").getAttribute("aria-expanded")).toBe("true");
     expect(window.location.hash).toBe(antes);                                      // não tem tela própria
-    fireEvent.click(grupo("Punição"));
-    expect(grupo("Punição").getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(grupo("Punir"));
+    expect(grupo("Punir").getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(link("Por jogador"));
     expect(grupo("Devolver RP").getAttribute("aria-expanded")).toBe("true");
     expect(link("Por jogador").getAttribute("aria-current")).toBe("page");
@@ -117,8 +122,6 @@ describe("menu do app único", () => {
     expect(h2()).toContain("Devolver RP");
     expect(link("Limpar Toxi").getAttribute("aria-current")).toBeNull();
   });
-
-
 
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
     expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar,
@@ -218,6 +221,67 @@ describe("menu do app único", () => {
   it("toda tela do menu existe: nada em construção e nada manda ao programa antigo", () => {
     for (const s of SECOES) for (const x of s.subs) expect(TELAS[`${s.id}/${x.id}`], `${s.id}/${x.id}`).toBeTruthy();
     expect(SECOES.some((s) => s.id === "classico")).toBe(false);
+  });
+});
+
+describe("menu do jeito de cada PC", () => {
+  const titulos = () => [...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent);
+  const de = (nome: string) => link(nome).closest("li")!;
+  const arrastar = (a: Element, b: Element) => { fireEvent.dragStart(a); fireEvent.dragOver(b); fireEvent.drop(b); };
+  const antes = (x: string, y: string) => lateral().indexOf(x) < lateral().indexOf(y);
+  const cabecalho = (nome: string) => within(menu()).getByText(nome, { selector: "li.menu-grupo" });
+
+  it("arrastar item dentro do grupo fica salvo; para outro grupo não vai", () => {
+    render(<App />);
+    arrastar(de("Reports por semana"), de("Limpar Toxi"));
+    expect(antes("Reports por semana", "Limpar Toxi")).toBe(true);
+    const como = lateral();
+    arrastar(de("Chat"), de("Limpar Toxi"));
+    expect(lateral()).toEqual(como);
+    cleanup();
+    render(<App />);                                                               // reabrir o app mantém
+    expect(antes("Reports por semana", "Limpar Toxi")).toBe(true);
+  });
+
+  it("arrastar grupo leva os itens junto, e Restaurar padrão volta tudo", () => {
+    render(<App />);
+    arrastar(cabecalho("Ferramentas"), cabecalho("ToxiCleaner"));
+    expect(titulos()).toEqual(["Ferramentas", "ToxiCleaner", "Garga"]);
+    expect(antes("Chat", "Limpar Toxi")).toBe(true);
+    fireEvent.click(within(menu()).getByRole("button", { name: "Restaurar padrão" }));
+    expect(lateral()).toEqual(LATERAL);
+    cleanup();
+    render(<App />);
+    expect(lateral()).toEqual(LATERAL);
+  });
+
+  it("Alt + setas move pelo teclado", () => {
+    render(<App />);
+    fireEvent.keyDown(link("Limpar Toxi"), { key: "ArrowDown", altKey: true });
+    expect(antes("Punir toxicidade", "Limpar Toxi")).toBe(true);
+    fireEvent.keyDown(cabecalho("Garga"), { key: "ArrowUp", altKey: true });
+    expect(titulos()).toEqual(["Garga", "ToxiCleaner", "Ferramentas"]);
+  });
+
+  it("a estrela põe e tira dos Favoritos, sem tirar o item do grupo", () => {
+    render(<App />);
+    fireEvent.click(within(menu()).getByRole("button", { name: "Favoritar: Chat" }));
+    expect(lateral().slice(0, 3)).toEqual(["Início", "Favoritos", "Chat"]);
+    expect(within(menu()).getAllByRole("link", { name: "Chat" })).toHaveLength(2);
+    cleanup();
+    render(<App />);
+    fireEvent.click(within(menu()).getAllByRole("button", { name: "Tirar dos favoritos: Chat" })[0]);
+    expect(titulos()).not.toContain("Favoritos");
+    expect(lateral()).toEqual(expect.arrayContaining(["Chat"]));
+  });
+
+  it("preferência estragada ou antiga não esconde tela nenhuma", () => {
+    for (const lixo of ["{", "5", JSON.stringify({ grupos: ["sumiu"], itens: { toxi: ["rp", "naoexiste"] }, favoritos: ["naoexiste", 3] })]) {
+      localStorage.setItem("menu.v1", lixo);
+      render(<App />);
+      expect(lateral().filter((x) => x !== "Restaurar padrão").sort(), lixo).toEqual([...LATERAL].sort());
+      cleanup();
+    }
   });
 });
 

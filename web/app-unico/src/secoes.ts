@@ -1,6 +1,6 @@
 import {
-  ArrowLeftRight, CalendarDays, Clapperboard, ClipboardList, Flag, Gamepad2, Gavel, History, House, Mail, MessageSquare, Mic,
-  ScanSearch, Settings, TriangleAlert, User, UserSearch, UserX, Users, type LucideIcon,
+  Archive, ArrowLeftRight, AudioLines, CalendarDays, Clapperboard, Film, Flag, Gamepad2, Gavel, History, House, Mail,
+  MessageSquare, Mic, ScanSearch, Settings, TriangleAlert, User, UserSearch, UserX, Users, type LucideIcon,
 } from "lucide-react";
 
 // Menu do app único, na ordem do USO (PLANO_TELAS.md, 29/11/2026): o app abre no ToxiCleaner. Cada subseção diz o que vai ali.
@@ -120,46 +120,62 @@ export const SECOES: Secao[] = [
 
 export const SECAO_INICIAL = "toxi";
 
-// O menu lateral, igual ao do ToxiBot antigo (app/shell.py): lista plana, com cabeçalhos pequenos em caixa alta; sem abrir
-// nem fechar. Cada item abre uma tela e fica marcado também nas telas irmãs dela (`ativo`: "secao/sub", ou só "secao").
-// O resto das telas (Comparar contas, Vozes do Smurf, Arquivos...) abre pelas abas da página e pelo Ctrl+K.
-export type ItemMenu =
-  | { tipo: "item"; titulo: string; icone: LucideIcon; secao: string; sub?: string; aba?: string; ativo: string[]; abre?: boolean }   // abre: só abre e fecha os filhos, sem tela própria
-  | { tipo: "grupo"; titulo: string }
-  | { tipo: "espaco" };
+// O menu lateral (plano de 07/12): Início, três grupos e o rodapé. A ordem aqui é a PADRÃO; cada PC pode arrastar os grupos e
+// os itens e marcar favoritos (menuPreferencias.ts). Item com `filhos` só abre e fecha, sem tela própria. O item fica marcado
+// também nas telas irmãs (`ativo`: "secao/sub", ou só "secao"). O resto abre pelas abas da página e pelo Ctrl+K.
+export type ItemMenu = {
+  id: string; titulo: string; icone: LucideIcon; secao: string; sub?: string; aba?: string; ativo: string[]; filhos?: ItemMenu[];
+};
+export type GrupoMenu = { id: string; titulo: string; itens: ItemMenu[] };
 
-export const MENU: ItemMenu[] = [
-  { tipo: "item", titulo: "Início", icone: House, secao: "inicio", sub: "painel", ativo: ["inicio"] },
-  { tipo: "grupo", titulo: "ToxiCleaner" },
-  { tipo: "item", titulo: "Limpar Toxi", icone: Flag, secao: "toxi", sub: "toxicidade", ativo: ["toxi/toxicidade"] },
-  { tipo: "item", titulo: "Devolver RP", icone: ArrowLeftRight, secao: "toxi", sub: "rp", ativo: ["toxi/rp"], abre: true },
-  { tipo: "item", titulo: "Por partida", icone: Gamepad2, secao: "toxi", sub: "rp", aba: "partida", ativo: [] },
-  { tipo: "item", titulo: "Por jogador", icone: User, secao: "toxi", sub: "rp", aba: "jogador", ativo: [] },
-  { tipo: "grupo", titulo: "Garga" },
-  { tipo: "item", titulo: "Comparar contas", icone: ScanSearch, secao: "smurf", sub: "comparar", ativo: ["smurf/comparar"] },
-  { tipo: "item", titulo: "Punição", icone: Gavel, secao: "punir", sub: "aplicar", ativo: ["punir/aplicar"], abre: true },
-  { tipo: "item", titulo: "Smurf", icone: UserX, secao: "punir", sub: "aplicar", aba: "smurf", ativo: [] },
-  { tipo: "item", titulo: "Compartilhamento de conta", icone: Users, secao: "punir", sub: "aplicar", aba: "compartilhamento", ativo: [] },
-  { tipo: "item", titulo: "Toxicidade", icone: TriangleAlert, secao: "punir", sub: "aplicar", aba: "toxicidade", ativo: [] },
-  { tipo: "item", titulo: "Alerta", icone: Mail, secao: "punir", sub: "aplicar", aba: "alerta", ativo: [] },
-  { tipo: "item", titulo: "Registros", icone: ClipboardList, secao: "punir", sub: "registros", ativo: ["punir/registros"] },
-  { tipo: "item", titulo: "Painel de Smurf", icone: UserSearch, secao: "smurf", sub: "pares", ativo: ["smurf/pares", "smurf/vozes"] },
-  { tipo: "item", titulo: "Histórico", icone: History, secao: "toxi", sub: "historico", ativo: ["toxi/historico", "replay/historico"] },
-  { tipo: "grupo", titulo: "Replay GC" },
-  { tipo: "item", titulo: "Reports por semana", icone: CalendarDays, secao: "replay", sub: "semana",
-    ativo: ["replay/semana", "replay/demos", "replay/arquivos", "replay/diagnostico"] },
-  { tipo: "grupo", titulo: "Ferramentas" },
-  { tipo: "item", titulo: "Chat", icone: MessageSquare, secao: "replay", sub: "chat", ativo: ["replay/chat"] },
-  { tipo: "item", titulo: "Voz", icone: Mic, secao: "replay", sub: "voz", ativo: ["replay/voz"] },
-  { tipo: "item", titulo: "Partida", icone: Clapperboard, secao: "replay", sub: "partida", ativo: ["replay/partida"] },
-  { tipo: "espaco" },
-  { tipo: "item", titulo: "Configurações", icone: Settings, secao: "config", ativo: ["config"] },
-];
+const item = (id: string, titulo: string, icone: LucideIcon, secao: string, sub?: string, aba?: string,
+              ativo: string[] = aba ? [] : [sub ? `${secao}/${sub}` : secao], filhos?: ItemMenu[]): ItemMenu =>
+  ({ id, titulo, icone, secao, sub, aba, ativo, filhos });
 
-/** O item marcado na rota atual: o filho da aba aberta (Por jogador, Alerta...) ou o item que reconhece a tela. */
+export const MENU: { inicio: ItemMenu; grupos: GrupoMenu[]; rodape: ItemMenu[] } = {
+  inicio: item("inicio", "Início", House, "inicio", "painel", undefined, ["inicio"]),
+  grupos: [
+    { id: "toxi", titulo: "ToxiCleaner", itens: [
+      item("limpar", "Limpar Toxi", Flag, "toxi", "toxicidade"),
+      item("punirtoxi", "Punir toxicidade", TriangleAlert, "punir", "aplicar", "toxicidade"),
+      item("semana", "Reports por semana", CalendarDays, "replay", "semana"),
+      item("rp", "Devolver RP", ArrowLeftRight, "toxi", "rp", undefined, [], [
+        item("rppartida", "Por partida", Gamepad2, "toxi", "rp", "partida"),
+        item("rpjogador", "Por jogador", User, "toxi", "rp", "jogador"),
+      ]),
+    ] },
+    { id: "garga", titulo: "Garga", itens: [
+      item("pares", "Painel de Smurf", UserSearch, "smurf", "pares"),
+      item("comparar", "Comparar contas", ScanSearch, "smurf", "comparar"),
+      item("vozes", "Vozes do Smurf", AudioLines, "smurf", "vozes"),
+      item("punir", "Punir", Gavel, "punir", "aplicar", undefined, [], [
+        item("punirsmurf", "Smurf", UserX, "punir", "aplicar", "smurf"),
+        item("punircompartilhamento", "Compartilhamento", Users, "punir", "aplicar", "compartilhamento"),
+      ]),
+    ] },
+    { id: "ferramentas", titulo: "Ferramentas", itens: [
+      item("alerta", "Alerta", Mail, "punir", "aplicar", "alerta"),
+      item("chat", "Chat", MessageSquare, "replay", "chat"),
+      item("voz", "Voz", Mic, "replay", "voz"),
+      item("partida", "Partida", Clapperboard, "replay", "partida"),
+      item("demos", "Demos da semana", Film, "replay", "demos"),
+      item("arquivos", "Arquivos antigos", Archive, "replay", "arquivos"),
+    ] },
+  ],
+  rodape: [
+    item("historico", "Histórico", History, "toxi", "historico", undefined, ["toxi/historico", "punir/registros", "replay/historico"]),
+    item("config", "Configurações", Settings, "config", undefined, undefined, ["config", "replay/diagnostico"]),
+  ],
+};
+
+/** Todos os itens do menu na ordem padrão, com os filhos. */
+export const ITENS_DO_MENU: ItemMenu[] = [MENU.inicio, ...MENU.grupos.flatMap((g) => g.itens), ...MENU.rodape]
+  .flatMap((m) => [m, ...(m.filhos ?? [])]);
+
+/** O item marcado na rota atual: o da aba aberta (Por jogador, Alerta...) ou o item que reconhece a tela. */
 export function itemAtual(secao: string, sub: string, aba?: string): ItemMenu | undefined {
-  const filho = aba ? MENU.find((m) => m.tipo === "item" && m.aba === aba && m.secao === secao && m.sub === sub) : undefined;
-  return filho ?? MENU.find((m) => m.tipo === "item" && m.ativo.some((a) => (a.includes("/") ? a === `${secao}/${sub}` : a === secao)));
+  const daAba = aba ? ITENS_DO_MENU.find((m) => m.aba === aba && m.secao === secao && m.sub === sub) : undefined;
+  return daAba ?? ITENS_DO_MENU.find((m) => m.ativo.some((a) => (a.includes("/") ? a === `${secao}/${sub}` : a === secao)));
 }
 
 // Endereços dos menus anteriores -> onde a tela está agora. Tela que mudar de lugar entra aqui.
