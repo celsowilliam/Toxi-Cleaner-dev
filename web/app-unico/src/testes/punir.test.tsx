@@ -38,14 +38,15 @@ const salvo = (invisivel: boolean) => ({ invisivel, admin_id: "123", planilha: "
 
 function falso(rotas: Rotas = {}) {
   const r: Rotas = { "punir/catalogo": () => ({ ...catalogo, ...motivos }), "punir/rascunho": (p) => simulado(p),
-    "config_garga/ler": () => salvo(false), ...rotas };
+    "config_garga/ler": () => salvo(false),
+    "ferramentas_scanner/estado": () => ({ estado: "parado", codigo: "", feitos: 0, total: 0, contas: 0, mensagem: "" }), ...rotas };
   const chamadas: [string, P][] = [];
   const agir = vi.fn(async () => { throw new Error("nada de ação"); });
   const cliente: ClienteApi = {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, params: P = {}) => {
       const nome = rota.replace("/api/", "");
-      if (nome !== "config_garga/ler") chamadas.push([nome, params]);      // o modo fantasma salvo é lido à parte
+      if (nome !== "config_garga/ler" && nome !== "ferramentas_scanner/estado") chamadas.push([nome, params]);      // o modo fantasma salvo é lido à parte
       if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
       return r[nome](params);
     }) as ClienteApi["ler"],

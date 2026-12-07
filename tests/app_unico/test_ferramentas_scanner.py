@@ -371,3 +371,11 @@ def test_o_modulo_so_le_nada_de_acao_real_nem_de_outro_motor():
     fonte = inspect.getsource(api).lower()
     for proibido in ("selenium", "cx.gamersclub", "obsidian", "senhas.md", "categorizar", "punicao", "enforcer", "aplicar"):
         assert proibido not in fonte, proibido
+
+
+def test_a_letra_a_e_a_primeira_conta_digitada():
+    """As abas do robô terminam fora de ordem; trocar as letras confundiria a ficha com a punição por letra."""
+    from app_unico.secoes.ferramentas_scanner import api as scan
+
+    lidas = [{"gc_id": "999", "steam_id": "x"}, {"gc_id": "222", "steam_id": "y"}, {"gc_id": "1", "steam_id": "111"}]
+    assert [r["gc_id"] for r in scan.na_ordem_pedida(lidas, ["111", "222"])] == ["1", "222", "999"]

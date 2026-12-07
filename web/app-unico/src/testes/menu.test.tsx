@@ -13,7 +13,6 @@ import TelaPartidas from "../partida/TelaPartidas";
 import TelaVoz from "../replay/TelaVoz";
 import TelaChat from "../replay/TelaChat";
 import { TelaArquivos, TelaDemos, TelaDiagnostico } from "../ferramentas/Telas";
-import TelaScanner from "../ferramentas/TelaScanner";
 import { TelaReplay } from "../historico/Telas";
 import TelaMeuHistorico from "../historico/MeuHistorico";
 import TelaInicio, { ATALHOS } from "../inicio/TelaInicio";
@@ -26,7 +25,7 @@ import TelaPunir from "../punir/TelaPunir";
 
 const SECOES_ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Configurações", "Replay GC"];
 // o menu lateral, como o do ToxiBot antigo: cabeçalhos pequenos (caixa alta pelo CSS) e lista plana
-const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Devolver RP", "Por partida", "Por jogador", "Garga", "Scanner",
+const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Devolver RP", "Por partida", "Por jogador", "Garga", "Comparar contas",
   "Punição", "Smurf", "Compartilhamento de conta", "Toxicidade", "Alerta", "Registros", "Painel de Smurf", "Histórico",
   "Replay GC", "Reports por semana", "Ferramentas", "Chat", "Voz", "Partida", "Configurações"];
 
@@ -72,7 +71,7 @@ describe("menu do app único", () => {
 
   it("o item fica marcado também nas telas irmãs, e só um de cada vez", () => {
     const quem = (rota: string) => { const [s, x] = rota.split("/"); const m = itemAtual(s, x); return m && m.tipo === "item" ? m.titulo : undefined; };
-    expect(quem("smurf/comparar")).toBe("Painel de Smurf");
+    expect(quem("smurf/comparar")).toBe("Comparar contas");
     expect(quem("smurf/vozes")).toBe("Painel de Smurf");
     expect(quem("replay/arquivos")).toBe("Reports por semana");
     expect(quem("replay/partida")).toBe("Partida");
@@ -102,7 +101,7 @@ describe("menu do app único", () => {
   it("cada grupo tem as telas decididas", () => {
     expect(subs("toxi")).toEqual(["Limpar Toxi", "Devolver RP", "Meu histórico"]);
     expect(SECOES[1].subs[2].abas!.map((a) => a.titulo)).toEqual(["Meu trabalho", "Equipe", "Punições do Garga", "Placar", "Limpezas por dia"]);
-    expect(subs("smurf")).toEqual(["Pares do EMAC", "Comparar contas", "Vozes do Smurf", "Scanner"]);
+    expect(subs("smurf")).toEqual(["Pares do EMAC", "Comparar contas", "Vozes do Smurf"]);
     expect(subs("punir")).toEqual(["Punição", "Registros"]);
     expect(subs("replay")).toEqual(["Semana", "Chat", "Voz", "Partida", "Demos da semana", "Arquivos antigos", "Diagnóstico de voz", "Histórico do Replay"]);
   });
@@ -122,7 +121,7 @@ describe("menu do app único", () => {
 
 
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
-    expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar, TelaScanner,
+    expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar,
       TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
       TelaLimparToxi, TelaDevolverRp, TelaPunir, TelaVoz, TelaChat, TelaToxi, TelaGarga, TelaRegistros]));
     for (const chave of Object.keys(TELAS)) {
@@ -161,7 +160,7 @@ describe("menu do app único", () => {
     fireEvent.change(campo, { target: { value: "comparar contas" } });
     fireEvent.keyDown(campo, { key: "Enter" });
     expect(window.location.hash).toBe("#/smurf/comparar");
-    expect(link("Painel de Smurf").getAttribute("aria-current")).toBe("page");
+    expect(link("Comparar contas").getAttribute("aria-current")).toBe("page");
   });
 
   it("cada seção tem título e as abas das telas dela", () => {
@@ -232,7 +231,7 @@ const ANTIGAS: [string, string][] = [
   ["#/historico", "#/toxi/historico"], ["#/historico/meu", "#/toxi/historico/meu"],
   ["#/historico/equipe", "#/toxi/historico/equipe"], ["#/historico/placar", "#/toxi/historico/placar"],
   ["#/historico/limpezas", "#/toxi/historico/limpezas"], ["#/historico/replay", "#/replay/historico"],
-  ["#/ferramentas", "#/smurf/scanner"], ["#/ferramentas/scanner", "#/smurf/scanner"],
+  ["#/ferramentas", "#/smurf/comparar"], ["#/ferramentas/scanner", "#/smurf/comparar"], ["#/smurf/scanner", "#/smurf/comparar"],
   ["#/ferramentas/arquivos", "#/replay/arquivos"], ["#/ferramentas/demos", "#/replay/demos"],
   ["#/ferramentas/diagnostico", "#/replay/diagnostico"], ["#/config/equipe", "#/config/garga"],
 ];
@@ -284,7 +283,7 @@ describe("o Ctrl+K acha pelos nomes antigos", () => {
     ["Devolver RP por jogador", "toxi/rp/jogador"], ["RP partida", "toxi/rp/partida"], ["Limpeza", "toxi/toxicidade"], ["Histórico", "toxi/historico"],
     ["Meu trabalho", "toxi/historico/meu"], ["Reports GC", "toxi/historico/meu"], ["Equipe", "toxi/historico/equipe"],
     ["Placar", "toxi/historico/placar"], ["Limpezas por dia", "toxi/historico/limpezas"], ["Histórico GC", "toxi/historico/limpezas"],
-    ["Início", "inicio/painel"], ["Painel de Smurf", "smurf/pares"], ["OSINT", "smurf/scanner"], ["Ferramentas", "smurf/scanner"],
+    ["Início", "inicio/painel"], ["Painel de Smurf", "smurf/pares"], ["OSINT", "smurf/comparar"], ["Ferramentas", "smurf/comparar"],
     ["Aplicar punições", "punir/aplicar"], ["Punição", "punir/aplicar"], ["Ações incertas", "toxi/toxicidade"], ["Semana", "replay/semana"], ["Partidas", "replay/partida"],
     ["Mapa 2D", "replay/partida"], ["Voz", "replay/voz"], ["Chat da partida", "replay/chat"], ["Limpar arquivos antigos", "replay/arquivos"], ["Limpar demos", "replay/demos"],
     ["Diagnóstico de voz", "replay/diagnostico"], ["Quadro do time", "replay/historico"], ["Cofre", "config/garga"],
@@ -332,7 +331,7 @@ describe("Início: contagens", () => {
     const { c } = cliente(bom);
     const atalhos = ATALHOS.flatMap((g) => g.itens);
     expect(atalhos.map((a) => a.titulo)).toEqual(["Limpar Toxi", "Devolver RP", "Smurf", "Punir",
-      "Reports da semana", "Partidas", "Scanner", "Meu histórico"]);
+      "Reports da semana", "Partidas", "Meu histórico"]);
     for (const g of ATALHOS) {
       const links = within(within(screen.getByRole("main")).getByRole("navigation", { name: g.grupo })).getAllByRole("link");
       expect(links.map((l) => l.getAttribute("href"))).toEqual(g.itens.map((a) => a.href));

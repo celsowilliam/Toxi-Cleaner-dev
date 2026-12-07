@@ -10,9 +10,9 @@ import type { Faixas3 } from "./leitura";
 
 // Um caso de smurf numa tela: as contas em cima, as faixas Conta / Jogo / Voz lado a lado para o par
 // escolhido (A×B, A×C... no Comparar contas), os destaques e as fichas. Punir só monta o pedido e mostra o que aconteceria; sem Sim/Não.
-type Props = { foto: FotoPar; faixas: Faixas3; voz?: Voz | null; compacto?: boolean };
+type Props = { foto: FotoPar; faixas: Faixas3; voz?: Voz | null; compacto?: boolean; semFicha?: boolean };
 
-export default function VistaCaso({ foto, faixas, voz, compacto = false }: Props) {
+export default function VistaCaso({ foto, faixas, voz, compacto = false, semFicha = false }: Props) {
   const letras = useMemo(() => LETRAS.filter((L) => foto.contas?.[L]), [foto]);
   const pares = useMemo(() => letras.flatMap((x, i) => letras.slice(i + 1).map((y) => [x, y] as const)), [letras]);
   const [escolhido, setEscolhido] = useState(0);
@@ -83,7 +83,7 @@ export default function VistaCaso({ foto, faixas, voz, compacto = false }: Props
         <VozCaso voz={voz} />
       </section>
 
-      <Ficha foto={foto} />
+      {!semFicha && <Ficha foto={foto} />}
     </div>
   );
 }

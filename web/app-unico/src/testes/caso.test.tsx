@@ -38,7 +38,7 @@ function falso(rotas: Partial<Rotas> = {}) {
     "smurf/voz_faixa": () => ({ estado: "nao_consegui_ler", porque: "Voz chega no passo 2", pares: [] }),
     "smurf_voz/estado": () => ({ comparacoes: [] }),
   };
-  const todas = { ...base, ...rotas } as Rotas;
+  const todas = { "ferramentas_scanner/estado": () => ({ estado: "parado", codigo: "", feitos: 0, total: 0, contas: 0, mensagem: "" }), ...base, ...rotas } as Rotas;
   const cliente: ClienteApi = {
     abrirSessao: async () => true,
     temSessao: () => true,
@@ -53,6 +53,19 @@ function falso(rotas: Partial<Rotas> = {}) {
   };
   return { cliente, chamadas };
 }
+
+/** A varredura que termina na hora e não traz fichas (a leitura do par é o que se testa aqui). */
+const varreu = {
+  "ferramentas_scanner/estado": () => ({ estado: "pronto", codigo: "", feitos: 0, total: 0, contas: 0, mensagem: "" }),
+  "ferramentas_scanner/iniciar": () => ({}),
+  "ferramentas_scanner/contas": () => { throw new ErroApi(409, "sem_resultado"); },
+  "ferramentas_scanner/resumo": () => { throw new ErroApi(409, "sem_resultado"); },
+};
+const digitar = async (texto: string) => {
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: texto } });
+  await waitFor(() => expect((screen.getByRole("button", { name: /Comparar/ }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: /Comparar/ }));
+};
 
 const com = (c: ClienteApi, el: JSX.Element) => render(<ClienteContexto.Provider value={c}>{el}</ClienteContexto.Provider>);
 
@@ -97,12 +110,12 @@ describe("Smurf > Comparar contas: o caso já aberto no app", () => {
   it("sem caso aberto mostra só o formulário", async () => {
     const { cliente, chamadas } = falso({ "smurf/par_estado": () => ({ estado: "parado", contas: {} }) });
     com(cliente, <TelaComparar intervaloMs={5} />);
-    await waitFor(() => expect(chamadas).toHaveLength(1));
+    await waitFor(() => expect(chamadas).toHaveLength(2));
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByLabelText("Contas do caso")).toBeNull();
     expect(screen.queryByText(/Último caso aberto/)).toBeNull();
-    expect(screen.getByLabelText("Conta A")).toBeTruthy();
-    expect(chamadas.map(([n]) => n)).toEqual(["smurf/par_estado"]);          // abrir a tela não abre conta nova
+    expect(screen.getByRole("textbox")).toBeTruthy();
+    expect(chamadas.map(([n]) => n).sort()).toEqual(["ferramentas_scanner/estado", "smurf/par_estado"]);          // abrir a tela não abre conta nova
   });
 
   it("caso ainda sendo lido aparece quando fica pronto, avisando que é o anterior", async () => {
@@ -124,12 +137,10 @@ describe("Smurf > Comparar contas: o caso já aberto no app", () => {
   it("pediu outra comparação: o caso anterior, que chega atrasado, não aparece", async () => {
     let soltar: (v: unknown) => void = () => {};
     let vez = 0;
-    const { cliente } = falso({ "smurf/comparar_abrir": () => ({ ok: true }),
+    const { cliente } = falso({ ...varreu, "smurf/comparar_abrir": () => ({ ok: true }),
       "smurf/par_estado": () => (++vez === 1 ? new Promise((r) => { soltar = r; }) : { estado: "buscando" }) });
     com(cliente, <TelaComparar intervaloMs={5} />);
-    fireEvent.change(screen.getByLabelText("Conta A"), { target: { value: S[1] } });
-    fireEvent.change(screen.getByLabelText("Conta B"), { target: { value: S[2] } });
-    fireEvent.click(screen.getByRole("button", { name: /Comparar/ }));
+    await digitar([S[1], S[2]].join(String.fromCharCode(10)));
     soltar({ estado: "pronto", id: 7, steams: S.slice(0, 2), contas: { A: conta("Principal", S[0]), B: conta("Segunda", S[1]) } });
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.queryByLabelText("Contas do caso")).toBeNull();
@@ -196,22 +207,15 @@ describe("Smurf > Comparar contas", () => {
     expect(problemaEntradas(["a", "b", "c", "d", "e", "f", "g"])).not.toBe("");
   });
 
-  it("até 6 campos e manda as entradas limpas", async () => {
-    const { cliente, chamadas } = falso({ "smurf/comparar_abrir": () => ({ ok: true, iniciado: true }), "smurf/par_estado": () => tres,
+  it("até 6 contas num campo só; varre e depois lê o par, com as entradas limpas", async () => {
+    const { cliente, chamadas } = falso({ ...varreu, "smurf/comparar_abrir": () => ({ ok: true, iniciado: true }), "smurf/par_estado": () => tres,
       "smurf/conta_faixa": () => faixaConta([["A", "B"], ["A", "C"], ["B", "C"]]),
       "smurf/jogo_faixa": () => faixaJogo([["A", "B"], ["A", "C"], ["B", "C"]], ["BC"]) });
     com(cliente, <TelaComparar intervaloMs={5} />);
-    const mais = screen.getByRole("button", { name: /Conta$/ }) as HTMLButtonElement;
-    for (let i = 0; i < 4; i++) fireEvent.click(mais);
-    expect(screen.getAllByRole("textbox")).toHaveLength(6);
-    expect(mais.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Tirar conta F" }));
-    fireEvent.click(screen.getByRole("button", { name: "Tirar conta E" }));
-    fireEvent.click(screen.getByRole("button", { name: "Tirar conta D" }));
-    fireEvent.change(screen.getByLabelText("Conta A"), { target: { value: `  ${S[0]} ` } });
-    fireEvent.change(screen.getByLabelText("Conta B"), { target: { value: S[1] } });
-    fireEvent.change(screen.getByLabelText("Conta C"), { target: { value: "gc:9000003" } });
-    fireEvent.click(screen.getByRole("button", { name: /Comparar/ }));
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    await digitar(`  ${S[0]} 
+${S[1]}
+gc:9000003`);
     await screen.findByText("Conta A×B");
     expect(chamadas.find(([n]) => n === "smurf/comparar_abrir")?.[1]).toEqual({ entradas: [S[0], S[1], "gc:9000003"] });
     // três contas: escolhe o par; o par B×C traz o compartilhamento
@@ -224,12 +228,10 @@ describe("Smurf > Comparar contas", () => {
   });
 
   it("não mostra a leitura de um par da lista como se fosse a comparação", async () => {
-    const { cliente } = falso({ "smurf/comparar_abrir": () => ({ ok: true }),
+    const { cliente } = falso({ ...varreu, "smurf/comparar_abrir": () => ({ ok: true }),
       "smurf/par_estado": () => ({ ...tres, id: 5, steams: S.slice(0, 2) }) });
     com(cliente, <TelaComparar intervaloMs={5} />);
-    fireEvent.change(screen.getByLabelText("Conta A"), { target: { value: S[0] } });
-    fireEvent.change(screen.getByLabelText("Conta B"), { target: { value: S[1] } });
-    fireEvent.click(screen.getByRole("button", { name: /Comparar/ }));
+    await digitar([S[0], S[1]].join(String.fromCharCode(10)));
     await new Promise((r) => setTimeout(r, 60));
     expect(screen.queryByLabelText("Contas do caso")).toBeNull();
     expect(screen.getByRole("button", { name: /Lendo/ })).toBeTruthy();
@@ -237,11 +239,9 @@ describe("Smurf > Comparar contas", () => {
 
   it("nada do que foi digitado vai para o localStorage", async () => {
     const grava = vi.spyOn(Storage.prototype, "setItem");
-    const { cliente } = falso({ "smurf/comparar_abrir": () => ({ ok: true }), "smurf/par_estado": () => ({ ...tres, steams: S.slice(0, 2), contas: { A: conta("Um", S[0]), B: conta("Dois", S[1]) } }) });
+    const { cliente } = falso({ ...varreu, "smurf/comparar_abrir": () => ({ ok: true }), "smurf/par_estado": () => ({ ...tres, steams: S.slice(0, 2), contas: { A: conta("Um", S[0]), B: conta("Dois", S[1]) } }) });
     com(cliente, <TelaComparar intervaloMs={5} />);
-    fireEvent.change(screen.getByLabelText("Conta A"), { target: { value: S[0] } });
-    fireEvent.change(screen.getByLabelText("Conta B"), { target: { value: S[1] } });
-    fireEvent.click(screen.getByRole("button", { name: /Comparar/ }));
+    await digitar([S[0], S[1]].join(String.fromCharCode(10)));
     await screen.findByText("Conta A×B");
     expect(grava).not.toHaveBeenCalled();
   });

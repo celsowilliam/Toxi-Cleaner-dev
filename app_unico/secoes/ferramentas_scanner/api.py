@@ -42,6 +42,7 @@ class _Varredura:
         self.codigo = ""                   # código curto do erro (sem dado de jogador)
         self.feitos, self.total = 0, 0
         self.resultados = []
+        self.pedidas = []                  # IDs na ordem digitada
         self.evento_login = threading.Event()
         self.fila = queue.Queue()
         self.worker = None
@@ -144,7 +145,7 @@ def rota_iniciar(params):
         v = _Varredura()
         fabrica = _criar_worker or core.GargaWorker
         v.worker = fabrica(ids, v.fila, v.evento_login, True, limite, invisivel)   # análise cruzada (HWID) sempre ligada, como no Flet
-        v.estado, v.total = "lendo", len(ids)
+        v.estado, v.total, v.pedidas = "lendo", len(ids), ids
         _atual = v
         threading.Thread(target=_drenar, args=(v,), daemon=True, name="app-unico-scanner-eventos").start()
         v.worker.start()
@@ -232,11 +233,18 @@ def resumo_do_scanner(resultados, hoje=None):
 
 
 # ------------------------------------------------------------------ rotas de leitura dos resultados
+def na_ordem_pedida(resultados, pedidas):
+    """As abas do robô terminam fora de ordem. A letra A tem de ser a 1ª conta digitada, como no par a par e na punição."""
+    def posicao(r):
+        return next((i for i, x in enumerate(pedidas) if x in (str(r.get("steam_id")), str(r.get("gc_id")))), len(pedidas))
+    return sorted(resultados, key=posicao)
+
+
 def _pronta():
     with _atual.trava:
         if not _atual.resultados:
             raise ErroDeRota(409, "sem_resultado")
-        return list(_atual.resultados)
+        return na_ordem_pedida(_atual.resultados, _atual.pedidas)
 
 
 def rota_contas(params):

@@ -1,19 +1,61 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { GitCompareArrows, LoaderCircle, Plus, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { GitCompareArrows, LoaderCircle } from "lucide-react";
 import { ErroApi, SemSessao } from "../api";
 import { useCliente } from "../contexto";
+import { Andamento, Resultados, type Extra } from "../ferramentas/TelaScanner";
+import { MAX_LIMITE, emAndamento, mensagemScanner, scanner, useEstado, validar } from "../ferramentas/scanner";
 import VistaCaso from "./VistaCaso";
-import { LETRAS, MAX_CONTAS, problemaEntradas, smurf, type FotoPar, type Voz } from "./dados";
+import { MAX_CONTAS, smurf, type Conta, type FotoPar, type Voz } from "./dados";
 import { carregarDepoisDaFicha, dormir, LIMITE_MS, type Faixas3 } from "./leitura";
 
-// Smurf > Comparar contas: de 2 a 6 contas (Steam, link do perfil ou ID da GC, como no Painel). Só leitura.
-// Ao abrir, mostra o último caso aberto no app (um par da lista ou a comparação anterior), sem abrir conta nova.
-// O que foi digitado fica só nesta tela (nada no localStorage) e vai para o app, que resolve e confere cada conta.
+// Comparar contas (junta o antigo Scanner): 1 a 6 contas, um campo e um botão. Primeiro a varredura (resumo, fichas e o
+// que bate) e, com 2 ou mais, a leitura do par (par a par e punição). As duas usam o mesmo navegador: uma depois da outra.
+// Ao abrir, mostra o último caso aberto no app. O que foi digitado fica só nesta tela (nada no localStorage).
+
+const linhas = (texto: string) => texto.split("\n").map((l) => l.trim()).filter(Boolean);
+
+/** O que está errado nas contas digitadas, ou "". */
+export function problemaContas(texto: string): string {
+  const cheias = linhas(texto);
+  if (!cheias.length) return "Informe de 1 a 6 contas, uma por linha.";
+  if (cheias.length > MAX_CONTAS) return "No máximo 6 contas.";
+  if (new Set(cheias.map((x) => x.toLowerCase())).size !== cheias.length) return "Há conta repetida.";
+  return "";
+}
+
+/** Da leitura do par, o que a ficha da varredura não tem. */
+function extrasDa(foto: FotoPar | null): Extra[] {
+  if (foto?.estado !== "pronto") return [];
+  const todas = Object.values(foto.contas ?? {});
+  const de = (campo: (c: Conta) => unknown) => (steam: string) => {
+    const c = todas.find((x) => x.steam === steam);
+    const v = c && campo(c);
+    return v === undefined || v === null || v === "" ? "—" : String(v);
+  };
+  return [
+    ["Level", de((c) => c.emac?.level)], ["Tipo", de((c) => c.emac?.tipo_conta)], ["Nome Steam", de((c) => c.emac?.nome_steam)],
+    ["Último login", de((c) => c.emac?.ultimo_login)], ["Motivo do ban", de((c) => c.admin?.motivo_ban)],
+    ["Não consegui ler", de((c) => (c.falhas ?? []).join(", "))], ["Lido às", de((c) => c.lido_em)],
+  ];
+}
 
 export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: number }) {
   const cliente = useCliente();
   const api = useMemo(() => (cliente ? smurf(cliente) : null), [cliente]);
-  const [entradas, setEntradas] = useState(["", ""]);
+  const apiScan = useMemo(() => (cliente ? scanner(cliente) : null), [cliente]);
+  const [texto, setTexto] = useState("");
+  const [ligadas, setLigadas] = useState(false);
+  const [limite, setLimite] = useState("10");
+  const [invisivel, setInvisivel] = useState(true);
+  const [vez, setVez] = useState(0);
+  const [pedindo, setPedindo] = useState(false);
+  const [aviso, setAviso] = useState("");
+  const [varridas, setVarridas] = useState<string[]>([]);
+  const aComparar = useRef<{ contas: string[]; geracao: number } | null>(null);
+  const lido = useEstado(apiScan, vez);
+  const varredura = lido?.dados;
+  // sem saber o estado, nada de Comparar nem Limpar
+  const livre = !!varredura && !emAndamento(varredura) && !pedindo;
   const [foto, setFoto] = useState<FotoPar | null>(null);
   const [lendo, setLendo] = useState(false);
   const [faixas, setFaixas] = useState<Faixas3>({});
@@ -53,13 +95,10 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
     return () => { montada = false; };
   }, [api, intervaloMs]);
 
-  const problema = problemaEntradas(entradas);
-  const comparar = async () => {
-    if (!api || problema) return;
-    const cheias = entradas.map((x) => x.trim()).filter(Boolean);
-    const minha = ++geracao.current;
+  const lerPar = async (cheias: string[], minha: number) => {
+    if (!api) return;
     const atual = () => vivo.current && geracao.current === minha;
-    setErro(""); setFoto(null); setAnterior(false); setFaixas({}); setVoz(null); setLendo(true);
+    setLendo(true);
     try {
       await api.abrirComparar(cheias);
       const inicio = Date.now();
@@ -87,38 +126,88 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
     }
   };
 
-  const mudar = (i: number, v: string) => setEntradas((x) => x.map((y, j) => (j === i ? v : y)));
+  // a varredura terminou: agora o navegador está livre para a leitura do par
+  useEffect(() => {
+    const p = aComparar.current;
+    if (!p || !varredura || emAndamento(varredura) || varredura.estado === "parado") return;
+    aComparar.current = null;
+    if (varredura.estado === "pronto" && p.geracao === geracao.current) lerPar(p.contas, p.geracao);
+  });
+
+  const sozinha = linhas(texto).length === 1;
+  const problema = problemaContas(texto);
+  /** Um pedido, uma vez: nenhuma recusa é repetida. No 409 de varredura só o estado é lido de novo. */
+  const pedir = async (acao: () => Promise<unknown>) => {
+    setPedindo(true); setAviso("");
+    try { await acao(); setVez((v) => v + 1); }
+    catch (e) {
+      aComparar.current = null;
+      setAviso(mensagemScanner(e));
+      if (e instanceof ErroApi && e.codigo === "varredura_em_andamento") setVez((v) => v + 1);
+    } finally { setPedindo(false); }
+  };
+  const comparar = () => {
+    if (!apiScan || !livre || lendo) return;
+    if (problema) { setAviso(problema); return; }
+    const n = sozinha && ligadas ? Number(limite.trim() || NaN) : sozinha ? 1 : 0;
+    if (sozinha && ligadas && !(Number.isInteger(n) && n >= 1 && n <= MAX_LIMITE)) { setAviso(`O limite é um número de 1 a ${MAX_LIMITE}.`); return; }
+    const p = validar(texto, String(n), invisivel);
+    if (typeof p === "string") { setAviso(p); return; }
+    const minha = ++geracao.current;
+    setErro(""); setFoto(null); setAnterior(false); setFaixas({}); setVoz(null); setVarridas([]);
+    pedir(async () => {
+      await apiScan.iniciar(p);
+      aComparar.current = p.entradas.length > 1 ? { contas: p.entradas, geracao: minha } : null;
+    });
+  };
+  const limpar = () => {
+    if (!apiScan || !livre) return;
+    geracao.current++; aComparar.current = null;
+    setErro(""); setFoto(null); setAnterior(false); setFaixas({}); setVoz(null); setVarridas([]); setLendo(false);
+    pedir(() => apiScan.limpar());
+  };
+  const aoLer = useCallback((steams: string[]) => setVarridas(steams), []);
+  const doCaso = (foto?.steams ?? []).filter(Boolean);
+  const mesmasContas = doCaso.length > 0 && doCaso.every((x) => varridas.includes(x));
   if (!cliente) return <p className="aviso-tela">Sem conexão com o app.</p>;
 
   return (
-    <div className="tela-comparar">
-      <form className="comparar-form" onSubmit={(e) => { e.preventDefault(); comparar(); }} aria-label="Contas para comparar">
-        <div className="comparar-campos">
-          {entradas.map((v, i) => (
-            <label key={i} className="comparar-campo">
-              <span className="letra">{LETRAS[i]}</span>
-              <input value={v} onChange={(e) => mudar(i, e.target.value)} placeholder="Steam, link do perfil ou ID da GC"
-                     aria-label={`Conta ${LETRAS[i]}`} autoComplete="off" spellCheck={false} maxLength={300} />
-              {entradas.length > 2 && (
-                <button type="button" className="botao-icone" aria-label={`Tirar conta ${LETRAS[i]}`}
-                        onClick={() => setEntradas((x) => x.filter((_, j) => j !== i))}><X size={14} /></button>
-              )}
+    <div className="tela-hist tela-scanner tela-comparar">
+      <form className="detalhe scanner-form" aria-label="Contas para comparar" onSubmit={(e) => { e.preventDefault(); comparar(); }}>
+        <label className="scanner-entradas">Contas (uma por linha: Steam64, ID da GC ou URL; de 1 a 6)
+          <textarea className="campo mono" rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} spellCheck={false} autoComplete="off" />
+        </label>
+        <div className="scanner-opcoes">
+          <label className="marcar" title="Vale quando há uma conta só">
+            <input type="checkbox" checked={sozinha && ligadas} disabled={!sozinha} onChange={(e) => setLigadas(e.target.checked)} />
+            Buscar também contas ligadas no EMAC
+          </label>
+          {sozinha && ligadas && (
+            <label>Limite (até {MAX_LIMITE})
+              <input className="campo scanner-limite" inputMode="numeric" value={limite} onChange={(e) => setLimite(e.target.value)} />
             </label>
-          ))}
-        </div>
-        <div className="comparar-acoes">
-          <button type="button" className="botao" disabled={entradas.length >= MAX_CONTAS}
-                  onClick={() => setEntradas((x) => [...x, ""])}><Plus size={14} aria-hidden="true" />Conta</button>
-          <button type="submit" className="botao primario" disabled={Boolean(problema) || lendo}>
+          )}
+          <label className="marcar"><input type="checkbox" checked={invisivel} onChange={(e) => setInvisivel(e.target.checked)} />Navegador invisível</label>
+          <button type="submit" className="botao primario" disabled={!livre || lendo}>
             {lendo ? <LoaderCircle size={15} className="girando" aria-hidden="true" /> : <GitCompareArrows size={15} aria-hidden="true" />}
             {lendo ? "Lendo..." : "Comparar"}
           </button>
-          <span className="texto-3 pequeno">{problema}</span>
+          <button type="button" className="botao" disabled={!livre} onClick={limpar}>Limpar</button>
         </div>
       </form>
+      {aviso && <p className="aviso-fonte" role="status" aria-label="Aviso">{aviso}</p>}
+      {lido?.erro && (
+        <p className="faixa-erro" role="alert">Estado da varredura: {lido.erro}{" "}
+          <button className="botao" onClick={() => setVez((v) => v + 1)}>Atualizar estado</button></p>
+      )}
+      {varredura && <Andamento e={varredura} />}
+      {apiScan && varredura?.estado === "pronto" && <Resultados key={vez} api={apiScan} extras={extrasDa(foto)} aoLer={aoLer} />}
       {erro && <p className="faixa-erro" role="alert">{erro}</p>}
       {foto && anterior && <p className="texto-2 pequeno">Último caso aberto no app. Preencha as contas para comparar outras.</p>}
-      {foto && foto.estado === "pronto" && <div className="detalhe caso-cheio"><VistaCaso foto={foto} faixas={faixas} voz={voz} /></div>}
+      {foto && anterior && varridas.length > 0 && !mesmasContas && (
+        <p className="faixa-erro" role="alert">A varredura acima e o caso abaixo são de contas diferentes.</p>
+      )}
+      {foto && foto.estado === "pronto" && <div className="detalhe caso-cheio"><VistaCaso foto={foto} faixas={faixas} voz={voz} semFicha={mesmasContas} /></div>}
       {foto && foto.estado === "erro" && <p className="faixa-erro">{foto.mensagem || "Não consegui ler as contas."}</p>}
     </div>
   );

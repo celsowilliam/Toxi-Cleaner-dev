@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
 import { TELAS } from "../Pagina";
-import TelaScanner from "../ferramentas/TelaScanner";
+import TelaScanner from "../smurf/TelaComparar";
 import { INTERVALO_MS, validar } from "../ferramentas/scanner";
 
 // Servidor falso no formato de app_unico/secoes/ferramentas_scanner/api.py. Só dados inventados.
@@ -37,6 +37,7 @@ function abrir(rotas: Rotas = padrao()) {
   const cliente: ClienteApi = {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, params: Record<string, unknown> = {}) => {
+      if (rota.startsWith("/api/smurf")) return { estado: "parado" };      // a leitura do par tem os testes dela (caso.test)
       const nome = rota.replace("/api/ferramentas_scanner/", "");
       chamadas.push([nome, params]);
       const f = rotas[nome];
@@ -55,13 +56,13 @@ const campo = () => screen.getByRole("textbox", { name: /Contas \(uma por linha/
 const escrever = (t: string) => fireEvent.change(campo(), { target: { value: t } });
 const passar = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const clicar = (nome: string) => act(async () => { fireEvent.click(botao(nome)); });
-const parado = () => vi.waitFor(() => expect(botao("Iniciar").disabled).toBe(false));
+const parado = () => vi.waitFor(() => expect(botao("Comparar").disabled).toBe(false));
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("Scanner: entrada e rotas", () => {
   it("está no menu e não tem campo de login", async () => {
-    expect(TELAS["smurf/scanner"]).toBe(TelaScanner);
+    expect(TELAS["smurf/comparar"]).toBe(TelaScanner);
     const { container } = abrir();
     await parado();
     expect(container.querySelector('input[type="password"], input[type="email"]')).toBeNull();
@@ -83,19 +84,19 @@ describe("Scanner: entrada e rotas", () => {
     const t = abrir();
     await parado();
     escrever("abc");
-    await clicar("Iniciar");
+    await clicar("Comparar");
     expect(screen.getByRole("status", { name: "Aviso" }).textContent).toContain("Linha 1");
     expect(t.quantas("iniciar")).toBe(0);
     escrever(STEAM);
-    await clicar("Iniciar");
-    expect(t.chamadas.find((c) => c[0] === "iniciar")![1]).toEqual({ entradas: [STEAM], limite: 0, invisivel: true });
+    await clicar("Comparar");
+    expect(t.chamadas.find((c) => c[0] === "iniciar")![1]).toEqual({ entradas: [STEAM], limite: 1, invisivel: true });
   });
 
   it("400 do servidor vira frase legível", async () => {
     const t = abrir(padrao({ iniciar: erro(400, "limite_de_0_a_40") }));
     await parado();
     escrever(STEAM);
-    await clicar("Iniciar");
+    await clicar("Comparar");
     expect(screen.getByRole("status", { name: "Aviso" }).textContent).toBe("O limite é um número inteiro de 0 a 40.");
     expect(t.quantas("iniciar")).toBe(1);
   });
@@ -115,7 +116,7 @@ describe("Scanner: estado, login e travas", () => {
     it(`em ${estado}, Iniciar e Limpar ficam travados`, async () => {
       const t = abrir(padrao({ estado: () => est(estado) }));
       await screen.findByRole("status", { name: "Andamento" });
-      expect(botao("Iniciar").disabled).toBe(true);
+      expect(botao("Comparar").disabled).toBe(true);
       expect(botao("Limpar").disabled).toBe(true);
       escrever(STEAM);
       await act(async () => { fireEvent.submit(campo().closest("form")!); });
@@ -127,7 +128,7 @@ describe("Scanner: estado, login e travas", () => {
     let n = 0;
     abrir(padrao({ estado: () => { if (!n++) throw new Error("rede"); return est("parado"); } }));
     await screen.findByRole("alert");
-    expect(botao("Iniciar").disabled).toBe(true);
+    expect(botao("Comparar").disabled).toBe(true);
     expect(botao("Limpar").disabled).toBe(true);
     await clicar("Atualizar estado");
     await parado();
@@ -172,11 +173,11 @@ describe("Scanner: estado, login e travas", () => {
     const t = abrir(padrao({ estado: () => est(n++ ? "lendo" : "parado"), iniciar: erro(409, "varredura_em_andamento") }));
     await passar();
     escrever(STEAM);
-    await clicar("Iniciar");
+    await clicar("Comparar");
     await passar(INTERVALO_MS * 5);
     expect(screen.getByRole("status", { name: "Aviso" }).textContent).toContain("Já há uma varredura em andamento");
     expect(t.quantas("iniciar")).toBe(1);
-    expect(botao("Iniciar").disabled).toBe(true);
+    expect(botao("Comparar").disabled).toBe(true);
   });
 
   it("409 no Limpar também é só aviso", async () => {
@@ -191,8 +192,8 @@ describe("Scanner: estado, login e travas", () => {
     const t = abrir(padrao({ iniciar: () => new Promise(() => {}) }));
     await parado();
     escrever(STEAM);
-    await clicar("Iniciar");
-    await clicar("Iniciar");
+    await clicar("Comparar");
+    await clicar("Comparar");
     expect(t.quantas("iniciar")).toBe(1);
     expect(botao("Limpar").disabled).toBe(true);
   });
@@ -229,7 +230,7 @@ describe("Scanner: estado, login e travas", () => {
     await passar(INTERVALO_MS);
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.getByRole("status", { name: "Andamento" }).textContent).toContain("mensagem de lendo");
-    expect(botao("Iniciar").disabled).toBe(true);
+    expect(botao("Comparar").disabled).toBe(true);
     await passar(INTERVALO_MS);
     expect(t.quantas("estado")).toBe(3);
   });
@@ -261,6 +262,29 @@ describe("Scanner: resultados", () => {
     expect(screen.getByText("02/01/2026")).toBeTruthy();
     expect(screen.getByText("texto do resumo")).toBeTruthy();
     expect(t.chamadas.find((c) => c[0] === "matriz")![1]).toEqual({ filtro: "windows", ordem: "acesso" });
+  });
+
+  it("o resultado vem na ordem: resumo, fichas e o que bate", async () => {
+    abrir(padrao({ estado: () => est("pronto") }));
+    await screen.findByText("NickA");
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Resumo", "Contas", "Comparação"]);
+  });
+
+  it("contas ligadas só com uma conta, com limite de 1 a 40", async () => {
+    const t = abrir();
+    await parado();
+    const ligadas = () => screen.getByRole("checkbox", { name: "Buscar também contas ligadas no EMAC" }) as HTMLInputElement;
+    escrever(`${STEAM}
+123456`);
+    expect(ligadas().disabled).toBe(true);
+    escrever(STEAM);
+    fireEvent.click(ligadas());
+    fireEvent.change(screen.getByRole("textbox", { name: /Limite/ }), { target: { value: "41" } });
+    await clicar("Comparar");
+    expect(t.quantas("iniciar")).toBe(0);
+    fireEvent.change(screen.getByRole("textbox", { name: /Limite/ }), { target: { value: "40" } });
+    await clicar("Comparar");
+    expect(t.chamadas.find((c) => c[0] === "iniciar")![1]).toEqual({ entradas: [STEAM], limite: 40, invisivel: true });
   });
 
   it("filtros e ordem do contrato; voz não tem ordem", async () => {
@@ -319,7 +343,7 @@ describe("Scanner: resultados", () => {
     abrir(padrao({ estado: () => est(n++ ? "pronto" : "parado") }));
     await parado();
     escrever(STEAM);
-    await clicar("Iniciar");
+    await clicar("Comparar");
     await screen.findByText("NickA");
     for (const e of espioes) expect(JSON.stringify(e.mock.calls)).not.toMatch(/7656119|7770001|NickA/);
     expect(guardar).not.toHaveBeenCalled();

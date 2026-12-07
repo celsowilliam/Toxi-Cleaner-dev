@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CalendarDays, Clapperboard, Flag, Gavel, GitCompareArrows, History, ScanSearch, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, CalendarDays, Clapperboard, Flag, Gavel, GitCompareArrows, History, type LucideIcon } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { lerPendentes } from "../punir/TelaIncertas";
@@ -21,7 +21,6 @@ export const ATALHOS: { grupo: string; itens: Atalho[] }[] = [
   { grupo: "Replay e consulta", itens: [
     { titulo: "Reports da semana", ajuda: "Planilha e demos", href: "#/replay/semana", icone: CalendarDays },
     { titulo: "Partidas", ajuda: "Replay 2D, voz e chat", href: "#/replay/partida", icone: Clapperboard },
-    { titulo: "Scanner", ajuda: "OSINT e hardware", href: "#/smurf/scanner", icone: ScanSearch },
     { titulo: "Meu histórico", ajuda: "Seu trabalho e a equipe", href: "#/toxi/historico", icone: History },
   ] },
 ];

@@ -1,85 +1,24 @@
 import { AGUARDANDO } from "../AguardandoLogin";
-import { useMemo, useState, type ReactNode } from "react";
-import { LoaderCircle, Search } from "lucide-react";
-import { ErroApi } from "../api";
+import { useEffect, useState, type ReactNode } from "react";
+import { LoaderCircle } from "lucide-react";
 import Copiar from "../Copiar";
 import { AbrirPerfil } from "../replay/Abrir";
-import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import {
-  FILTROS, MAX_LIMITE, emAndamento, mensagemScanner, ouVazio, scanner, useEstado, validar,
+  FILTROS, MAX_LIMITE, mensagemScanner, ouVazio,
   type ApiScanner, type Conta, type Estado, type Filtro, type LinhaHw, type LinhaVoz, type Ordem, type Resumo,
 } from "./scanner";
 
-// Scanner, SÓ LEITURA: compara contas (Windows, hardware, nome do PC e voz). Nenhum campo de login e nada que aja na conta.
+// A parte de varredura da tela Comparar contas, SÓ LEITURA: resumo, fichas lado a lado e o que bate (Windows, hardware,
+// nome do PC e voz). Nenhum campo de login e nada que aja na conta.
 
 const DO_NAVEGADOR = ["perfil_em_uso", "navegador_ocupado", "navegador_fechado"];
-
-export default function TelaScanner() {
-  const cliente = useCliente();
-  const api = useMemo(() => (cliente ? scanner(cliente) : null), [cliente]);
-  const [texto, setTexto] = useState("");
-  const [limite, setLimite] = useState("0");
-  const [invisivel, setInvisivel] = useState(true);
-  const [vez, setVez] = useState(0);
-  const [pedindo, setPedindo] = useState(false);
-  const [aviso, setAviso] = useState("");
-  const lido = useEstado(api, vez);
-  const estado = lido?.dados;
-  // sem saber o estado, nada de Iniciar nem Limpar
-  const livre = !!estado && !emAndamento(estado) && !pedindo;
-
-  if (!api) return <p className="aviso-fonte" role="status">Sem conexão com o app.</p>;
-
-  /** Um pedido, uma vez: nenhuma recusa é repetida. No 409 de varredura só o estado é lido de novo. */
-  const pedir = async (acao: () => Promise<unknown>) => {
-    setPedindo(true); setAviso("");
-    try { await acao(); setVez((v) => v + 1); }
-    catch (e) {
-      setAviso(mensagemScanner(e));
-      if (e instanceof ErroApi && e.codigo === "varredura_em_andamento") setVez((v) => v + 1);
-    } finally { setPedindo(false); }
-  };
-  const iniciar = () => {
-    if (!livre) return;
-    const p = validar(texto, limite, invisivel);
-    if (typeof p === "string") { setAviso(p); return; }
-    pedir(() => api.iniciar(p));
-  };
-
-  return (
-    <div className="tela-hist tela-scanner">
-      <form className="detalhe scanner-form" onSubmit={(e) => { e.preventDefault(); iniciar(); }}>
-        <label className="scanner-entradas">Contas (uma por linha: Steam64, ID da GC ou URL; de 1 a 12)
-          <textarea className="campo mono" rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} spellCheck={false}
-                    autoComplete="off" />
-        </label>
-        <div className="scanner-opcoes">
-          <label>Limite (0 a {MAX_LIMITE})
-            <input className="campo scanner-limite" inputMode="numeric" value={limite} onChange={(e) => setLimite(e.target.value)} />
-          </label>
-          <span className="texto-3 pequeno">0 = só as informadas, quando há 2 ou mais</span>
-          <label className="marcar"><input type="checkbox" checked={invisivel} onChange={(e) => setInvisivel(e.target.checked)} />Navegador invisível</label>
-          <button className="botao primario" type="submit" disabled={!livre}><Search size={15} aria-hidden="true" />Iniciar</button>
-          <button className="botao" type="button" disabled={!livre} onClick={() => pedir(() => api.limpar())}>Limpar</button>
-        </div>
-      </form>
-      {aviso && <p className="aviso-fonte" role="status" aria-label="Aviso">{aviso}</p>}
-      {lido?.erro && (
-        <p className="faixa-erro" role="alert">Estado da varredura: {lido.erro}{" "}
-          <button className="botao" onClick={() => setVez((v) => v + 1)}>Atualizar estado</button></p>
-      )}
-      {!lido ? <Lendo /> : estado && <Andamento e={estado} />}
-      {estado?.estado === "pronto" && <Resultados key={vez} api={api} />}
-    </div>
-  );
-}
 
 function Lendo() {
   return <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo...</p>;
 }
 
-function Andamento({ e }: { e: Estado }) {
+export function Andamento({ e }: { e: Estado }) {
   if (e.estado === "parado") return null;
   if (e.estado === "erro") {
     return (
@@ -104,20 +43,26 @@ function useLido<T>(ler: () => Promise<T>, chave: string) {
   return { carregando: r.carregando, dados: r.dados?.dados, erro: r.dados?.erro || r.erro };
 }
 
-function Resultados({ api }: { api: ApiScanner }) {
+/** Linhas de ficha que vêm da leitura do par: [rótulo, valor por Steam64]. */
+export type Extra = [string, (steam: string) => ReactNode];
+
+export function Resultados({ api, extras, aoLer }: { api: ApiScanner; extras: Extra[]; aoLer: (steams: string[]) => void }) {
   const [filtro, setFiltro] = useState<Filtro>("windows");
   const [ordem, setOrdem] = useState<Ordem>("acesso");
   const base = useLido(async () => {
     const [c, r] = await Promise.all([ouVazio(api.contas()), ouVazio(api.resumo())]);
     return c && r ? { contas: c.contas, resumo: r } : null;
   }, "base");
+  const lidas = base.dados ? base.dados.contas.map((c) => c.steam_id).join(",") : "";
+  useEffect(() => { aoLer(lidas ? lidas.split(",") : []); }, [lidas, aoLer]);
   if (base.carregando) return <Lendo />;
   if (base.erro) return <p className="faixa-erro" role="alert">{base.erro}</p>;
   if (!base.dados || base.dados.contas.length === 0) return <p className="texto-3">Sem resultado.</p>;
   const { contas, resumo } = base.dados;
   return (
     <>
-      <section className="detalhe scanner-bloco" aria-label="Contas"><TabelaContas contas={contas} /></section>
+      <section className="detalhe scanner-bloco" aria-label="Resumo"><VistaResumo r={resumo} /></section>
+      <section className="detalhe scanner-bloco" aria-label="Contas"><TabelaContas contas={contas} extras={extras} /></section>
       <section className="detalhe scanner-bloco" aria-label="Comparação">
         <div className="scanner-opcoes">
           <nav className="abas" aria-label="Filtro da comparação">
@@ -136,12 +81,11 @@ function Resultados({ api }: { api: ApiScanner }) {
         </div>
         <Comparacao key={`${filtro}|${ordem}`} api={api} filtro={filtro} ordem={ordem} letras={contas.map((c) => c.letra)} />
       </section>
-      <section className="detalhe scanner-bloco" aria-label="Resumo"><VistaResumo r={resumo} /></section>
     </>
   );
 }
 
-function TabelaContas({ contas }: { contas: Conta[] }) {
+function TabelaContas({ contas, extras }: { contas: Conta[]; extras: Extra[] }) {
   const campos: [string, (c: Conta) => ReactNode][] = [
     ["Nick", (c) => c.nick || "—"],
     ["Steam64", (c) => <span className="mono">{c.steam_id || "—"}</span>],
@@ -162,6 +106,7 @@ function TabelaContas({ contas }: { contas: Conta[] }) {
     ["Partidas", (c) => c.partidas_meses.length ? c.partidas_meses.map(([m, n]) => `${m}: ${n}`).join(" · ") : "—"],
     ["Contas ligadas", (c) => c.contas_ligadas],
     ["Voz", (c) => `${c.voz.texto}${c.voz.confirmados ? ` (${c.voz.confirmados} com smurf confirmado)` : ""}`],
+    ...extras.map(([nome, valor]): [string, (c: Conta) => ReactNode] => [nome, (c) => valor(c.steam_id)]),
   ];
   return (
     <div className="scanner-rola">
