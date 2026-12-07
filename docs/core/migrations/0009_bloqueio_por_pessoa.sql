@@ -35,7 +35,7 @@ begin
         when v_funcao in ('equipe_validar', 'presenca_bater', 'presenca_sair') then ''
         when v_funcao in ('registrar_execucoes', 'dia_limpo', 'ultimo_dia_limpo', 'resumo_limpezas', 'registrar_reports', 'ler_reports') then 'limpar_toxi'
         when v_funcao in ('placar_registrar', 'placar_importar', 'placar_ler', 'placar_corrigir') then 'punir'
-        when v_funcao in ('registrar_eventos', 'ler_historico') then 'limpar_toxi|punir'
+        when v_funcao in ('registrar_eventos', 'ler_historico', 'registrar_conclusoes', 'ler_conclusoes') then 'limpar_toxi|punir'
         else null                                   -- função desconhecida: negado
     end;
     if v_precisa is null then return false; end if;
@@ -53,6 +53,16 @@ revoke execute on function public.equipe_validar(text, text, text), public.regis
     public.presenca_bater(text, text, text, text), public.presenca_sair(text, text, text, text),
     public.ultimo_dia_limpo(text)
     from anon;
+do $$
+begin
+    if to_regprocedure('public.ler_conclusoes(text, integer)') is not null then          -- 0010
+        revoke execute on function public.registrar_conclusoes(text, text, text, jsonb),
+            public.ler_conclusoes(text, integer) from anon;
+    end if;
+    if to_regclass('public.conclusoes_report') is not null then
+        revoke all on public.conclusoes_report from public, anon, authenticated;
+    end if;
+end $$;
 
 -- o INSERT direto antigo (sem código) também fecha
 revoke insert on public.historico from public, anon, authenticated;

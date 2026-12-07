@@ -31,7 +31,7 @@ const preparado = (c: Corpo, resumo: P = {}) => ({
     letras: pagina().jogadores, dados: { ...c.dados }, ...resumo },
 });
 
-type Opcoes = { ler?: (p: P) => unknown; pendentes?: () => unknown; preparar?: (c: Corpo) => unknown; confirmar?: () => unknown; estado?: P };
+type Opcoes = { concluidos?: P; ler?: (p: P) => unknown; pendentes?: () => unknown; preparar?: (c: Corpo) => unknown; confirmar?: () => unknown; estado?: P };
 
 function abrir(o: Opcoes = {}) {
   const chamadas: [string, P][] = [];
@@ -46,6 +46,7 @@ function abrir(o: Opcoes = {}) {
       if (nome === "toxicidade_dia/dia") return dia;
       if (nome === "toxicidade_dia/fila") return { casos: [] };
       if (nome === "acoes_pendentes/lista") return { pendentes: [] };
+      if (nome === "report_vivo/concluidos") return { concluidos: o.concluidos ?? {} };
       if (nome === "report_vivo/pendentes") return (o.pendentes ?? (() => pendentes))();
       if (nome === "report_vivo/ler") return (o.ler ?? (() => pagina()))(p);
       if (nome === "acao/preparar") return (o.preparar ?? preparado)(p as unknown as Corpo);
@@ -375,6 +376,31 @@ describe("Tela inteira (07/12)", () => {
     await confirmar();
     await screen.findByRole("alert");
     expect(cheia().textContent).toContain("1 de 2 · 0 concluídos");
+  });
+});
+
+describe("Conclusão da equipe e link perigoso (07/12)", () => {
+  const cards = [{ numero: "9100002", grupo: "valido", motivo: "", caso: C2 }];
+  const dado = { resultado: "Cartão 2", punicao: "A: C2", por: "Bia", quando: "07/12 10:00" };
+
+  it("respondido em outro PC: check, o que foi dado e nada lido no site", async () => {
+    const f = abrir({ estado: { analise: true, cards }, concluidos: { "9100002": dado } });
+    expect(await screen.findByText(/Cartão 2 · A: C2 · por Bia/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir o report 9100002 no app" }));
+    const cheia = screen.getByRole("region", { name: "Report em tela inteira" });
+    expect((await within(cheia).findByRole("article", { name: "Report concluído" })).textContent).toContain("por Bia");
+    expect(within(cheia).getByRole("img", { name: "Concluído" })).toBeTruthy();
+    expect(f.de("report_vivo/ler")).toEqual([]);
+  });
+
+  it("link perigoso: sem botão de abrir e fora do campo de prova", async () => {
+    abrir({ ler: () => pagina({ links: ["https://bit.ly/x"], perigosos: [0] }), estado: { analise: true, cards } });
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir o report 9100002 no app" }));
+    expect(await screen.findByText(/Link perigoso/)).toBeTruthy();
+    expect(botao("Ver a prova")).toBeNull();
+    marcar(await resultado(), "Punir");
+    fireEvent.click(screen.getAllByRole("radio", { name: /C2/ })[0]);
+    expect((screen.getByRole("textbox", { name: "Link da prova" }) as HTMLInputElement).value).toBe("");
   });
 });
 

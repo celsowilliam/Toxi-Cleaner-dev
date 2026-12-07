@@ -19,7 +19,7 @@ export const CONTRATO = {
 export const LIMITE_CORPO = 64 * 1024;
 const NOME = "[a-z][a-z0-9_]{0,40}";
 // Só nestas uma falha garante que nada foi gravado. O resto (inclusive estado/andamento, com um robô rodando) é "não sei".
-const SO_LEITURA = new Set(["analisar", "abrir_prova", "nomes", "arquivos", "buscar", "catalogo", "contagens", "detalhe", "dia", "dias", "fila", "ler", "linhas", "lista", "log",
+const SO_LEITURA = new Set(["analisar", "abrir_prova", "concluidos", "nomes", "arquivos", "buscar", "catalogo", "contagens", "detalhe", "dia", "dias", "fila", "ler", "linhas", "lista", "log",
   "partida", "quadro", "registros", "resumo", "semanas", "ultimo", "vereditos"]);
 const ROTA_VALIDA = new RegExp(`^/api/${NOME}/${NOME}$`);
 

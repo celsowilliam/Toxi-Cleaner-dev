@@ -21,6 +21,7 @@ import threading
 import time
 from typing import Callable, Optional, Tuple
 
+from app_unico import conclusoes
 from app_unico import acoes_fluxo as af
 from app_unico import caminho_novo
 from app_unico.contrato import ErroDeRota
@@ -135,8 +136,12 @@ def executar(pedido: af.Pedido, guarda: af.Guarda):
     return {"etapas": len(etapas)}
 
 
+def ao_concluir(pedido: af.Pedido, decisao, dados: dict) -> None:
+    conclusoes.registrar(pedido.report, RESULTADOS[decisao], "", dados["staff"])
+
+
 CAMINHO = af.Caminho(
     decisoes=(), espaco=ESPACO, montar=montar, ler_alvo=ler_alvo, executar=executar,
-    decisoes_report=tuple(RESULTADOS), grava_report=True, campos=CAMPOS, montar_com_dados=True, pune=False,
+    decisoes_report=tuple(RESULTADOS), grava_report=True, campos=CAMPOS, montar_com_dados=True, pune=False, ao_concluir=ao_concluir,
 )
 CAMINHOS = {TIPO: CAMINHO}

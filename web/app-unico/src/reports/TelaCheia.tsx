@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Check, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { ClienteApi } from "../api";
 import Analisar from "./Analisar";
-import { feito } from "./feitos";
+import { feito, resumoDe, useConclusoes } from "./feitos";
 import type { Pendente } from "./reportVivo";
 import "./responder.css";
 
@@ -17,10 +17,13 @@ export default function TelaCheia({ cliente, itens, atual, aoTrocar, aoVoltar }:
 }) {
   const [filtro, setFiltro] = useState<(typeof FILTROS)[number]>("Todos");
   const [recolhida, setRecolhida] = useState(false);
-  const [, setVez] = useState(0);
-  const mostrar = itens.filter((p) => filtro === "Todos" || feito(cliente, p.caso) === (filtro === "Concluídos"));
+  const [vez, setVez] = useState(0);
+  const conclusoes = useConclusoes(cliente, itens.map((p) => p.numero), vez);
+  const pronto = (p: Pendente) => !!conclusoes[p.numero] || feito(cliente, p.caso);
+  const mostrar = itens.filter((p) => filtro === "Todos" || pronto(p) === (filtro === "Concluídos"));
+  const dado = conclusoes[atual.numero];
   const posicao = itens.findIndex((p) => p.caso === atual.caso);
-  const concluidos = itens.filter((p) => feito(cliente, p.caso)).length;
+  const concluidos = itens.filter(pronto).length;
 
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
@@ -37,7 +40,7 @@ export default function TelaCheia({ cliente, itens, atual, aoTrocar, aoVoltar }:
   const concluiu = (caso: string) => {
     setVez((n) => n + 1);
     if (caso !== atual.caso) return;                       // o staff já está em outro: não arrasta
-    const proximo = [...itens.slice(posicao + 1), ...itens.slice(0, posicao)].find((p) => !feito(cliente, p.caso));
+    const proximo = [...itens.slice(posicao + 1), ...itens.slice(0, posicao)].find((p) => !pronto(p));
     if (proximo) aoTrocar(proximo);
   };
 
@@ -61,7 +64,7 @@ export default function TelaCheia({ cliente, itens, atual, aoTrocar, aoVoltar }:
               <li key={p.caso}>
                 <button type="button" aria-current={p.caso === atual.caso || undefined} onClick={() => aoTrocar(p)}>
                   <span className="mono">#{p.numero}</span>
-                  {feito(cliente, p.caso) && <Check size={14} className="cheia-ok" role="img" aria-label="Concluído" />}
+                  {pronto(p) && <Check size={14} className="cheia-ok" role="img" aria-label="Concluído" />}
                 </button>
               </li>
             ))}
@@ -69,7 +72,13 @@ export default function TelaCheia({ cliente, itens, atual, aoTrocar, aoVoltar }:
         </>}
       </nav>
       <div className="cheia-corpo">
-        <Analisar key={atual.caso} cliente={cliente} pendente={atual} aoFechar={aoVoltar} aoConcluir={() => concluiu(atual.caso)} />
+        {/* já respondido: mostra o que foi dado, sem abrir o site */}
+        {dado ? (
+          <article className="detalhe resolver" aria-label="Report concluído">
+            <h3>Report {atual.numero}</h3>
+            <p><Check size={16} className="cheia-ok" aria-hidden="true" /> {resumoDe(dado)}</p>
+          </article>
+        ) : <Analisar key={atual.caso} cliente={cliente} pendente={atual} aoFechar={aoVoltar} aoConcluir={() => concluiu(atual.caso)} />}
       </div>
     </div>
   );

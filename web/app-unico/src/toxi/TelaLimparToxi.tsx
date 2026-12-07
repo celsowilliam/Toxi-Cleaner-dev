@@ -6,7 +6,7 @@ import Incertas from "../punir/TelaIncertas";
 import { useLeituraDaChave } from "../reports/dados";
 import Resolver from "../reports/Resolver";
 import TelaCheia from "../reports/TelaCheia";
-import { feito } from "../reports/feitos";
+import { feito, resumoDe, useConclusoes } from "../reports/feitos";
 import CartaoReport from "../reports/CartaoReport";
 import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
 import { Erro, Lendo } from "./comum";
@@ -177,6 +177,7 @@ const GRUPOS = { valido: ["Válido", "valido"], invalido: ["Inválido", "invalid
 /** Os reports do SITE analisados: nada aqui grava; o staff resolve um a um no site. */
 function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data: string; cliente: ClienteApi; rodando: boolean }) {
   const [aberto, setAberto] = useState<Pendente | null>(null);   // um report por vez
+  const conclusoes = useConclusoes(cliente, cards.map((c) => c.numero), aberto ? 1 : 0);
   if (!cards.length) return null;
   return (
     <section className="toxi-dia" aria-label={`Análise dos reports do site de ${data}`}>
@@ -184,7 +185,7 @@ function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data
       <ul className="cards-report">
         {cards.map((c) => (
           <Fragment key={c.numero}>
-          <CartaoReport cliente={cliente} numero={c.numero} categoria={GRUPOS[c.grupo][1]} situacao={GRUPOS[c.grupo][0]} motivo={c.motivo} feito={!!c.caso && feito(cliente, c.caso)}
+          <CartaoReport cliente={cliente} numero={c.numero} categoria={GRUPOS[c.grupo][1]} situacao={GRUPOS[c.grupo][0]} motivo={c.motivo} feito={conclusoes[c.numero] ? resumoDe(conclusoes[c.numero]) : !!c.caso && feito(cliente, c.caso)}
             aoClicar={c.caso && !rodando ? () => setAberto((a) => (a?.caso === c.caso ? null : { numero: c.numero, caso: c.caso!, grupo: "analise" })) : undefined}
             acoes={c.caso && (
               <button type="button" className="botao primario" aria-label={`Analisar o report ${c.numero}`} aria-expanded={aberto?.caso === c.caso}
@@ -228,6 +229,7 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
   const pendentes = useLeituraDaChave(() => lerPendentes(cliente, d.data), `pendentes|${d.data}`, mensagemVivo);
   const fechar = () => { setAberto(""); setAnalise(null); };
   const [recolhida, setRecolhida] = useState(false);
+  const conclusoes = useConclusoes(cliente, (pendentes.dados ?? []).map((x) => x.numero), analise ? 1 : 0);
   const n = (c: Categoria) => d.porCategoria[c] ?? 0;
   // placar do antigo: "passou" = válidos + revisão manual (o robô não invalidou)
   const passou = n("valido") + n("revisao");
@@ -263,7 +265,7 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
             const p = pendentes.dados?.find((x) => x.numero === r.numero);
             return (
               <Fragment key={r.numero}>
-                <Cartao cliente={cliente} r={r} concluido={!!p && feito(cliente, p.caso)} aberto={!!r.caso && r.caso === aberto} analisando={!!p && analise?.caso === p.caso}
+                <Cartao cliente={cliente} r={r} concluido={conclusoes[r.numero] ? resumoDe(conclusoes[r.numero]) : !!p && feito(cliente, p.caso)} aberto={!!r.caso && r.caso === aberto} analisando={!!p && analise?.caso === p.caso}
                         aoResolver={() => { setAnalise(null); setAberto((a) => (a === r.caso ? "" : r.caso!)); }}
                         aoAnalisar={p && (() => { setAberto(""); setAnalise((a) => (a?.caso === p.caso ? null : p)); })} />
                 {r.caso && r.caso === aberto && (
@@ -286,7 +288,7 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
 }
 
 function Cartao({ cliente, r, concluido, aberto, analisando, aoResolver, aoAnalisar }: {
-  cliente: ClienteApi; r: Report; concluido: boolean; aberto: boolean; analisando: boolean; aoResolver: () => void; aoAnalisar?: () => void;
+  cliente: ClienteApi; r: Report; concluido: boolean | string; aberto: boolean; analisando: boolean; aoResolver: () => void; aoAnalisar?: () => void;
 }) {
   return (
     <CartaoReport cliente={cliente} numero={r.numero} categoria={r.categoria} situacao={r.situacao} motivo={r.motivo} hora={r.hora} feito={concluido}

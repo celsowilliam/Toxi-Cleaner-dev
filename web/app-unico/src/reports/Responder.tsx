@@ -38,7 +38,8 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
   cliente: ClienteApi; pagina: Pagina; leitura: ReactNode; aoConcluir?: () => void;
 }) {
   const letras = pagina.jogadores.map((j) => j.letra);
-  const novo = (): Jogador => ({ ...NOVO, prova: pagina.links[0] ?? "" });     // já vem com o link do report, editável
+  const seguro = pagina.links.find((_, i) => !pagina.perigosos?.includes(i)) ?? "";
+  const novo = (): Jogador => ({ ...NOVO, prova: seguro });     // já vem com o link do report, editável
   // 186184: o rascunho só volta se as contas lidas são as mesmas de quando foi escrito
   const contas = pagina.jogadores.map((j) => j.id).join();
   const [antes] = useState(() => { const r = doCliente(cliente).get(pagina.caso); return r?.contas === contas ? r : undefined; });
@@ -207,7 +208,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
         {outro && (
           <section className="bloco" aria-label="Outro reportado">
             <p className="texto-3 pequeno">Punição à parte: não entra no resultado deste report.</p>
-            <TelaPunir aba="toxicidade" inicial={{ reportante: pagina.reportante.id, partida: pagina.partida, prova: pagina.links[0] ?? "" }} />
+            <TelaPunir aba="toxicidade" inicial={{ reportante: pagina.reportante.id, partida: pagina.partida, prova: seguro }} />
           </section>
         )}
         {devolver && (

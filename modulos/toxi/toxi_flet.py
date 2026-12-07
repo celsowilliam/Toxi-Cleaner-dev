@@ -446,9 +446,11 @@ class BotWorker(threading.Thread):
                         total_processados += 1
                         self.fila.put(("contador", total_processados))
                         continue   # sem voltar à lista: o próximo report abre pela URL dele
-                    resultado = evidence.classificar_provas(dados["texto_provas"], self.config["whitelist_dominios"], self.config["blacklist_padroes"])
-                    resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero,
-                                                    com_print=not self.zona_teste and not dados.get("eh_duplicado"))
+                    classificar = evidence.classificar_links if self.EXIGE_NOTIFICAR else evidence.classificar_provas
+                    resultado = classificar(dados["texto_provas"], self.config["whitelist_dominios"], self.config["blacklist_padroes"])
+                    if not resultado.get("perigoso"):      # com link perigoso o robô não abre nada da prova
+                        resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero,
+                                                        com_print=not self.zona_teste and not dados.get("eh_duplicado"))
                     corpo_pagina_original = self._tentar(lambda: scraper.texto_corpo(driver))
                 except Exception as e:
                     self.log(f"❌ Erro ao ler report #{numero}: {e}")

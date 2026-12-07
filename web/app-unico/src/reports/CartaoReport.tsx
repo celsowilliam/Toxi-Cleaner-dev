@@ -22,7 +22,7 @@ type Detalhe = { provas: string; porque: string } | "erro" | null;
 
 export default function CartaoReport({ cliente, numero, categoria, situacao, motivo, hora, aviso, acoes, responder, aoClicar, feito }: {
   cliente: ClienteApi; numero: string; categoria: string; situacao: string; motivo: string; hora?: string;
-  aviso?: ReactNode; acoes?: ReactNode; responder?: ReactNode; aoClicar?: () => void; feito?: boolean;
+  aviso?: ReactNode; acoes?: ReactNode; responder?: ReactNode; aoClicar?: () => void; feito?: boolean | string;
 }) {
   const [aberto, setAberto] = useState(false);
   const [detalhe, setDetalhe] = useState<Detalhe>(null);
@@ -42,7 +42,7 @@ export default function CartaoReport({ cliente, numero, categoria, situacao, mot
         <span className="ponto" aria-hidden="true" />
         <button type="button" className="card-corpo card-abre" aria-expanded={aoClicar ? undefined : aberto}
                 aria-label={aoClicar ? `Abrir o report ${numero} no app` : `Detalhes do report ${numero}`} onClick={aoClicar ?? abrir}>
-          <span><b>#{numero}</b> <span className="card-situacao">{situacao}</span>{feito && <span className="card-feito"> ✓ Concluído</span>}</span>
+          <span><b>#{numero}</b> <span className="card-situacao">{situacao}</span>{feito && <span className="card-feito"> ✓ {typeof feito === "string" ? feito : "Concluído"}</span>}</span>
           {motivo && <span className="texto-2 pequeno texto-cru">{motivo}</span>}
           {frase && <span className="pequeno">{frase}</span>}
           {aviso}

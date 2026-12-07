@@ -69,7 +69,9 @@ def _dono_do_app() -> None:
 
 def _fabrica_padrao(staff: str):
     try:
+        from app_unico import guardados
         from modulos.toxi.limpar_app import MotorLimparApp
+        MotorLimparApp.guardar_dados = staticmethod(guardados.guardar)
         from modulos.toxi.toxi_flet import carregar_config, carregar_preferencias_usuario
     except Exception:
         raise ErroDeRota(503, "motor_indisponivel") from None

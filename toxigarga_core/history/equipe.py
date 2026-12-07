@@ -135,6 +135,12 @@ class ClienteEquipe:
     def ler_reports(self, desde, ate) -> List[Dict[str, Any]]:
         return self._rpc("ler_reports", admin=False, p_desde=_iso(desde), p_ate=_iso(ate))["linhas"]
 
+    def registrar_conclusoes(self, itens: Iterable[Mapping[str, Any]]) -> None:
+        self._rpc("registrar_conclusoes", p_itens=list(itens))
+
+    def ler_conclusoes(self, dias: int) -> List[Dict[str, Any]]:
+        return self._rpc("ler_conclusoes", admin=False, p_dias=int(dias))["linhas"]
+
     def resumo_limpezas(self, desde, ate, gcid: Optional[str] = None) -> List[Dict[str, Any]]:
         return self._rpc("resumo_limpezas", admin=False, p_desde=_iso(desde), p_ate=_iso(ate), p_gcid=gcid)["linhas"]
 

@@ -92,7 +92,9 @@ function Leitura({ p, cliente, aoFalhar }: { p: Pagina; cliente: ClienteApi; aoF
       <div className="resp-queixa">
         {p.descricao && <blockquote className="texto-cru">{p.descricao}</blockquote>}
         {/* o endereço vem do report: o app abre pelo índice, no navegador, só no clique */}
-        {p.links.length > 0 ? p.links.map((u, i) => (
+        {p.links.length > 0 ? p.links.map((u, i) => p.perigosos?.includes(i) ? (
+          <p key={`${i}-${u}`} className="faixa-erro">Link perigoso{p.links.length > 1 ? ` (prova ${i + 1})` : ""}: o app não abre.</p>
+        ) : (
           <button key={`${i}-${u}`} type="button" className="resp-link" title={u}
                   onClick={() => { cliente.ler("/api/report_vivo/abrir_prova", { caso: p.caso, indice: i }).catch(() => aoFalhar("Não consegui abrir a prova.")); }}>
             {p.links.length > 1 ? `Ver a prova ${i + 1}` : "Ver a prova"}

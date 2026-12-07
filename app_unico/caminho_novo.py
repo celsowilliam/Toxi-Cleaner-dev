@@ -26,7 +26,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-from app_unico import acoes_caso
+from app_unico import acoes_caso, conclusoes
 from app_unico import acoes_fluxo as af
 from app_unico.contrato import ErroDeRota
 from app_unico.secoes.caso_aberto import api as casos
@@ -353,11 +353,24 @@ def executar(pedido: af.Pedido, guarda: af.Guarda):
     return {"etapas": len(etapas)}
 
 
+def ao_concluir(pedido: af.Pedido, decisao, dados: dict) -> None:
+    """Para o check verde da equipe: resultado e punição por letra, sem nome nem ID."""
+    if isinstance(decisao, str) and decisao in _RESULTADO:
+        conclusoes.registrar(pedido.report, _RESULTADO[decisao], "", dados["staff"])
+        return
+    payload = _payload(pedido, decisao, dados)
+    letra = {str(v): k for k, v in pedido.contas.items() if k != LETRA_DENUNCIANTE}
+    dadas = sorted((letra[str(i)], ap._rotulo_acao(n)) for i, n in ap.alvos_da_aplicacao(payload) if str(i) in letra)
+    gravado = ap.resultado_do_report(payload)
+    conclusoes.registrar(pedido.report, gravado[0] if gravado else "Concluído",
+                         "; ".join(f"{x}: {r}" for x, r in dadas), dados["staff"])
+
+
 # ----------------------------------------------------------------- montagem do fluxo (o `__main__` chama)
 CAMINHO = af.Caminho(
     decisoes=DECISOES, espaco=ESPACO, montar=montar, ler_alvo=ler_alvo, executar=executar,
     por_letra=True, decisoes_report=DECISOES_REPORT, grava_report=True, ler_conta=ler_conta, campos=CAMPOS,
-    letra_extra=LETRA_DENUNCIANTE, montar_com_dados=True, opcionais=("por_letra",),
+    letra_extra=LETRA_DENUNCIANTE, montar_com_dados=True, opcionais=("por_letra",), ao_concluir=ao_concluir,
 )
 
 

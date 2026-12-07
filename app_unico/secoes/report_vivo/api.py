@@ -11,10 +11,11 @@ import logging
 import time
 import webbrowser
 
-from app_unico import guardados, leitura_report
+from app_unico import conclusoes, guardados, leitura_report
 from app_unico.contrato import ErroDeRota
 from app_unico.secoes.caso_aberto import api as casos
 from modulos.toxi import analise_report as ar
+from modulos.toxi.bot import evidence
 
 log = logging.getLogger("app_unico.report_vivo")
 
@@ -121,6 +122,7 @@ def ler(params: dict) -> dict:
             "reportante": {"id": d.get("perfil_reportante", ""), "nick": d.get("nick_reportante") or nicks.get(reportante, "")},
             "tipo": d.get("tipo_report", ""), "modo_jogo": d.get("modo_jogo", ""), "partida": d.get("id_partida", ""),
             "descricao": d.get("descricao", ""), "provas": d.get("provas", ""), "links": links,
+            "perigosos": [i for i, u in enumerate(links) if evidence.link_perigoso(u)],
             "outros_do_dia": _outros_do_dia(item), "lido_em": time.strftime("%H:%M", time.localtime(quando))}
 
 
@@ -137,6 +139,15 @@ def nomes(params: dict) -> dict:
     return {"nomes": {**achados, **novos}}
 
 
+def concluidos(params: dict) -> dict:
+    """Quais destes reports já foram respondidos (aqui ou em outro PC da equipe) e o que foi dado."""
+    numeros = _campos(params, {"numeros"})["numeros"]
+    if (not isinstance(numeros, list) or len(numeros) > 500
+            or not all(isinstance(n, str) and n.isdigit() and len(n) <= 12 for n in numeros)):
+        raise ErroDeRota(400, "campos_invalidos")
+    return {"concluidos": conclusoes.de(numeros)}
+
+
 def abrir_prova(params: dict) -> dict:
     """Abre no navegador deste PC um link de prova do report que acabou de ser lido (só http/https)."""
     p = _campos(params, {"caso", "indice"})
@@ -145,10 +156,13 @@ def abrir_prova(params: dict) -> dict:
     if not links or isinstance(i, bool) or not str(i).isdigit() or int(i) >= len(links):
         raise ErroDeRota(404, "prova_nao_listada")
     url = links[int(i)]
+    if evidence.link_perigoso(url):
+        raise ErroDeRota(409, "link_perigoso")
     if not url.lower().startswith(("https://", "http://")) or not _abrir_url(url):
         raise ErroDeRota(503, "navegador_nao_abriu")
     return {"aberto": True}
 
 
-ROTAS_LER = {"pendentes": pendentes, "ler": ler, "nomes": nomes, "abrir_prova": abrir_prova}
+ROTAS_LER = {"pendentes": pendentes, "ler": ler, "nomes": nomes, "abrir_prova": abrir_prova,
+              "concluidos": concluidos}
 ROTAS_AGIR = {}

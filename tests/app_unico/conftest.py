@@ -47,6 +47,14 @@ def _nunca_acao_real(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _conclusoes_so_locais(monkeypatch, tmp_path_factory):
+    """Nenhum teste grava as conclusões reais deste PC nem fala com a equipe."""
+    from app_unico import conclusoes
+    monkeypatch.setattr(conclusoes, "_pasta", str(tmp_path_factory.mktemp("conclusoes")))
+    monkeypatch.setattr(conclusoes, "_criar_cliente", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def _guardados_em_pasta_de_teste(monkeypatch, tmp_path_factory):
     """Nenhum teste lê nem grava o cache real de reports deste PC."""
     from app_unico import guardados

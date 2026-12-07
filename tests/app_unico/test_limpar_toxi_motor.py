@@ -43,6 +43,7 @@ def mundo(tmp_path, monkeypatch):
     monkeypatch.setattr(pacote, "evidence", types.SimpleNamespace(
         classificar_provas=lambda t, w, b: {"status": t.split("st=")[-1], "categoria": "Sem provas", "links": []},
         extrair_links=lambda t: []))
+    pacote.evidence.classificar_links = pacote.evidence.classificar_provas
 
     def marcar(driver, config, inicial, auto, callback=None, dup=False, hack=False, motivo=None, report_id=None,
                _ao_clicar=lambda: None, exigir_notificacao=False, notificar=False):

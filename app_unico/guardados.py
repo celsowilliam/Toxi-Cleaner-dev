@@ -60,6 +60,17 @@ def guardar(numero, dados) -> None:
     _mudar("reports", {numero: {"dados": {k: v for k, v in dados.items() if k != "email_reportante"}}})
 
 
+def apagar(numero) -> None:
+    """Report concluído: o detalhe não fica no PC."""
+    try:
+        with _trava:
+            cofre, arq, d = _tudo()
+            if d["reports"].pop(str(numero), None) is not None:
+                cofre.salvar_arquivo(arq, d)
+    except Exception as erro:
+        log.warning("não apaguei o guardado (%s)", type(erro).__name__)
+
+
 def ler(numero):
     """(dados, quando) ou None."""
     v = _ler("reports").get(str(numero))

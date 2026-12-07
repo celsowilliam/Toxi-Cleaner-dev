@@ -98,6 +98,7 @@ class Caminho:
     letras_validas: str = "ABCDEF"
     chave: Optional[Callable[[Pedido], str]] = None
     pune: bool = True
+    ao_concluir: Optional[Callable] = None      # (pedido, decisao, dados), só com a ação toda gravada; falha não muda nada
 
 
 class AlvoMudou(RuntimeError):
@@ -386,6 +387,11 @@ class Fluxo:
             raise ErroDeRota(409, "sem_ficha") from None  # ex.: dado que o registro não aceita
         if not executou:
             return {"executada": False, "estado": reserva.estado, "hora": time.strftime("%H:%M", time.localtime(reserva.desde))}
+        if caminho.ao_concluir is not None:
+            try:
+                caminho.ao_concluir(_copia(p), e["decisao"], e["dados"])
+            except Exception as erro:
+                log.warning("conclusão não registrada (%s)", type(erro).__name__)
         return {"executada": True, "estado": "feito"}
 
     # -- M1: resolver uma ação incerta, nos mesmos dois passos -----------------------------------------

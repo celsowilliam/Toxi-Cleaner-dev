@@ -152,11 +152,12 @@ class MotorLimparApp(BotWorker):
             except Exception:
                 pass
 
+    guardar_dados = staticmethod(lambda numero, dados: None)      # o app liga o cache dele aqui (este módulo não o importa)
+
     # -- eventos do robô ---------------------------------------------------------------------------
     def _evento(self, ev) -> None:
         if ev[0] == "dados_report":
-            from app_unico import guardados            # abrir o report depois é instantâneo (Limpar e Analisar)
-            guardados.guardar(ev[1], ev[2])
+            self.guardar_dados(ev[1], ev[2])           # abrir o report depois é instantâneo (Limpar e Analisar)
             if self.analise:
                 self.fichas[str(ev[1])] = ev[2]
         elif ev[0] == "contador":
