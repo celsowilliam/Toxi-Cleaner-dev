@@ -55,6 +55,14 @@ def _motivo_leitura(erro) -> str:
         return str(erro).split(" (")[0].replace("Message: ", "")
     return type(erro).__name__
 
+def _antes_de_qualquer_clique(erro) -> bool:
+    """Pode repetir o Inválido? Só se `actions` garante que nada foi clicado e não é uma recusa de verdade. Na dúvida, não."""
+    from modulos.toxi.bot.actions import SemNumeroDoReport
+    if getattr(erro, "houve_clique", True) or isinstance(erro, (classico.Recusado, SemNumeroDoReport)):
+        return False
+    return not (isinstance(erro, resolvido.NaoPendente) and getattr(erro, "motivo", "") == resolvido.RESOLVIDO)
+
+
 def _motivo_cancelamento(erro) -> str:
     """Por que o Inválido não foi gravado: o tipo e a 1ª linha da mensagem (o Selenium anexa a pilha depois)."""
     linhas = str(erro).replace("Message: ", "").strip().splitlines()
@@ -153,6 +161,27 @@ class BotWorker(threading.Thread):
             return os.path.dirname(_st._log_path(config))
         except Exception:
             return os.path.join(raiz_dados(), "logs")
+
+    TENTATIVAS = 1          # o app novo repete (3); aqui uma vez, como sempre foi
+    PAUSA_REPETIR = 3
+
+    def _tentar(self, fazer, pode_repetir=lambda e: True):
+        """Repete `fazer` em falha passageira. Quem grava só repete se nada foi clicado (`pode_repetir`)."""
+        for n in range(1, self.TENTATIVAS + 1):
+            try:
+                return fazer()
+            except Exception as e:
+                if n == self.TENTATIVAS or self._parar.is_set() or not pode_repetir(e):
+                    raise
+                self.log(f"Falha passageira ({type(e).__name__}); tentando de novo ({n}/{self.TENTATIVAS - 1}).")
+                time.sleep(self.PAUSA_REPETIR)
+
+    def _motivo(self, erro, passo) -> str:
+        if passo == "ler":
+            return f"Erro ao ler: {_motivo_leitura(erro)}"
+        if passo == "gravar":
+            return f"Erro ao gravar: {_motivo_leitura(erro)}"
+        return _motivo_cancelamento(erro) if passo == "outro" else str(erro)
 
     def parar(self):
         self._parar.set()
@@ -320,7 +349,11 @@ class BotWorker(threading.Thread):
             if self.zona_teste: self.log("🧪 ZONA DE TESTE ATIVA.")
             
             self.log(f"Iniciando abertura do {self.navegador} {msg_head}...")
-            driver = browser.abrir_navegador(self.navegador, self.config, headless=self.headless)
+            for _ in range(self.TENTATIVAS):
+                driver = browser.abrir_navegador(self.navegador, self.config, headless=self.headless)
+                if driver is not None:
+                    break
+                time.sleep(self.PAUSA_REPETIR)
             self.navegador_instance = driver
             if driver is None:   # abrir_navegador engole a falha e devolve None: sem isto o erro aparecia como "'NoneType'.get"
                 motivo = getattr(browser, "ULTIMO_ERRO", "") or "motivo desconhecido"
@@ -338,9 +371,12 @@ class BotWorker(threading.Thread):
                     return
 
             self.log("Acessando reports pendentes...")
-            scraper.ir_para_pendentes(driver, self.config)
-            self.log(f"Buscando reports do dia {self.data_str}...")
-            reports, diag = scraper.listar_reports_do_dia(driver, self.data_str)
+            def listar():
+                scraper.ir_para_pendentes(driver, self.config)
+                self.log(f"Buscando reports do dia {self.data_str}...")
+                return scraper.listar_reports_do_dia(driver, self.data_str)
+
+            reports, diag = self._tentar(listar)
             self.log(f"Listagem: {len(reports)} report(s) do dia {self.data_str} "
                      f"({diag.get('linhas_do_dia_na_tabela', len(reports))} linha(s) do dia na tabela, "
                      f"{diag.get('scrolls_realizados', 0)} scroll(s)).")
@@ -373,7 +409,8 @@ class BotWorker(threading.Thread):
 
                 self.log(f"--- Abrindo report #{numero} ---")
                 self.fila.put(("processando", numero))   # a lista mostra "limpando…" embaixo dos já limpos
-                try:
+                def ler():
+                    nonlocal driver
                     try:
                         scraper.abrir_report_por_id(driver, self.config, numero)
                     except TimeoutException:
@@ -384,14 +421,19 @@ class BotWorker(threading.Thread):
                         self.log("⚠ A sessão da GC caiu no meio da leitura. Faça o login na janela do navegador; o robô continua sozinho.")
                         driver = self._aguardar_login(driver, browser, scraper)
                         if driver is None:
-                            motivo_parada = "parada pelo usuário"
-                            break
+                            return None
                         scraper.abrir_report_por_id(driver, self.config, numero)
                     try:
-                        dados = scraper.ler_report_atual(driver, report_id=numero)
+                        return scraper.ler_report_atual(driver, report_id=numero)
                     except scraper.ReportTrocado:   # a página mudou sozinha depois de abrir: reabre uma vez
                         scraper.abrir_report_por_id(driver, self.config, numero)
-                        dados = scraper.ler_report_atual(driver, report_id=numero)
+                        return scraper.ler_report_atual(driver, report_id=numero)
+
+                try:
+                    dados = self._tentar(ler)
+                    if dados is None:
+                        motivo_parada = "parada pelo usuário"
+                        break
                     if self.modo == "analisar":
                         # Somente leitura: sem classificar, sem IA, sem invalidar e sem gravar histórico.
                         self._emitir_para_analisar(numero, dados, scraper, driver)
@@ -401,10 +443,11 @@ class BotWorker(threading.Thread):
                     resultado = evidence.classificar_provas(dados["texto_provas"], self.config["whitelist_dominios"], self.config["blacklist_padroes"])
                     resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero,
                                                     com_print=not self.zona_teste and not dados.get("eh_duplicado"))
+                    corpo_pagina_original = self._tentar(lambda: scraper.texto_corpo(driver))
                 except Exception as e:
                     self.log(f"❌ Erro ao ler report #{numero}: {e}")
                     # conta como tratado (com erro) para os cartões fecharem a soma do dia
-                    self.emitir_resultado(numero, "Erro de leitura ❌", "", f"Erro ao ler: {_motivo_leitura(e)}", "", "", None, categoria="Erro de leitura")
+                    self.emitir_resultado(numero, "Erro de leitura ❌", "", self._motivo(e, "ler"), "", "", None, categoria="Erro de leitura")
                     total_processados += 1
                     self.fila.put(("contador", total_processados))
                     continue
@@ -415,7 +458,6 @@ class BotWorker(threading.Thread):
                 nick_reportado = dados.get('nick_reportado', "")
                 id_original = dados.get('id_original', None)
 
-                corpo_pagina_original = scraper.texto_corpo(driver)
                 self._ctx_arquivo[numero] = (dados, corpo_pagina_original)
                 try:  # o report já fica disponível para Análise quando terminar de ser limpo (só dados lidos)
                     from modulos.toxi import analise_report
@@ -472,28 +514,28 @@ class BotWorker(threading.Thread):
                         if not self.modo_automatico:
                             self.fila.put(("notificar", "Ação Necessária (Manual)", f"Valide o report #{numero}."))
                         
-                        actions.marcar_como_invalido(
-                            driver, self.config, inicial_usada, self.modo_automatico, 
+                        self._tentar(lambda: actions.marcar_como_invalido(
+                            driver, self.config, inicial_usada, self.modo_automatico,
                             callback_aguardar_manual=lambda rid=numero: self.pedir_ok_manual(rid),
                             eh_duplicado=eh_duplicado, eh_hack=eh_report_silencioso, report_id=numero,
                             motivo=actions.motivo_do_comentario(
                                 categoria, self.config, id_original if eh_duplicado else None,
                                 resultado.get("link_print") if categoria == "Link sem acesso" else None),
-                        )
+                        ), _antes_de_qualquer_clique)
                         status_card = "Inválido - Duplicado ❌" if eh_duplicado else f"Inválido - {categoria} ❌" if eh_report_silencioso else "inválido ❌"
                         self.emitir_resultado(numero, status_card, texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria=categoria)
                         self._assentar_apos_salvar(driver, scraper)
                     except scraper.ReportTrocado as e:
                         self.log(f"❌ Report #{numero} não foi gravado: {_motivo_leitura(e)}.")
-                        self.emitir_resultado(numero, "Erro de leitura ❌", texto_provas_bruto, f"Erro ao gravar: {_motivo_leitura(e)}", id_partida, nick_reportado, None, categoria="Erro de leitura")
+                        self.emitir_resultado(numero, "Erro de leitura ❌", texto_provas_bruto, self._motivo(e, "gravar"), id_partida, nick_reportado, None, categoria="Erro de leitura")
                     except classico.Recusado as e:   # trava G3: o próprio registro barrou; nada foi clicado
                         self.log(f"⚠️ Report #{numero} não foi marcado: {e}")
-                        self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, str(e), id_partida, nick_reportado, id_original, categoria="Cancelado")
+                        self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, self._motivo(e, "recusa"), id_partida, nick_reportado, id_original, categoria="Cancelado")
                     except (resolvido.NaoPendente, actions.SemNumeroDoReport) as e:   # trava entre PCs: não gravou, segue o próximo
                         self.log(f"⚠️ Report #{numero} não gravado: {e}")
-                        self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, str(e), id_partida, nick_reportado, id_original, categoria="Cancelado")
+                        self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, self._motivo(e, "recusa"), id_partida, nick_reportado, id_original, categoria="Cancelado")
                     except Exception as e:
-                        motivo = _motivo_cancelamento(e)
+                        motivo = self._motivo(e, "outro")
                         self.log(f"⚠️ Report #{numero} cancelado: {motivo}")
                         self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, motivo, id_partida, nick_reportado, id_original, categoria="Cancelado")
                         

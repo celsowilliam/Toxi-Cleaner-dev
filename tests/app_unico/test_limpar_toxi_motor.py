@@ -129,18 +129,6 @@ def test_saida_cp1252_do_pythonw_nao_derruba_o_invalido_silencioso(mundo, monkey
     assert mundo.cliques == ["101", "102"]
 
 
-def test_cancelado_leva_o_motivo_para_o_card(mundo, monkeypatch):
-    motivos = []
-    monkeypatch.setattr(BotWorker, "emitir_resultado", lambda self, n, status, provas, resumo, *a, **k: motivos.append((status, resumo)))
-
-    def falha(numero, clicar):
-        raise RuntimeError("não achei o campo\npilha")
-
-    mundo.gravar = falha
-    rodar()
-    assert motivos[0] == ("Cancelado 🛑", "RuntimeError: não achei o campo")
-
-
 def test_cancelado_nao_conta_como_invalido_nem_como_valido():
     from app_unico.secoes.toxicidade_dia import api as dia
     r = dia._reporte({"id": "1", "grupo": "outros", "resultado": "Cancelado", "motivo": "RuntimeError: x"})
@@ -183,3 +171,98 @@ def test_parar_pausado_nao_toca_o_proximo(mundo):
     job.parar()
     job._thread.join(10)
     assert job.estado()["estado"] == "parou" and mundo.cliques == ["101"]
+
+
+@pytest.fixture
+def sem_pausa(monkeypatch):
+    monkeypatch.setattr(limpar_app.MotorLimparApp, "PAUSA_REPETIR", 0)
+
+
+def _cards(monkeypatch):
+    """Usa o emitir_resultado do app (converte em revisão) e anota o que chega no histórico."""
+    cards = []
+    monkeypatch.setattr(BotWorker, "emitir_resultado",
+                        lambda self, n, status, provas, resumo, *a, **k: cards.append((n, status, resumo)))
+    return cards
+
+
+def test_falha_antes_do_clique_repete_ate_dar_certo(mundo, sem_pausa):
+    mundo.numeros, vezes = ["101"], []
+
+    def instavel(numero, clicar):
+        vezes.append(1)
+        if len(vezes) < 3:
+            raise TimeoutError("demorou")
+        clicar()
+
+    mundo.gravar = instavel
+    rodar()
+    assert len(vezes) == 3 and mundo.cliques == ["101"]
+
+
+def test_tres_falhas_viram_revisao_com_motivo_em_portugues(mundo, sem_pausa, monkeypatch):
+    mundo.numeros, vezes, cards = ["101"], [], _cards(monkeypatch)
+
+    def sempre(numero, clicar):
+        vezes.append(1)
+        raise TimeoutError("https://x/9999999999")
+
+    mundo.gravar = sempre
+    rodar()
+    assert len(vezes) == 3 and mundo.cliques == []
+    (n, status, motivo), = cards
+    assert status == "Revisão Manual ⚠️" and "O site demorou demais" in motivo and "Nada foi gravado" in motivo
+    assert "http" not in motivo
+
+
+def test_depois_do_clique_nunca_repete(mundo, sem_pausa, monkeypatch):
+    cards = _cards(monkeypatch)
+
+    def caiu(numero, clicar):
+        clicar()
+        raise RuntimeError("A GC não gravou o resultado do report (Salvar não confirmado)")
+
+    mundo.gravar = caiu
+    estado, _ = rodar()
+    assert mundo.cliques == ["101"] and estado["estado"] == "incerta"
+    assert "Não sei se gravou" in cards[0][2] and "não repita" in cards[0][2]
+
+
+def test_leitura_instavel_repete_e_erro_ao_ler_o_corpo_nao_derruba_a_rodada(mundo, sem_pausa, monkeypatch):
+    cards, vezes = _cards(monkeypatch), []
+
+    def corpo(driver):
+        vezes.append(1)
+        raise TimeoutError("sem corpo")
+
+    pacote.scraper.texto_corpo = corpo
+    estado, _ = rodar()
+    assert estado["estado"] == "terminou" and len(vezes) == 6 and mundo.cliques == []
+    assert [c[1] for c in cards] == ["Revisão Manual ⚠️"] * 2 and "Ao ler o report" in cards[0][2]
+
+
+def test_listagem_instavel_repete(mundo, sem_pausa):
+    vezes, boa = [], pacote.scraper.listar_reports_do_dia
+
+    def instavel(d, data):
+        vezes.append(1)
+        if len(vezes) == 1:
+            raise RuntimeError("Não encontrei nenhuma <table> na página de pendentes.")
+        return boa(d, data)
+
+    pacote.scraper.listar_reports_do_dia = instavel
+    estado, _ = rodar()
+    assert estado["estado"] == "terminou" and mundo.cliques == ["101", "102"]
+
+
+def test_ja_resolvido_no_site_nao_repete(mundo, sem_pausa):
+    from toxigarga_core.acoes import resolvido
+    mundo.numeros, vezes = ["101"], []
+
+    def resolvido_por_outro(numero, clicar):
+        vezes.append(1)
+        raise resolvido.NaoPendente(resolvido.RESOLVIDO)
+
+    mundo.gravar = resolvido_por_outro
+    rodar()
+    assert len(vezes) == 1

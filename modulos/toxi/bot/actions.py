@@ -148,8 +148,9 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
         resultado = _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual,
                                           eh_duplicado, eh_hack, motivo, report_id,
                                           _ao_clicar=lambda: clicou.append(True))
-    except BaseException:
+    except BaseException as erro:
         (trava.incerta if clicou else trava.nao_aplicada)(classico.CONTA_REPORT)
+        erro.houve_clique = bool(clicou)        # quem chama só repete se for False
         raise
     trava.feita(classico.CONTA_REPORT)
     return resultado

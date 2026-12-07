@@ -16,6 +16,7 @@ import logging
 import sys
 import uuid
 
+from toxigarga_core import erros
 from modulos.toxi.toxi_flet import BotWorker
 from toxigarga_core.acoes import classico
 from toxigarga_core.acoes.registro import RegistroIndisponivel
@@ -33,6 +34,10 @@ class _Eventos:
 
 
 class MotorLimparApp(BotWorker):
+    TENTATIVAS = 3                      # a 1ª e mais 2, só em falha sem clique de gravação
+    _PASSOS = {"ler": "Ao ler o report", "gravar": "Ao gravar o Inválido", "recusa": "Ao gravar o Inválido",
+               "outro": "Ao gravar o Inválido"}
+
     def __init__(self, config, staff: str, navegador: str, registro, headless: bool = True):
         super().__init__(config, staff_nome=staff, staff_inicial=staff, data_str="", navegador=navegador,
                          modo_automatico=True, quantidade_maxima=None, fila_eventos=_Eventos(self._evento),
@@ -65,8 +70,16 @@ class MotorLimparApp(BotWorker):
             return {"estado": "parou", "motivo": self._fim}
         return {"estado": "terminou", "motivo": None}
 
-    def emitir_resultado(self, numero, *resto, **chaves):
-        super().emitir_resultado(numero, *resto, **chaves)              # histórico, arquivo e equipe, como no antigo
+    def _motivo(self, erro, passo) -> str:
+        log.warning("report: %s falhou: %s", passo, erros.detalhe_tecnico(erro))
+        self._runlog.escrever(f"detalhe | {passo} | {erros.detalhe_tecnico(erro)}")
+        clicou = getattr(erro, "houve_clique", False)
+        return erros.frase(erro, self._PASSOS[passo], None if clicou else False)
+
+    def emitir_resultado(self, numero, status, *resto, **chaves):
+        if status.startswith(("Cancelado", "Erro de leitura")):         # nunca some: vai para a revisão manual
+            status, chaves = "Revisão Manual ⚠️", {"categoria": "Revisão manual"}
+        super().emitir_resultado(numero, status, *resto, **chaves)      # histórico, arquivo e equipe, como no antigo
         self.vistos.append(str(numero))
         if self._drive is not None and self._drive.sessao_ok is False:
             self.drive_sem_login = True
