@@ -55,7 +55,6 @@ class MotorLimparApp(BotWorker):
 
     analise = False
     cards = ()
-    _porque = ""
 
     def preparar_analise(self) -> None:
         """"Analisar": o mesmo robô na zona de teste (lê e classifica; não clica, não notifica, não grava histórico, equipe,
@@ -97,8 +96,7 @@ class MotorLimparApp(BotWorker):
         if self.analise:
             self._card_da_analise(str(numero), status, resto, chaves.get("categoria", ""))
             return
-        if status.startswith(("Cancelado", "Erro de leitura")):         # nunca some: vai para a revisão manual
-            status, chaves = "Revisão Manual ⚠️", {"categoria": "Revisão manual"}
+        # falha do robô (Cancelado, Erro de leitura) fica como falha, nunca como revisão: o report segue pendente no site
         super().emitir_resultado(numero, status, *resto, **chaves)      # histórico, arquivo e equipe, como no antigo
         self.vistos.append(str(numero))
         if self._drive is not None and self._drive.sessao_ok is False:

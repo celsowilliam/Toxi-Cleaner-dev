@@ -157,7 +157,19 @@ def test_fila_so_casos_em_revisao_com_o_mesmo_id_do_caso_aberto():
     assert [c["numero"] for c in fila] == [NUM_C, NUM_B]
     assert fila[0]["estado"] == "nao_consegui_ler" and fila[0]["letras"] == []
     assert fila[1] == {**caso_aberto._visao(_item(NUM_B, "revisao", "x", registro=_jogadores(("9000001", "a")))),
-                       "data": "19/11/2026"}
+                       "data": "19/11/2026", "etiqueta": "Motivo não guardado"}
+
+
+def test_fila_diz_o_motivo_curto_e_deixa_de_fora_o_que_foi_falha_do_robo():
+    def item(numero, porque="", motivo=""):
+        return _item(numero, "revisao", "Revisão manual", motivo=motivo,
+                     registro={**_jogadores(("9000001", "a")), "porque_revisao": porque})
+
+    _com(item(NUM_A, "Link do Drive não pôde ser verificado automaticamente."),
+         item(NUM_B, "IA achou toxicidade em report de hack/smurf"),
+         item(NUM_C, motivo="Ao gravar o Inválido: o site demorou (x). Nada foi gravado; tente."))
+    assert {c["numero"]: c["etiqueta"] for c in api.fila({})["casos"]} == {
+        NUM_A: "Drive não conferido", NUM_B: "IA achou toxicidade"}
 
 
 # ------------------------------------------------------------------ ilegível nunca vira zero

@@ -16,6 +16,7 @@ function falso(rotas: Rotas) {
     abrirSessao: async () => true, temSessao: () => true, sair: () => {},
     ler: vi.fn(async (rota: string, params: Record<string, unknown> = {}) => {
       if (rota === "/api/replay/estado") return { ok: true, pausada: false, atual: null, fila: [], feitas: [], prontas: {} };      // a fila do Replay tem teste próprio (replay.test)
+      if (rota === "/api/toxicidade_dia/fila") return { casos: [] };      // os válidos do site têm teste próprio (toxi.test)
       const nome = rota.replace("/api/reports_semana/", "");
       chamadas.push([nome, params]);
       const f = rotas[nome];

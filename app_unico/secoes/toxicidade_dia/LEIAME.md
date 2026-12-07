@@ -15,7 +15,7 @@ Todas as rotas são `POST`, token `ler`, corpo JSON. Campo a mais ou a menos é 
 |---|---|---|
 | `POST /api/toxicidade_dia/dias` | `{}` | `{"dias": [{"data": "dd/mm/aaaa", "quantidade": 12}, ...]}`. Até 14 dias, do mais recente para o mais antigo (igual ao "Limpezas por dia" antigo). |
 | `POST /api/toxicidade_dia/dia` | `{"data": "dd/mm/aaaa"}` | `{"data": "...", "contagens": {...}, "reports": [...]}` |
-| `POST /api/toxicidade_dia/fila` | `{}` | `{"casos": [{"caso", "numero", "data", "estado", "letras"}, ...]}`: casos em **Revisão manual** de todos os dias, do mais recente. É a fila do Punir. |
+| `POST /api/toxicidade_dia/fila` | `{}` | `{"casos": [{"caso", "numero", "data", "estado", "letras", "etiqueta"}, ...]}`: casos em **Revisão manual** por julgamento (falha do robô fica de fora), do mais recente. A tela os mostra como Válidos em Reports por semana. |
 | `POST /api/toxicidade_dia/ultimo` | `{}` | `{"limpo": true, "dia": "dd/mm/aaaa", "por": "nome do admin", "quando": "dd/mm/aaaa hh:mm"}` ou `{"limpo": false, "dia": null, "por": "", "quando": null}`. É o **último dia com limpeza completa da equipe**, lido da nuvem (migration 0007). Sem conexão com a equipe: **409 `equipe_nao_conectada`**. Falha de leitura: **503 `nao_consegui_ler`** (ou `limite_de_leituras`). Nunca "não limpo" no lugar de falha. |
 
 A seção lê a nuvem só para esta rota. Nada é gravado, e o módulo dos reports continua sem carregar a nuvem.

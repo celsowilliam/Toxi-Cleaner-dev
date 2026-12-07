@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
+import Incertas from "../punir/TelaIncertas";
 import { useLeituraDaChave } from "../reports/dados";
 import Resolver from "../reports/Resolver";
 import Analisar from "../reports/Analisar";
@@ -108,6 +109,7 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
                 title="Só lê os reports do site deste dia. Não grava nem notifica.">Analisar</button>
       </form>
       {aviso && <Erro texto={aviso} />}
+      <Incertas key={`${l?.estado}|${limpeza.vez}`} cliente={cliente} />
       {limpeza.erro ? <Erro texto="Não consegui ler o andamento da limpeza." />
         : !l ? <Lendo /> : <Andamento l={l} aoParar={pedirParada} aoPausar={pedirPausa} />}
       {l?.drive_sem_login && (
@@ -288,6 +290,7 @@ function Cartao({ r, aberto, analisando, aoResolver, aoAnalisar }: {
       <div className="card-corpo">
         <div><b>#{r.numero}</b> <span className="card-situacao">{r.situacao}</span></div>
         {r.motivo && <p className="texto-2 pequeno texto-cru">{r.motivo}</p>}
+        {r.categoria === "erro" && !r.motivo.includes("Não sei se gravou") && <p className="pequeno">Não foi salvo: se seguir pendente no site, o Limpar tenta de novo.</p>}
       </div>
       {r.hora && <span className="texto-3 pequeno mono">{r.hora}</span>}
       {aoAnalisar && (

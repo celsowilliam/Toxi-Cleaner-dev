@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useCliente } from "../contexto";
+import ValidosDoSite from "./ValidosDoSite";
 import { ExtrairSemana, Preparar } from "../replay/AcoesSemana";
 import Fila from "../replay/Fila";
 import { Fechamento, FormVeredito } from "../replay/Julgar";
@@ -27,6 +28,7 @@ export default function TelaSemana() {
   const fila = useFila(motor);
   return (
     <div className="tela-hist tela-semana">
+      <ValidosDoSite />
       <Quadro />
       {motor && <ExtrairSemana api={motor} depois={fila.reler} />}
       {motor && <Fila api={motor} fila={fila} />}

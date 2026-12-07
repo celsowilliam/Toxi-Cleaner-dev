@@ -162,6 +162,7 @@ class BotWorker(threading.Thread):
         except Exception:
             return os.path.join(raiz_dados(), "logs")
 
+    _porque = ""            # por que o robô não decidiu: vira a etiqueta da revisão manual
     _erro_da_rodada = None
     _tentou_gravar = False  # depois da 1ª tentativa, queda da rodada nunca afirma que nada foi gravado
     EXIGE_NOTIFICAR = False  # só o app novo: sem notificar, não salva (decisão do Celso)
@@ -204,6 +205,8 @@ class BotWorker(threading.Thread):
     def emitir_resultado(self, numero, status, texto_provas, resumo_desc, id_partida, nick_reportado, id_original, categoria=""):
         self.fila.put(("resultado", numero, status, texto_provas, resumo_desc, id_partida, nick_reportado, id_original))
         ctx_dados, ctx_corpo = self._ctx_arquivo.pop(numero, (None, ""))
+        if self._porque and not self.zona_teste:      # na análise quem usa é o card
+            ctx_dados, self._porque = {**(ctx_dados or {}), "porque_revisao": self._porque}, ""
         if self.zona_teste:
             return
         try:
@@ -484,6 +487,7 @@ class BotWorker(threading.Thread):
                         self.log(f"Report #{numero}: hack/smurf, mas a IA encontrou toxicidade -> Revisão Manual. {motivo_ia}")
                         eh_report_silencioso = False
                         resultado["status"] = "revisao"
+                        resultado["motivo"] = "IA achou toxicidade em report de hack/smurf"
                     elif decisao == "INDISPONIVEL":
                         self.log(f"Report #{numero}: IA indisponível; mantendo a regra local (só hack/smurf).")
 
@@ -548,6 +552,7 @@ class BotWorker(threading.Thread):
                 elif resultado["status"] == "valido":
                     self.emitir_resultado(numero, "válido ✅", texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria="Válido")
                 else:
+                    self._porque = resultado.get("motivo", "")
                     self.emitir_resultado(numero, "Revisão Manual ⚠️", texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria="Revisão manual")
 
                 total_processados += 1

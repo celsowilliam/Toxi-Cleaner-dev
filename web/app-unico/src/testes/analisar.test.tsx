@@ -42,6 +42,7 @@ function abrir(o: Opcoes = {}) {
       if (nome === "toxicidade_dia/ultimo") return { limpo: true, dia: "20/11/2026", por: "Admin Inventado", quando: "21/11/2026 09:30" };
       if (nome === "limpar_toxi/estado") return { estado: "terminou", data: "21/11/2026", feitos: 3, parou_em: null, motivo: null, ultimo_dia_gravado: true };
       if (nome === "toxicidade_dia/dia") return dia;
+      if (nome === "acoes_pendentes/lista") return { pendentes: [] };
       if (nome === "report_vivo/pendentes") return (o.pendentes ?? (() => pendentes))();
       if (nome === "report_vivo/ler") return (o.ler ?? (() => pagina()))(p);
       if (nome === "acao/preparar") return (o.preparar ?? preparado)(p as unknown as Corpo);

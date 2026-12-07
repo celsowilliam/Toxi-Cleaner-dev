@@ -196,14 +196,27 @@ def dia(params: dict) -> dict:
             "reports": reports}
 
 
+# até 07/12 a falha do robô era salva como revisão manual: essas continuam pendentes e não são julgamento
+_FALHA_DO_ROBO = ("Ao ler o report:", "Ao gravar o Inválido:", "Erro ao ler:", "Erro ao gravar:")
+
+
+def _etiqueta(item) -> str:
+    porque = str((item.get("registro") or {}).get("porque_revisao") or "")
+    if "IA achou" in porque:
+        return "IA achou toxicidade"
+    if "Drive" in porque:
+        return "Drive não conferido"
+    return _limpo(porque)[:60] or "Motivo não guardado"
+
+
 def fila(params: dict) -> dict:
     _so_campos(params, set())
     casos = []
     for item in _itens():
-        if item.get("grupo") != GRUPO_REVISAO:
+        if item.get("grupo") != GRUPO_REVISAO or str(item.get("motivo") or "").startswith(_FALHA_DO_ROBO):
             continue
         visao = caso_aberto._visao(item)                  # mesma visão do Caso aberto (id, estado e letras)
-        casos.append({**visao, "data": str(item.get("data_report") or "")})
+        casos.append({**visao, "data": str(item.get("data_report") or ""), "etiqueta": _etiqueta(item)})
     # mais recente primeiro (data do report, depois número), sem depender da ordem da fonte
     casos.sort(key=lambda c: (_data(c["data"]) or datetime.min.date(), int(c["numero"]) if c["numero"].isdigit() else 0),
                reverse=True)

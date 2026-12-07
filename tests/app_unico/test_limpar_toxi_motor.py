@@ -200,7 +200,7 @@ def test_falha_antes_do_clique_repete_ate_dar_certo(mundo, sem_pausa):
     assert len(vezes) == 3 and mundo.cliques == ["101"]
 
 
-def test_tres_falhas_viram_revisao_com_motivo_em_portugues(mundo, sem_pausa, monkeypatch):
+def test_tres_falhas_ficam_como_falha_e_nao_viram_revisao(mundo, sem_pausa, monkeypatch):
     mundo.numeros, vezes, cards = ["101"], [], _cards(monkeypatch)
 
     def sempre(numero, clicar):
@@ -211,7 +211,7 @@ def test_tres_falhas_viram_revisao_com_motivo_em_portugues(mundo, sem_pausa, mon
     rodar()
     assert len(vezes) == 3 and mundo.cliques == []
     (n, status, motivo), = cards
-    assert status == "Revisão Manual ⚠️" and "O site demorou demais" in motivo and "Nada foi gravado" in motivo
+    assert status == "Cancelado 🛑" and "O site demorou demais" in motivo and "Nada foi gravado" in motivo
     assert "http" not in motivo
 
 
@@ -238,7 +238,7 @@ def test_leitura_instavel_repete_e_erro_ao_ler_o_corpo_nao_derruba_a_rodada(mund
     pacote.scraper.texto_corpo = corpo
     estado, _ = rodar()
     assert estado["estado"] == "terminou" and len(vezes) == 6 and mundo.cliques == []
-    assert [c[1] for c in cards] == ["Revisão Manual ⚠️"] * 2 and "Ao ler o report" in cards[0][2]
+    assert [c[1] for c in cards] == ["Erro de leitura ❌"] * 2 and "Ao ler o report" in cards[0][2]
 
 
 def test_listagem_instavel_repete(mundo, sem_pausa):
@@ -284,3 +284,12 @@ def test_a_gravacao_marca_que_tentou(mundo):
     motor = limpar_app.MotorLimparApp(CONFIG, "PA", "edge", reg)
     motor.executar("04/12/2026", None, lambda n: None)
     assert mundo.cliques and motor._tentou_gravar
+
+
+def test_o_porque_da_revisao_vai_para_o_arquivo_do_report():
+    """Sem isto a etiqueta em Reports por semana ficaria sem motivo."""
+    from modulos.toxi.bot import arquivo_reports
+
+    assert arquivo_reports.montar_registro("1", "Revisão manual", "Revisão manual", "", [], "", "", {
+        "porque_revisao": "Link do Drive não pôde ser verificado automaticamente."})["porque_revisao"].startswith("Link do Drive")
+    assert arquivo_reports.montar_registro("1", "Válido", "Válido", "", [], "", "")["porque_revisao"] == ""

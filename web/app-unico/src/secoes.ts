@@ -38,7 +38,7 @@ export const SECOES: Secao[] = [
     id: "toxi", titulo: "ToxiCleaner", icone: Flag, destaque: true,
     resumo: "O trabalho do dia: limpar a toxicidade, a devolução de RP e o seu histórico.",
     subs: [
-      { id: "toxicidade", titulo: "Limpar Toxi", apelidos: ["Toxicidade do dia", "Triagem", "Análise", "Reports", "Limpeza", "Limpar reports"],
+      { id: "toxicidade", titulo: "Limpar Toxi", apelidos: ["Toxicidade do dia", "Triagem", "Análise", "Reports", "Limpeza", "Limpar reports", "Ações incertas", "Pendências"],
         resumo: "Toxicidade do dia: os reports do dia com análise, antecedentes e nick, como o Limpar Toxi de hoje." },
       { id: "rp", titulo: "Devolver RP", apelidos: ["RP"],
         resumo: "Devolver ou retirar RP, por partida ou por jogador.",
@@ -73,7 +73,7 @@ export const SECOES: Secao[] = [
   },
   {
     id: "punir", titulo: "Punir", icone: Gavel,
-    resumo: "A punição por modalidade, a fila de casos e as ações incertas.",
+    resumo: "A punição por modalidade e os registros.",
     subs: [
       { id: "aplicar", titulo: "Punição", apelidos: ["Aplicar punições", "Enforcement", "Banimento", "Cartão", "Compartilhamento", "Toxicidade", "Alerta", "Garga"],
         resumo: "Smurf, compartilhamento, toxicidade e alerta, como no Garga.",
@@ -81,10 +81,6 @@ export const SECOES: Secao[] = [
           { id: "smurf", titulo: "Smurf" }, { id: "compartilhamento", titulo: "Compartilhamento" },
           { id: "toxicidade", titulo: "Toxicidade" }, { id: "alerta", titulo: "Alerta" },
         ] },
-      { id: "fila", titulo: "Fila", apelidos: ["Revisão manual", "Caso aberto", "Veredito", "Decidir"],
-        resumo: "A fila de toxicidade e de smurf, sempre em dois passos: resumo e confirmar." },
-      { id: "incertas", titulo: "Ações incertas", apelidos: ["Pendências", "Resultado incerto"],
-        resumo: "Ações cujo resultado não foi confirmado e esperam o staff." },
       { id: "registros", titulo: "Registros", apelidos: ["Placar do dia", "Nuvem", "Links punidos"],
         resumo: "O placar do dia, a sessão e os links do Garga." },
     ],
@@ -103,7 +99,7 @@ export const SECOES: Secao[] = [
     id: "replay", titulo: "Replay GC", icone: Clapperboard, discreto: true,
     resumo: "A semana do Metabase/Redash, a partida (replay 2D, voz, chat, log e provas) e as ferramentas do Replay.",
     subs: [
-      { id: "semana", titulo: "Semana", apelidos: ["Reports da semana", "Reports", "Extrair", "Planilha"],
+      { id: "semana", titulo: "Semana", apelidos: ["Reports da semana", "Reports", "Extrair", "Planilha", "Revisão manual", "Caso aberto", "Veredito"],
         resumo: "Extrair, Extrair o resto, preparar, gravar na planilha e Ver resumo." },
       { id: "chat", grupo: "Ferramentas", titulo: "Chat", apelidos: ["Chat da partida", "Log", "Alertas"],
         resumo: "O chat e o log de uma partida, com a prova das mensagens." },
@@ -128,7 +124,7 @@ export const SECAO_INICIAL = "toxi";
 
 // O menu lateral, igual ao do ToxiBot antigo (app/shell.py): lista plana, com cabeçalhos pequenos em caixa alta; sem abrir
 // nem fechar. Cada item abre uma tela e fica marcado também nas telas irmãs dela (`ativo`: "secao/sub", ou só "secao").
-// O resto das telas (Comparar contas, Vozes do Smurf, Fila, Arquivos...) abre pelas abas da página e pelo Ctrl+K.
+// O resto das telas (Comparar contas, Vozes do Smurf, Arquivos...) abre pelas abas da página e pelo Ctrl+K.
 export type ItemMenu =
   | { tipo: "item"; titulo: string; icone: LucideIcon; secao: string; sub?: string; aba?: string; ativo: string[] }
   | { tipo: "grupo"; titulo: string }
@@ -143,7 +139,7 @@ export const MENU: ItemMenu[] = [
   { tipo: "item", titulo: "Por jogador", icone: User, secao: "toxi", sub: "rp", aba: "jogador", ativo: [] },
   { tipo: "grupo", titulo: "Garga" },
   { tipo: "item", titulo: "Scanner", icone: ScanSearch, secao: "smurf", sub: "scanner", ativo: ["smurf/scanner"] },
-  { tipo: "item", titulo: "Punição", icone: Gavel, secao: "punir", sub: "aplicar", ativo: ["punir/aplicar", "punir/fila", "punir/incertas"] },
+  { tipo: "item", titulo: "Punição", icone: Gavel, secao: "punir", sub: "aplicar", ativo: ["punir/aplicar"] },
   { tipo: "item", titulo: "Smurf", icone: UserX, secao: "punir", sub: "aplicar", aba: "smurf", ativo: [] },
   { tipo: "item", titulo: "Compartilhamento", icone: Users, secao: "punir", sub: "aplicar", aba: "compartilhamento", ativo: [] },
   { tipo: "item", titulo: "Toxicidade", icone: TriangleAlert, secao: "punir", sub: "aplicar", aba: "toxicidade", ativo: [] },
@@ -171,10 +167,11 @@ export function itemAtual(secao: string, sub: string, aba?: string): ItemMenu | 
 // Endereços dos menus anteriores -> onde a tela está agora. Tela que mudar de lugar entra aqui.
 export const ROTAS_ANTIGAS: Record<string, string> = {
   "config/fantasma": "config/garga", "config/equipe": "config/garga", "config/nome": "replay/semana",
-  "reports": "toxi", "reports/toxicidade": "toxi/toxicidade", "reports/semana": "replay/semana", "reports/caso": "punir/fila",
+  "reports": "toxi", "reports/toxicidade": "toxi/toxicidade", "reports/semana": "replay/semana", "reports/caso": "replay/semana",
+  "punir/fila": "replay/semana", "punir/incertas": "toxi/toxicidade",
   "partida": "replay/partida", "partida/replay": "replay/partida",
   "punir/rp": "toxi/rp",
-  "toxi/revisao": "punir/fila", "toxi/limpeza": "toxi/toxicidade", "smurf/caso": "smurf/comparar",
+  "toxi/revisao": "replay/semana", "toxi/limpeza": "toxi/toxicidade", "smurf/caso": "smurf/comparar",
   "historico": "toxi/historico", "historico/meu": "toxi/historico/meu", "historico/equipe": "toxi/historico/equipe",
   "historico/placar": "toxi/historico/placar", "historico/limpezas": "toxi/historico/limpezas",
   "historico/replay": "replay/historico",

@@ -1,11 +1,9 @@
 import { useRef, useState } from "react";
-import { LoaderCircle } from "lucide-react";
 import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
-import { useCliente } from "../contexto";
 import { CONFIRMACAO } from "../reports/acaoReal";
 import { RespostaEstranha, mensagemErro, useLeituraDaChave } from "../reports/dados";
 
-// Punir > Ações incertas (M1): a lista de app_unico/secoes/acoes_pendentes (só número do report, letras, tipo e hora;
+// Aviso de ação incerta no Limpar Toxi (M1), que só aparece quando existe alguma: a lista de app_unico/secoes/acoes_pendentes (só número do report, letras, tipo e hora;
 // resposta com qualquer outra coisa é erro) e o resolver, um por vez e em dois passos (tipo registro.resolver), depois
 // de o staff conferir no site. Resolver só anota no registro: nada é feito no site.
 
@@ -51,14 +49,6 @@ function mensagem(e: unknown): string {
   return mensagemErro(e);
 }
 
-export default function TelaIncertas() {
-  const cliente = useCliente();
-  return (
-    <div className="tela-hist">
-      {cliente ? <Lista cliente={cliente} /> : <p className="aviso-fonte" role="status">Sem conexão com o app.</p>}
-    </div>
-  );
-}
 
 type Decisao = "aplicada" | "nao_aplicada";
 const ROTULO: Record<Decisao, string> = { aplicada: "Foi aplicada", nao_aplicada: "Não foi aplicada" };
@@ -94,7 +84,7 @@ async function resolver(cliente: ClienteApi, e: Required<Escolha>): Promise<void
   }
 }
 
-function Lista({ cliente }: { cliente: ClienteApi }) {
+export default function Incertas({ cliente }: { cliente: ClienteApi }) {
   const [vez, setVez] = useState(0);
   const lida = useLeituraDaChave(() => lerPendentes(cliente), `incertas|${vez}`, mensagem);
   const [escolha, setEscolha] = useState<Escolha | null>(null);
@@ -122,13 +112,16 @@ function Lista({ cliente }: { cliente: ClienteApi }) {
   };
 
   const recado = aviso && <p className={aviso.erro ? "faixa-erro" : "texto-2"} role={aviso.erro ? "alert" : "status"}>{aviso.texto}</p>;
-  if (lida.carregando) return <>{recado}<p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo...</p></>;
+  if (lida.carregando) return recado;
   if (lida.erro || !lida.dados) return <>{recado}<p className="faixa-erro" role="alert">{lida.erro ?? "Erro de leitura."}</p></>;
-  if (!lida.dados.length) return <>{recado}<p className="aviso-fonte" role="status">Nenhuma ação incerta.</p></>;
+  if (!lida.dados.length) return recado;
   const alvo = escolha && lida.dados.find((p) => p.id === escolha.id);
   return (
     <>
-      <p className="texto-2 pequeno">Confira no site antes de resolver. Resolver só anota no registro.</p>
+      <div className="faixa-erro" role="note" aria-label="Ação incerta">
+        {lida.dados.map((p) => <p key={p.id}>{p.numero ? `Confira o report ${p.numero} no site` : "Confira no site a ação sem número"}: {TIPOS[p.tipo]}, {p.desde}.</p>)}
+        <p>Para dar baixa, veja no site se a ação aconteceu, marque abaixo e confirme. Isso só anota no registro; até lá o app não repete.</p>
+      </div>
       {recado}
       <article className="detalhe">
         <table className="tabela">

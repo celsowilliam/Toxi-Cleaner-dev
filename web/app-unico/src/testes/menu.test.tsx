@@ -9,7 +9,6 @@ import TelaComparar from "../smurf/TelaComparar";
 import TelaPares from "../smurf/TelaPares";
 import TelaVozes from "../smurf/TelaVozes";
 import TelaSemana from "../reports/TelaSemana";
-import TelaIncertas from "../punir/TelaIncertas";
 import TelaPartidas from "../partida/TelaPartidas";
 import TelaVoz from "../replay/TelaVoz";
 import TelaChat from "../replay/TelaChat";
@@ -23,7 +22,6 @@ import TelaGarga from "../config/TelaGarga";
 import TelaRegistros from "../punir/TelaRegistros";
 import TelaLimparToxi from "../toxi/TelaLimparToxi";
 import TelaDevolverRp from "../toxi/TelaDevolverRp";
-import TelaFila from "../punir/TelaFila";
 import TelaPunir from "../punir/TelaPunir";
 
 const SECOES_ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Configurações", "Replay GC"];
@@ -75,13 +73,11 @@ describe("menu do app único", () => {
     const quem = (rota: string) => { const [s, x] = rota.split("/"); const m = itemAtual(s, x); return m && m.tipo === "item" ? m.titulo : undefined; };
     expect(quem("smurf/comparar")).toBe("Painel de Smurf");
     expect(quem("smurf/vozes")).toBe("Painel de Smurf");
-    expect(quem("punir/fila")).toBe("Punição");
-    expect(quem("punir/incertas")).toBe("Punição");
     expect(quem("replay/arquivos")).toBe("Reports por semana");
     expect(quem("replay/partida")).toBe("Partida");
     expect(quem("replay/historico")).toBe("Histórico");
     expect(quem("config/garga")).toBe("Configurações");
-    window.location.hash = "#/punir/fila";
+    window.location.hash = "#/punir/aplicar";
     render(<App />);
     expect(menu().querySelectorAll("a[aria-current]")).toHaveLength(1);
     expect(link("Punição").getAttribute("aria-current")).toBe("page");
@@ -91,7 +87,7 @@ describe("menu do app único", () => {
     expect(subs("toxi")).toEqual(["Limpar Toxi", "Devolver RP", "Meu histórico"]);
     expect(SECOES[1].subs[2].abas!.map((a) => a.titulo)).toEqual(["Meu trabalho", "Equipe", "Punições do Garga", "Placar", "Limpezas por dia"]);
     expect(subs("smurf")).toEqual(["Pares do EMAC", "Comparar contas", "Vozes do Smurf", "Scanner"]);
-    expect(subs("punir")).toEqual(["Punição", "Fila", "Ações incertas", "Registros"]);
+    expect(subs("punir")).toEqual(["Punição", "Registros"]);
     expect(subs("replay")).toEqual(["Semana", "Chat", "Voz", "Partida", "Demos da semana", "Arquivos antigos", "Diagnóstico de voz", "Histórico do Replay"]);
   });
 
@@ -111,8 +107,8 @@ describe("menu do app único", () => {
 
   it("nenhuma tela que já funcionava se perdeu, e cada uma abre pelo endereço", () => {
     expect(new Set(Object.values(TELAS))).toEqual(new Set([TelaInicio, TelaPares, TelaVozes, TelaComparar, TelaScanner,
-      TelaIncertas, TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
-      TelaLimparToxi, TelaDevolverRp, TelaFila, TelaPunir, TelaVoz, TelaChat, TelaToxi, TelaGarga, TelaRegistros]));
+      TelaSemana, TelaPartidas, TelaArquivos, TelaDemos, TelaDiagnostico, TelaReplay, TelaMeuHistorico,
+      TelaLimparToxi, TelaDevolverRp, TelaPunir, TelaVoz, TelaChat, TelaToxi, TelaGarga, TelaRegistros]));
     for (const chave of Object.keys(TELAS)) {
       const [s, x] = chave.split("/");
       const sec = SECOES.find((y) => y.id === s)!;
@@ -214,9 +210,9 @@ describe("menu do app único", () => {
 const ANTIGAS: [string, string][] = [
   ["#/inicio", "#/inicio"], ["#/inicio/hoje", "#/inicio/hoje"], ["#/inicio/avisos", "#/inicio/avisos"],
   ["#/reports", "#/toxi"], ["#/reports/toxicidade", "#/toxi/toxicidade"], ["#/reports/semana", "#/replay/semana"],
-  ["#/reports/caso", "#/punir/fila"], ["#/toxi/revisao", "#/punir/fila"], ["#/toxi/limpeza", "#/toxi/toxicidade"], ["#/partida", "#/replay/partida"], ["#/partida/replay", "#/replay/partida"],
+  ["#/reports/caso", "#/replay/semana"], ["#/toxi/revisao", "#/replay/semana"], ["#/toxi/limpeza", "#/toxi/toxicidade"], ["#/partida", "#/replay/partida"], ["#/partida/replay", "#/replay/partida"],
   ["#/smurf/pares", "#/smurf/pares"], ["#/smurf/caso", "#/smurf/comparar"], ["#/smurf/comparar", "#/smurf/comparar"],
-  ["#/punir/fila", "#/punir/fila"], ["#/punir/rp", "#/toxi/rp"], ["#/punir/incertas", "#/punir/incertas"],
+  ["#/punir/fila", "#/replay/semana"], ["#/punir/rp", "#/toxi/rp"], ["#/punir/incertas", "#/toxi/toxicidade"],
   ["#/historico", "#/toxi/historico"], ["#/historico/meu", "#/toxi/historico/meu"],
   ["#/historico/equipe", "#/toxi/historico/equipe"], ["#/historico/placar", "#/toxi/historico/placar"],
   ["#/historico/limpezas", "#/toxi/historico/limpezas"], ["#/historico/replay", "#/replay/historico"],
@@ -240,8 +236,8 @@ describe("endereços antigos", () => {
     render(<App />);
     window.location.hash = "#/reports/caso";
     fireEvent(window, new HashChangeEvent("hashchange"));
-    expect(await screen.findByRole("heading", { level: 2, name: "Fila" })).toBeTruthy();
-    expect(window.location.hash).toBe("#/punir/fila");
+    expect(await screen.findByRole("heading", { level: 2, name: "Semana" })).toBeTruthy();
+    expect(window.location.hash).toBe("#/replay/semana");
   });
 
   it("todo destino de redirecionamento existe", () => {
@@ -268,12 +264,12 @@ describe("o Ctrl+K acha pelos nomes antigos", () => {
 
   it.each<[string, string]>([
     ["Limpar Toxi", "toxi/toxicidade"], ["Toxicidade do dia", "toxi/toxicidade"], ["Reports", "toxi/toxicidade"],
-    ["Caso aberto", "punir/fila"], ["Veredito", "punir/fila"], ["Revisão manual", "punir/fila"], ["Caso de smurf", "smurf/comparar"], ["Vozes do Smurf", "smurf/vozes"], ["Devolver RP", "toxi/rp"],
+    ["Caso aberto", "replay/semana"], ["Veredito", "replay/semana"], ["Revisão manual", "replay/semana"], ["Caso de smurf", "smurf/comparar"], ["Vozes do Smurf", "smurf/vozes"], ["Devolver RP", "toxi/rp"],
     ["Devolver RP por jogador", "toxi/rp/jogador"], ["RP partida", "toxi/rp/partida"], ["Limpeza", "toxi/toxicidade"], ["Histórico", "toxi/historico"],
     ["Meu trabalho", "toxi/historico/meu"], ["Reports GC", "toxi/historico/meu"], ["Equipe", "toxi/historico/equipe"],
     ["Placar", "toxi/historico/placar"], ["Limpezas por dia", "toxi/historico/limpezas"], ["Histórico GC", "toxi/historico/limpezas"],
     ["Início", "inicio/painel"], ["Painel de Smurf", "smurf/pares"], ["OSINT", "smurf/scanner"], ["Ferramentas", "smurf/scanner"],
-    ["Aplicar punições", "punir/aplicar"], ["Punição", "punir/aplicar"], ["Ações incertas", "punir/incertas"], ["Semana", "replay/semana"], ["Partidas", "replay/partida"],
+    ["Aplicar punições", "punir/aplicar"], ["Punição", "punir/aplicar"], ["Ações incertas", "toxi/toxicidade"], ["Semana", "replay/semana"], ["Partidas", "replay/partida"],
     ["Mapa 2D", "replay/partida"], ["Voz", "replay/voz"], ["Chat da partida", "replay/chat"], ["Limpar arquivos antigos", "replay/arquivos"], ["Limpar demos", "replay/demos"],
     ["Diagnóstico de voz", "replay/diagnostico"], ["Quadro do time", "replay/historico"], ["Cofre", "config/garga"],
   ])("%s leva a %s", (q, destino) => { expect(primeiro(q)).toBe(destino); });
@@ -307,11 +303,11 @@ describe("Início: contagens", () => {
     return { c, chamadas };
   };
   const cartao = (nome: string) => screen.getByRole("link", { name: nome });
-  const NOMES = ["Reports em revisão manual", "Pares de smurf na lista", "Ações incertas"];
+  const NOMES = ["Válidos para conferir", "Pares de smurf na lista", "Ações incertas"];
   const pend = (id: number) => ({ id, tipo: "toxi.punir", numero: "9100001", letras: ["A"], desde: "01/01 10:00" });
   const bom: Rotas = {
     "toxicidade_dia/fila": () => ({ casos: [1, 2, 3].map((n) => (
-      { caso: `c_${"A".repeat(15)}${n}`, numero: `910000${n}`, data: "20/11/2026", estado: "ok", letras: ["A"] })) }),
+      { caso: `c_${"A".repeat(15)}${n}`, numero: `910000${n}`, data: "20/11/2026", estado: "ok", letras: ["A"], etiqueta: "x" })) }),
     "smurf/pares_estado": () => ({ estado: "pronto", pares: [{}, {}] }),
     "acoes_pendentes/lista": () => ({ pendentes: [pend(1)] }),
   };

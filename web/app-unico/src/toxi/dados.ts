@@ -31,7 +31,7 @@ export type Report = {
 export type DoDia = {
   data: string; total: number; revisao: number; porCategoria: Partial<Record<Categoria, number>>; reports: Report[]; semNumero: number;
 };
-export type CasoDaFila = Caso & { data: string };
+export type CasoDaFila = Caso & { data: string; etiqueta: string };
 /** O último dia com limpeza completa da EQUIPE (nuvem). `dia` null = a nuvem respondeu que não há nenhum. */
 export type Ultimo = { dia: string; por: string; quando: string | null } | { dia: null };
 export type Fila = { casos: CasoDaFila[]; semNumero: number };
@@ -106,7 +106,7 @@ export function toxicidade(cliente: ClienteApi) {
     fila: async (): Promise<Fila> => {
       const r = await ler("fila");
       if (!exato(r, ["casos"]) || !Array.isArray(r.casos) || !r.casos.every((c) =>
-          exato(c, ["caso", "numero", "data", "estado", "letras"]) && (casoValido(c) || soNumeroRuim(c))
+          exato(c, ["caso", "numero", "data", "estado", "letras", "etiqueta"]) && typeof c.etiqueta === "string" && (casoValido(c) || soNumeroRuim(c))
           && typeof c.data === "string" && /^(\d{2}\/\d{2}\/\d{4}.{0,20})?$/.test(c.data))
           || !unicos(r.casos.map((c) => (c as CasoDaFila).caso))
           || !unicos(r.casos.map((c) => (c as CasoDaFila).numero).filter(numeroLegivel))) throw new RespostaEstranha();

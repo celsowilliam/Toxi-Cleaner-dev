@@ -1,11 +1,9 @@
 /// <reference types="vite/client" />
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "../App";
 import { AcaoIndisponivel, ErroApi, SemSessao, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
-import { TELAS } from "../Pagina";
-import TelaIncertas from "../punir/TelaIncertas";
+import Incertas from "../punir/TelaIncertas";
 
 // Servidor falso no formato de app_unico/secoes/acoes_pendentes. Só dados inventados.
 const p1 = { id: 1, tipo: "toxi.punir", numero: "9100001", letras: ["A", "C"], desde: "28/11 14:05" };
@@ -21,25 +19,28 @@ function falso(resposta: () => unknown = () => ({ pendentes: [p1, p2] })) {
   };
   return { cliente, chamadas, agir };
 }
-const abrir = (c: ClienteApi) => render(<ClienteContexto.Provider value={c}><TelaIncertas /></ClienteContexto.Provider>);
+const abrir = (c: ClienteApi) => render(<ClienteContexto.Provider value={c}><Incertas cliente={c} /></ClienteContexto.Provider>);
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-describe("Punir > Ações incertas", () => {
-  it("Ctrl+K leva à tela, que só lê a lista", async () => {
+describe("Limpar Toxi: aviso de ação incerta", () => {
+  it("avisa para conferir o report no site e como dar baixa, só lendo", async () => {
     const f = falso();
-    window.location.hash = "#/toxi/rp/jogador";            // a tela de partida só lê o estado do RP
-    render(<App cliente={f.cliente} />);
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    const campo = screen.getByRole("textbox", { name: "Ir para uma tela" });
-    fireEvent.change(campo, { target: { value: "ações incertas" } });
-    fireEvent.keyDown(campo, { key: "Enter" });
-    expect(await screen.findByText("9100001")).toBeTruthy();
-    expect(TELAS["punir/incertas"]).toBe(TelaIncertas);
-    expect(window.location.hash).toBe("#/punir/incertas");
-    expect(f.chamadas.filter(([r]) => !String(r).includes("devolver_rp"))).toEqual([["/api/acoes_pendentes/lista", {}]]);
+    abrir(f.cliente);
+    const aviso = (await screen.findByRole("note")).textContent;
+    expect(aviso).toContain("Confira o report 9100001 no site");
+    expect(aviso).toContain("Para dar baixa");
+    expect(f.chamadas).toEqual([["/api/acoes_pendentes/lista", {}]]);
     expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("sem ação incerta não aparece nada", async () => {
+    const f = falso(() => ({ pendentes: [] }));
+    const { container } = abrir(f.cliente);
+    await waitFor(() => expect(f.chamadas).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(container.textContent).toBe("");
   });
 
   it("mostra report, letras, tipo e hora, nunca o id, e nunca em branco", async () => {
@@ -126,12 +127,6 @@ describe("Punir > Ações incertas", () => {
     expect(f.agir).not.toHaveBeenCalled();
   });
 
-  it("vazio é dito em uma linha, sem botão", async () => {
-    abrir(falso(() => ({ pendentes: [] })).cliente);
-    expect(await screen.findByText("Nenhuma ação incerta.")).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
   it.each([
     [() => { throw new ErroApi(503, "registro_indisponivel"); }, /Não consegui ler o registro/],
     [() => { throw new ErroApi(503, "outro"); }, /Não consegui ler o registro/],
@@ -196,7 +191,7 @@ describe("Ações incertas: tipos novos do registro", () => {
       abrirSessao: async () => true, temSessao: () => true, sair: () => {}, agir: vi.fn(),
       ler: vi.fn(async () => ({ pendentes: [{ id: 1, tipo: "garga.punir", numero: "", letras: ["A"], desde: "30/11 14:05", ...p }] })),
     } as unknown as ClienteApi;
-    render(<ClienteContexto.Provider value={cliente}><TelaIncertas /></ClienteContexto.Provider>);
+    render(<ClienteContexto.Provider value={cliente}><Incertas cliente={cliente} /></ClienteContexto.Provider>);
   };
 
   it.each<[string, string]>([["garga.placar", "Corrigir número do placar"], ["garga.planilha", "Enviar para a planilha"],

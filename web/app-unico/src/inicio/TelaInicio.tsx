@@ -30,7 +30,7 @@ type Contador = { titulo: string; href: string; ler: (c: ClienteApi) => Promise<
 
 const CONTADORES: Contador[] = [
   {
-    titulo: "Reports em revisão manual", href: "#/punir/fila",
+    titulo: "Válidos para conferir", href: "#/replay/semana",
     // toxicidade_dia/fila responde 503 sem o CSV; caso_aberto/casos responderia lista vazia (um zero falso)
     // caso sem número legível continua em revisão: entra na contagem
     ler: async (c) => { const f = await toxicidade(c).fila(); return f.casos.length + f.semNumero; },
@@ -43,7 +43,7 @@ const CONTADORES: Contador[] = [
       return foto.pares.length;
     },
   },
-  { titulo: "Ações incertas", href: "#/punir/incertas", ler: async (c) => (await lerPendentes(c)).length },
+  { titulo: "Ações incertas", href: "#/toxi/toxicidade", ler: async (c) => (await lerPendentes(c)).length },
 ];
 
 export default function TelaInicio() {

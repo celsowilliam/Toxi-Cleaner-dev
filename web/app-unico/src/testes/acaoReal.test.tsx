@@ -41,7 +41,7 @@ function falso(o: Opcoes = {}) {
     ler: vi.fn(async (rota: string, p: P = {}) => {
       if (rota.includes("/presenca")) return { caso: p.caso, aviso: "" };
       if (rota === "/api/punir/catalogo") return (o.catalogo ?? (() => catalogoBan))();
-      if (rota === "/api/toxicidade_dia/fila") return { casos: casos.map((c) => ({ ...c, data: "20/11/2026" })) };
+      if (rota === "/api/toxicidade_dia/fila") return { casos: casos.map((c) => ({ ...c, data: "20/11/2026", etiqueta: "x" })) };
       chamadas.push([rota, p]);
       if (rota === "/api/caso_aberto/casos") return { casos };
       if (rota === "/api/caso_aberto/caso") {
@@ -607,7 +607,7 @@ describe("Ação real: avisar o denunciante", () => {
 describe("Ação real: o que nunca dispara e o que não vaza", () => {
   it("Enter, Ctrl+Enter e Ctrl+K não preparam nem confirmam", async () => {
     const f = falso();
-    window.location.hash = "#/punir/fila";                // a ação real vive onde o report é resolvido
+    window.location.hash = "#/replay/semana";                // a ação real vive onde o report é resolvido
     render(<App cliente={f.cliente} />);
     fireEvent.click(await screen.findByRole("button", { name: "Resolver o caso 9100001" }));
     await screen.findByRole("region", { name: "Ação real" });

@@ -5,7 +5,6 @@ import TelaComparar from "./smurf/TelaComparar";
 import TelaPares from "./smurf/TelaPares";
 import TelaVozes from "./smurf/TelaVozes";
 import TelaSemana from "./reports/TelaSemana";
-import TelaIncertas from "./punir/TelaIncertas";
 import TelaPartidas from "./partida/TelaPartidas";
 import TelaVoz from "./replay/TelaVoz";
 import TelaChat from "./replay/TelaChat";
@@ -19,7 +18,6 @@ import TelaGarga from "./config/TelaGarga";
 import TelaRegistros from "./punir/TelaRegistros";
 import TelaLimparToxi from "./toxi/TelaLimparToxi";
 import TelaDevolverRp from "./toxi/TelaDevolverRp";
-import TelaFila from "./punir/TelaFila";
 import TelaPunir from "./punir/TelaPunir";
 
 // Telas que já existem (o resto mostra o que vem). Tela pronta: as outras telas da seção viram abas.
@@ -29,7 +27,7 @@ export const TELAS: Record<string, ComponentType<any>> = {
   "toxi/toxicidade": TelaLimparToxi, "toxi/rp": TelaDevolverRp,
   "toxi/historico": TelaMeuHistorico,
   "smurf/comparar": TelaComparar, "smurf/scanner": TelaScanner, "smurf/vozes": TelaVozes, "smurf/pares": TelaPares,
-  "punir/aplicar": TelaPunir, "punir/fila": TelaFila, "punir/incertas": TelaIncertas,
+  "punir/aplicar": TelaPunir, 
   "replay/semana": TelaSemana, "replay/partida": TelaPartidas, "replay/voz": TelaVoz, "replay/chat": TelaChat, "replay/arquivos": TelaArquivos, "replay/demos": TelaDemos,
   "replay/diagnostico": TelaDiagnostico, "replay/historico": TelaReplay, "config/toxi": TelaToxi, "config/garga": TelaGarga, "punir/registros": TelaRegistros,
 };

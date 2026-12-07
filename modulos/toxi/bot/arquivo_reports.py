@@ -63,6 +63,7 @@ def montar_registro(numero, resultado, categoria, motivo, links, data_report, st
         "grupo": estatisticas.normalizar_grupo(resultado),
         "categoria": str(categoria or ""),
         "motivo": str(motivo or ""),
+        "porque_revisao": str(dados.get("porque_revisao") or "")[:200],
         "links": list(links or []) or _links(provas),
         "tipo_report": extraidos.get("tipo_report", ""),
         "modo_jogo": extraidos.get("modo_jogo", ""),
