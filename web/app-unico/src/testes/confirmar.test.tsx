@@ -54,10 +54,10 @@ async function atePreparar() {
   await simular();
 }
 async function simular() {
-  fireEvent.click(botao("Revisar")!);
+  fireEvent.click(botao("Aplicar punição")!);
 }
 const confirmar = async () => {
-  fireEvent.click(await screen.findByRole("checkbox", { name: "Entendo que não pode ser desfeita" }));
+  await screen.findByRole("button", { name: "Confirmar e punir" });
   fireEvent.click(botao("Confirmar e punir")!);
 };
 
@@ -65,14 +65,16 @@ beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Punir: confirmar e andamento (F5)", () => {
-  it("dois passos: só o rascunho e as letras vão; confirmar exige a marcação e grava uma vez", async () => {
+  it("dois passos: só o rascunho e as letras vão; um botão confirma e grava uma vez; o segundo clique de um duplo clique não vale", async () => {
     const f = abrir();
     await atePreparar();
     const c = await screen.findByRole("region", { name: "Conferência" });
     expect(c.textContent).toContain("Falso A");
     const corpo = { tipo: "garga.punir", caso: casoDe(1), decisao: "aplicar", letras: ["A", "B"] };
     expect(f.de("acao/preparar")).toEqual([["acao/preparar", corpo]]);
-    expect(botao("Confirmar e punir")!.disabled).toBe(true);
+    fireEvent.click(botao("Confirmar e punir")!, { detail: 2 });
+    expect(f.agir).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(botao("Fechar"));
     await confirmar();
     expect(await screen.findByText("Ação gravada.")).toBeTruthy();
     expect(f.agir.mock.calls).toEqual([["/api/acao/confirmar", { ...corpo, confirmacao: "Entendo que não pode ser desfeita" }, "t-acao"]]);
@@ -82,9 +84,18 @@ describe("Punir: confirmar e andamento (F5)", () => {
   it("desligado (501): diz que está desligado e não há o que confirmar", async () => {
     const f = abrir({ preparar: () => { throw new AcaoIndisponivel(); } });
     await atePreparar();
-    expect(await screen.findByText("Punir está indisponível neste PC: nada foi feito.")).toBeTruthy();
+    expect(await screen.findByText("Punir está indisponível neste PC (a chave desta punição está desligada): nada foi feito.")).toBeTruthy();
     expect(botao("Preparar a punição")).toBeNull();
     expect(botao("Confirmar e punir")).toBeNull();
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("Fechar (ou Esc) sai da janela sem punir", async () => {
+    const f = abrir();
+    await atePreparar();
+    await screen.findByRole("button", { name: "Confirmar e punir" });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
   });
 
@@ -136,7 +147,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Resultado incerto: confira no site, não repita.");
     fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100002" } });
     fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100001 100002" } });
-    fireEvent.click(botao("Revisar")!);
+    fireEvent.click(botao("Aplicar punição")!);
     expect((await screen.findByRole("alert")).textContent).toBe("Resultado incerto: confira no site, não repita.");
     expect(botao("Preparar a punição")).toBeNull();
     expect(f.agir).toHaveBeenCalledTimes(1);

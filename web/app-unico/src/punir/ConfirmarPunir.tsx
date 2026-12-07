@@ -2,16 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Gavel, LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import Copiar from "../Copiar";
-import { CONFIRMACAO, DESLIGADA, confirmar, erroAoPreparar, type Desfecho } from "../reports/acaoReal";
+import { DESLIGADA, confirmar, erroAoPreparar, type Desfecho } from "../reports/acaoReal";
 import { ENVIADA } from "../reports/PassosReais";
 import { lerAndamento, prepararPunicao, type Andamento, type PreparadoPunir } from "./acaoPunir";
 import type { Rascunho } from "./dados";
 import { ROTULO_BAN } from "./MotivoBan";
 
-// Confirmar a punição em dois passos e acompanhar conta por conta, como o Garga: "Preparar" confere as contas ao vivo,
+// Confirmar a punição e acompanhar conta por conta, como o Garga: ao abrir, as contas são conferidas ao vivo;
 // "Confirmar e punir" grava uma vez. Sem a chave deste PC o app responde 501. Enviada ou incerta, as contas travam.
 
-export const PUNIR_DESLIGADO = "Punir está indisponível neste PC: nada foi feito.";
+export const PUNIR_DESLIGADO = "Punir está indisponível neste PC (a chave desta punição está desligada): nada foi feito.";
 export const INTERVALO_ANDAMENTO_MS = 1500;
 
 type Trava = { desfecho: Desfecho; caso: string; letras: Record<string, string> };
@@ -27,7 +27,6 @@ function travasDe(cliente: ClienteApi) {
 export default function ConfirmarPunir({ cliente, r }: { cliente: ClienteApi; r: Rascunho }) {
   const [preparando, setPreparando] = useState(false);
   const [preparado, setPreparado] = useState<PreparadoPunir | null>(null);
-  const [entendi, setEntendi] = useState(false);
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
   const [, redesenhar] = useState(0);
   const [nomes, setNomes] = useState<Record<string, string> | null>(null);   // enviado: o andamento vale mesmo com erro
@@ -55,7 +54,7 @@ export default function ConfirmarPunir({ cliente, r }: { cliente: ClienteApi; r:
 
   const pedir = () => {
     if (preparando) return;
-    setPreparando(true); setPreparado(null); setEntendi(false); setDesfecho(null);
+    setPreparando(true); setPreparado(null); setDesfecho(null);
     prepararPunicao(cliente, r).then(
       (p) => { if (vivo.current) { enviou.current = false; setPreparando(false); setPreparado(p); } },
       (e) => { if (vivo.current) { setPreparando(false); setDesfecho(erroAoPreparar(e)); } });
@@ -73,7 +72,7 @@ export default function ConfirmarPunir({ cliente, r }: { cliente: ClienteApi; r:
     redesenhar((n) => n + 1);
     confirmar(cliente, { corpo: p.corpo, token: p.token }).then((d) => {
       if (d.trava) marcar(d); else todas.forEach((c) => minhas.delete(c));
-      if (vivo.current) { setPreparado(null); setEntendi(false); setDesfecho({ ...d }); redesenhar((n) => n + 1); }
+      if (vivo.current) { setPreparado(null); setDesfecho({ ...d }); redesenhar((n) => n + 1); }
     });
   };
 
@@ -95,8 +94,8 @@ export default function ConfirmarPunir({ cliente, r }: { cliente: ClienteApi; r:
             </tbody>
           </table>
           <div className="caso-decidir">
-            <label className="marcar"><input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />{CONFIRMACAO}</label>
-            <button type="button" className="botao perigo-cheio" disabled={!entendi} onClick={gravar}><Gavel size={15} aria-hidden="true" />Confirmar e punir</button>
+            <span className="semana-aviso">Não pode ser desfeita.</span>
+            <button type="button" className="botao perigo-cheio" onClick={(e) => { if (e.detail < 2) gravar(); }}><Gavel size={15} aria-hidden="true" />Confirmar e punir</button>
           </div>
         </div>
       )}

@@ -1,11 +1,12 @@
-import { useRef, useState } from "react";
-import { Eye, LoaderCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Gavel, LoaderCircle } from "lucide-react";
 import { useCliente } from "../contexto";
 import ConfirmarPunir from "./ConfirmarPunir";
 import { mensagemPunir, type Rascunho, type punir } from "./dados";
 
-// "Revisar": pede o rascunho ao app e mostra os avisos e os textos; as contas aparecem uma vez só, na
-// conferência ao vivo, com a confirmação em dois passos (ConfirmarPunir). Qualquer campo mudado descarta o que estava na tela.
+// "Aplicar punição": um clique abre a janela de confirmação (avisos, textos e as contas conferidas ao vivo) e o
+// "Confirmar e punir" grava (ConfirmarPunir). Qualquer campo mudado descarta o que estava na tela.
 
 type Estado = { lendo?: boolean; r?: Rascunho; erro?: string };
 
@@ -28,16 +29,20 @@ const TEXTOS: Record<string, string> = {
   assunto: "Assunto", texto: "Texto", motivo_ban: "Motivo do banimento",
 };
 
-export function Simulacao({ estado, falta }: { estado: Estado; falta?: string }) {
+export function Simulacao({ estado, falta, fechar }: { estado: Estado; falta?: string; fechar: () => void }) {
   const cliente = useCliente();
+  const botaoFechar = useRef<HTMLButtonElement>(null);
+  useEffect(() => { botaoFechar.current?.focus(); }, [estado.r]);   // o foco nunca começa no botão que pune
   return (
     <>
       {falta && <p className="texto-3 pequeno">{falta}</p>}
       {estado.lendo && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Montando...</p>}
       {estado.erro && <p className="faixa-erro" role="alert">{estado.erro}</p>}
-      {estado.r && (
-        <div className="punir-simulacao" role="region" aria-label="O que vai acontecer">
-          <p><b>Simulação: nada foi feito.</b></p>
+      {estado.r && createPortal(
+        <div className="punir-fundo" onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}>
+        <div className="punir-simulacao punir-janela" role="dialog" aria-modal="true" aria-label="Confirmar punição">
+          <div className="punir-linha"><b>Confirmar punição</b>
+            <button ref={botaoFechar} type="button" className="botao" onClick={fechar}>Fechar</button></div>
           {estado.r.avisos.map((a) => <p key={a} className="semana-aviso">{a}</p>)}
           <dl className="punir-textos">
             {Object.entries(estado.r.textos).filter(([, v]) => v).map(([k, v]) => (
@@ -46,11 +51,11 @@ export function Simulacao({ estado, falta }: { estado: Estado; falta?: string })
           </dl>
           {cliente && <ConfirmarPunir key={estado.r.caso} cliente={cliente} r={estado.r} />}
         </div>
-      )}
+        </div>, document.body)}
     </>
   );
 }
 
 export function BotaoSimular({ desligado }: { desligado: boolean }) {
-  return <button type="submit" className="botao primario" disabled={desligado}><Eye size={15} aria-hidden="true" />Revisar</button>;
+  return <button type="submit" className="botao primario" disabled={desligado}><Gavel size={15} aria-hidden="true" />Aplicar punição</button>;
 }

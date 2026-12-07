@@ -113,11 +113,11 @@ describe("Punir a partir da semana", () => {
     await screen.findByRole("form", { name: "Punir a partir da semana" });
     expect((screen.getByLabelText("Punição") as HTMLSelectElement).value).toBe("");
     expect((screen.getByLabelText("Motivo") as HTMLSelectElement).value).toBe("");
-    expect(botao("Revisar").disabled).toBe(true);
+    expect(botao("Aplicar punição").disabled).toBe(true);
     mudar("Punição", "1");
     mudar("Motivo", "23");
-    fireEvent.click(botao("Revisar"));
-    await screen.findByRole("region", { name: "O que vai acontecer" });
+    fireEvent.click(botao("Aplicar punição"));
+    await screen.findByRole("dialog", { name: "Confirmar punição" });
     expect(f.pedidos("punir/rascunho")).toEqual([{ modalidade: "toxicidade", admin_id: "7", reportante: "501", partida: "9000001",
       motivo_id: "23", descricao: "Voice: frase", prova: LINK, jogadores: [{ conta: "111", nivel: "1" }] }]);
     expect(screen.queryByRole("button", { name: /Confirmar e punir/ })).toBeNull();       // só depois do Preparar
@@ -125,7 +125,7 @@ describe("Punir a partir da semana", () => {
     expect(f.agir).not.toHaveBeenCalled();
     // outra partida: nada da anterior, nem o texto e a prova de outro jogador
     mudar("Partida", "9000002");
-    expect(screen.queryByRole("region", { name: "O que vai acontecer" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Confirmar punição" })).toBeNull();
     expect((screen.getByLabelText("Link da prova") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("O que o jogador disse ou fez") as HTMLTextAreaElement).value).toBe("");
     expect((screen.getByLabelText("Punição") as HTMLSelectElement).value).toBe("");
@@ -146,13 +146,13 @@ describe("Punir a partir da semana", () => {
     expect(screen.queryByLabelText("Motivo")).toBeNull();   // só ban: sem motivo de cartão
     expect((screen.getByLabelText("Motivo do banimento") as HTMLSelectElement).value).toBe("Comportamento Tóxico");
     mudar("Motivo do banimento", "Outro motivo");
-    fireEvent.click(botao("Revisar"));
-    await screen.findByRole("region", { name: "O que vai acontecer" });
+    fireEvent.click(botao("Aplicar punição"));
+    await screen.findByRole("dialog", { name: "Confirmar punição" });
     mudar("Punição", "1");
     mudar("Motivo", "23");
     expect(screen.queryByLabelText("Motivo do banimento")).toBeNull();
-    fireEvent.click(botao("Revisar"));
-    await screen.findByRole("region", { name: "O que vai acontecer" });
+    fireEvent.click(botao("Aplicar punição"));
+    await screen.findByRole("dialog", { name: "Confirmar punição" });
     expect(f.pedidos("punir/rascunho").map((p) => p.motivo_ban)).toEqual(["Outro motivo", undefined]);
     expect("motivo_ban" in f.pedidos("punir/rascunho")[1]).toBe(false);
   });
@@ -163,7 +163,7 @@ describe("Punir a partir da semana", () => {
     await screen.findByRole("form", { name: "Punir a partir da semana" });
     mudar("Punição", "ban");
     expect(screen.getByRole("alert").textContent).toMatch(/não dá para pedir um ban/);
-    expect(botao("Revisar").disabled).toBe(true);
+    expect(botao("Aplicar punição").disabled).toBe(true);
   });
 
   it("jogador banido não tem o botão", () => {

@@ -96,7 +96,7 @@ function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo })
       <label className="punir-campo"><span>Seu ID de admin</span>
         <input className="campo mono" inputMode="numeric" value={v.admin} maxLength={12} onChange={(e) => mudar("admin", e.target.value)} /></label>
       <div className="caso-decidir"><BotaoSimular desligado={Boolean(falta) || !!estado.lendo} /></div>
-      <Simulacao estado={estado} falta={falta} />
+      <Simulacao fechar={descartar} estado={estado} falta={falta} />
     </form>
   );
 }

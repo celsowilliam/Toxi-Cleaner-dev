@@ -501,6 +501,9 @@ kbd {
 .responder-estado { margin-left: auto; color: var(--txt-2); font-size: var(--t-pequeno); }
 .responder-rodape { border-top: 1px solid var(--borda); padding-top: var(--e3); }
 .responder-rodape > span { flex: 1; }
+.punir-fundo { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: grid; place-items: center; padding: var(--e4); }
+.punir-janela { width: min(720px, 100%); max-height: 90vh; overflow: auto; background: var(--sup); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: var(--e4); }
+.punir-janela > .punir-linha:first-child { justify-content: space-between; align-items: center; }
 .punir-form { max-width: 1100px; min-height: 0; }
 .punir-colunas { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--e5); align-items: start; }
 .punir-resumo { position: sticky; top: var(--e3); max-height: calc(100vh - 2 * var(--e5)); overflow-y: auto; display: flex; flex-direction: column; gap: var(--e3); background: var(--sup-2); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: var(--e3); }

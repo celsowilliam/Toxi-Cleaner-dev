@@ -152,7 +152,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
   const doSmurf = m === "smurf" || m === "smurf_sem_punicao" || m === "inversao";
   const selecaoBan = bane && <SelecaoMotivoBan cat={cat} valor={ban} aoMudar={(v) => mudar("motivo_ban", v)} semDetalhe />;
   const [semAdmin] = useState(() => !/^\d{1,12}$/.test(admin.trim()));     // sem o ID, o recolhido já vem aberto
-  const cartao = cat.niveis.find((n) => n.valor === val("nivel"))?.rotulo ?? "";
+  const cartao = cat.niveis.find((n) => n.valor === (m === "compartilhamento" ? val("nivel") : cat.nivel_padrao))?.rotulo ?? "";
   // o risco fica à vista, sem abrir nada
   const quantos = (n: number) => `${n} ${n === 1 ? "jogador" : "jogadores"}`;
   const banidos = jogadores.filter((j) => j.nivel === cat.nivel_ban).length;
@@ -179,11 +179,11 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
     const base = { modalidade: m, admin_id: admin.trim(), ...(invisivel ? { invisivel: true } : {}) };
     switch (m) {
       case "smurf": return { ...base, principal: t("principal"), smurfs: t("smurfs"), obs_principal: t("obs_principal"),
-        obs_smurfs: t("obs_smurfs"), nivel: val("nivel"), principal_inativa: inativa, ...doBan };
+        obs_smurfs: t("obs_smurfs"), nivel: cat.nivel_padrao, principal_inativa: inativa, ...doBan };
       case "smurf_sem_punicao": return { ...base, principal: t("principal"), smurfs: t("smurfs"), obs_principal: t("obs_principal"),
         obs_smurfs: t("obs_smurfs"), ...doBan };
       case "inversao": return { ...base, conta_atual: t("conta_atual"), contas_novas: t("contas_novas"), observacao: t("observacao"),
-        nivel: val("nivel"), principal_inativa: inativa, ...doBan };
+        nivel: cat.nivel_padrao, principal_inativa: inativa, ...doBan };
       case "compartilhamento": return { ...base, contas: t("contas"), observacao: t("observacao"), nivel: val("nivel") };
       case "toxicidade": return { ...base, reportante: t("reportante"), partida: t("partida"), motivo_id: soBan ? "" : val("motivo_id"),
         descricao: t("descricao"), prova: t("prova"), jogadores: jogadores.map((j) => ({ conta: j.conta.trim(), nivel: j.nivel })), ...doBan };
@@ -229,7 +229,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
       </>}
       {doSmurf && <>
         <h4 className="punir-passo">O quê</h4>
-        <div className="punir-linha">{m !== "smurf_sem_punicao" && nivel}{selecaoBan}</div>
+        <div className="punir-linha">{selecaoBan}</div>
         <h4 className="punir-passo">Prova</h4>
         {m === "inversao" ? area("Observação", "observacao", "Link da prova ou o que você viu", 1000)
           : area("Observação das smurfs", "obs_smurfs", "Link da prova ou o que você viu", 1000)}
@@ -296,10 +296,10 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, children }: {
       <aside className="punir-resumo" aria-label="Resumo">
         <h4 className="punir-passo">Resumo</h4>
         <p className="semana-aviso">{risco}</p>
-        {!falta && !estado.r && <p className="texto-2 pequeno">Pronto para revisar.</p>}
+        {!falta && !estado.r && <p className="texto-2 pequeno">Pronto para aplicar.</p>}
         {falta && <p className="texto-2 pequeno">{falta}</p>}
         <BotaoSimular desligado={Boolean(falta) || !!estado.lendo} />
-        <Simulacao estado={estado} />
+        <Simulacao fechar={descartar} estado={estado} />
       </aside>
     </form>
   );

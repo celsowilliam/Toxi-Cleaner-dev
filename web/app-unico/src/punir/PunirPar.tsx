@@ -44,7 +44,6 @@ function Decidir({ api, cat, marca, letras, invisivel }: {
   const [opcao, setOpcao] = useState("");                  // nada vem escolhido: quem decide é o staff
   const [principal, setPrincipal] = useState("");
   const [smurfs, setSmurfs] = useState<string[]>([]);
-  const [nivel, setNivel] = useState(cat.nivel_padrao);
   const [inativa, setInativa] = useState(false);
   const [admin, setAdmin] = useState(cat.admin_id);
   const [escolhidoBan, setEscolhidoBan] = useState("");
@@ -59,7 +58,7 @@ function Decidir({ api, cat, marca, letras, invisivel }: {
     simular({
       modalidade: opcao === "sem" ? "smurf_sem_punicao" : "smurf", origem: "par", admin_id: admin.trim(), marca, principal,
       smurfs: letras.filter((l) => smurfs.includes(l)), motivo_ban: ban,
-      ...(opcao === "punir" ? { nivel, principal_inativa: inativa } : {}),
+      ...(opcao === "punir" ? { nivel: cat.nivel_padrao, principal_inativa: inativa } : {}),
       ...(opcao === "observacao" ? { so_observacao: true } : {}),
       ...(invisivel ? { invisivel: true } : {}),
     });
@@ -90,11 +89,7 @@ function Decidir({ api, cat, marca, letras, invisivel }: {
       </div>
       {opcao === "punir" && (
         <div className="punir-linha">
-          <label className="punir-campo"><span>Nível da principal</span>
-            <select className="campo" value={nivel} onChange={(e) => { descartar(); setNivel(e.target.value); }}>
-              {cat.niveis.map((n) => <option key={n.valor} value={n.valor}>{n.rotulo}</option>)}
-            </select>
-          </label>
+          <p className="texto-2">A principal recebe cartão: {cat.niveis.find((n) => n.valor === cat.nivel_padrao)?.rotulo}.</p>
           <label className="marcar"><input type="checkbox" checked={inativa} onChange={(e) => { descartar(); setInativa(e.target.checked); }} />Principal inativa (vira alerta)</label>
         </div>
       )}
@@ -105,7 +100,7 @@ function Decidir({ api, cat, marca, letras, invisivel }: {
       <div className="caso-decidir">
         <BotaoSimular desligado={Boolean(falta) || !!estado.lendo} />
       </div>
-      <Simulacao estado={estado} falta={falta} />
+      <Simulacao fechar={descartar} estado={estado} falta={falta} />
     </form>
   );
 }
