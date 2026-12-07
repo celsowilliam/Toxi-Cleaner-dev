@@ -192,35 +192,37 @@ describe("Limpar Toxi", () => {
 describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
   const parada = { "limpar_toxi/estado": () => andamento("parado", null) };
   const limpar = () => botao("Limpar");
-  const marcar = () => fireEvent.click(screen.getByRole("checkbox", { name: "Entendo que não pode ser desfeita" }));
   const pronta = async () => { await waitFor(() => { escolherDia("2026-11-20"); expect(limpar().disabled).toBe(false); }); };
-  const confirmarLimpeza = async () => { await pronta(); fireEvent.click(limpar()); marcar(); fireEvent.click(botao("Limpar 20/11/2026")); };
+  const confirmarLimpeza = async () => { await pronta(); fireEvent.click(limpar()); };
 
-  it("a tela tem só o último dia limpo, a data e o Limpar; sem data não limpa", async () => {
+  it("a tela tem só o último dia limpo, a data de hoje e o Limpar; sem data não limpa", async () => {
     const f = abrir("#/toxi/toxicidade", parada);
     const u = await screen.findByRole("status", { name: "Último dia limpo" });
     expect(u.textContent).toBe("Último dia limpo da equipe20/11/2026por Admin Inventado em 21/11/2026 09:30");
-    expect(within(principal().querySelector(".tela-hist") as HTMLElement).getAllByRole("button").map((b) => b.textContent)).toEqual(["Limpar"]);
+    expect(within(principal().querySelector(".tela-hist") as HTMLElement).getAllByRole("button").map((b) => b.textContent)).toEqual(["‹", "›", "Limpar"]);
     expect([...principal().querySelectorAll("input")].map((i) => i.type)).toEqual(["date"]);
+    const campo = screen.getByLabelText("Dia") as HTMLInputElement;
+    const hoje = new Date(), dois = (n: number) => String(n).padStart(2, "0");
+    expect(campo.value).toBe(`${hoje.getFullYear()}-${dois(hoje.getMonth() + 1)}-${dois(hoje.getDate())}`);
+    escolherDia("2026-03-01"); fireEvent.click(botao("Dia anterior"));
+    expect(campo.value).toBe("2026-02-28");
+    escolherDia("");
+    await waitFor(() => expect(campo.value).toBe(""));
     expect(limpar().disabled).toBe(true);
     expect(principal().querySelector(".placar")).toBeNull();
     expect(f.chamadas).toEqual([]);
     expect(f.agir).not.toHaveBeenCalled();
   });
 
-  it("limpar pede a confirmação; só então inicia, com a data, e os cards aparecem quando termina", async () => {
+  it("um clique em Limpar inicia, com a data, e os cards aparecem quando termina", async () => {
     let vez = 0;
     const f = abrir("#/toxi/toxicidade", {
       "limpar_toxi/estado": () => (vez === 0 ? andamento("parado", null) : vez++ === 1 ? andamento("rodando", "20/11/2026", { feitos: 1 }) : feita("20/11/2026")),
       "limpar_toxi/iniciar": () => { vez = 1; return { iniciado: true }; },
     });
     await pronta();
-    fireEvent.click(limpar());
-    expect(botao("Limpar 20/11/2026").disabled).toBe(true);
-    fireEvent.click(botao("Limpar 20/11/2026"));
     expect(f.chamadas).toEqual([]);
-    marcar();
-    fireEvent.click(botao("Limpar 20/11/2026"));
+    fireEvent.click(limpar());
     const a = await screen.findByRole("status", { name: "Limpeza em andamento" });
     expect(a.textContent).toContain("Limpando 20/11/2026: 1 report feito.");
     expect(limpar().disabled).toBe(true);
@@ -244,19 +246,6 @@ describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
     await confirmarLimpeza();
     await screen.findByRole("region", { name: "Reports de 20/11/2026" });
     await waitFor(() => expect(lidos).toBeGreaterThanOrEqual(2));
-  });
-
-  it("trocar a data ou Cancelar desfaz a confirmação", async () => {
-    const f = abrir("#/toxi/toxicidade", parada);
-    await pronta();
-    fireEvent.click(limpar()); marcar();
-    escolherDia("2026-11-19");
-    expect(screen.queryByRole("group", { name: "Confirmar a limpeza" })).toBeNull();
-    fireEvent.click(limpar());
-    expect((screen.getByRole("checkbox", { name: "Entendo que não pode ser desfeita" }) as HTMLInputElement).checked).toBe(false);
-    fireEvent.click(botao("Cancelar"));
-    expect(screen.queryByRole("group", { name: "Confirmar a limpeza" })).toBeNull();
-    expect(f.chamadas).toEqual([]);
   });
 
   it("Parar pede a parada; parando não oferece de novo", async () => {

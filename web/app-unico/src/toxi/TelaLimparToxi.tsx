@@ -2,7 +2,6 @@ import { Fragment, useMemo, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
-import { CONFIRMACAO } from "../reports/acaoReal";
 import { useLeituraDaChave } from "../reports/dados";
 import Resolver from "../reports/Resolver";
 import Analisar from "../reports/Analisar";
@@ -11,8 +10,8 @@ import { Erro, Lendo } from "./comum";
 import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
 import { emCurso, iniciar, mensagemIniciar, mensagemParar, parar, staffGuardado, useLimpeza, type Limpeza } from "./limpeza";
 
-// ToxiCleaner > Limpar Toxi, como no antigo: o último dia limpo da equipe, a data e o botão Limpar. Limpar pede a
-// confirmação, roda o motor no Python (um report por vez, com andamento e Parar) e, no fim, mostra os cards do dia.
+// ToxiCleaner > Limpar Toxi, como no antigo: o último dia limpo da equipe, a data (vem com hoje) e o botão Limpar. Um
+// clique em Limpar roda o motor no Python (um report por vez, com andamento e Parar) e, no fim, mostra os cards do dia.
 // "Analisar" lê UM report ao vivo, só no clique; o report em revisão se resolve aqui mesmo (Resolver).
 
 type Api = ReturnType<typeof toxicidade>;
@@ -31,6 +30,14 @@ export default function TelaLimparToxi() {
 /** "21/11/2026" <-> o valor do campo de data ("2026-11-21"). */
 const paraCampo = (d: string) => d.split("/").reverse().join("-");
 const doCampo = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join("/") : "");
+
+const dois = (n: number) => String(n).padStart(2, "0");
+/** "dd/mm/aaaa" de uma data local (nunca UTC: à noite o UTC já é o dia seguinte). */
+export const diaDe = (d: Date) => `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()}`;
+export function vizinho(dia: string, passo: number) {
+  const [d, m, a] = dia.split("/").map(Number);
+  return diaDe(new Date(a, m - 1, d + passo));
+}
 
 function UltimoLimpo({ api }: { api: Api }) {
   const lido = useLeituraDaChave(() => api.ultimo(), "ultimo", mensagemUltimo);
@@ -52,19 +59,16 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
   const limpeza = useLimpeza(cliente);
   const l = limpeza.dados;
   const [escolhido, setEscolhido] = useState<string | null>(null);
-  const [confirmando, setConfirmando] = useState(false);
-  const [entendi, setEntendi] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState("");
-  const data = escolhido ?? l?.data ?? "";
   const rodando = !!l && emCurso(l);
+  const data = escolhido ?? (rodando ? l.data : null) ?? diaDe(new Date());
   // sem saber o andamento não se começa outra
   const pode = !!data && !!l && !rodando && !enviando;
-  const fechar = () => { setConfirmando(false); setEntendi(false); };
 
-  const confirmar = () => {
-    if (!pode || !entendi) return;
-    fechar(); setEnviando(true); setAviso("");
+  const limpar = () => {
+    if (!pode) return;
+    setEnviando(true); setAviso("");
     staffGuardado(cliente)
       .then((staff) => {
         if (!staff) { setAviso("Seu nome não está guardado: salve em Configurações > Garga (Equipe)."); return undefined; }
@@ -82,20 +86,14 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
     <>
       {/* relê quando uma limpeza termina */}
       <UltimoLimpo key={l?.estado === "terminou" ? `fim|${l.data}|${limpeza.vez}` : "inicial"} api={api} />
-      <form className="linha-dia" onSubmit={(e) => { e.preventDefault(); if (pode) { setAviso(""); setConfirmando(true); } }}>
+      <form className="linha-dia" onSubmit={(e) => { e.preventDefault(); limpar(); }}>
+        <button type="button" className="botao" aria-label="Dia anterior" disabled={!data} onClick={() => setEscolhido(vizinho(data, -1))}>‹</button>
         <label>Dia
-          <input type="date" className="campo" value={data ? paraCampo(data) : ""}
-                 onChange={(e) => { fechar(); setEscolhido(doCampo(e.target.value)); }} />
+          <input type="date" className="campo" value={data ? paraCampo(data) : ""} onChange={(e) => setEscolhido(doCampo(e.target.value))} />
         </label>
-        <button type="submit" className="botao primario" disabled={!pode || confirmando}>Limpar</button>
+        <button type="button" className="botao" aria-label="Dia seguinte" disabled={!data} onClick={() => setEscolhido(vizinho(data, 1))}>›</button>
+        <button type="submit" className="botao primario" disabled={!pode}>Limpar</button>
       </form>
-      {confirmando && pode && (
-        <div className="caso-decidir" role="group" aria-label="Confirmar a limpeza">
-          <label className="marcar"><input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />{CONFIRMACAO}</label>
-          <button type="button" className="botao perigo-cheio" disabled={!entendi} onClick={confirmar}>Limpar {data}</button>
-          <button type="button" className="botao" onClick={fechar}>Cancelar</button>
-        </div>
-      )}
       {aviso && <Erro texto={aviso} />}
       {limpeza.erro ? <Erro texto="Não consegui ler o andamento da limpeza." />
         : !l ? <Lendo /> : <Andamento l={l} aoParar={pedirParada} />}
