@@ -35,6 +35,7 @@ class _Eventos:
 
 
 class MotorLimparApp(BotWorker):
+    EXIGE_NOTIFICAR = True
     TENTATIVAS = 3                      # a 1ª e mais 2, só em falha sem clique de gravação
     _PASSOS = {"ler": "Ao ler o report", "gravar": "Ao gravar o Inválido", "recusa": "Ao gravar o Inválido",
                "outro": "Ao gravar o Inválido"}

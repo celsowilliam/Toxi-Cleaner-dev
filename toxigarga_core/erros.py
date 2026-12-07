@@ -9,6 +9,10 @@ import os
 
 # (marca no tipo ou na mensagem, o que aconteceu, causa provável, o que fazer). A 1ª que bater vale.
 _CAUSAS = (
+    ("notificarfalhou", "Não consegui notificar o jogador, então o report não foi salvo e continua pendente",
+     "o botão Notificar não apareceu ou foi barrado", "analise e notifique este report na GC"),
+    ("notificacaoincerta", "Não sei se o jogador foi notificado; o report não foi salvo",
+     "o clique em Notificar falhou no meio", "confira no site antes de mexer"),
     ("recusado", "O registro de ações barrou este item", "já foi feito, está em andamento ou ficou incerto",
      "confira no site antes de mexer"),
     ("naopendente: resolvido", "O report já estava resolvido", "outra pessoa ou outro PC tratou antes", "nada a fazer"),

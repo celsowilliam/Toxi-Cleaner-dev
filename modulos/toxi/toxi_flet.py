@@ -164,6 +164,7 @@ class BotWorker(threading.Thread):
 
     _erro_da_rodada = None
     _tentou_gravar = False  # depois da 1ª tentativa, queda da rodada nunca afirma que nada foi gravado
+    EXIGE_NOTIFICAR = False  # só o app novo: sem notificar, não salva (decisão do Celso)
     TENTATIVAS = 1          # o app novo repete (3); aqui uma vez, como sempre foi
     PAUSA_REPETIR = 3
 
@@ -521,6 +522,7 @@ class BotWorker(threading.Thread):
                             driver, self.config, inicial_usada, self.modo_automatico,
                             callback_aguardar_manual=lambda rid=numero: self.pedir_ok_manual(rid),
                             eh_duplicado=eh_duplicado, eh_hack=eh_report_silencioso, report_id=numero,
+                            exigir_notificacao=self.EXIGE_NOTIFICAR,
                             motivo=actions.motivo_do_comentario(
                                 categoria, self.config, id_original if eh_duplicado else None,
                                 resultado.get("link_print") if categoria == "Link sem acesso" else None),

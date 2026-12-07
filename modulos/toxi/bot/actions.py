@@ -135,7 +135,15 @@ def _recarregar_report(driver, config, report_id):
     _esperar_cabecalho(driver)      # a GC desenha a página depois do get: sem esperar, a conferência recusa tudo
 
 
-def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None):
+class NotificarFalhou(RuntimeError):
+    """O botão Notificar não foi clicado (app novo): nada é salvo e o report fica pendente."""
+
+
+class NotificacaoIncerta(RuntimeError):
+    """O clique no Notificar falhou no meio (app novo): não se sabe se saiu. Não repete o clique nem salva."""
+
+
+def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None, exigir_notificacao=False):
     """Trava do Clássico (G3): o resultado do report (conta '0') entra no registro antes do 1º clique que grava. Sem
     `report_id` para antes de tudo (SemNumeroDoReport). Report resolvido ou em dúvida no site para sem gravar
     (resolvido.NaoPendente). Recusado sobe sem clicar em nada. Erro depois do 1º clique deixa a ação "incerta"; antes,
@@ -147,7 +155,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
     try:
         resultado = _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual,
                                           eh_duplicado, eh_hack, motivo, report_id,
-                                          _ao_clicar=lambda: clicou.append(True))
+                                          _ao_clicar=lambda: clicou.append(True), exigir_notificacao=exigir_notificacao)
     except BaseException as erro:
         (trava.incerta if clicou else trava.nao_aplicada)(classico.CONTA_REPORT)
         erro.houve_clique = bool(clicou)        # quem chama só repete se for False
@@ -156,7 +164,7 @@ def marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callbac
     return resultado
 
 
-def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None, _ao_clicar=lambda: None):
+def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callback_aguardar_manual=None, eh_duplicado=False, eh_hack=False, motivo=None, report_id=None, _ao_clicar=lambda: None, exigir_notificacao=False):
     """Com `report_id`, confere a página antes de preencher, de notificar e de cada Salvar (ReportTrocado se for outra)."""
     _recarregar_report(driver, config, report_id)
     _conferir_alvo(driver, report_id)
@@ -206,6 +214,7 @@ def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callba
             _conferir_pendente(driver, report_id)   # antes do 1º clique que grava (Notificar)
             sucesso_notificar = False
             for tentativa in range(3):
+                tentou_clicar = False
                 try:
                     xpath_notificar = "//button[contains(@class, 'btn-warning')]"
                     botao_notificar = WebDriverWait(driver, 5).until(
@@ -214,15 +223,20 @@ def _marcar_como_invalido(driver, config, inicial_staff, modo_automatico, callba
                     driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", botao_notificar)
                     checar_elemento(botao_notificar)  # trava: nunca "Remover Última Punição"
                     _ao_clicar()
+                    tentou_clicar = True
                     driver.execute_script("arguments[0].click();", botao_notificar)
                     
                     sucesso_notificar = True
                     time.sleep(1)
                     break
-                except Exception:
+                except Exception as e:
+                    if tentou_clicar and exigir_notificacao:
+                        raise NotificacaoIncerta("O clique em Notificar não confirmou") from e
                     time.sleep(2)
                     
             if not sucesso_notificar:
+                if exigir_notificacao:
+                    raise NotificarFalhou("Não consegui clicar em Notificar")
                 print("❌ Erro ao clicar no botão amarelo.")
 
         # --- FINALIZAÇÃO: SALVAR (AZUL) ---
