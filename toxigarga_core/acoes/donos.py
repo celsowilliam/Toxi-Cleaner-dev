@@ -33,6 +33,11 @@ PODE_SER_DO_APP = frozenset({
 })
 
 
+# Passam ao app SÓ pelo nome (`--chave toxi.devolver_rp app`): "todos" não os leva, e não usam o fluxo de /api/acao
+# (o Devolver RP tem as rotas próprias, secoes/devolver_rp). "todos classico" os traz de volta.
+SO_PELO_NOME = frozenset({"toxi.devolver_rp"})
+
+
 def quem_aplica(tipo: str) -> str:
     """Tipo desconhecido é do Clássico: o app novo nunca assume o que não foi declarado."""
     return DONOS.get(tipo, CLASSICO)

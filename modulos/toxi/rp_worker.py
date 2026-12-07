@@ -18,6 +18,17 @@ from modulos.toxi.bot import rp
 OCIOSO_FECHAR_S = 180.0
 
 
+def _recusa_se_for_do_app() -> Optional[str]:
+    """Trava do programa antigo: com o Devolver RP por partida passado ao app novo neste PC, aqui nada é enviado."""
+    from toxigarga_core.acoes import classico
+    from toxigarga_core.acoes.registro import RegistroAcoes, RegistroIndisponivel
+    try:
+        dono = RegistroAcoes().dono("toxi.devolver_rp")
+    except RegistroIndisponivel:
+        return classico.MENSAGENS["registro"]
+    return None if dono == "classico" else classico.MENSAGENS["dono"]
+
+
 class RPWorker:
     def __init__(self, config: Dict[str, Any], eventos: "queue.Queue",
                  navegador: Callable[[], str] = lambda: "edge",
@@ -26,7 +37,8 @@ class RPWorker:
                  abrir: Optional[Callable[..., Any]] = None,
                  registrar: Optional[Callable[..., Any]] = None,
                  sessao_cls: Callable[..., rp.SessaoRP] = rp.SessaoRP,
-                 admin: Callable[[], str] = lambda: "") -> None:
+                 admin: Callable[[], str] = lambda: "",
+                 bloqueio: Optional[Callable[[], Optional[str]]] = None) -> None:
         self.config = config
         self.eventos = eventos
         self._navegador = navegador
@@ -36,6 +48,7 @@ class RPWorker:
         self._abrir = abrir
         self._registrar = registrar
         self._sessao_cls = sessao_cls
+        self._bloqueio = bloqueio or _recusa_se_for_do_app
         self._fila: "queue.Queue[Dict[str, Any]]" = queue.Queue()
         self._parar = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -194,6 +207,9 @@ class RPWorker:
         confirmado = cmd.get("confirmado") is True
         if not confirmado:
             raise rp.ErroRP("Envio recusado: falta a confirmação do usuário.")
+        recusa = self._bloqueio()
+        if recusa:
+            raise rp.ErroRP(recusa)
         # Antes de tudo: confere no perfil de cada jogador (atividades) quem JÁ recebeu devolução desta partida. Quem já
         # recebeu não recebe de novo; quem não deu para conferir também fica de fora (na dúvida, não envia).
         self._emitir("rp_progresso", 0, len(qtds), "Conferindo nos perfis quem já recebeu...")

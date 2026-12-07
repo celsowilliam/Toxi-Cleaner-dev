@@ -150,7 +150,7 @@ def test_servidor_e_secoes_nao_importam_executor_real():
                 # o Scanner (só leitura, passo 4) é o único que usa o motor do Garga
                 proibido |= m.endswith("garga.core") and "ferramentas_scanner" not in caminho
                 # os adaptadores de Caminho são os que importam o executor; só `montar_fluxo` os registra
-                if caminho.endswith(os.path.join("app_unico", "caminho_novo.py")):
+                if caminho.endswith((os.path.join("app_unico", "caminho_novo.py"), os.path.join("app_unico", "caminho_rp.py"))):
                     proibido = False
                 # quem importa cada um é conferido no teste "só o main" mais abaixo
                 if caminho.endswith((os.path.join("app_unico", "caminho_garga.py"),

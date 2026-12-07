@@ -385,13 +385,37 @@ describe("Limpeza saiu do menu", () => {
   });
 });
 
-describe("Devolver RP sem rota", () => {
-  it.each(["partida", "jogador"])("%s: nenhum controle e nenhum pedido", (aba) => {
-    const f = abrir(`#/toxi/rp/${aba}`);
-    expect(principal().textContent).toContain("Devolver RP ainda não está disponível.");
-    expect(principal().querySelector("input, select, fieldset")).toBeNull();
+describe("Devolver RP", () => {
+  const estado = (extra = {}) => ({ fase: "pronta", partida: 555, progresso: "", erro: null, limite: 100, resultados: [], resumo: null,
+    motivos: [{ valor: "", rotulo: "Não definido (sem notificação)" }],
+    jogadores: [{ id: 11, time: "A", pontos: -20, sugestao: 20 }, { id: 22, time: "B", pontos: 15, sugestao: null }], ...extra });
+
+  const rp = () => within(principal().querySelector(".tela-hist") as HTMLElement).getByRole("button", { name: "Devolver RP" }) as HTMLButtonElement;
+
+  it("por jogador: nenhum controle e nenhum pedido", () => {
+    const f = abrir("#/toxi/rp/jogador");
+    expect(principal().querySelector("input, select")).toBeNull();
     expect(f.chamadas).toEqual([]);
+  });
+
+  it("só envia depois de Confirmar, com os valores preenchidos", async () => {
+    const f = abrir("#/toxi/rp/partida", {
+      "devolver_rp/estado": () => estado(),
+      "devolver_rp/preparar": () => ({ token: "t-rp", expira_em: 1 }),
+      "devolver_rp/enviar": () => ({ iniciado: true }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Preencher quem perdeu" }));
+    fireEvent.click(rp());
     expect(f.agir).not.toHaveBeenCalled();
+    fireEvent.click(botao("Confirmar"));
+    await waitFor(() => expect(f.agir.mock.calls).toEqual([["/api/devolver_rp/enviar",
+      { partida: "555", quantidades: { "11": 20 }, motivo: "", confirmacao: "Entendo que não pode ser desfeita" }, "t-rp"]]));
+  });
+
+  it("valor acima do limite não deixa enviar", async () => {
+    abrir("#/toxi/rp/partida", { "devolver_rp/estado": () => estado() });
+    fireEvent.change(await screen.findByLabelText("RP de 11"), { target: { value: "101" } });
+    expect(rp().disabled).toBe(true);
   });
 });
 
@@ -475,12 +499,12 @@ describe("Punir > Fila", () => {
   it("o código das telas novas não age, não grava e não sai do app", () => {
     const fontes = import.meta.glob(["../toxi/*.{ts,tsx}", "../punir/TelaFila.tsx", "../reports/Resolver.tsx"],
       { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    expect(Object.keys(fontes)).toHaveLength(7);
+    expect(Object.keys(fontes)).toHaveLength(8);
     for (const [caminho, t] of Object.entries(fontes)) {
       // só limpeza.ts age (iniciar, com o token do preparar); as outras telas não
       const comum = /\/api\/acao|innerHTML|dangerouslySetInnerHTML|\beval\(|localStorage|sessionStorage|indexedDB|\bfetch\(/;
       expect(t).not.toMatch(comum);
-      if (!caminho.endsWith("/limpeza.ts")) expect(t).not.toMatch(/\.agir\b/);
+      if (!caminho.endsWith("/limpeza.ts") && !caminho.endsWith("/rp.ts")) expect(t).not.toMatch(/\.agir\b/);
     }
   });
 });

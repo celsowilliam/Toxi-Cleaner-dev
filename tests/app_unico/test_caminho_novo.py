@@ -689,7 +689,7 @@ def test_tem_pendente_ve_a_reserva_aberta_e_so_a_do_tipo():
     assert RegistroAcoes().tem_pendente(TIPO) and not RegistroAcoes().tem_pendente("garga.punir")
 
 
-@pytest.mark.parametrize("tipo, para", [("toxi.devolver_rp", "app"), ("inventado", "app"),
+@pytest.mark.parametrize("tipo, para", [("inventado", "app"),
                                         ("garga.punir", "novo")])
 def test_chave_recusa_tipo_fora_da_lista_e_destino_invalido(tipo, para):
     antes = RegistroAcoes().dono(tipo)

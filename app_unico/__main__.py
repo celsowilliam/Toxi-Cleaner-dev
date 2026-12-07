@@ -117,7 +117,13 @@ def chave(tipo: str, para: str, pasta_saida: str, dados_classico: str = "nao_se_
     from toxigarga_core.acoes.registro import RegistroAcoes, RegistroIndisponivel
     tipos = sorted(donos.PODE_SER_DO_APP) if tipo == "todos" else [tipo]
     linhas, falhou = [], False
-    if not set(tipos) <= donos.PODE_SER_DO_APP or para not in ("app", "classico"):
+    if tipo == "todos" and para == "classico":
+        try:                                             # volta de emergência: só o que de fato está com o app
+            registro = RegistroAcoes()
+            tipos += sorted(t for t in donos.SO_PELO_NOME if registro.dono(t) == "novo")
+        except RegistroIndisponivel:
+            tipos += sorted(donos.SO_PELO_NOME)
+    if not set(tipos) <= donos.PODE_SER_DO_APP | donos.SO_PELO_NOME or para not in ("app", "classico"):
         linhas, falhou, tipos = ["NAO TROQUEI: use todos|" + "|".join(sorted(donos.PODE_SER_DO_APP))
                                  + " e app|classico"], True, []
     quer = "novo" if para == "app" else "classico"

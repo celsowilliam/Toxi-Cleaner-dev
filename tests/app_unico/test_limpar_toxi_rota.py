@@ -170,9 +170,11 @@ def test_registro_indisponivel_nao_inicia():
 
 def test_lista_fechada_so_libera_limpar_iniciar():
     """Protege: as rotas `agir` que apagam (ferramentas_replay) NÃO entram na lista de liberadas."""
-    assert config.ROTAS_AGIR_LIBERADAS == frozenset({("limpar_toxi", "iniciar"), ("remocao_teste", "executar")})
+    assert config.ROTAS_AGIR_LIBERADAS == frozenset({("limpar_toxi", "iniciar"), ("remocao_teste", "executar"),
+                                                      ("devolver_rp", "enviar")})
     assert ("ferramentas_replay", "antigos_apagar") not in config.ROTAS_AGIR_LIBERADAS
-    assert config.ROTAS_QUE_EMITEM_ACAO == frozenset({("limpar_toxi", "preparar"), ("remocao_teste", "preparar")})
+    assert config.ROTAS_QUE_EMITEM_ACAO == frozenset({("limpar_toxi", "preparar"), ("remocao_teste", "preparar"),
+                                                       ("devolver_rp", "preparar")})
 
 
 # -- pelo servidor (token `acao`, uso único, o pedido nunca chega ao cliente) ---------------------

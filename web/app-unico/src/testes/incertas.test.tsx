@@ -29,7 +29,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe("Punir > Ações incertas", () => {
   it("Ctrl+K leva à tela, que só lê a lista", async () => {
     const f = falso();
-    window.location.hash = "#/toxi/rp";                    // parte de uma tela que não lê nada
+    window.location.hash = "#/toxi/rp/jogador";            // parte de uma tela que não lê nada
     render(<App cliente={f.cliente} />);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const campo = screen.getByRole("textbox", { name: "Ir para uma tela" });
