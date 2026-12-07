@@ -71,8 +71,20 @@ def _fabrica_padrao(staff: str):
         from modulos.toxi.toxi_flet import carregar_config, carregar_preferencias_usuario
     except Exception:
         raise ErroDeRota(503, "motor_indisponivel") from None
-    navegador = str(carregar_preferencias_usuario().get("navegador", "edge"))
-    return MotorLimparApp(carregar_config(), staff, navegador, _registro())
+    prefs = carregar_preferencias_usuario()
+    navegador = str(prefs.get("navegador", "edge"))
+    return MotorLimparApp(carregar_config(), _assinatura(prefs, staff), navegador, _registro())
+
+
+def _assinatura(prefs: dict, staff: str) -> str:
+    """Quem assina o comentário, como no antigo: 1º nome da equipe; sem equipe, a "inicial" salva. `staff` é o resto."""
+    try:
+        from toxigarga_core.history import conexao
+        cfg = conexao.config_equipe()
+        nome = (getattr(cfg, "nome", "") or "").strip() if cfg else ""
+    except Exception:
+        nome = ""
+    return (nome.split(" ")[0] if nome else str(prefs.get("inicial", "")).strip()) or staff
 
 
 def _so_campos(params, campos: set) -> dict:

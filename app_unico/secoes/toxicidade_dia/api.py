@@ -115,6 +115,8 @@ def _status(item):
         return "Revisão Manual ⚠️", motivo
     if "erro de leitura" in resultado.lower():
         return "Erro de leitura", motivo
+    if "cancelad" in resultado.lower():                  # não foi gravado: nem válido nem inválido
+        return "Cancelado 🛑", motivo
     original = str((item.get("registro") or {}).get("duplicado_de") or "").strip() or str(item.get("duplicado_de") or "")
     detalhe = f"Duplicado do #{original}" if original else resultado
     return "inválido ❌", " · ".join(x for x in (detalhe, motivo) if x)
@@ -164,7 +166,7 @@ def dias(params: dict) -> dict:
 
 def _reporte(item) -> dict:
     status, motivo = _status(item)
-    categoria = categoria_do_status(status)
+    categoria = "erro" if status.startswith("Cancelado") else categoria_do_status(status)
     em_revisao = item.get("grupo") == GRUPO_REVISAO
     return {
         "numero": str(item.get("id", "")),

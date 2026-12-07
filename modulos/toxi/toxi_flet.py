@@ -55,6 +55,12 @@ def _motivo_leitura(erro) -> str:
         return str(erro).split(" (")[0].replace("Message: ", "")
     return type(erro).__name__
 
+def _motivo_cancelamento(erro) -> str:
+    """Por que o Inválido não foi gravado: o tipo e a 1ª linha da mensagem (o Selenium anexa a pilha depois)."""
+    linhas = str(erro).replace("Message: ", "").strip().splitlines()
+    return f"{type(erro).__name__}: {linhas[0][:150]}" if linhas else type(erro).__name__
+
+
 # ==========================================
 # PALETA GARGA INTEL (preto e cinza; cor só onde indica estado)
 # ==========================================
@@ -482,13 +488,14 @@ class BotWorker(threading.Thread):
                         self.emitir_resultado(numero, "Erro de leitura ❌", texto_provas_bruto, f"Erro ao gravar: {_motivo_leitura(e)}", id_partida, nick_reportado, None, categoria="Erro de leitura")
                     except classico.Recusado as e:   # trava G3: o próprio registro barrou; nada foi clicado
                         self.log(f"⚠️ Report #{numero} não foi marcado: {e}")
-                        self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria="Cancelado")
+                        self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, str(e), id_partida, nick_reportado, id_original, categoria="Cancelado")
                     except (resolvido.NaoPendente, actions.SemNumeroDoReport) as e:   # trava entre PCs: não gravou, segue o próximo
                         self.log(f"⚠️ Report #{numero} não gravado: {e}")
                         self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, str(e), id_partida, nick_reportado, id_original, categoria="Cancelado")
                     except Exception as e:
-                        self.log("⚠️ Ação cancelada pelo usuário ou falhou.")
-                        self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria="Cancelado")
+                        motivo = _motivo_cancelamento(e)
+                        self.log(f"⚠️ Report #{numero} cancelado: {motivo}")
+                        self.emitir_resultado(numero, "Cancelado 🛑", texto_provas_bruto, motivo, id_partida, nick_reportado, id_original, categoria="Cancelado")
                         
                 elif resultado["status"] == "valido":
                     self.emitir_resultado(numero, "válido ✅", texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria="Válido")

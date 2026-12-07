@@ -42,6 +42,8 @@ def status_do_item(item):
         return "Revisão Manual ⚠️", motivo
     if "erro de leitura" in resultado.lower():
         return "Erro de leitura", motivo
+    if "cancelad" in resultado.lower():
+        return "Cancelado 🛑", motivo
     original = principal_de(item) or str(item.get("duplicado_de") or "")
     detalhe = f"Duplicado do #{original}" if original else resultado
     return "inválido ❌", " · ".join(x for x in (detalhe, motivo) if x)

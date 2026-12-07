@@ -127,3 +127,29 @@ def test_saida_cp1252_do_pythonw_nao_derruba_o_invalido_silencioso(mundo, monkey
     mundo.gravar = gravar
     rodar()
     assert mundo.cliques == ["101", "102"]
+
+
+def test_cancelado_leva_o_motivo_para_o_card(mundo, monkeypatch):
+    motivos = []
+    monkeypatch.setattr(BotWorker, "emitir_resultado", lambda self, n, status, provas, resumo, *a, **k: motivos.append((status, resumo)))
+
+    def falha(numero, clicar):
+        raise RuntimeError("não achei o campo\npilha")
+
+    mundo.gravar = falha
+    rodar()
+    assert motivos[0] == ("Cancelado 🛑", "RuntimeError: não achei o campo")
+
+
+def test_cancelado_nao_conta_como_invalido_nem_como_valido():
+    from app_unico.secoes.toxicidade_dia import api as dia
+    r = dia._reporte({"id": "1", "grupo": "outros", "resultado": "Cancelado", "motivo": "RuntimeError: x"})
+    assert (r["situacao"], r["categoria"], r["motivo"]) == ("Cancelado 🛑", "erro", "RuntimeError: x")
+
+
+@pytest.mark.parametrize("equipe,prefs,esperado", [("Celso Ferreira", {}, "Celso"), ("", {"inicial": "Celso"}, "Celso"),
+                                                    ("", {}, "CE")])
+def test_assina_como_o_antigo(monkeypatch, equipe, prefs, esperado):
+    from app_unico.secoes.limpar_toxi import api
+    monkeypatch.setattr(conexao, "config_equipe", lambda: types.SimpleNamespace(nome=equipe), raising=False)
+    assert api._assinatura(prefs, "CE") == esperado
