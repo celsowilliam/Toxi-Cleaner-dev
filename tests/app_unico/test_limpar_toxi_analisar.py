@@ -78,3 +78,17 @@ def test_com_acao_real_em_execucao_o_analisar_nao_comeca(secao, monkeypatch):
     with pytest.raises(ErroDeRota) as e:
         api.analisar({"data": "04/12/2026"})
     assert e.value.codigo == "ja_rodando" and api._estado["job"] is None
+
+
+def test_detalhe_e_abrir_no_site_para_salvo_e_para_o_analisado(secao, monkeypatch):
+    from app_unico.secoes.toxicidade_dia import api as dia
+    abertos = []
+    monkeypatch.setitem(api._estado, "abrir_url", lambda url: abertos.append(url) or True)
+    monkeypatch.setitem(dia._fontes, "itens", lambda: [{"id": "555", "links": ["https://exemplo.test/p"], "registro": None}])
+    assert dia.detalhe({"numero": "555"}) == {"numero": "555", "provas": "https://exemplo.test/p", "porque": ""}
+    assert api.abrir_report({"numero": "555"}) == {"aberto": True} and abertos[0].endswith("/555")
+    for numero in ("999", "5a", ""):
+        with pytest.raises(ErroDeRota):
+            api.abrir_report({"numero": numero})
+        with pytest.raises(ErroDeRota):
+            dia.detalhe({"numero": numero})

@@ -275,5 +275,21 @@ def ultimo(params: dict) -> dict:
     return {"limpo": True, "dia": dia_br, "por": por, "quando": _quando_br(r.get("quando"))}
 
 
-ROTAS_LER = {"dias": dias, "dia": dia, "fila": fila, "ultimo": ultimo}
+def detalhe(params: dict) -> dict:
+    """Um report, só no clique: o que foi enviado como prova e por que o robô não decidiu. Registro antigo traz só o que tem."""
+    numero = _so_campos(params, {"numero"})["numero"]
+    if not isinstance(numero, str) or not re.fullmatch(r"\d{1,12}", numero):
+        raise ErroDeRota(400, "campos_invalidos")
+    from app_unico.secoes.limpar_toxi import api as limpeza
+    ficha = limpeza.ficha_lida(numero)
+    if ficha is None:
+        item = next((i for i in _itens() if str(i.get("id")) == numero), None)
+        if item is None:
+            raise ErroDeRota(404, "nao_encontrado")
+        registro = item.get("registro") or {}
+        ficha = {"provas": registro.get("provas") or " ".join(item.get("links") or []), "porque": registro.get("porque_revisao")}
+    return {"numero": numero, "provas": str(ficha.get("provas") or "")[:2000], "porque": str(ficha.get("porque") or "")[:300]}
+
+
+ROTAS_LER = {"dias": dias, "dia": dia, "fila": fila, "ultimo": ultimo, "detalhe": detalhe}
 ROTAS_AGIR = {}      # passo B: nenhuma ação real aqui

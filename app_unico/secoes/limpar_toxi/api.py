@@ -192,10 +192,11 @@ def analisar(params: dict) -> dict:
 
 
 def abrir_report(params: dict) -> dict:
-    """Abre no navegador deste PC um report que a análise acabou de listar, para o staff resolver no site."""
+    """Abre no navegador deste PC um report da análise atual ou salvo neste PC, para o staff ver no site."""
     numero = _so_campos(params, {"numero"})["numero"]
     job = _estado["job"]
-    if job is None or not isinstance(numero, str) or numero not in [c["numero"] for c in job.estado()["cards"]]:
+    da_rodada = job is not None and numero in [c["numero"] for c in job.estado()["cards"]]
+    if not isinstance(numero, str) or not numero.isdigit() or not (da_rodada or _salvo(numero)):
         raise ErroDeRota(404, "report_nao_encontrado")
     from modulos.toxi.toxi_flet import carregar_config
     url = carregar_config()["url_analisar_template"].format(id=numero)
@@ -214,6 +215,20 @@ def rodando() -> bool:
     with _trava:
         job = _estado["job"]
         return job is not None and job.rodando()
+
+
+def ficha_lida(numero: str):
+    """O que o Analisar atual leu deste report (ele não salva nada em disco), ou None."""
+    motor = getattr(_estado["job"], "_motor", None)
+    return (getattr(motor, "fichas", None) or {}).get(numero) if getattr(motor, "analise", False) else None
+
+
+def _salvo(numero: str) -> bool:
+    from app_unico.secoes.toxicidade_dia import api as dia
+    try:
+        return any(str(i.get("id")) == numero for i in dia._itens())
+    except ErroDeRota:
+        return False
 
 
 def fichas_da_analise() -> dict:

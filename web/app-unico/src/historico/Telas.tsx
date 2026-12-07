@@ -5,6 +5,11 @@ import type { ClienteApi } from "../api";
 import Copiar from "../Copiar";
 import { registros } from "../punir/registros";
 import { AbrirPerfil } from "../replay/Abrir";
+import Analisar from "../reports/Analisar";
+import CartaoReport from "../reports/CartaoReport";
+import Resolver from "../reports/Resolver";
+import { lerPendentes, type Pendente } from "../reports/reportVivo";
+import { toxicidade } from "../toxi/dados";
 import {
   ACOES, PERIODOS, ROTULO_ACAO, historico, hojeIso, useLeitura, type LinhaPlacar, type RegistroEquipe, type ReportsGc,
 } from "./dados";
@@ -120,15 +125,25 @@ function soma(g: Record<string, number>) {
 }
 
 // ------------------------------------------------------------------ Limpezas por dia
+/** No Histórico o responder só aparece com a linha aberta, e só começa no clique. */
+function Responde({ cliente, numero, caso, pendente }: { cliente: ClienteApi; numero: string; caso: string | null; pendente?: Pendente }) {
+  const [aberto, setAberto] = useState(false);
+  if (!aberto) return <button type="button" className="botao primario" onClick={() => setAberto(true)}>Responder</button>;
+  return caso ? <Resolver cliente={cliente} pedido={{ caso, numero }} aoFechar={() => setAberto(false)} />
+    : <Analisar cliente={cliente} pendente={pendente!} aoFechar={() => setAberto(false)} />;
+}
+
 export function TelaLimpezas() {
   const api = useApi();
   const dias = useLeitura(api ? () => api.dias() : null, "dias");
   const [data, setData] = useState<string | null>(null);
   const [resultado, setResultado] = useState("");
-  const dia = useLeitura(api && data ? () => api.dia(data) : null, data ?? "");
+  const doApp = useCliente();
+  const dia = useLeitura(doApp && data ? () => toxicidade(doApp).dia(data) : null, data ?? "");
+  const pendentes = useLeitura(doApp && data ? () => lerPendentes(doApp, data) : null, `p|${data}`);
   const reports = dia.dados?.reports ?? [];
-  const resultados = [...new Set(reports.map((x) => limparEmoji(x.status)))];
-  const mostrar = reports.filter((x) => !resultado || limparEmoji(x.status) === resultado);
+  const resultados = [...new Set(reports.map((x) => limparEmoji(x.situacao)))];
+  const mostrar = reports.filter((x) => !resultado || limparEmoji(x.situacao) === resultado);
   return (
     <Estado carregando={dias.carregando} erro={dias.erro}>
       <div className="lista-detalhe largo">
@@ -153,14 +168,16 @@ export function TelaLimpezas() {
                   </select>
                 </label>
               </div>
-              <table className="tabela">
-                <thead><tr><th>Report</th><th>Resultado</th><th>Motivo</th></tr></thead>
-                <tbody>
-                  {mostrar.map((x) => (
-                    <tr key={x.id}><td className="mono">#{x.id}</td><td>{limparEmoji(x.status)}</td><td className="texto-2">{x.motivo || "—"}</td></tr>
-                  ))}
-                </tbody>
-              </table>
+              <ul className="cards-report">
+                {doApp && mostrar.map((x) => {
+                  const p = pendentes.dados?.find((y) => y.numero === x.numero);
+                  return (
+                    <CartaoReport key={`${data}|${x.numero}`} cliente={doApp} numero={x.numero} categoria={x.categoria}
+                      situacao={limparEmoji(x.situacao)} motivo={x.motivo}
+                      responder={(x.em_revisao || p) && <Responde cliente={doApp} numero={x.numero} caso={x.em_revisao ? x.caso : null} pendente={p} />} />
+                  );
+                })}
+              </ul>
             </Estado>
           )}
         </article>

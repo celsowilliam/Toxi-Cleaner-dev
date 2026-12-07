@@ -395,7 +395,7 @@ describe("Início: contagens", () => {
     return { c, chamadas };
   };
   const cartao = (nome: string) => screen.getByRole("link", { name: nome });
-  const NOMES = ["Válidos para conferir", "Pares de smurf na lista", "Ações incertas"];
+  const NOMES = ["Pares de smurf na lista", "Ações incertas"];
   const pend = (id: number) => ({ id, tipo: "toxi.punir", numero: "9100001", letras: ["A"], desde: "01/01 10:00" });
   const bom: Rotas = {
     "toxicidade_dia/fila": () => ({ casos: [1, 2, 3].map((n) => (
@@ -429,18 +429,18 @@ describe("Início: contagens", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Devolver RP" })).toBeTruthy();
   });
 
-  it("mostra os três números, só com leituras", async () => {
+  it("mostra os dois números, só com leituras", async () => {
     const { c, chamadas } = cliente(bom);
-    for (const [n, v] of [[NOMES[0], "3"], [NOMES[1], "2"], [NOMES[2], "1"]]) {
+    for (const [n, v] of [[NOMES[0], "2"], [NOMES[1], "1"]]) {
       expect(await within(cartao(n)).findByText(v)).toBeTruthy();
     }
-    expect([...chamadas].sort()).toEqual(["/api/acoes_pendentes/lista", "/api/smurf/pares_estado", "/api/toxicidade_dia/fila"]);
+    expect([...chamadas].sort()).toEqual(["/api/acoes_pendentes/lista", "/api/smurf/pares_estado"]);
     expect(c.agir).not.toHaveBeenCalled();
   });
 
   it("zero lido é zero", async () => {
     cliente({ ...bom, "acoes_pendentes/lista": () => ({ pendentes: [] }) });
-    expect(await within(cartao(NOMES[2])).findByText("0")).toBeTruthy();
+    expect(await within(cartao(NOMES[1])).findByText("0")).toBeTruthy();
   });
 
   it.each<[string, Rotas]>([

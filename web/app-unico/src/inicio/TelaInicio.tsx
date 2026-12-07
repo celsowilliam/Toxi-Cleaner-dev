@@ -4,7 +4,6 @@ import { useCliente } from "../contexto";
 import { lerPendentes } from "../punir/TelaIncertas";
 import { RespostaEstranha, mensagemErro, useLeituraDaChave } from "../reports/dados";
 import { smurf } from "../smurf/dados";
-import { toxicidade } from "../toxi/dados";
 
 // Início: atalhos para as tarefas do dia (só abrem telas) e três contagens, SÓ LEITURA. Número só aparece quando a fonte
 // foi lida por inteiro; qualquer outra coisa é "não consegui ler" (nunca zero no lugar do que não se sabe).
@@ -28,12 +27,6 @@ export const ATALHOS: { grupo: string; itens: Atalho[] }[] = [
 type Contador = { titulo: string; href: string; ler: (c: ClienteApi) => Promise<number>; semLeitura?: string };
 
 const CONTADORES: Contador[] = [
-  {
-    titulo: "Válidos para conferir", href: "#/toxi/toxicidade",
-    // toxicidade_dia/fila responde 503 sem o CSV; caso_aberto/casos responderia lista vazia (um zero falso)
-    // caso sem número legível continua em revisão: entra na contagem
-    ler: async (c) => { const f = await toxicidade(c).fila(); return f.casos.length + f.semNumero; },
-  },
   {
     titulo: "Pares de smurf na lista", href: "#/smurf/pares", semLeitura: "Sem busca pronta: busque em Pares do EMAC.",
     ler: async (c) => {

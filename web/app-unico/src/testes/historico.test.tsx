@@ -168,18 +168,29 @@ describe("Histórico > Placar", () => {
   });
 });
 
+const linha = (numero: string, categoria: string, situacao: string, motivo = "") => ({
+  numero, resultado: "x", grupo: categoria === "valido" ? "aprovados" : "smurf", categoria, situacao, motivo, hora: "", em_revisao: false, caso: null });
+const rotasDoDia = (reports: ReturnType<typeof linha>[]) => ({
+  "historico/limpezas_dias": () => ({ dias: [{ data: "21/11/2026", quantidade: reports.length }] }),
+  "toxicidade_dia/dia": () => ({ data: "21/11/2026", reports, contagens: { total: reports.length, revisao: 0,
+    por_categoria: Object.fromEntries(reports.map((r) => [r.categoria, reports.filter((x) => x.categoria === r.categoria).length])) } }),
+  "report_vivo/pendentes": () => ({ data: "21/11/2026", reports: [] }),
+  "toxicidade_dia/detalhe": (p: Record<string, unknown>) => ({ numero: p.numero, provas: "https://exemplo.invalid/p", porque: "" }),
+});
+
 describe("Histórico > Limpezas por dia", () => {
-  it("lista os dias e mostra os reports do dia escolhido, só com número de caso", async () => {
-    const { cliente, chamadas } = falso({ "historico/limpezas_dias": (p) => p.data
-      ? { data: p.data, reports: [{ id: "187312", data_report: p.data, status: "válido ✅", motivo: "" },
-                                   { id: "187313", data_report: p.data, status: "Inválido - Smurf ❌", motivo: "Smurf sem toxicidade" }] }
-      : { dias: [{ data: "21/11/2026", quantidade: 2 }] } });
+  it("só lê o dia escolhido; linha sem motivo não ganha etiqueta; clicar abre os detalhes", async () => {
+    const { cliente, chamadas } = falso(rotasDoDia([linha("187312", "valido", "válido ✅"), linha("187313", "smurf", "Inválido - Smurf ❌")]));
     com(cliente, <TelaLimpezas />);
+    expect(chamadas.some(([n]) => n === "toxicidade_dia/dia")).toBe(false);
     fireEvent.click(await screen.findByRole("option", { name: /21\/11\/2026/ }));
     expect(await screen.findByText("#187312")).toBeTruthy();
-    expect(within(screen.getByRole("table")).getByText("válido")).toBeTruthy();     // sem emoji
-    expect(screen.getByText("Smurf sem toxicidade")).toBeTruthy();
-    expect(chamadas[chamadas.length - 1]).toEqual(["historico/limpezas_dias", { data: "21/11/2026" }]);
+    expect(screen.queryByText(/Motivo não guardado/)).toBeNull();
+    expect(screen.getByText(/não é caso deste canal/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Responder" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Detalhes do report 187313" }));
+    expect(await screen.findByText("https://exemplo.invalid/p")).toBeTruthy();
+    expect(chamadas[chamadas.length - 1]).toEqual(["toxicidade_dia/detalhe", { numero: "187313" }]);
   });
 });
 
@@ -216,15 +227,11 @@ describe("Histórico > Replay", () => {
 
 describe("Histórico > Limpezas por dia: modalidade", () => {
   it("mostra só os reports do resultado escolhido", async () => {
-    const { cliente } = falso({ "historico/limpezas_dias": (p) => p.data
-      ? { data: p.data, reports: [{ id: "9100001", data_report: p.data, status: "Inválido - Smurf ❌", motivo: "" },
-          { id: "9100002", data_report: p.data, status: "válido ✅", motivo: "" }] }
-      : { dias: [{ data: "21/11/2026", quantidade: 2 }] } });
+    const { cliente } = falso(rotasDoDia([linha("9100001", "smurf", "Inválido - Smurf ❌"), linha("9100002", "valido", "válido ✅")]));
     com(cliente, <TelaLimpezas />);
     fireEvent.click(await screen.findByRole("option", { name: /21\/11\/2026/ }));
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Inválido - Smurf" } });
-    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2);
-    expect(within(screen.getByRole("table")).getByText("#9100001")).toBeTruthy();
+    expect(await screen.findByText("#9100001")).toBeTruthy();
     expect(screen.queryByText("#9100002")).toBeNull();
   });
 });

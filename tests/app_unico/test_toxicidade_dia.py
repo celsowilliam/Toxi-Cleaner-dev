@@ -51,11 +51,11 @@ def _erro(fn, params):
 
 
 # ------------------------------------------------------------------ contrato e imports
-def test_so_leitura_quatro_rotas_e_nenhuma_acao():
+def test_so_leitura_cinco_rotas_e_nenhuma_acao():
     reg = Registro()
     reg.adicionar("toxicidade_dia", ler=api.ROTAS_LER, agir=api.ROTAS_AGIR)
     assert api.ROTAS_AGIR == {}
-    assert sorted(r for _s, r, e in reg.listar() if e == "ler") == ["dia", "dias", "fila", "ultimo"]
+    assert sorted(r for _s, r, e in reg.listar() if e == "ler") == ["detalhe", "dia", "dias", "fila", "ultimo"]
     assert all(e == "ler" for _s, _r, e in reg.listar())
 
 

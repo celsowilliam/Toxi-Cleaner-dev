@@ -462,82 +462,18 @@ describe("Devolver RP", () => {
   });
 });
 
-describe("Reports por semana: válidos do site", () => {
-  const toxi = () => screen.getByRole("region", { name: "Reports do site válidos" });
-
-  it("lista cada caso como Válido, com o motivo, por semana, sem nick nem Steam", async () => {
+describe("Reports antigos fora das telas de trabalho", () => {
+  it("o Limpar Toxi não lê a fila nem mostra a lista dos antigos", async () => {
     const f = abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": normais["toxicidade_dia/fila"] });
-    await screen.findByText("#9100001");
-    const linhas = within(toxi()).getAllByRole("row").filter((l) => l.querySelector("td"))
-      .map((l) => [...l.querySelectorAll("td")].slice(0, 4).map((c) => c.textContent));
-    expect(linhas[0]).toEqual(["#9100001", "21/11/2026", "Válido", "Drive não conferido"]);
-    expect(within(toxi()).getByRole("table", { name: "Semana de 16/11 a 22/11" })).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/NickInventado|7656119/);
-    expect(f.agir).not.toHaveBeenCalled();
-  });
-
-  it("Resolver abre o caso ali mesmo, um de cada vez", async () => {
-    const f = abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": normais["toxicidade_dia/fila"] });
-    fireEvent.click(await screen.findByRole("button", { name: "Resolver o caso 9100001" }));
-    expect(await within(toxi()).findByRole("radiogroup", { name: "Decisão" })).toBeTruthy();
-    expect(f.chamadas[f.chamadas.length - 1]).toEqual(["caso_aberto/caso", { caso: C1 }]);
-    expect(window.location.hash).toBe("#/toxi/toxicidade");
-    fireEvent.click(botao("Resolver o caso 9000008"));                          // não está na lista do caso aberto
-    expect((await within(toxi()).findByRole("alert")).textContent).toContain("Não achei o report 9000008");
-    expect(screen.getAllByRole("article", { name: "Caso aberto" })).toHaveLength(1);
-    expect(screen.queryByRole("radiogroup", { name: "Decisão" })).toBeNull();
-    fireEvent.click(within(toxi()).getByRole("button", { name: "Atualizar os do site" }));
-    await waitFor(() => expect(screen.queryByRole("article", { name: "Caso aberto" })).toBeNull());
-  });
-
-  it.each<[string, unknown]>([
-    ["503", null], ["sem a lista", {}], ["nick no caso", { casos: [naFila(C1, "9100001", { nick: "NickInventado" })] }],
-    ["id estranho", { casos: [naFila("9100001")] }], ["letras trocadas", { casos: [naFila(C1, "9100001", { letras: ["NickInventado"] })] }],
-    ["texto na data", { casos: [naFila(C1, "9100001", { data: "NickInventado" })] }],
-    ["caso repetido", { casos: [naFila(), naFila(C1, "9000007")] }], ["número repetido", { casos: [naFila(), naFila(C2)] }],
-  ])("toxicidade com %s: erro, nunca 'nenhum caso'", async (_n, resposta) => {
-    abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": resposta === null ? erro(503, "nao_consegui_ler") : () => resposta });
-    await screen.findByRole("region", { name: "Reports do site válidos" });
-    expect((await within(toxi()).findByRole("alert")).textContent).toMatch(/Não consegui ler|Erro de leitura/);
-    expect(toxi().textContent).not.toMatch(/Nenhum report|NickInventado/);
-  });
-
-  it("trocar de caso na lista não leva a decisão de um para o outro", async () => {
-    const segundo = { caso: C2, numero: "9000008", estado: "ok", letras: ["A", "B"] };
-    abrir("#/toxi/toxicidade", {
-      "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, "9000008")] }),
-      "caso_aberto/casos": () => ({ casos: [doCaso, segundo] }),
-      "caso_aberto/caso": (p) => ({ ...(p.caso === C1 ? doCaso : segundo), decisoes: DECISOES.map(([valor, texto]) => ({ valor, texto })), quem_decide: "Quem decide é o staff." }),
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Resolver o caso 9100001" }));
-    const decisao = async () => within(await screen.findByRole("radiogroup", { name: "Decisão" })).getAllByRole("radio") as HTMLInputElement[];
-    fireEvent.click((await decisao())[0]);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Jogador A" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Staff" }), { target: { value: "Staff Falso" } });
-    fireEvent.click(botao("Resolver o caso 9000008"));
-    await screen.findByRole("heading", { level: 3, name: "Caso 9000008" });
-    expect((await decisao()).some((r) => r.checked)).toBe(false);
-    expect((screen.getByRole("checkbox", { name: "Jogador A" }) as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByRole("textbox", { name: "Staff" }) as HTMLInputElement).value).toBe("");
-  });
-
-  it("o código das telas novas não age, não grava e não sai do app", () => {
-    const fontes = import.meta.glob(["../toxi/*.{ts,tsx}", "../reports/ValidosDoSite.tsx", "../reports/Resolver.tsx"],
-      { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    expect(Object.keys(fontes)).toHaveLength(8);
-    for (const [caminho, t] of Object.entries(fontes)) {
-      // só limpeza.ts age (iniciar, com o token do preparar); as outras telas não
-      const comum = /\/api\/acao|innerHTML|dangerouslySetInnerHTML|\beval\(|localStorage|sessionStorage|indexedDB|\bfetch\(/;
-      expect(t).not.toMatch(comum);
-      if (!caminho.endsWith("/limpeza.ts") && !caminho.endsWith("/rp.ts")) expect(t).not.toMatch(/\.agir\b/);
-    }
+    await screen.findByRole("button", { name: "Analisar" });
+    expect(screen.queryByRole("region", { name: "Reports do site válidos" })).toBeNull();
+    expect(f.chamadas.some(([n]) => n === "toxicidade_dia/fila")).toBe(false);
   });
 });
 
 describe("Linha sem número legível sai sozinha", () => {
   const ruins = ["NickInventado", "", "9100001 ", "1234567890123"];
   const aviso = async (frase: RegExp, dentro = principal) => expect((await within(dentro()).findByRole("alert")).textContent).toMatch(frase);
-  const doSite = () => screen.getByRole("region", { name: "Reports do site válidos" });
 
   it.each(ruins)("Limpar Toxi, número %j: o resto aparece, sem atalho para a linha ruim", async (numero) => {
     const reports = REPORTS.map((r, n) => (n === 0 ? { ...r, numero } : r));
@@ -557,41 +493,5 @@ describe("Linha sem número legível sai sozinha", () => {
     abrir("#/toxi/toxicidade", { "toxicidade_dia/dia": () => doDia("21/11/2026", reports) });
     await aviso(/^2 reports ficaram fora da lista/);
     expect(cards()).toHaveLength(2);
-  });
-
-  it.each(ruins)("Fila, número %j: o resto aparece, sem atalho para a linha ruim", async (numero) => {
-    const f = abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, numero)] }) });
-    await screen.findByRole("region", { name: "Reports do site válidos" });
-    await aviso(/^1 caso ficou fora da lista/, doSite);
-    expect(screen.getAllByRole("button", { name: /^Resolver o caso/ }).map((b) => b.getAttribute("aria-label")))
-      .toEqual(["Resolver o caso 9100001"]);
-    expect(document.body.textContent).not.toContain("NickInventado");
-    expect(f.agir).not.toHaveBeenCalled();
-  });
-
-  it("Fila só com linhas ruins não vira 'Nenhum caso'", async () => {
-    abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": () => ({ casos: [naFila(C1, ""), naFila(C2, "")] }) });
-    await screen.findByRole("region", { name: "Reports do site válidos" });
-    await aviso(/^2 casos ficaram fora da lista/, doSite);
-    expect(principal().textContent).not.toContain("Nenhum report do site");
-    expect(screen.queryByRole("button", { name: /^Resolver o caso/ })).toBeNull();
-  });
-
-  it.each<[string, unknown]>([
-    ["nick junto", naFila(C2, "x", { nick: "NickInventado" })],
-    ["texto na data", naFila(C2, "x", { data: "NickInventado" })],
-    ["id repetido", naFila(C1, "x")],
-    ["número que não é texto", naFila(C2, "x", { numero: 1 })],
-  ])("Fila: outro defeito (%s) continua recusando tudo", async (_n, linha) => {
-    abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": () => ({ casos: [naFila(), linha] }) });
-    await screen.findByRole("region", { name: "Reports do site válidos" });
-    await aviso(/Não consegui ler|Erro de leitura/, doSite);
-    expect(screen.queryByRole("button", { name: /^Resolver o caso/ })).toBeNull();
-  });
-
-  it("Início conta o caso sem número: ele continua em revisão", async () => {
-    abrir("#/inicio", { "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, "x")] }) });
-    const cartao = await screen.findByRole("link", { name: "Válidos para conferir" });
-    expect(await within(cartao).findByText("2")).toBeTruthy();
   });
 });

@@ -42,6 +42,9 @@ function falso(o: Opcoes = {}) {
       if (rota.includes("/presenca")) return { caso: p.caso, aviso: "" };
       if (rota === "/api/punir/catalogo") return (o.catalogo ?? (() => catalogoBan))();
       if (rota === "/api/toxicidade_dia/fila") return { casos: casos.map((c) => ({ ...c, data: "20/11/2026", etiqueta: "x" })) };
+      if (rota === "/api/limpar_toxi/estado") return { estado: "terminou", data: "20/11/2026", feitos: 1, parou_em: null, motivo: null, ultimo_dia_gravado: true };
+      if (rota === "/api/toxicidade_dia/dia") return { data: "20/11/2026", contagens: { total: 1, revisao: 1, por_categoria: { revisao: 1 } },
+        reports: [{ numero: "9100001", resultado: "x", grupo: "revisao", categoria: "revisao", situacao: "Revisão Manual ⚠️", motivo: "", hora: "", em_revisao: true, caso: casos[0].caso }] };
       chamadas.push([rota, p]);
       if (rota === "/api/caso_aberto/casos") return { casos };
       if (rota === "/api/caso_aberto/caso") {
@@ -609,7 +612,7 @@ describe("Ação real: o que nunca dispara e o que não vaza", () => {
     const f = falso();
     window.location.hash = "#/toxi/toxicidade";              // a ação real vive onde o report é resolvido
     render(<App cliente={f.cliente} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Resolver o caso 9100001" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Resolver o report 9100001" }));
     await screen.findByRole("region", { name: "Ação real" });
     preencher();
     const teclar = () => {
