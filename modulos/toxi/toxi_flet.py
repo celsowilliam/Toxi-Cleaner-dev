@@ -505,7 +505,8 @@ class BotWorker(threading.Thread):
                     elif resultado["status"] == "invalido": status_fmt = "inválido ❌ (Simulado)"
                     elif resultado["status"] in ("revisao", "ambiguo"): status_fmt = "Revisão Manual ⚠️ (Simulado)"
                     else: status_fmt = "válido ✅ (Simulado)"
-                    self.emitir_resultado(numero, status_fmt, texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original)
+                    self._porque = resultado.get("motivo", "")
+                    self.emitir_resultado(numero, status_fmt, texto_provas_bruto, resumo_desc, id_partida, nick_reportado, id_original, categoria=categoria)
                     total_processados += 1
                     self.fila.put(("contador", total_processados))
                     continue

@@ -195,11 +195,11 @@ describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
   const pronta = async () => { await waitFor(() => { escolherDia("2026-11-20"); expect(limpar().disabled).toBe(false); }); };
   const confirmarLimpeza = async () => { await pronta(); fireEvent.click(limpar()); };
 
-  it("a tela tem só o último dia limpo, a data de hoje e o Limpar; sem data não limpa", async () => {
+  it("a tela tem só o último dia limpo, a data de hoje, Limpar e Analisar; sem data não limpa", async () => {
     const f = abrir("#/toxi/toxicidade", parada);
     const u = await screen.findByRole("status", { name: "Último dia limpo" });
     expect(u.textContent).toBe("Último dia limpo da equipe20/11/2026por Admin Inventado em 21/11/2026 09:30");
-    expect(within(principal().querySelector(".tela-hist") as HTMLElement).getAllByRole("button").map((b) => b.textContent)).toEqual(["‹", "›", "Limpar"]);
+    expect(within(principal().querySelector(".tela-hist") as HTMLElement).getAllByRole("button").map((b) => b.textContent)).toEqual(["‹", "›", "Limpar", "Analisar"]);
     expect([...principal().querySelectorAll("input")].map((i) => i.type)).toEqual(["date"]);
     const campo = screen.getByLabelText("Dia") as HTMLInputElement;
     const hoje = new Date(), dois = (n: number) => String(n).padStart(2, "0");

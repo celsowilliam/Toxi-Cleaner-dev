@@ -9,8 +9,9 @@ import { RespostaEstranha, mensagemErro } from "../reports/dados";
 const ESTADOS = ["parado", "rodando", "pausado", "parando", "terminou", "parou", "incerta", "erro"] as const;
 export type Limpeza = {
   estado: (typeof ESTADOS)[number]; data: string | null; feitos: number; parou_em: string | null; motivo: string | null;
-  ultimo_dia_gravado: boolean | null; reports?: string[]; drive_sem_login?: boolean;
+  ultimo_dia_gravado: boolean | null; reports?: string[]; drive_sem_login?: boolean; analise?: boolean; cards?: CardAnalise[];
 };
+export type CardAnalise = { numero: string; grupo: "valido" | "invalido" | "revisao"; motivo: string };
 export const emCurso = (l: Limpeza) => l.estado === "rodando" || l.estado === "pausado" || l.estado === "parando";
 export const INTERVALO_LIMPEZA_MS = 2000;
 
@@ -74,6 +75,17 @@ export async function parar(cliente: ClienteApi): Promise<void> {
 export async function pausar(cliente: ClienteApi, retomar: boolean): Promise<void> {
   const r = await cliente.ler<unknown>(`/api/limpar_toxi/${retomar ? "retomar" : "pausar"}`, {});
   if (!obj(r) || r[retomar ? "retomado" : "pausado"] !== true) throw new RespostaEstranha();
+}
+
+/** Só lê e classifica os reports do site daquele dia: nada é gravado nem notificado. */
+export async function analisarDia(cliente: ClienteApi, data: string): Promise<void> {
+  const r = await cliente.ler<unknown>("/api/limpar_toxi/analisar", { data });
+  if (!obj(r) || r.iniciado !== true) throw new RespostaEstranha();
+}
+
+export async function abrirReport(cliente: ClienteApi, numero: string): Promise<void> {
+  const r = await cliente.ler<unknown>("/api/limpar_toxi/abrir_report", { numero });
+  if (!obj(r) || r.aberto !== true) throw new RespostaEstranha();
 }
 
 export async function loginDrive(cliente: ClienteApi): Promise<void> {

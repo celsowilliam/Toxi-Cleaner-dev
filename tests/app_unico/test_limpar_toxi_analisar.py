@@ -1,0 +1,52 @@
+"""Analisar: lê e classifica o dia sem clicar, sem histórico, sem registro e sem último dia."""
+import pytest
+
+from app_unico.contrato import ErroDeRota
+from app_unico.secoes.limpar_toxi import api
+from modulos.toxi import limpar_app
+from tests.app_unico.test_limpar_toxi_motor import CONFIG, mundo  # noqa: F401
+from toxigarga_core.acoes.registro import RegistroAcoes
+
+
+@pytest.fixture
+def secao(mundo, monkeypatch):
+    api.definir_fabrica(lambda staff: limpar_app.MotorLimparApp(CONFIG, staff, "edge", RegistroAcoes()))
+    monkeypatch.setitem(api._estado, "job", None)
+    gravou = []
+    monkeypatch.setattr(limpar_app.MotorLimparApp, "gravar_ultimo_dia", lambda self, d: gravou.append(d))
+    yield mundo, gravou
+    api.definir_fabrica(None)
+
+
+def _analisar():
+    api.analisar({"data": "04/12/2026"})
+    api._estado["job"]._thread.join(10)
+    return api.estado({})
+
+
+def test_analisa_sem_mudar_nada(secao):
+    mundo, gravou = secao
+    mundo.numeros = ["104", "103", "102", "101"]
+    mundo.status = {"101": "revisao", "102": "valido", "103": "falha"}
+    r = _analisar()
+    assert r["estado"] == "terminou" and r["analise"] is True and r["ultimo_dia_gravado"] is None
+    assert [(c["numero"], c["grupo"]) for c in r["cards"]] == [("101", "revisao"), ("102", "valido"), ("103", "revisao"), ("104", "invalido")]
+    assert r["cards"][3]["motivo"] == "Sem provas" and r["cards"][2]["motivo"]
+    assert mundo.cliques == [] and mundo.vistos == [] and gravou == []     # vistos = histórico/equipe do antigo
+
+
+def test_so_abre_report_que_a_analise_listou(secao, monkeypatch):
+    abertos = []
+    monkeypatch.setitem(api._estado, "abrir_url", lambda url: abertos.append(url) or True)
+    _analisar()
+    assert api.abrir_report({"numero": "101"}) == {"aberto": True} and abertos[0].endswith("101")
+    with pytest.raises(ErroDeRota):
+        api.abrir_report({"numero": "999"})
+
+
+def test_motor_sem_modo_analise_nao_roda(secao, monkeypatch):
+    rodou = []
+    api.definir_fabrica(lambda staff: type("Velho", (), {"executar": lambda *a: rodou.append(1)})())
+    with pytest.raises(ErroDeRota):
+        api.analisar({"data": "04/12/2026"})
+    assert rodou == []

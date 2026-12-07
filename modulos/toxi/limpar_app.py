@@ -53,6 +53,15 @@ class MotorLimparApp(BotWorker):
         self._incerta = False
         self._iniciada_em = None
 
+    analise = False
+    cards = ()
+    _porque = ""
+
+    def preparar_analise(self) -> None:
+        """"Analisar": o mesmo robô na zona de teste (lê e classifica; não clica, não notifica, não grava histórico, equipe,
+        print no Drive nem último dia). Os cards ficam só na memória."""
+        self.analise, self.zona_teste, self.cards = True, True, []
+
     # -- o Job chama -------------------------------------------------------------------------------
     def executar(self, data: str, quantidade, ao_contar) -> dict:
         self.data_str, self.quantidade_maxima, self._ao_contar = data, quantidade, ao_contar
@@ -66,7 +75,7 @@ class MotorLimparApp(BotWorker):
             return {"estado": "incerta", "motivo": "incerta"}
         if self._fim == "erro":
             causa = self._erro_da_rodada
-            intacto = not self.vistos and not self._tentou_gravar
+            intacto = self.analise or (not self.vistos and not self._tentou_gravar)
             motivo = "lote_falhou" if causa is None else erros.frase(
                 causa, "Ao abrir e listar o dia" if intacto else "No meio da limpeza", False if intacto else None)
             return {"estado": "erro", "motivo": motivo}
@@ -85,6 +94,9 @@ class MotorLimparApp(BotWorker):
         return erros.frase(erro, self._PASSOS[passo], None if clicou else False)
 
     def emitir_resultado(self, numero, status, *resto, **chaves):
+        if self.analise:
+            self._card_da_analise(str(numero), status, resto, chaves.get("categoria", ""))
+            return
         if status.startswith(("Cancelado", "Erro de leitura")):         # nunca some: vai para a revisão manual
             status, chaves = "Revisão Manual ⚠️", {"categoria": "Revisão manual"}
         super().emitir_resultado(numero, status, *resto, **chaves)      # histórico, arquivo e equipe, como no antigo
@@ -99,7 +111,25 @@ class MotorLimparApp(BotWorker):
             self._incerta = True
             self.parar()
 
+    def _card_da_analise(self, numero, status, resto, categoria) -> None:
+        porque, self._porque = self._porque, ""
+        status = status.replace(" (Simulado)", "")
+        if status.startswith("Erro de leitura"):
+            grupo, motivo = "revisao", resto[1] if len(resto) > 1 else ""
+        elif status.startswith("Revisão"):
+            grupo, motivo = "revisao", porque
+        elif status.lower().startswith("inválido"):
+            grupo, motivo = "invalido", categoria or porque
+        else:
+            grupo, motivo = "valido", ""
+        self.cards.append({"numero": numero, "grupo": grupo, "motivo": str(motivo or "")[:300]})
+        self.vistos.append(numero)
+        if self._drive is not None and self._drive.sessao_ok is False:
+            self.drive_sem_login = True
+
     def gravar_ultimo_dia(self, data: str) -> bool:
+        if self.analise:
+            return False
         try:
             from modulos.toxi import execucoes_equipe as ex
             from toxigarga_core.history import conexao

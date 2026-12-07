@@ -56,7 +56,9 @@ class Job:
     def estado(self) -> dict:
         with self._trava:
             return {**self._estado.como_dict(), "reports": list(getattr(self._motor, "vistos", [])),
-                    "drive_sem_login": bool(getattr(self._motor, "drive_sem_login", False))}
+                    "drive_sem_login": bool(getattr(self._motor, "drive_sem_login", False)),
+                    "analise": bool(getattr(self._motor, "analise", False)),
+                    "cards": list(getattr(self._motor, "cards", []))}
 
     def rodando(self) -> bool:
         with self._trava:
@@ -119,7 +121,7 @@ class Job:
             log.warning("a limpeza falhou (%s)", type(erro).__name__)
             self._fechar("erro", motivo="lote_falhou")
             return
-        gravado = self._gravar(data) if r["estado"] == "terminou" else None
+        gravado = self._gravar(data) if r["estado"] == "terminou" and not getattr(self._motor, "analise", False) else None
         self._fechar(r["estado"], motivo=r["motivo"], ultimo=gravado)
 
     def _gravar(self, data: str) -> bool:

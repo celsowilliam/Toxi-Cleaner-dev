@@ -15,6 +15,7 @@ import re
 import secrets
 import threading
 import time
+import webbrowser
 
 from app_unico import config
 from app_unico.contrato import ErroDeRota
@@ -166,6 +167,43 @@ def iniciar(params: dict, pedido=None) -> dict:
     return {"iniciado": True}
 
 
+def analisar(params: dict) -> dict:
+    """Só lê e classifica os reports do SITE daquele dia (nada a ver com o .report do jogo/Replay). Não grava nada, por
+    isso não pede token `acao` nem dono. Motor sem `preparar_analise` não roda (nunca vira limpeza)."""
+    data = _data_valida(_so_campos(params, {"data"})["data"])
+    with _trava:
+        janela = _estado.get("login_drive")
+        if janela is not None and janela.is_alive():
+            raise ErroDeRota(409, "login_drive_aberto")
+        atual = _estado["job"]
+        if atual is not None and atual.rodando():
+            raise ErroDeRota(409, "ja_rodando")
+        try:
+            motor = (_estado["fabrica"] or _fabrica_padrao)("analise")
+            motor.preparar_analise()
+        except ErroDeRota:
+            raise
+        except Exception:
+            raise ErroDeRota(503, "motor_indisponivel") from None
+        job = Job(motor)
+        job.iniciar(data, None)
+        _estado["job"] = job
+    return {"iniciado": True}
+
+
+def abrir_report(params: dict) -> dict:
+    """Abre no navegador deste PC um report que a análise acabou de listar, para o staff resolver no site."""
+    numero = _so_campos(params, {"numero"})["numero"]
+    job = _estado["job"]
+    if job is None or not isinstance(numero, str) or numero not in [c["numero"] for c in job.estado()["cards"]]:
+        raise ErroDeRota(404, "report_nao_encontrado")
+    from modulos.toxi.toxi_flet import carregar_config
+    url = carregar_config()["url_analisar_template"].format(id=numero)
+    if not (_estado.get("abrir_url") or webbrowser.open)(url):
+        raise ErroDeRota(502, "navegador_nao_abriu")
+    return {"aberto": True}
+
+
 def _campos_com_confirmacao(params) -> tuple:
     _so_campos(params, _CAMPOS_PEDIDO | {"confirmacao"})
     return _data_valida(params["data"]), validar_quantidade(params["quantidade_maxima"]), _staff_valido(params["staff"])
@@ -176,7 +214,7 @@ def estado(params: dict) -> dict:
     job = _estado["job"]
     if job is None:
         return {"estado": "parado", "data": None, "feitos": 0, "parou_em": None, "motivo": None,
-                "ultimo_dia_gravado": None, "reports": [], "drive_sem_login": False}
+                "ultimo_dia_gravado": None, "reports": [], "drive_sem_login": False, "analise": False, "cards": []}
     r = job.estado()
     if _estado.get("drive_logado") is job:                   # logou depois desta rodada: o aviso sai
         r["drive_sem_login"] = False
@@ -242,12 +280,14 @@ def pausar(params: dict) -> dict:
 
 def retomar(params: dict) -> dict:
     """Só segue a rodada que o staff já iniciou com o token `acao`; não começa outra."""
-    _dono_do_app()
+    job = _estado["job"]
+    if job is None or not job.estado()["analise"]:
+        _dono_do_app()
     _pedir(params, "retomar")
     return {"retomado": True}
 
 
 # `parar`, `pausar` e `retomar` são de leitura (token `ler`): só mexem na memória da rodada já autorizada.
 ROTAS_LER = {"estado": estado, "preparar": preparar, "parar": parar, "pausar": pausar, "retomar": retomar,
-             "login_drive": login_drive}
+             "login_drive": login_drive, "analisar": analisar, "abrir_report": abrir_report}
 ROTAS_AGIR = {"iniciar": iniciar}

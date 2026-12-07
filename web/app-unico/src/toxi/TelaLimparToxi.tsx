@@ -8,7 +8,7 @@ import Analisar from "../reports/Analisar";
 import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
 import { Erro, Lendo } from "./comum";
 import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
-import { emCurso, iniciar, loginDrive, mensagemIniciar, mensagemParar, parar, pausar, staffGuardado, useLimpeza, type Limpeza } from "./limpeza";
+import { abrirReport, analisarDia, emCurso, iniciar, type CardAnalise, loginDrive, mensagemIniciar, mensagemParar, parar, pausar, staffGuardado, useLimpeza, type Limpeza } from "./limpeza";
 
 // ToxiCleaner > Limpar Toxi, como no antigo: o último dia limpo da equipe, a data (vem com hoje) e o botão Limpar. Um
 // clique em Limpar roda o motor no Python (um report por vez, com andamento e Parar) e, no fim, mostra os cards do dia.
@@ -77,6 +77,12 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
       .catch((e) => setAviso(mensagemIniciar(e)))
       .finally(() => { setEnviando(false); limpeza.reler(); });
   };
+  const analisar = () => {
+    if (!pode) return;
+    setEnviando(true); setAviso("");
+    analisarDia(cliente, data).catch(() => setAviso("Não consegui começar a análise. Nada foi gravado."))
+      .finally(() => { setEnviando(false); limpeza.reler(); });
+  };
   const pedirParada = () => {
     setAviso("");
     parar(cliente).catch((e) => setAviso(mensagemParar(e))).finally(limpeza.reler);
@@ -98,6 +104,8 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
         </label>
         <button type="button" className="botao" aria-label="Dia seguinte" disabled={!data} onClick={() => setEscolhido(vizinho(data, 1))}>›</button>
         <button type="submit" className="botao primario" disabled={!pode}>Limpar</button>
+        <button type="button" className="botao" disabled={!pode} onClick={analisar}
+                title="Só lê os reports do site deste dia. Não grava nem notifica.">Analisar</button>
       </form>
       {aviso && <Erro texto={aviso} />}
       {limpeza.erro ? <Erro texto="Não consegui ler o andamento da limpeza." />
@@ -111,7 +119,8 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
           </button>
         </div>
       )}
-      {l && (l.estado === "terminou" || l.estado === "parou") && l.data && (!escolhido || escolhido === l.data)
+      {l?.analise && (!escolhido || escolhido === l.data) && <Analise cards={l.cards ?? []} data={l.data ?? ""} cliente={cliente} />}
+      {l && !l.analise && (l.estado === "terminou" || l.estado === "parou") && l.data && (!escolhido || escolhido === l.data)
         && <DoDiaEscolhido rodada={l.reports} key={`${l.data}|${l.estado}|${l.feitos}|${limpeza.vez}`} api={api} cliente={cliente} data={l.data} />}
     </>
   );
@@ -130,7 +139,7 @@ function Andamento({ l, aoParar, aoPausar }: { l: Limpeza; aoParar: () => void; 
     return (
       <div className="caso-decidir" role="status" aria-label="Limpeza em andamento">
         {l.estado !== "pausado" && <LoaderCircle size={15} className="girando" aria-hidden="true" />}
-        <span>{l.estado === "pausado" ? "Pausado" : "Limpando"} {l.data}: {reports(l.feitos)} {l.feitos === 1 ? "feito" : "feitos"}.</span>
+        <span>{l.estado === "pausado" ? "Pausado" : l.analise ? "Analisando" : "Limpando"} {l.data}: {reports(l.feitos)} {l.feitos === 1 ? "feito" : "feitos"}.</span>
         {l.estado !== "parando" ? <>
           <button type="button" className="botao" onClick={() => aoPausar(l.estado === "pausado")}>{l.estado === "pausado" ? "Retomar" : "Pausar"}</button>
           <button type="button" className="botao" onClick={aoParar}>Parar</button>
@@ -140,6 +149,10 @@ function Andamento({ l, aoParar, aoPausar }: { l: Limpeza; aoParar: () => void; 
   }
   const dito = l.motivo ? MOTIVOS_LIMPEZA[l.motivo] ?? l.motivo : "";
   const motivo = dito ? ` ${dito}` : "";
+  if (l.analise) {
+    const texto = `Análise de ${l.data}: ${reports(l.feitos)}. Nada foi gravado.${motivo}`;
+    return l.estado === "terminou" ? <p className="texto-2" role="status">{texto}</p> : <Erro texto={texto} />;
+  }
   if (l.estado === "terminou") {
     return (
       <>
@@ -153,6 +166,35 @@ function Andamento({ l, aoParar, aoPausar }: { l: Limpeza; aoParar: () => void; 
   }
   if (l.estado === "parou") return <Erro texto={`A limpeza de ${l.data} parou depois de ${reports(l.feitos)}. Os seguintes não rodaram.${motivo}`} />;
   return <Erro texto={`A limpeza de ${l.data} não começou.${motivo}`} />;
+}
+
+const GRUPOS = { valido: ["Válido", "valido"], invalido: ["Inválido", "invalido"], revisao: ["Revisão manual", "revisao"] } as const;
+
+/** Os reports do SITE analisados: nada aqui grava; o staff resolve um a um no site. */
+function Analise({ cards, data, cliente }: { cards: CardAnalise[]; data: string; cliente: ClienteApi }) {
+  const [erro, setErro] = useState("");
+  if (!cards.length) return null;
+  return (
+    <section className="toxi-dia" aria-label={`Análise dos reports do site de ${data}`}>
+      <h3 className="hist-titulo">Reports do site (análise)</h3>
+      {erro && <Erro texto={erro} />}
+      <ul className="cards-report">
+        {cards.map((c) => (
+          <li key={c.numero} className={`card-report cat-${GRUPOS[c.grupo][1]}`}>
+            <span className="ponto" aria-hidden="true" />
+            <div className="card-corpo">
+              <div><b>#{c.numero}</b> <span className="card-situacao">{GRUPOS[c.grupo][0]}</span></div>
+              {c.motivo && <p className="texto-2 pequeno texto-cru">{c.motivo}</p>}
+            </div>
+            <button type="button" className="botao" aria-label={`Abrir o report ${c.numero} no site`}
+                    onClick={() => { setErro(""); abrirReport(cliente, c.numero).catch(() => setErro("Não consegui abrir o report.")); }}>
+              Abrir no site
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /** Só os reports desta rodada, com as contagens deles: o que rodadas anteriores guardaram no mesmo dia fica de fora. */
