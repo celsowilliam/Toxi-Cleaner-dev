@@ -30,6 +30,10 @@ PRAZO_ROTA_NAVEGADOR_S = 15 * 60
 # As rotas "agir" das seções continuam 501 SEM chamar a função. False desliga tudo.
 ACOES_REAIS_LIGADAS = True
 
+# Permissão por pessoa (login com a conta da GC, 07/12/2026). DESLIGADA: ligar só no release, depois da 0008 aplicada e de todos
+# terem entrado (docs/core/login_0008.md).
+BLOQUEIO_POR_PESSOA_LIGADO = False
+
 # Limpar Toxi de verdade (ordem do Celso, 05/12/2026). Lista FECHADA: só estas rotas "agir" são chamadas, e só com o token
 # `acao` (uso único, preso ao pedido). As demais "agir" continuam 501 SEM chamar a função (ex.: ferramentas_replay apaga).
 ROTAS_AGIR_LIBERADAS = frozenset({("limpar_toxi", "iniciar"), ("remocao_teste", "executar"), ("devolver_rp", "enviar"),

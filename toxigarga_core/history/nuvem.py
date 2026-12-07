@@ -62,6 +62,11 @@ def ajustar_limites(linha: Mapping[str, Any]) -> Dict[str, Any]:
     return saida
 
 
+def _portador(chave: str) -> str:
+    from . import conta            # importa este módulo: por isso aqui dentro
+    return conta.portador(chave)
+
+
 class EnviadorSupabase:
     """Callable ``enviador(linhas) -> ids aceitos`` para usar em ``FilaEnvio``."""
 
@@ -102,7 +107,7 @@ class EnviadorSupabase:
     def _cabecalhos(self) -> Dict[str, str]:
         return {
             "apikey": self._chave,
-            "Authorization": f"Bearer {self._chave}",
+            "Authorization": f"Bearer {_portador(self._chave)}",
             "Content-Type": "application/json",
             "Prefer": "return=minimal,resolution=ignore-duplicates",
         }

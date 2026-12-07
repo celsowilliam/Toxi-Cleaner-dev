@@ -22,7 +22,7 @@ from typing import Optional, Tuple
 from urllib.parse import unquote, urlsplit, parse_qs
 
 from . import config
-from . import falhas_fundo
+from . import acesso, falhas_fundo
 from .arquivos import IndiceArquivos, intervalo
 from toxigarga_core import erros
 
@@ -257,6 +257,8 @@ class _Manipulador(BaseHTTPRequestHandler):
                 return self._erro(501, "acao_real_desligada", rota)
             if "secao" in corpo:      # M5: um desenho só ({tipo, ...}). O pedido por seção (Ferramentas) segue desligado
                 return self._erro(501, "acao_de_secao_desligada", rota)
+            if not self._liberado(secao, nome, corpo, "agir", rota):
+                return
             if nome == "preparar":
                 return self._responder(rota, lambda: fluxo.preparar(corpo))
             return self._responder(rota, lambda: fluxo.confirmar(corpo, dados.get("pedido")))
@@ -272,7 +274,7 @@ class _Manipulador(BaseHTTPRequestHandler):
                 if not config.ACOES_REAIS_LIGADAS:                        # desligador geral: 501 SEM chamar a função
                     return self._erro(501, "acao_real_desligada", rota)
                 dados = self._exigir("acao", rota)
-                if dados is None:
+                if dados is None or not self._liberado(secao, nome, corpo, escopo, rota):
                     return
                 return self._responder(rota, lambda: funcao(corpo, dados.get("pedido")))
             if self._exigir("acao", rota) is None:
@@ -281,11 +283,20 @@ class _Manipulador(BaseHTTPRequestHandler):
         # "ler" e "local" (escrita só neste PC, contrato.py) pedem o token `ler`; a Origin exata já foi conferida no corpo
         if escopo not in ("ler", "local"):
             return self._erro(501, "acao_real_desligada", rota)
-        if self._exigir("ler", rota) is None:
+        if self._exigir("ler", rota) is None or not self._liberado(secao, nome, corpo, escopo, rota):
             return
         if (secao, nome) in config.ROTAS_QUE_EMITEM_ACAO:
             return self._responder(rota, lambda: self._com_token_de_acao(funcao(corpo)))
         self._responder(rota, lambda: falhas_fundo.anexar(secao, nome, self._com_url_de_arquivo_se_dict(funcao(corpo))))
+
+    def _liberado(self, secao: str, nome: str, corpo: dict, escopo: str, rota: str) -> bool:
+        """Portão por pessoa (acesso.py). Desligado, não consulta nada. False = já respondeu 403."""
+        try:
+            acesso.exigir(secao, nome, corpo, escopo)
+        except ErroDeRota as e:
+            self._erro(e.status, e.codigo, rota)
+            return False
+        return True
 
     def _com_token_de_acao(self, resposta):
         """Rota da lista ROTAS_QUE_EMITEM_ACAO: o `pedido` que ela devolve vira um token `acao` preso a ele (nunca vai ao cliente)."""

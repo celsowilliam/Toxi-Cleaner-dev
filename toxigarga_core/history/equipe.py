@@ -12,6 +12,7 @@ import json
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
+from . import conta
 from .erros import ErroPermanente, ErroTemporario
 from .nuvem import Transporte, transporte_urllib
 
@@ -75,7 +76,7 @@ class ClienteEquipe:
         if admin:
             base.update({"p_gcid": self._gcid, "p_nome": self._nome})
         corpo = json.dumps({**base, **params}, ensure_ascii=False).encode("utf-8")
-        cab = {"apikey": self._chave, "Authorization": f"Bearer {self._chave}",
+        cab = {"apikey": self._chave, "Authorization": f"Bearer {conta.portador(self._chave)}",
                "Content-Type": "application/json"}
         status, texto = self._transporte("POST", self._base + nome, cab, corpo, self._timeout)
         if status in (408, 425, 429) or status >= 500:

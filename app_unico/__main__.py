@@ -12,6 +12,8 @@ import re
 import sys
 import threading
 
+from toxigarga_core.history import conta as conta_do_trabalho
+
 from . import config, logs, replay_exe, replay_servidor, sem_console, voz_exe
 from .arquivos import IndiceArquivos
 from .casca import Casca, abrir_no_navegador_padrao
@@ -223,6 +225,7 @@ def main(argv=None) -> int:
         if dados_classico != "nao_se_aplica":
             log.info("dados do Clássico: %s", dados_classico)
         servidor, tokens = montar(porta)
+        conta_do_trabalho.ligar(conta_do_trabalho.Conta())  # sem login, as chamadas à equipe seguem iguais
         ligar_acoes(servidor, tokens, dados_classico)
         servidor.iniciar()
         replay_servidor.iniciar()                            # um software só: o Replay sobe junto, oculto
