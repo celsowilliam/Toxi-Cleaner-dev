@@ -30,8 +30,12 @@ def _campos(params, esperados: set) -> dict:
 
 
 def _pendentes() -> list:
-    return [i for i in casos._itens()
-            if i.get("grupo") in GRUPOS_PENDENTES and str(i.get("id", "")).isdigit()]
+    """Os salvos que a limpeza não encerrou e, depois, os que o "Analisar" do dia leu nesta abertura do app."""
+    from app_unico.secoes.limpar_toxi import api as limpeza
+    salvos = [i for i in casos._itens()
+              if i.get("grupo") in GRUPOS_PENDENTES and str(i.get("id", "")).isdigit()]
+    ja = {str(i["id"]) for i in salvos}
+    return salvos + [f for n, f in limpeza.fichas_da_analise().items() if n not in ja]
 
 
 def achar(opaco) -> dict:

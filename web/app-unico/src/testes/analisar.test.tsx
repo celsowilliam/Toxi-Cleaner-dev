@@ -29,7 +29,7 @@ const preparado = (c: Corpo, resumo: P = {}) => ({
     letras: pagina().jogadores, dados: { ...c.dados }, ...resumo },
 });
 
-type Opcoes = { ler?: (p: P) => unknown; pendentes?: () => unknown; preparar?: (c: Corpo) => unknown; confirmar?: () => unknown };
+type Opcoes = { ler?: (p: P) => unknown; pendentes?: () => unknown; preparar?: (c: Corpo) => unknown; confirmar?: () => unknown; estado?: P };
 
 function abrir(o: Opcoes = {}) {
   const chamadas: [string, P][] = [];
@@ -40,7 +40,7 @@ function abrir(o: Opcoes = {}) {
       const nome = rota.replace("/api/", "");
       chamadas.push([nome, p]);
       if (nome === "toxicidade_dia/ultimo") return { limpo: true, dia: "20/11/2026", por: "Admin Inventado", quando: "21/11/2026 09:30" };
-      if (nome === "limpar_toxi/estado") return { estado: "terminou", data: "21/11/2026", feitos: 3, parou_em: null, motivo: null, ultimo_dia_gravado: true };
+      if (nome === "limpar_toxi/estado") return { estado: "terminou", data: "21/11/2026", feitos: 3, parou_em: null, motivo: null, ultimo_dia_gravado: true, ...o.estado };
       if (nome === "toxicidade_dia/dia") return dia;
       if (nome === "toxicidade_dia/fila") return { casos: [] };
       if (nome === "acoes_pendentes/lista") return { pendentes: [] };
@@ -60,14 +60,14 @@ const analisar = async (n = "9100002") => fireEvent.click(await screen.findByRol
 const painel = () => screen.getByRole("region", { name: "Reports de 21/11/2026" }).querySelector("article") as HTMLElement;
 const resultado = () => screen.findByRole("region", { name: "Resultado sem punição" });
 const doResultado = () => screen.queryByRole("region", { name: "Resultado sem punição" });
-const botao = (n: string) => (n === "Preparar" ? doResultado() && within(doResultado()!).queryByRole("button", { name: n })
-  : screen.queryByRole("button", { name: n })) as HTMLButtonElement | null;
-async function atePreparar(decisao = "invalido") {
+const botao = (n: string) => screen.queryByRole("button", { name: n }) as HTMLButtonElement | null;
+const marcar = (s: HTMLElement, nome: string) => fireEvent.click(within(s).getByRole("radio", { name: nome }));
+const escrever = (nome: string, value: string) => fireEvent.change(screen.getByRole("textbox", { name: nome }), { target: { value } });
+async function atePreparar(decisao = "Inválido") {
   await analisar();
-  const s = await resultado();
-  fireEvent.change(within(s).getByRole("combobox"), { target: { value: decisao } });
-  fireEvent.change(within(s).getByRole("textbox", { name: "Staff" }), { target: { value: "Staff Falso" } });
-  fireEvent.click(botao("Preparar")!);
+  marcar(await resultado(), decisao);
+  escrever("Staff", "Staff Falso");
+  fireEvent.click(botao("Concluir")!);
 }
 const confirmar = async () => {
   fireEvent.click(await screen.findByRole("checkbox", { name: "Entendo que não pode ser desfeita" }));
@@ -115,7 +115,7 @@ describe("Analisar um report (B4)", () => {
     abrir({ ler: () => pagina({ situacao }) });
     await analisar();
     expect((await screen.findByRole("alert")).textContent).toMatch(texto);
-    expect(botao("Preparar")).toBeNull();
+    expect(botao("Concluir")).toBeNull();
   });
 
   it("uma leitura ao vivo por vez: outro report espera e o mesmo pega a leitura em curso", async () => {
@@ -141,7 +141,7 @@ describe("Analisar um report (B4)", () => {
     await analisar();
     await waitFor(() => expect(painel().textContent).toContain("Falso Alfa"));
     expect(painel().textContent).toContain("Confirmação enviada. Sem resposta, confira no site, não repita.");
-    expect(botao("Preparar")).toBeNull();
+    expect(botao("Concluir")).toBeNull();
     expect(f.agir).toHaveBeenCalledTimes(1);
   });
 
@@ -156,19 +156,18 @@ describe("Analisar um report (B4)", () => {
     expect(await screen.findByText("Ação gravada.")).toBeTruthy();
     expect(f.agir.mock.calls).toEqual([["/api/acao/confirmar", { tipo: "toxi.resultado", caso: C2, decisao: "invalido",
       letras: ["A", "B"], dados: { staff: "Staff Falso", obs: "" }, confirmacao: "Entendo que não pode ser desfeita" }, "t-acao"]]);
-    expect(botao("Preparar")).toBeNull();
+    expect(botao("Concluir")).toBeNull();
   });
 
   it("sem staff não prepara; mudar um campo descarta o preparado", async () => {
     const f = abrir();
     await analisar();
-    const s = await resultado();
-    fireEvent.change(within(s).getByRole("combobox"), { target: { value: "insuficiente" } });
-    expect(botao("Preparar")!.disabled).toBe(true);
-    fireEvent.change(within(s).getByRole("textbox", { name: "Staff" }), { target: { value: "Staff Falso" } });
-    fireEvent.click(botao("Preparar")!);
+    marcar(await resultado(), "Insuficiente");
+    expect(botao("Concluir")!.disabled).toBe(true);
+    escrever("Staff", "Staff Falso");
+    fireEvent.click(botao("Concluir")!);
     await screen.findByRole("region", { name: "Conferência" });
-    fireEvent.change(within(s).getByRole("textbox", { name: "Observação" }), { target: { value: "outra" } });
+    escrever("Motivo (opcional)", "outra");
     expect(screen.queryByRole("region", { name: "Conferência" })).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
   });
@@ -194,7 +193,7 @@ describe("Analisar um report (B4)", () => {
     abrir({ preparar: () => { throw new AcaoIndisponivel(); } });
     await atePreparar();
     expect(await screen.findByText("Esta ação está indisponível neste PC: nada foi feito.")).toBeTruthy();
-    expect(botao("Preparar")).toBeNull();
+    expect(botao("Concluir")).toBeNull();
   });
 
   it("incerto trava o report, mesmo reabrindo", async () => {
@@ -206,43 +205,81 @@ describe("Analisar um report (B4)", () => {
     await analisar();
     await waitFor(() => expect(painel().textContent).toContain("Falso Alfa"));
     expect(screen.getByRole("alert").textContent).toBe("Resultado incerto: confira no site, não repita.");
-    expect(botao("Preparar")).toBeNull();
+    expect(botao("Concluir")).toBeNull();
   });
 
-  it("o report aprovado se pune aqui; o em revisão aponta o Resolver", async () => {
-    abrir({ ler: (p) => p.caso === C1 ? pagina({ caso: C1, numero: "9100001" }) : pagina() });
-    await analisar();
-    await screen.findByRole("region", { name: "Resultado sem punição" });
-    expect(screen.queryByText(/Para punir/)).toBeNull();
-    expect(screen.getByRole("region", { name: "Ação real" })).toBeTruthy();
+  const preparadoPunir = (c: Corpo, contas: P = {}) => ({
+    token: "t-punir", expira_em: 1, resumo: { numero: "9100002", numero_na_pagina: "9100002", dados: { ...c.dados },
+      letras: c.letras.map((l) => { const j = pagina().jogadores.find((x) => x.letra === l)!; const q = { id: j.id, nick: j.nick, ...contas };
+        return { letra: l, salvo: q, pagina: { ...q }, bate: true }; }) } });
+  const jogadorA = () => {
+    marcar(screen.getByRole("radiogroup", { name: "Punição do jogador A" }), "C2");
+    fireEvent.change(screen.getByRole("combobox", { name: "Motivo da punição" }), { target: { value: "5" } });
+    escrever("Descrição (obrigatória)", "xingou");
+    fireEvent.click(botao("Concluir jogador")!);
+  };
+  const jogadorB = () => {
+    marcar(screen.getByRole("radiogroup", { name: "Punição do jogador B" }), "Nada");
+    fireEvent.click(botao("Concluir jogador")!);
+  };
+
+  it("o em revisão também se responde aqui", async () => {
+    abrir({ ler: () => pagina({ caso: C1, numero: "9100001" }) });
     await analisar("9100001");
-    expect(await screen.findByText("Para punir, use Resolver neste report.")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Ação real" })).toBeNull();
+    expect(await screen.findByRole("region", { name: "Responder o report" })).toBeTruthy();
   });
 
-  it("punido por um passo, o Resultado preparado antes não grava no mesmo report (e vice-versa)", async () => {
-    const f = abrir({ preparar: (c) => (c as unknown as { tipo: string }).tipo === "toxi.resultado" ? preparado(c) : {
-      token: "t-punir", expira_em: 1, resumo: { numero: "9100002", numero_na_pagina: "9100002", dados: { ...c.dados },
-        letras: c.letras.map((l) => { const j = pagina().jogadores.find((x) => x.letra === l)!; const q = { id: j.id, nick: j.nick };
-          return { letra: l, salvo: q, pagina: { ...q }, bate: true }; }) } },
-      confirmar: () => new Promise(() => {}) });
-    await atePreparar();                                                   // o Resultado fica preparado
-    const doR = (await resultado());
-    await within(doR).findByRole("region", { name: "Conferência" });
-    const punir = screen.getByRole("region", { name: "Ação real" });
-    fireEvent.click(within(within(punir).getByRole("radiogroup", { name: "Ação do jogador A" })).getByRole("radio", { name: "C2" }));
-    fireEvent.change(within(punir).getByRole("combobox", { name: /^Motivo/ }), { target: { value: "5" } });
-    fireEvent.change(within(punir).getByRole("textbox", { name: "Prova" }), { target: { value: "https://exemplo.invalid/p" } });
-    fireEvent.change(within(punir).getByRole("textbox", { name: "Staff" }), { target: { value: "Staff Falso" } });
-    fireEvent.click(within(punir).getByRole("button", { name: "Preparar" }));
-    const conferida = await within(punir).findByRole("region", { name: "Conferência" });
-    fireEvent.click(within(conferida).getByRole("checkbox", { name: "Entendo que não pode ser desfeita" }));
-    // o Resultado já está marcado e não é redesenhado antes do clique
-    fireEvent.click(within(doR).getByRole("checkbox", { name: "Entendo que não pode ser desfeita" }));
-    const gravarResultado = within(doR).getByRole("button", { name: "Confirmar" });
-    fireEvent.click(within(conferida).getByRole("button", { name: "Confirmar" }));
+  it("punir: um jogador por vez, cada um com o seu motivo, prova (a do report) e descrição; só grava confirmando", async () => {
+    const f = abrir({ preparar: (c) => preparadoPunir(c) });
+    await analisar();
+    await resultado();
+    escrever("Staff", "Staff Falso");
+    jogadorA();
+    expect(botao("Concluir")!.disabled).toBe(true);                          // falta o jogador B
+    expect(doResultado()).toBeNull();                                        // com punição não há Inválido/Insuficiente
+    jogadorB();
+    fireEvent.click(botao("Concluir")!);
+    await screen.findByRole("region", { name: "Conferência" });
+    const corpo = f.de("acao/preparar")[0][1] as unknown as Corpo;
+    expect(corpo).toMatchObject({ tipo: "toxi.punir", caso: C2, letras: ["A"], decisao: { A: "2" } });
+    expect(JSON.parse(corpo.dados.por_letra as string)).toEqual({ A: { motivo_id: "5", prova: "https://exemplo.invalid/p", descricao: "xingou", alerta: "" } });
+    expect(f.agir).not.toHaveBeenCalled();
+    await confirmar();
     expect(f.agir).toHaveBeenCalledTimes(1);
-    fireEvent.click(gravarResultado);
-    expect(f.agir).toHaveBeenCalledTimes(1);
+  });
+
+  it("punir: mudar depois de preparar descarta; conferência com outra conta não confirma", async () => {
+    const f = abrir({ preparar: (c) => preparadoPunir(c) });
+    await analisar();
+    await resultado();
+    escrever("Staff", "Staff Falso");
+    jogadorA(); jogadorB();
+    fireEvent.click(botao("Concluir")!);
+    await screen.findByRole("region", { name: "Conferência" });
+    fireEvent.click(screen.getByRole("button", { name: /Falso Alfa/ }));
+    escrever("Descrição (obrigatória)", "outra");
+    expect(screen.queryByRole("region", { name: "Conferência" })).toBeNull();
+    expect(botao("Concluir")!.disabled).toBe(true);                          // o jogador mexido pede concluir de novo
+    expect(f.agir).not.toHaveBeenCalled();
+    cleanup();
+    abrir({ preparar: (c) => preparadoPunir(c, { id: "7000003" }) });
+    await analisar();
+    await resultado();
+    escrever("Staff", "Staff Falso");
+    jogadorA(); jogadorB();
+    fireEvent.click(botao("Concluir")!);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura|não bate/);
+    expect(botao("Confirmar")).toBeNull();
+  });
+
+  it("no Analisar do dia, o card com caso responde aqui; sem caso só abre no site", async () => {
+    const f = abrir({ estado: { analise: true, cards: [{ numero: "9100002", grupo: "valido", motivo: "", caso: C2 },
+                                                       { numero: "9100009", grupo: "revisao", motivo: "x" }] } });
+    const lista = await screen.findByRole("button", { name: "Analisar o report 9100002", expanded: false });
+    expect(screen.queryByRole("button", { name: "Analisar o report 9100009" })).toBeNull();
+    fireEvent.click(lista);
+    expect(await screen.findByRole("region", { name: "Responder o report" })).toBeTruthy();
+    expect(f.de("report_vivo/ler")).toEqual([["report_vivo/ler", { caso: C2 }]]);
+    expect(f.agir).not.toHaveBeenCalled();
   });
 });

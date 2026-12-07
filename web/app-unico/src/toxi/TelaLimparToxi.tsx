@@ -122,7 +122,7 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
           </button>
         </div>
       )}
-      {l?.analise && (!escolhido || escolhido === l.data) && <Analise cards={l.cards ?? []} data={l.data ?? ""} cliente={cliente} />}
+      {l?.analise && (!escolhido || escolhido === l.data) && <Analise cards={l.cards ?? []} data={l.data ?? ""} cliente={cliente} rodando={rodando} />}
       {l && !l.analise && (l.estado === "terminou" || l.estado === "parou") && l.data && (!escolhido || escolhido === l.data)
         && <DoDiaEscolhido rodada={l.reports} key={`${l.data}|${l.estado}|${l.feitos}|${limpeza.vez}`} api={api} cliente={cliente} data={l.data} />}
       <ValidosDoSite />
@@ -175,8 +175,9 @@ function Andamento({ l, aoParar, aoPausar }: { l: Limpeza; aoParar: () => void; 
 const GRUPOS = { valido: ["Válido", "valido"], invalido: ["Inválido", "invalido"], revisao: ["Revisão manual", "revisao"] } as const;
 
 /** Os reports do SITE analisados: nada aqui grava; o staff resolve um a um no site. */
-function Analise({ cards, data, cliente }: { cards: CardAnalise[]; data: string; cliente: ClienteApi }) {
+function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data: string; cliente: ClienteApi; rodando: boolean }) {
   const [erro, setErro] = useState("");
+  const [aberto, setAberto] = useState<Pendente | null>(null);   // um report por vez
   if (!cards.length) return null;
   return (
     <section className="toxi-dia" aria-label={`Análise dos reports do site de ${data}`}>
@@ -184,7 +185,8 @@ function Analise({ cards, data, cliente }: { cards: CardAnalise[]; data: string;
       {erro && <Erro texto={erro} />}
       <ul className="cards-report">
         {cards.map((c) => (
-          <li key={c.numero} className={`card-report cat-${GRUPOS[c.grupo][1]}`}>
+          <Fragment key={c.numero}>
+          <li className={`card-report cat-${GRUPOS[c.grupo][1]}`}>
             <span className="ponto" aria-hidden="true" />
             <div className="card-corpo">
               <div><b>#{c.numero}</b> <span className="card-situacao">{GRUPOS[c.grupo][0]}</span></div>
@@ -194,7 +196,18 @@ function Analise({ cards, data, cliente }: { cards: CardAnalise[]; data: string;
                     onClick={() => { setErro(""); abrirReport(cliente, c.numero).catch(() => setErro("Não consegui abrir o report.")); }}>
               Abrir no site
             </button>
+            {c.caso && (
+              <button type="button" className="botao primario" aria-label={`Analisar o report ${c.numero}`} aria-expanded={aberto?.caso === c.caso}
+                      disabled={rodando} title={rodando ? "Pare a análise ou espere terminar" : undefined}
+                      onClick={() => setAberto((a) => (a?.caso === c.caso ? null : { numero: c.numero, caso: c.caso!, grupo: "analise" }))}>
+                Analisar
+              </button>
+            )}
           </li>
+          {c.caso && aberto?.caso === c.caso && (
+            <li className="card-resolver"><Analisar key={c.caso} cliente={cliente} pendente={aberto} aoFechar={() => setAberto(null)} /></li>
+          )}
+          </Fragment>
         ))}
       </ul>
     </section>

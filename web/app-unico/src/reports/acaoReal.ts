@@ -37,6 +37,7 @@ export const ALERTAS: readonly (readonly [string, string])[] = [
 export type Dados = {
   motivo_id: string; prova: string; descricao: string; staff: string; alerta: string; avisar_denunciante: "" | "sim";
   motivo_ban: string;          // só com ban na decisão; sem ban vai "" (a chave vai sempre)
+  por_letra?: string;          // só no "Responder": motivo, prova, descrição e alerta de cada jogador (JSON)
 };
 export type Corpo = { tipo: "toxi.punir"; caso: string; decisao: string | Record<string, string>; letras: string[]; dados: Dados };
 export type Conta = { id: string; nick: string };

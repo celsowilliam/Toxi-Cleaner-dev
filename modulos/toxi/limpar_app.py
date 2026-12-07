@@ -55,11 +55,13 @@ class MotorLimparApp(BotWorker):
 
     analise = False
     cards = ()
+    fichas: dict = {}                   # só na análise: número -> o que a página mostrava (para responder no app)
 
     def preparar_analise(self) -> None:
         """"Analisar": o mesmo robô na zona de teste (lê e classifica; não clica, não notifica, não grava histórico, equipe,
         print no Drive nem último dia). Os cards ficam só na memória."""
         self.analise, self.zona_teste, self.cards = True, True, []
+        self.fichas = {}
 
     # -- o Job chama -------------------------------------------------------------------------------
     def executar(self, data: str, quantidade, ao_contar) -> dict:
@@ -152,7 +154,10 @@ class MotorLimparApp(BotWorker):
 
     # -- eventos do robô ---------------------------------------------------------------------------
     def _evento(self, ev) -> None:
-        if ev[0] == "contador":
+        if ev[0] == "dados_report":
+            if self.analise:
+                self.fichas[str(ev[1])] = ev[2]
+        elif ev[0] == "contador":
             self._feitos = ev[1]
             self._ao_contar(ev[1])
         elif ev[0] == "fim":

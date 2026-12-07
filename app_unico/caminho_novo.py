@@ -18,6 +18,7 @@ Log: só tipo de exceção e código. Nunca report, ID, nick, Steam ou prova.
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import queue
 import re
@@ -125,6 +126,35 @@ def _lendo(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]], Tuple[str
 
 
 # ----------------------------------------------------------------- montagem (1)
+CAMPOS_POR_LETRA = ("motivo_id", "prova", "descricao", "alerta")     # o que a Análise deixa variar de jogador para jogador
+
+
+def _por_letra(dados: dict) -> dict:
+    """`dados["por_letra"]` (JSON, opcional): {letra: {motivo_id, prova, descricao, alerta}}. Vazio = vale o geral."""
+    try:
+        valor = json.loads(dados.get("por_letra") or "{}")
+        ok = isinstance(valor, dict) and all(
+            isinstance(v, dict) and set(v) <= set(CAMPOS_POR_LETRA) and all(isinstance(x, str) for x in v.values())
+            for v in valor.values())
+    except ValueError:
+        ok = False
+    if not ok:
+        raise ErroDeRota(400, "dados_invalidos")
+    return valor
+
+
+def _conferir_por_letra(decisao, dados: dict) -> None:
+    from modulos.garga import alertas, core
+    por_letra = _por_letra(dados)
+    if por_letra and (not isinstance(decisao, dict) or not set(por_letra) <= set(decisao)):
+        raise ErroDeRota(400, "dados_invalidos")
+    for v in por_letra.values():
+        if (v.get("motivo_id") and v["motivo_id"] not in dict(core.MOTIVOS_PUNICAO)
+                or v.get("alerta") and v["alerta"] not in {a["chave"] for a in alertas.ALERTAS}
+                or not all(re.fullmatch(r"https?://\S+", u) for u in v.get("prova", "").split())):
+            raise ErroDeRota(400, "dados_invalidos")
+
+
 def _conferir_motivo_ban(decisao, dados: dict) -> None:
     """Ban exige um motivo da lista fechada; sem ban o campo vem vazio. Nunca há padrão silencioso."""
     from modulos.garga import core
@@ -145,6 +175,7 @@ def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dic
     if avisar not in ("", "sim"):
         raise ErroDeRota(400, "dados_invalidos")
     _conferir_motivo_ban(decisao, dados)
+    _conferir_por_letra(decisao, dados)
     base = acoes_caso.montar_do_caso(caso, decisao, letras)          # recusas da ficha salva (400/409)
     numero = base.report
     item = vivo.achar(caso)
@@ -216,7 +247,11 @@ def _payload(pedido: af.Pedido, decisao, dados: dict) -> dict:
     else:
         letras_caso = [x for x in pedido.contas if x != LETRA_DENUNCIANTE]
         escolha = decisao if isinstance(decisao, dict) else {x: decisao for x in letras_caso}
-        jogadores = [{"id": pedido.contas[x], "acao": _ACAO[v], "alerta": dados["alerta"] if v == "alerta" else ""}
+        proprios = _por_letra(dados)
+        jogadores = [{"id": pedido.contas[x], "acao": _ACAO[v],
+                      "alerta": (proprios.get(x, {}).get("alerta") or dados["alerta"]) if v == "alerta" else "",
+                      "motivo_id": proprios.get(x, {}).get("motivo_id", ""), "nova_prova": proprios.get(x, {}).get("prova", ""),
+                      "observacao": proprios.get(x, {}).get("descricao", "")}
                      for x, v in sorted(escolha.items())]
         sem_punicao = ""
     # o denunciante (conta R) só existe com "sim": então é ele que o motor avisa, com o mesmo payload da Análise
@@ -315,7 +350,7 @@ def executar(pedido: af.Pedido, guarda: af.Guarda):
 CAMINHO = af.Caminho(
     decisoes=DECISOES, espaco=ESPACO, montar=montar, ler_alvo=ler_alvo, executar=executar,
     por_letra=True, decisoes_report=DECISOES_REPORT, grava_report=True, ler_conta=ler_conta, campos=CAMPOS,
-    letra_extra=LETRA_DENUNCIANTE, montar_com_dados=True,
+    letra_extra=LETRA_DENUNCIANTE, montar_com_dados=True, opcionais=("por_letra",),
 )
 
 

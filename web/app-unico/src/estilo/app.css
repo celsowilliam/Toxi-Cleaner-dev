@@ -495,6 +495,12 @@ kbd {
 .linha-dia label { display: flex; flex-direction: column; gap: 4px; }
 .linha-dia .campo { background: var(--bg); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: 5px var(--e2); font: inherit; color-scheme: dark; }
 .toxi-dia .detalhe-topo { max-width: 880px; }
+.responder-jogador { border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: var(--e2) var(--e3); display: flex; flex-direction: column; gap: var(--e2); }
+.responder-jogador.feito { border-left: 3px solid var(--ok); }
+.responder-cabeca { display: flex; align-items: center; gap: var(--e2); width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; }
+.responder-estado { margin-left: auto; color: var(--txt-2); font-size: var(--t-pequeno); }
+.responder-rodape { border-top: 1px solid var(--borda); padding-top: var(--e3); }
+.responder-rodape > span { flex: 1; }
 .punir-form { max-width: 1100px; min-height: 0; }
 .punir-colunas { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--e5); align-items: start; }
 .punir-resumo { position: sticky; top: var(--e3); max-height: calc(100vh - 2 * var(--e5)); overflow-y: auto; display: flex; flex-direction: column; gap: var(--e3); background: var(--sup-2); border: 1px solid var(--borda); border-radius: var(--raio-campo); padding: var(--e3); }

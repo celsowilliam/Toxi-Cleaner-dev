@@ -50,3 +50,23 @@ def test_motor_sem_modo_analise_nao_roda(secao, monkeypatch):
     with pytest.raises(ErroDeRota):
         api.analisar({"data": "04/12/2026"})
     assert rodou == []
+
+
+def test_o_analisado_pode_ser_respondido_no_app_pela_ficha_lida(secao, monkeypatch):
+    from app_unico.secoes.caso_aberto import api as casos
+    from app_unico.secoes.report_vivo import api as vivo
+    mundo, _ = secao
+    monkeypatch.setitem(casos._fontes, "itens", lambda: [])
+    mundo.numeros = ["101"]
+    mundo.status = {"101": "valido"}
+    _analisar()
+    motor = api._estado["job"]._motor
+    ficha = {"jogadores": [{"id": "777", "nick": "Falso"}], "perfil_reportante": "888", "report_id_pagina": "101"}
+    motor.fichas = {"101": ficha}
+    caso = api.estado({})["cards"][0]["caso"]
+    assert vivo.achar(caso)["registro"] == {"jogadores": [{"id": "777", "nick": "Falso"}], "reportante": "888"}
+    for ruim in ({**ficha, "report_id_pagina": "999"}, {**ficha, "jogadores": []}, {**ficha, "jogadores": [{"id": "x"}]}):
+        motor.fichas = {"101": ruim}
+        assert "caso" not in api.estado({})["cards"][0]
+        with pytest.raises(ErroDeRota):
+            vivo.achar(caso)

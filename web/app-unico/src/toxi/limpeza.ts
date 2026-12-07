@@ -11,7 +11,7 @@ export type Limpeza = {
   estado: (typeof ESTADOS)[number]; data: string | null; feitos: number; parou_em: string | null; motivo: string | null;
   ultimo_dia_gravado: boolean | null; reports?: string[]; drive_sem_login?: boolean; analise?: boolean; cards?: CardAnalise[];
 };
-export type CardAnalise = { numero: string; grupo: "valido" | "invalido" | "revisao"; motivo: string };
+export type CardAnalise = { numero: string; grupo: "valido" | "invalido" | "revisao"; motivo: string; caso?: string };
 export const emCurso = (l: Limpeza) => l.estado === "rodando" || l.estado === "pausado" || l.estado === "parando";
 export const INTERVALO_LIMPEZA_MS = 2000;
 

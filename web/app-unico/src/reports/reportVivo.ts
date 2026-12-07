@@ -5,7 +5,7 @@ import { RESULTADOS, type Conta } from "./acaoReal";
 // B4, "Analisar" do Limpar Toxi (CONTRATO_PUNIR.md, "report ao vivo" e toxi.resultado). A leitura ao vivo e o Resultado
 // estão DESLIGADOS no servidor (501). O report vai pelo id opaco; o que volta tem de ser do mesmo número (186184).
 
-export type Pendente = { numero: string; caso: string; grupo: "aprovados" | "revisao" };
+export type Pendente = { numero: string; caso: string; grupo: "aprovados" | "revisao" | "analise" };
 export type Situacao = "pendente" | "resolvido" | "duvida";
 export type Jogador = Conta & { letra: string };
 export type Pagina = {

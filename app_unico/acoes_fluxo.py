@@ -92,6 +92,7 @@ class Caminho:
     grava_report: bool = False
     ler_conta: Optional[Callable[[Pedido, str], str]] = None
     campos: Tuple[str, ...] = ()
+    opcionais: Tuple[str, ...] = ()     # textos extras que a tela PODE mandar (mesmas regras dos `campos`)
     letra_extra: str = ""
     montar_com_dados: bool = False     # `montar` recebe `dados=` (a tela manda campos que mudam a montagem, ex.: o denunciante)
     letras_validas: str = "ABCDEF"
@@ -244,7 +245,7 @@ class Fluxo:
         if not valida:
             raise ErroDeRota(400, "decisao_invalida")
         dados = corpo.get("dados", {})
-        if (("dados" in corpo) != bool(caminho.campos) or not isinstance(dados, dict) or set(dados) != set(caminho.campos)
+        if (("dados" in corpo) != bool(caminho.campos) or not isinstance(dados, dict) or not set(caminho.campos) <= set(dados) <= set(caminho.campos) | set(caminho.opcionais)
                 or not all(isinstance(v, str) and len(v) <= LIMITE_DADO for v in dados.values())):
             raise ErroDeRota(400, "dados_invalidos")
         return {"tipo": tipo, "caso": caso, "decisao": decisao, "letras": tuple(sorted(letras)), "dados": dados}, caminho

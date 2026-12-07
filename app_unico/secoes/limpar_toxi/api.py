@@ -209,6 +209,24 @@ def _campos_com_confirmacao(params) -> tuple:
     return _data_valida(params["data"]), validar_quantidade(params["quantidade_maxima"]), _staff_valido(params["staff"])
 
 
+def fichas_da_analise() -> dict:
+    """Número -> ficha (como a da limpeza) dos reports da análise atual que dá para responder no app: de 1 a 6 jogadores,
+    todos com ID. É o "salvo" que a ação real compara com a página ao vivo (186184)."""
+    job = _estado["job"]
+    motor = getattr(job, "_motor", None)
+    if motor is None or not getattr(motor, "analise", False):
+        return {}
+    fichas = {}
+    for numero, dados in list(getattr(motor, "fichas", {}).items()):
+        jogadores = (dados or {}).get("jogadores") or []
+        if (str(numero).isdigit() and 1 <= len(jogadores) <= 6 and all(str(j.get("id", "")).isdigit() for j in jogadores)
+                and dados.get("report_id_pagina") in ("", str(numero))):
+            fichas[str(numero)] = {"id": str(numero), "grupo": "analise", "registro": {
+                "jogadores": [{"id": str(j["id"]), "nick": str(j.get("nick", ""))} for j in jogadores],
+                "reportante": str(dados.get("perfil_reportante") or "")}}
+    return fichas
+
+
 def estado(params: dict) -> dict:
     _so_campos(params, set())
     job = _estado["job"]
@@ -218,6 +236,10 @@ def estado(params: dict) -> dict:
     r = job.estado()
     if _estado.get("drive_logado") is job:                   # logou depois desta rodada: o aviso sai
         r["drive_sem_login"] = False
+    if r.get("analise"):                                     # o id opaco para "Analisar" no app
+        from app_unico.secoes.caso_aberto import api as casos
+        fichas = fichas_da_analise()
+        r["cards"] = [{**c, "caso": casos._caso_id(c["numero"])} if c["numero"] in fichas else c for c in r["cards"]]
     return r
 
 

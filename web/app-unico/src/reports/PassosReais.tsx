@@ -172,7 +172,7 @@ function Quem({ c, semNick = "Nick não lido" }: { c: Conta; semNick?: string })
   return <>{c.nick || semNick} <span className="mono">{c.id ? `ID ${c.id}` : "ID não lido"}</span></>;
 }
 
-function Conferencia({ p }: { p: Preparado }) {
+export function Conferencia({ p, semDados }: { p: Preparado; semDados?: boolean }) {
   const { resumo, corpo } = p;
   const d = resumo.dados;
   const decisao = (l: string) => l === DENUNCIANTE ? "Avisar" : typeof corpo.decisao === "string" ? rotulo(RESULTADOS, corpo.decisao) : rotulo(PUNICOES, corpo.decisao[l]);
@@ -193,12 +193,12 @@ function Conferencia({ p }: { p: Preparado }) {
           ))}
         </tbody>
       </table>
-      <p className="texto-2 pequeno texto-cru">
+      {!semDados && <p className="texto-2 pequeno texto-cru">
         Motivo: {d.motivo_id ? rotulo(MOTIVOS, d.motivo_id) : "nenhum"} · Prova: {d.prova || "nenhuma"} · Descrição: {d.descricao || "Toxicidade (padrão)"}
         {d.motivo_ban ? ` · ${ROTULO_BAN}: ${d.motivo_ban}` : ""}
         {" · "}Staff: {d.staff}{typeof corpo.decisao !== "string" && Object.values(corpo.decisao).includes("alerta")
           ? ` · Alerta: ${d.alerta ? rotulo(ALERTAS, d.alerta) : "padrão do motivo"}` : ""}
-      </p>
+      </p>}
     </>
   );
 }

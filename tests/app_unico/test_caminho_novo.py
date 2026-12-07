@@ -765,3 +765,23 @@ def test_o_app_resolve_uma_incerta_em_dois_passos(mundo):
     ident = tokens.validar(saida["token"], "acao", consumir=True)[1]["pedido"]
     r = servidor.fluxo.confirmar({**pedido, "confirmacao": af.TEXTO_CONFIRMACAO}, ident)
     assert r == {"executada": True, "estado": "falhou"} and mundo.cliques == []
+
+
+# ------------------------------------------------------------------ por jogador (a Análise do antigo)
+def test_cada_jogador_leva_o_seu_motivo_prova_e_descricao(mundo):
+    por_letra = {"A": {"motivo_id": "4", "prova": "https://p.exemplo.test/a", "descricao": "antijogo"},
+                 "B": {"motivo_id": "5", "prova": "https://p.exemplo.test/b", "descricao": "xingou"}}
+    dados = {**DADOS, "por_letra": json.dumps(por_letra)}
+    r = executa({"A": "1", "B": "2"}, dados=dados)
+    assert r["estado"] == "feito"
+    vistos = [(c["smurfs_ids"], c["toxicidade"]["motivo_id"], c["prova"], c["toxicidade"]["descricao"])
+              for c in mundo.motor.criados if c["modo"] == core.MODO_TOXICIDADE]
+    assert vistos == [(["111"], "4", "https://p.exemplo.test/a", "antijogo"), (["222"], "5", "https://p.exemplo.test/b", "xingou")]
+
+
+@pytest.mark.parametrize("por_letra", ["x", "[1]", '{"C": {}}', '{"A": {"conta": "9"}}', '{"A": {"motivo_id": "999"}}',
+                                       '{"A": {"prova": "javascript:1"}}', '{"A": {"alerta": "nao_existe"}}'])
+def test_por_jogador_estranho_e_recusado_antes_de_ler(mundo, por_letra):
+    with pytest.raises(ErroDeRota) as e:
+        cn.montar_fluxo(Tokens()).preparar(corpo({"A": "1"}, ("A",), {**DADOS, "por_letra": por_letra}))
+    assert e.value.codigo == "dados_invalidos" and mundo.cliques == []
