@@ -1,11 +1,5 @@
-"""Limpeza em segundo plano do Limpar Toxi (contrato "Limpar Toxi de verdade" em CONTRATO_TOXI_F2_B4.md).
-
-Um job por vez. Roda numa thread, um report por vez, na ordem que o motor devolve. Para na 1ª dúvida/erro, na 1ª falha
-depois de um clique gravador (`incerta`, não repete) ou quando alguém pede parada (vale ao fim do report atual).
-
-O MOTOR é injetado (`Motor`): `casos(data)` -> lista de `c_...`; `resolver(caso)` -> `{"ok", "duvida", "motivo", "gravou"}`;
-`gravar_ultimo_dia(data)` -> bool. O motor real (o fluxo do Limpar Toxi antigo, reusado de modulos/toxi) NÃO está ligado
-aqui; em testes é falso. Sem motor = 503 `motor_indisponivel` (quem chama é a seção).
+"""Limpeza em segundo plano do Limpar Toxi: uma por vez, numa thread. Quem limpa é o motor (modulos/toxi/limpar_app.py, que
+roda o robô do antigo); aqui só ficam o andamento, o pedido de parada e a gravação do último dia quando chega ao fim.
 
 Log: só estado e código. Nada de caso, nick ou número de report.
 """
@@ -17,14 +11,12 @@ import uuid
 from dataclasses import dataclass
 from typing import Callable, Optional, Protocol
 
-from app_unico.lote_limpar import rodar_lote
-
 log = logging.getLogger("app_unico.limpar_toxi")
 
 
 class Motor(Protocol):
-    def casos(self, data: str) -> list: ...
-    def resolver(self, caso: str) -> dict: ...
+    def executar(self, data: str, quantidade, ao_contar: Callable[[int], None]) -> dict: ...
+    def parar(self) -> None: ...
     def gravar_ultimo_dia(self, data: str) -> bool: ...
 
 
@@ -55,7 +47,6 @@ class Job:
         self._motor = motor
         self._trava = threading.Lock()
         self._estado = Estado()
-        self._parar = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self.id: Optional[str] = None
 
@@ -73,7 +64,6 @@ class Job:
         with self._trava:
             if self._estado.estado in ("rodando", "parando"):
                 raise JaRodando()
-            self._parar.clear()
             self.id = uuid.uuid4().hex
             self._estado = Estado(estado="rodando", data=data)
             self._thread = threading.Thread(target=self._rodar_e_fechar, args=(data, quantidade), daemon=True)
@@ -84,8 +74,8 @@ class Job:
         with self._trava:
             if self._estado.estado != "rodando":
                 raise NadaRodando()
-            self._parar.set()
             self._estado.estado = "parando"
+        self._motor.parar()                              # para depois do report atual, como no antigo
 
     # -- miolo (thread) ---------------------------------------------------------------------------
     def _rodar_e_fechar(self, data: str, quantidade: Optional[int]) -> None:
@@ -101,42 +91,18 @@ class Job:
                     log.warning("fechar o motor falhou (%s)", type(erro).__name__)
 
     def _rodar(self, data: str, quantidade: Optional[int]) -> None:
-        try:
-            fila = list(self._motor.casos(data))
-        except Exception as erro:
-            log.warning("leitura do dia falhou (%s)", type(erro).__name__)
-            self._fechar("erro", motivo="leitura_falhou")
-            return
-
-        def resolver(caso: str) -> dict:
-            if self._parar.is_set():                       # parada: não começa o próximo report
-                return {"ok": False, "duvida": False, "motivo": "parado_pelo_staff"}
-            r = self._motor.resolver(caso)
-            if not isinstance(r, dict):
-                return {"ok": False, "duvida": True, "motivo": "sem_resposta", "gravou": False}
-            if r.get("gravou") and not r.get("ok"):          # falhou depois de um clique gravador: incerta
-                return {"ok": False, "duvida": False, "motivo": "incerta", "gravou": True}
-            return r
+        def contar(n: int) -> None:
+            with self._trava:
+                self._estado.feitos = n
 
         try:
-            resultado = rodar_lote(fila, quantidade, resolver)
+            r = self._motor.executar(data, quantidade, contar)
         except Exception as erro:
-            log.warning("lote falhou (%s)", type(erro).__name__)
+            log.warning("a limpeza falhou (%s)", type(erro).__name__)
             self._fechar("erro", motivo="lote_falhou")
             return
-
-        with self._trava:
-            self._estado.feitos = len(resultado["feitos"])
-        motivo = resultado["motivo"]
-        if resultado["parou_em"] is None:
-            gravado = self._gravar(data)
-            self._fechar("terminou", ultimo=gravado)
-        elif motivo == "parado_pelo_staff":
-            self._fechar("parou", parou_em=resultado["parou_em"], motivo="parado_pelo_staff")
-        elif motivo == "incerta":
-            self._fechar("incerta", parou_em=resultado["parou_em"], motivo="incerta")
-        else:
-            self._fechar("parou", parou_em=resultado["parou_em"], motivo=motivo)
+        gravado = self._gravar(data) if r["estado"] == "terminou" else None
+        self._fechar(r["estado"], motivo=r["motivo"], ultimo=gravado)
 
     def _gravar(self, data: str) -> bool:
         try:

@@ -12,7 +12,9 @@ Log: só o tipo do erro. Nunca report, ID de jogador ou nick aqui.
 """
 from __future__ import annotations
 
+import contextlib
 import logging
+import threading
 import time
 from typing import Callable, Dict, Iterable
 
@@ -48,6 +50,20 @@ MENSAGENS = {
 }
 
 
+_no_app = threading.local()
+
+
+@contextlib.contextmanager
+def como_app():
+    """O app novo rodando o código do antigo NESTA thread: a trava aceita também o dono "novo" (a rota já conferiu a
+    chave). A reserva por conta e a recusa do que está feito pelo app, em andamento ou incerto continuam valendo."""
+    _no_app.ligado = True
+    try:
+        yield
+    finally:
+        _no_app.ligado = False
+
+
 class Trava:
     def __init__(self, report, contas: Iterable, tipo: str = TIPO_TOXI,
                  registro: Callable[[], RegistroAcoes] = RegistroAcoes, chave: str = None, espaco: str = ESPACO):
@@ -62,7 +78,8 @@ class Trava:
         """Tudo ou nada: se uma conta é recusada, as já reservadas são liberadas."""
         try:
             self._registro = self._criar()
-            if donos.quem_aplica(self.tipo) != donos.CLASSICO or self._registro.dono(self.tipo) not in (donos.CLASSICO, "ambos"):
+            if donos.quem_aplica(self.tipo) != donos.CLASSICO or self._registro.dono(self.tipo) not in (
+                    (donos.CLASSICO, "ambos", donos.NOVO) if getattr(_no_app, "ligado", False) else (donos.CLASSICO, "ambos")):
                 raise Recusado(MENSAGENS["dono"])
             for conta in self.contas:
                 r = self._registro.reservar(self.tipo, None if self.chave else self.report, [conta],

@@ -29,14 +29,13 @@ class RegistroDono:
 
 class MotorFalso:
     def __init__(self, casos=()):
-        self._casos = list(casos)
         self.gravou = []
 
-    def casos(self, data):
-        return list(self._casos)
+    def executar(self, data, quantidade, ao_contar):
+        return {"estado": "terminou", "motivo": None}
 
-    def resolver(self, caso):
-        return {"ok": True, "duvida": False, "motivo": None, "gravou": False}
+    def parar(self):
+        pass
 
     def gravar_ultimo_dia(self, data):
         self.gravou.append(data)
@@ -171,10 +170,10 @@ def test_registro_indisponivel_nao_inicia():
 def test_lista_fechada_so_libera_limpar_iniciar():
     """Protege: as rotas `agir` que apagam (ferramentas_replay) NÃO entram na lista de liberadas."""
     assert config.ROTAS_AGIR_LIBERADAS == frozenset({("limpar_toxi", "iniciar"), ("remocao_teste", "executar"),
-                                                      ("devolver_rp", "enviar")})
+                                                      ("devolver_rp", "enviar"), ("devolver_rp", "enviar_jogador")})
     assert ("ferramentas_replay", "antigos_apagar") not in config.ROTAS_AGIR_LIBERADAS
     assert config.ROTAS_QUE_EMITEM_ACAO == frozenset({("limpar_toxi", "preparar"), ("remocao_teste", "preparar"),
-                                                       ("devolver_rp", "preparar")})
+                                                       ("devolver_rp", "preparar"), ("devolver_rp", "preparar_jogador")})
 
 
 # -- pelo servidor (token `acao`, uso único, o pedido nunca chega ao cliente) ---------------------
