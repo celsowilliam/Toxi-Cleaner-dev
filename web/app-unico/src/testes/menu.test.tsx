@@ -25,9 +25,9 @@ import TelaPunir from "../punir/TelaPunir";
 const SECOES_ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Configurações", "Replay GC"];
 // o menu lateral na ordem padrão (plano de 07/12)
 const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Punir toxicidade", "Devolver RP", "Por partida", "Por jogador",
-  "Replay GC", "Reports por semana", "Partida", "Chat", "Voz", "Demos da semana", "Arquivos antigos",
+  "Replay GC", "Reports por semana", "Demos da semana", "Arquivos antigos",
   "Garga", "Painel de Smurf", "Comparar contas", "Vozes do Smurf", "Punir", "Smurf", "Compartilhamento",
-  "Ferramentas", "Alerta", "Histórico", "Configurações"];
+  "Ferramentas", "Alerta", "Partida", "Chat", "Voz", "Histórico", "Configurações"];
 
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });

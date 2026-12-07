@@ -24,7 +24,7 @@ function travasDe(cliente: ClienteApi) {
   return t;
 }
 
-export default function ConfirmarPunir({ cliente, r }: { cliente: ClienteApi; r: Rascunho }) {
+export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: ClienteApi; r: Rascunho; aoEnviar: (sim: boolean) => void }) {
   const [preparando, setPreparando] = useState(false);
   const [preparado, setPreparado] = useState<PreparadoPunir | null>(null);
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
@@ -68,9 +68,11 @@ export default function ConfirmarPunir({ cliente, r }: { cliente: ClienteApi; r:
     const letras = Object.fromEntries(p.resumo.linhas.map((l) => [l.letra, `${l.nick || "nick não lido"} (ID ${l.id})`]));
     const marcar = (d: Desfecho) => todas.forEach((c) => minhas.set(c, { desfecho: d, caso: p.corpo.caso, letras }));
     marcar(ENVIADA);
+    aoEnviar(true);
     setNomes(letras);
     redesenhar((n) => n + 1);
     confirmar(cliente, { corpo: p.corpo, token: p.token }).then((d) => {
+      aoEnviar(false);
       if (d.trava) marcar(d); else todas.forEach((c) => minhas.delete(c));
       if (vivo.current) { setPreparado(null); setDesfecho({ ...d }); redesenhar((n) => n + 1); }
     });

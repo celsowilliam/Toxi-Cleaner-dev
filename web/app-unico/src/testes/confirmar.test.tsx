@@ -99,6 +99,20 @@ describe("Punir: confirmar e andamento (F5)", () => {
     expect(f.agir).not.toHaveBeenCalled();
   });
 
+  it("durante o envio não fecha (botão e Esc) e o Tab não sai; com a resposta volta", async () => {
+    let responder!: (v: unknown) => void;
+    abrir({ confirmar: () => new Promise((r) => { responder = r; }) });
+    await atePreparar();
+    await confirmar();
+    expect(botao("Fechar")!.disabled).toBe(true);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(fireEvent.keyDown(document.body, { key: "Tab" })).toBe(false);
+    await act(async () => { responder({ executada: true, estado: "feito" }); });
+    expect(botao("Fechar")!.disabled).toBe(false);
+    expect(fireEvent.keyDown(document.body, { key: "Tab" })).toBe(true);
+  });
+
   const troca = (extra: P) => [{ ...linhas[0], ...extra }, linhas[1]];
   it.each<[string, P]>([
     ["outro rascunho", { rascunho: casoDe(9) }], ["outra modalidade", { modalidade: "smurf" }],
