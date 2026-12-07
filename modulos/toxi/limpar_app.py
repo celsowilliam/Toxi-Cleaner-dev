@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import sys
 import uuid
 
 from modulos.toxi.toxi_flet import BotWorker
@@ -47,6 +48,9 @@ class MotorLimparApp(BotWorker):
     def executar(self, data: str, quantidade, ao_contar) -> dict:
         self.data_str, self.quantidade_maxima, self._ao_contar = data, quantidade, ao_contar
         self._iniciada_em = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        for saida in (sys.stdout, sys.stderr):      # no pythonw é `nul` em cp1252: um print com emoji cancelava a gravação
+            if hasattr(saida, "reconfigure"):
+                saida.reconfigure(errors="replace")
         with classico.como_app():
             self.run()
         if self._incerta:

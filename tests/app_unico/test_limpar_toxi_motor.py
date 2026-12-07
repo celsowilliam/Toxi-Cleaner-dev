@@ -111,3 +111,19 @@ def test_fora_do_app_a_trava_continua_recusando_o_dono_novo(mundo):
 def test_sem_conexao_da_equipe_o_ultimo_dia_nao_e_gravado(mundo):
     estado, _ = rodar()
     assert estado["ultimo_dia_gravado"] is False
+
+
+def test_saida_cp1252_do_pythonw_nao_derruba_o_invalido_silencioso(mundo, monkeypatch):
+    """06/12: no app a saída é `nul` em cp1252 e o print com emoji, antes do Salvar, cancelava todo hack/smurf."""
+    import io
+    import sys
+
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(io.BytesIO(), encoding="cp1252"))
+
+    def gravar(numero, clicar):
+        print("\U0001F916 [Invalidação Silenciosa]")
+        clicar()
+
+    mundo.gravar = gravar
+    rodar()
+    assert mundo.cliques == ["101", "102"]
