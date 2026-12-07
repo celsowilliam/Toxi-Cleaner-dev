@@ -5,7 +5,9 @@ import { aoFalhar, type Falha } from "./api";
 
 const PASSOS: Record<string, string> = { preparar: "preparar a ação", iniciar: "começar", enviar: "enviar", enviar_jogador: "enviar",
   executar: "executar", buscar: "buscar", buscar_jogador: "buscar", parar: "parar", pausar: "pausar", retomar: "retomar",
-  login_drive: "abrir o login do Google" };
+  login_drive: "abrir o login do Google", estado: "acompanhar a tarefa", andamento: "executar", importacao: "importar o Replay",
+  pares_estado: "buscar os pares", par_estado: "ler as contas", jogo_estado: "ler as partidas", smurf_estado: "ler a voz",
+  chat_partida: "ler o chat", voz_partida: "ler a voz" };
 
 export const passoDe = (rota: string) => PASSOS[rota.split("/").pop() ?? ""] ?? "ler os dados";
 const tela = () => document.querySelector("aside a[aria-current]")?.textContent?.trim() || "App";

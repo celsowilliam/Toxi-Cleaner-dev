@@ -22,6 +22,7 @@ from typing import Optional, Tuple
 from urllib.parse import unquote, urlsplit, parse_qs
 
 from . import config
+from . import falhas_fundo
 from .arquivos import IndiceArquivos, intervalo
 from toxigarga_core import erros
 
@@ -284,7 +285,7 @@ class _Manipulador(BaseHTTPRequestHandler):
             return
         if (secao, nome) in config.ROTAS_QUE_EMITEM_ACAO:
             return self._responder(rota, lambda: self._com_token_de_acao(funcao(corpo)))
-        self._responder(rota, lambda: self._com_url_de_arquivo_se_dict(funcao(corpo)))
+        self._responder(rota, lambda: falhas_fundo.anexar(secao, nome, self._com_url_de_arquivo_se_dict(funcao(corpo))))
 
     def _com_token_de_acao(self, resposta):
         """Rota da lista ROTAS_QUE_EMITEM_ACAO: o `pedido` que ela devolve vira um token `acao` preso a ele (nunca vai ao cliente)."""

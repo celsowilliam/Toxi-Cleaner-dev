@@ -96,6 +96,7 @@ export function criarCliente(op: Opcoes = {}): ClienteApi {
     } catch { /* sem localStorage: vale só nesta aba */ }
   };
 
+  const jaAvisado = new Map<string, string>();     // o andamento é lido várias vezes: avisa cada falha uma vez
   const postar = async <T>(rota: string, corpo: string, credencial: string, deAcao = false): Promise<T> => {
     const avisar = (e: Explicacao) => ouvintes.forEach((ouvir) => ouvir({ ...e, rota, gravou: deAcao ? null : false }));
     const r = await buscar(rota, {
@@ -111,6 +112,13 @@ export function criarCliente(op: Opcoes = {}): ClienteApi {
     // 4xx é recusa prevista (a própria tela explica); 5xx é falha, e ganha o aviso completo
     if (r.status >= 500) avisar(explicacao(dados.falha) ?? { o_que: "Aconteceu um erro inesperado", por_que: "não identificada", fazer: "tente de novo; se repetir, avise o time" });
     if (!r.ok) throw new ErroApi(r.status, typeof dados.erro === "string" ? dados.erro : "erro");
+    const fundo = explicacao(dados.falha);
+    if (!fundo) jaAvisado.delete(rota);
+    else if (jaAvisado.get(rota) !== JSON.stringify(dados.falha)) {
+      jaAvisado.set(rota, JSON.stringify(dados.falha));
+      const gravou = (dados.falha as { gravou?: unknown }).gravou === false ? false : null;
+      ouvintes.forEach((ouvir) => ouvir({ ...fundo, rota, gravou }));
+    }
     return dados as T;
   };
 

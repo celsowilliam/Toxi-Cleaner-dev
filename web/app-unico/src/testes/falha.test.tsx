@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { criarCliente } from "../api";
+import { aoFalhar, criarCliente } from "../api";
 import { FalhaCentral } from "../FalhaCentral";
 
 afterEach(cleanup);
@@ -31,5 +31,28 @@ describe("aviso central de falha", () => {
     await act(() => cliente(async () => resposta(409, { erro: "ja_rodando" })).ler("/api/limpar_toxi/estado").catch(ouvir));
     expect(ouvir).toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: "O que deu errado" })).toBeNull();
+  });
+});
+
+describe("falha de tarefa em segundo plano (resposta 200)", () => {
+  it("avisa uma vez só, e de novo se a tarefa falhar outra vez", async () => {
+    const ouvir = vi.fn();
+    let corpo: object = { estado: "erro", falha: { ...causa, gravou: false } };
+    const c = cliente(async () => resposta(200, corpo));
+    const parar = aoFalhar(ouvir);
+    await c.ler("/api/smurf/par_estado"); await c.ler("/api/smurf/par_estado");
+    expect(ouvir).toHaveBeenCalledTimes(1);
+    expect(ouvir.mock.calls[0][0].gravou).toBe(false);
+    const falha = corpo;
+    corpo = { estado: "lendo" }; await c.ler("/api/smurf/par_estado");
+    corpo = falha; await c.ler("/api/smurf/par_estado");
+    expect(ouvir).toHaveBeenCalledTimes(2);
+    parar();
+  });
+
+  it("escrita incerta nunca diz que não gravou", async () => {
+    render(<FalhaCentral />);
+    await act(() => cliente(async () => resposta(200, { falha: { ...causa, gravou: null } })).ler("/api/punir/andamento"));
+    expect(screen.getByRole("region", { name: "O que deu errado" }).textContent).toContain("Não sei: confira no site");
   });
 });
