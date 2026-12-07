@@ -607,7 +607,7 @@ describe("Ação real: avisar o denunciante", () => {
 describe("Ação real: o que nunca dispara e o que não vaza", () => {
   it("Enter, Ctrl+Enter e Ctrl+K não preparam nem confirmam", async () => {
     const f = falso();
-    window.location.hash = "#/replay/semana";                // a ação real vive onde o report é resolvido
+    window.location.hash = "#/toxi/toxicidade";              // a ação real vive onde o report é resolvido
     render(<App cliente={f.cliente} />);
     fireEvent.click(await screen.findByRole("button", { name: "Resolver o caso 9100001" }));
     await screen.findByRole("region", { name: "Ação real" });
@@ -619,7 +619,7 @@ describe("Ação real: o que nunca dispara e o que não vaza", () => {
       }
       fireEvent.keyDown(window, { key: "k", ctrlKey: true });
       const busca = screen.getByRole("textbox", { name: "Ir para uma tela" });
-      fireEvent.change(busca, { target: { value: "caso aberto" } });
+      fireEvent.change(busca, { target: { value: "Limpar Toxi" } });
       fireEvent.keyDown(busca, { key: "Enter" });
     };
     teclar();

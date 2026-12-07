@@ -18,7 +18,6 @@ import TelaLimparToxi from "./toxi/TelaLimparToxi";
 import TelaDevolverRp from "./toxi/TelaDevolverRp";
 import TelaPunir from "./punir/TelaPunir";
 import PaginaDoReplay, { PAGINAS_DO_REPLAY } from "./replay/PaginaDoReplay";
-import ValidosDoSite from "./reports/ValidosDoSite";
 
 // Telas que já existem (o resto mostra o que vem). Tela pronta: as outras telas da seção viram abas.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -61,8 +60,8 @@ export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
         </header>
         <h2 id="titulo-sub" className="so-leitor">{sub.titulo}</h2>
         {pagina ? (
-          // os válidos do site não existem nas páginas do Replay: continuam em cima delas
-          <PaginaDoReplay key={chave} caminho={pagina} titulo={sub.titulo} antes={chave === "replay/semana" ? <ValidosDoSite /> : undefined}>
+          // Reports por semana é a página original, sem nada nosso em cima
+          <PaginaDoReplay key={chave} caminho={pagina} titulo={sub.titulo} pura={chave === "replay/semana"}>
             <Tela />
           </PaginaDoReplay>
         ) : <Tela {...(sub.abas ? { aba, aoAba } : {})} />}

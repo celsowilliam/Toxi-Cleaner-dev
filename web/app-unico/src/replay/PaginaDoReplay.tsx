@@ -14,14 +14,14 @@ const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-modals allow-
 export const TENTATIVAS = 8;
 export const ESPERA_MS = 1500;
 
-type Props = { caminho: string; titulo: string; antes?: ReactNode; children: ReactNode };
+type Props = { caminho: string; titulo: string; pura?: boolean; children: ReactNode };
 
 export default function PaginaDoReplay(props: Props) {
   const cliente = useCliente();
   return cliente ? <Quadro cliente={cliente} {...props} /> : <>{props.children}</>;
 }
 
-function Quadro({ cliente, caminho, titulo, antes, children }: Props & { cliente: ClienteApi }) {
+function Quadro({ cliente, caminho, titulo, pura, children }: Props & { cliente: ClienteApi }) {
   const [situacao, setSituacao] = useState<"abrindo" | "aberto" | "fora">("abrindo");
   const [doApp, setDoApp] = useState(false);
   const [vez, setVez] = useState(0);
@@ -57,11 +57,12 @@ function Quadro({ cliente, caminho, titulo, antes, children }: Props & { cliente
   }
   return (
     <>
-      {antes}
-      <div className="replay-barra">
-        <button type="button" className="botao" onClick={() => setVez((v) => v + 1)}><RefreshCw size={14} aria-hidden="true" />Recarregar</button>
-        <button type="button" className="botao" onClick={() => setDoApp(true)}><ExternalLink size={14} aria-hidden="true" />Tela do app</button>
-      </div>
+      {!pura && (
+        <div className="replay-barra">
+          <button type="button" className="botao" onClick={() => setVez((v) => v + 1)}><RefreshCw size={14} aria-hidden="true" />Recarregar</button>
+          <button type="button" className="botao" onClick={() => setDoApp(true)}><ExternalLink size={14} aria-hidden="true" />Tela do app</button>
+        </div>
+      )}
       <iframe className="replay-quadro" title={`Replay GC: ${titulo}`} src={ORIGEM_REPLAY + caminho} sandbox={SANDBOX}
               allow="clipboard-write; autoplay; fullscreen" />
     </>

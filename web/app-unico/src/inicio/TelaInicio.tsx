@@ -29,7 +29,7 @@ type Contador = { titulo: string; href: string; ler: (c: ClienteApi) => Promise<
 
 const CONTADORES: Contador[] = [
   {
-    titulo: "Válidos para conferir", href: "#/replay/semana",
+    titulo: "Válidos para conferir", href: "#/toxi/toxicidade",
     // toxicidade_dia/fila responde 503 sem o CSV; caso_aberto/casos responderia lista vazia (um zero falso)
     // caso sem número legível continua em revisão: entra na contagem
     ler: async (c) => { const f = await toxicidade(c).fila(); return f.casos.length + f.semNumero; },

@@ -32,10 +32,12 @@ describe("páginas do Replay GC dentro do app", () => {
     expect(quadro.getAttribute("sandbox")).not.toContain("allow-top-navigation");
   });
 
-  it("em Reports por semana os válidos do site continuam em cima da página", async () => {
+  it("Reports por semana é só a página original: nem bloco nem botão nosso em cima", async () => {
     abrir("replay/semana", () => ({ ok: true }));
     await screen.findByTitle(/^Replay GC: /);
-    expect(await screen.findByRole("region", { name: "Reports do site válidos" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Reports do site válidos" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tela do app" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Recarregar" })).toBeNull();
   });
 
   it("Tela do app troca para a tela de antes, e volta", async () => {

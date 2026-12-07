@@ -6,6 +6,7 @@ import Incertas from "../punir/TelaIncertas";
 import { useLeituraDaChave } from "../reports/dados";
 import Resolver from "../reports/Resolver";
 import Analisar from "../reports/Analisar";
+import ValidosDoSite from "../reports/ValidosDoSite";
 import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
 import { Erro, Lendo } from "./comum";
 import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
@@ -124,6 +125,7 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
       {l?.analise && (!escolhido || escolhido === l.data) && <Analise cards={l.cards ?? []} data={l.data ?? ""} cliente={cliente} />}
       {l && !l.analise && (l.estado === "terminou" || l.estado === "parou") && l.data && (!escolhido || escolhido === l.data)
         && <DoDiaEscolhido rodada={l.reports} key={`${l.data}|${l.estado}|${l.feitos}|${limpeza.vez}`} api={api} cliente={cliente} data={l.data} />}
+      <ValidosDoSite />
     </>
   );
 }

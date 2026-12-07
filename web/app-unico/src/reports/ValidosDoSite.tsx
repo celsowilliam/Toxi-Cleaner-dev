@@ -6,7 +6,7 @@ import { mensagemToxi, toxicidade, type CasoDaFila } from "../toxi/dados";
 import { useLeituraDaChave } from "./dados";
 import Resolver from "./Resolver";
 
-// Reports por semana: os reports do SITE que o robô não decidiu sozinho entram como Válidos, com o motivo, um por número.
+// Limpar Toxi (07/12): os reports do SITE que o robô não decidiu sozinho entram como Válidos, com o motivo, um por número.
 // São outra coisa que os reports do jogo (.report) da planilha, por isso ficam num bloco à parte. Nada vai para a planilha.
 
 const dois = (n: number) => String(n).padStart(2, "0");
@@ -37,11 +37,11 @@ function Bloco({ cliente }: { cliente: ClienteApi }) {
   if (lida.carregando) return null;
   const caixa = (miolo: ReactNode) => (
     <section className="detalhe" aria-label="Reports do site válidos">
-      <div className="detalhe-topo">
-        <h3 className="hist-titulo">Reports do site: válidos para conferir</h3>
+      <details>
+        <summary className="hist-titulo">Reports do site: válidos para conferir</summary>
         <button type="button" className="botao" onClick={() => { setAberto(null); setVez((v) => v + 1); }}>Atualizar os do site</button>
-      </div>
-      {miolo}
+        {miolo}
+      </details>
     </section>
   );
   if (lida.erro || !lida.dados) return caixa(<Erro texto={lida.erro ?? "Não consegui ler."} />);

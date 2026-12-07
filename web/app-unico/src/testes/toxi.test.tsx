@@ -69,6 +69,7 @@ function abrir(hash: string, rotas: Rotas = {}) {
       if (nome === "limpar_toxi/estado") return r[nome](params);                         // o andamento tem os testes dele
       if (nome === "config_garga/ler") return r[nome](params);                           // o nome do staff vem daqui
       if (nome === "acoes_pendentes/lista") return r[nome](params);                      // o aviso tem os testes dele (incertas)
+      if (nome === "toxicidade_dia/fila" && hash === "#/toxi/toxicidade" && !rotas[nome]) return { casos: [] };   // o bloco dos válidos tem os testes dele
       chamadas.push([nome, params]);
       if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
       return r[nome](params);
@@ -465,7 +466,7 @@ describe("Reports por semana: válidos do site", () => {
   const toxi = () => screen.getByRole("region", { name: "Reports do site válidos" });
 
   it("lista cada caso como Válido, com o motivo, por semana, sem nick nem Steam", async () => {
-    const f = abrir("#/replay/semana");
+    const f = abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": normais["toxicidade_dia/fila"] });
     await screen.findByText("#9100001");
     const linhas = within(toxi()).getAllByRole("row").filter((l) => l.querySelector("td"))
       .map((l) => [...l.querySelectorAll("td")].slice(0, 4).map((c) => c.textContent));
@@ -476,11 +477,11 @@ describe("Reports por semana: válidos do site", () => {
   });
 
   it("Resolver abre o caso ali mesmo, um de cada vez", async () => {
-    const f = abrir("#/replay/semana");
+    const f = abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": normais["toxicidade_dia/fila"] });
     fireEvent.click(await screen.findByRole("button", { name: "Resolver o caso 9100001" }));
     expect(await within(toxi()).findByRole("radiogroup", { name: "Decisão" })).toBeTruthy();
     expect(f.chamadas[f.chamadas.length - 1]).toEqual(["caso_aberto/caso", { caso: C1 }]);
-    expect(window.location.hash).toBe("#/replay/semana");
+    expect(window.location.hash).toBe("#/toxi/toxicidade");
     fireEvent.click(botao("Resolver o caso 9000008"));                          // não está na lista do caso aberto
     expect((await within(toxi()).findByRole("alert")).textContent).toContain("Não achei o report 9000008");
     expect(screen.getAllByRole("article", { name: "Caso aberto" })).toHaveLength(1);
@@ -495,7 +496,7 @@ describe("Reports por semana: válidos do site", () => {
     ["texto na data", { casos: [naFila(C1, "9100001", { data: "NickInventado" })] }],
     ["caso repetido", { casos: [naFila(), naFila(C1, "9000007")] }], ["número repetido", { casos: [naFila(), naFila(C2)] }],
   ])("toxicidade com %s: erro, nunca 'nenhum caso'", async (_n, resposta) => {
-    abrir("#/replay/semana", { "toxicidade_dia/fila": resposta === null ? erro(503, "nao_consegui_ler") : () => resposta });
+    abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": resposta === null ? erro(503, "nao_consegui_ler") : () => resposta });
     await screen.findByRole("region", { name: "Reports do site válidos" });
     expect((await within(toxi()).findByRole("alert")).textContent).toMatch(/Não consegui ler|Erro de leitura/);
     expect(toxi().textContent).not.toMatch(/Nenhum report|NickInventado/);
@@ -503,7 +504,7 @@ describe("Reports por semana: válidos do site", () => {
 
   it("trocar de caso na lista não leva a decisão de um para o outro", async () => {
     const segundo = { caso: C2, numero: "9000008", estado: "ok", letras: ["A", "B"] };
-    abrir("#/replay/semana", {
+    abrir("#/toxi/toxicidade", {
       "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, "9000008")] }),
       "caso_aberto/casos": () => ({ casos: [doCaso, segundo] }),
       "caso_aberto/caso": (p) => ({ ...(p.caso === C1 ? doCaso : segundo), decisoes: DECISOES.map(([valor, texto]) => ({ valor, texto })), quem_decide: "Quem decide é o staff." }),
@@ -559,7 +560,7 @@ describe("Linha sem número legível sai sozinha", () => {
   });
 
   it.each(ruins)("Fila, número %j: o resto aparece, sem atalho para a linha ruim", async (numero) => {
-    const f = abrir("#/replay/semana", { "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, numero)] }) });
+    const f = abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": () => ({ casos: [naFila(), naFila(C2, numero)] }) });
     await screen.findByRole("region", { name: "Reports do site válidos" });
     await aviso(/^1 caso ficou fora da lista/, doSite);
     expect(screen.getAllByRole("button", { name: /^Resolver o caso/ }).map((b) => b.getAttribute("aria-label")))
@@ -569,7 +570,7 @@ describe("Linha sem número legível sai sozinha", () => {
   });
 
   it("Fila só com linhas ruins não vira 'Nenhum caso'", async () => {
-    abrir("#/replay/semana", { "toxicidade_dia/fila": () => ({ casos: [naFila(C1, ""), naFila(C2, "")] }) });
+    abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": () => ({ casos: [naFila(C1, ""), naFila(C2, "")] }) });
     await screen.findByRole("region", { name: "Reports do site válidos" });
     await aviso(/^2 casos ficaram fora da lista/, doSite);
     expect(principal().textContent).not.toContain("Nenhum report do site");
@@ -582,7 +583,7 @@ describe("Linha sem número legível sai sozinha", () => {
     ["id repetido", naFila(C1, "x")],
     ["número que não é texto", naFila(C2, "x", { numero: 1 })],
   ])("Fila: outro defeito (%s) continua recusando tudo", async (_n, linha) => {
-    abrir("#/replay/semana", { "toxicidade_dia/fila": () => ({ casos: [naFila(), linha] }) });
+    abrir("#/toxi/toxicidade", { "toxicidade_dia/fila": () => ({ casos: [naFila(), linha] }) });
     await screen.findByRole("region", { name: "Reports do site válidos" });
     await aviso(/Não consegui ler|Erro de leitura/, doSite);
     expect(screen.queryByRole("button", { name: /^Resolver o caso/ })).toBeNull();

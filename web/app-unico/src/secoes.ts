@@ -142,11 +142,13 @@ export const MENU: { inicio: ItemMenu; grupos: GrupoMenu[]; rodape: ItemMenu[] }
     { id: "toxi", titulo: "ToxiCleaner", itens: [
       item("limpar", "Limpar Toxi", Flag, "toxi", "toxicidade"),
       item("punirtoxi", "Punir toxicidade", TriangleAlert, "punir", "aplicar", "toxicidade"),
-      item("semana", "Reports por semana", CalendarDays, "replay", "semana"),
       item("rp", "Devolver RP", ArrowLeftRight, "toxi", "rp", undefined, [], [
         item("rppartida", "Por partida", Gamepad2, "toxi", "rp", "partida"),
         item("rpjogador", "Por jogador", User, "toxi", "rp", "jogador"),
       ]),
+    ] },
+    { id: "replaygc", titulo: "Replay GC", itens: [
+      item("semana", "Reports por semana", CalendarDays, "replay", "semana"),
     ] },
     { id: "garga", titulo: "Garga", itens: [
       item("pares", "Painel de Smurf", UserSearch, "smurf", "pares"),
