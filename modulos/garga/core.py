@@ -918,6 +918,23 @@ def _id_do_perfil_aberto(pagina):
     if url.hostname not in (urlsplit(GC_BASE).hostname, urlsplit(GC_LINK_PUBLICO).hostname):
         return None
     m = re.fullmatch(r"/(?:player|admins/membros/view)/([0-9]+)/?", url.path)
+    if m:
+        return m.group(1)
+    return _id_do_perfil_personalizado(pagina, url.path)
+
+
+def _id_do_perfil_personalizado(pagina, caminho):
+    """Perfil com endereço personalizado (/player/apelido): o ID é o "CS GCID" que a própria página mostra. Só vale com
+    exatamente um na página; qualquer dúvida é None (e aí nada é enviado)."""
+    if not re.fullmatch(r"/player/[^/]+/?", caminho):
+        return None
+    try:
+        textos = pagina.locator(".gc-profile-user-id").all_inner_texts()
+    except Exception:
+        return None
+    if len(textos) != 1:
+        return None
+    m = re.fullmatch(r"\s*(?:CS\s+)?GCID:\s*([0-9]+)\s*", str(textos[0]), re.IGNORECASE)
     return m.group(1) if m else None
 
 
@@ -2672,7 +2689,11 @@ class GargaEnforcer(threading.Thread):
             espera = 2500   # se precisou repetir (redirecionamento/erro), volta à pausa longa de antes
             try:
                 url_atual = pagina.url.lower()
-                if not _url_e_do_alvo(url_atual, alvo) and not any(t in url_atual for t in ("login", "auth")):
+                # o site troca /player/ID pelo apelido do jogador: aí quem prova é o ID escrito no perfil
+                pelo_apelido = (re.fullmatch(r"/player/[0-9]+/?", urlsplit(url).path) is not None
+                                and _id_do_perfil_aberto(pagina) == alvo)
+                if (not _url_e_do_alvo(url_atual, alvo) and not pelo_apelido
+                        and not any(t in url_atual for t in ("login", "auth"))):
                     # Redirecionamento inesperado: nunca age numa página que não é a do alvo
                     erros += 1
                     if erros > 5:
