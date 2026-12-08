@@ -57,15 +57,17 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
   const [, redesenhar] = useState(0);
   const [aplicando, setAplicando] = useState(false);
-  const direto = r.modalidade === "toxicidade";
+  const alerta = r.modalidade === "alerta";
+  // alerta não tem pré-conferência nem leitura de nick: o clique envia (a conta é conferida no próprio envio)
+  const direto = alerta || r.modalidade === "toxicidade";
   const esperado = useContext(NickEsperado);
   // jogador que mudou de nome: o 1º clique só avisa; o 2º vale para ESTE ID e ESTE nick lido (formulário novo = peça nova)
   const [mudou, setMudou] = useState<{ id: string; entrada: string; nick: string } | null>(null);
-  const nicks = useNicks(direto && !esperado ? cliente : null, r.contas.map((c) => c.entrada));
+  const nicks = useNicks(direto && !alerta && !esperado ? cliente : null, r.contas.map((c) => c.entrada));
   const lidas = r.contas.map((c) => ({ c, n: esperado ? (c.entrada in esperado ? { id: c.entrada, nick: esperado[c.entrada] } : { erro: "Conta fora deste report." }) : nicks.de(c.entrada) }));
   const semNick = lidas.find((x) => x.n.erro);
   // sem conseguir ler o nick (sem abrir login), o botão libera só com o ID; o envio confere a conta na GC
-  const prontas = lidas.every((x) => x.n.id || (!esperado && x.n.erro));
+  const prontas = alerta || lidas.every((x) => x.n.id || (!esperado && x.n.erro));
   const [nomes, setNomes] = useState<Record<string, string> | null>(null);   // enviado: o andamento vale mesmo com erro
   const vivo = useRef(true);
   const enviou = useRef(false);
@@ -125,7 +127,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
           && !(mudou && mudou.id === l.id && mudou.nick === l.nick));
         if (novo) { setMudou({ id: novo.id, entrada: novo.entrada, nick: novo.nick }); return parou(null); }
       }
-      if (!esperado && p.resumo.linhas.some((l) => { const n = nicks.de(l.entrada); return !n.erro && (n.id !== l.id || n.nick !== l.nick); }))
+      if (!alerta && !esperado && p.resumo.linhas.some((l) => { const n = nicks.de(l.entrada); return !n.erro && (n.id !== l.id || n.nick !== l.nick); }))
         return parou({ texto: "Nada foi aplicado: a conta lida no envio não é a do nick mostrado. Confira o ID.", erro: true, trava: false });
       if (p.resumo.linhas.some((l) => minhas.has(l.id))) return parou(null, p);   // mesma conta já enviada, digitada de outro jeito
       if (p.recente) return parou(null, p);                        // já recebeu ação há pouco: só com um segundo clique
@@ -163,12 +165,12 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
       )}
       {direto && !preparado && !nomes && (
         <div className="caso-decidir">
-          {lidas.length > 1 && <p className="texto-2">{lidas.map(({ c, n }) => `${n.nick || "..."} (${c.entrada})`).join(", ")}</p>}
+          {!alerta && lidas.length > 1 && <p className="texto-2">{lidas.map(({ c, n }) => `${n.nick || "..."} (${c.entrada})`).join(", ")}</p>}
           {r.textos.motivo_ban && <p className="texto-2">{ROTULO_BAN}: <b>{r.textos.motivo_ban}</b></p>}
-          <button type="button" className="botao perigo-cheio" disabled={aplicando || !prontas} onClick={(e) => { if (e.detail < 2) aplicar(); }}>
+          <button type="button" className={alerta ? "botao primario" : "botao perigo-cheio"} disabled={aplicando || !prontas} onClick={(e) => { if (e.detail < 2) aplicar(); }}>
             <Gavel size={15} aria-hidden="true" />
-            {aplicando ? "Aplicando..." : mudou ? `Aplicar mesmo assim em ${mudou.nick}` : rotulo(lidas.map(({ c, n }) => ({ letra: c.letra, entrada: c.entrada, id: n.id ?? c.entrada, nick: n.nick ?? "", acao: c.acao }) as LinhaViva), false)}</button>
-          <span className="texto-3 pequeno">Um clique aplica. Não pode ser desfeita.</span>
+            {aplicando ? (alerta ? "Enviando..." : "Aplicando...") : mudou ? `Aplicar mesmo assim em ${mudou.nick}` : rotulo(lidas.map(({ c, n }) => ({ letra: c.letra, entrada: c.entrada, id: n.id ?? c.entrada, nick: n.nick ?? "", acao: c.acao }) as LinhaViva), alerta)}</button>
+          <span className="texto-3 pequeno">{alerta ? "Um clique envia. Não dá para desfazer." : "Um clique aplica. Não pode ser desfeita."}</span>
         </div>
       )}
       {preparado && (
