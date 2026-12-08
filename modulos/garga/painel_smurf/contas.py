@@ -105,7 +105,9 @@ def _abrir(pagina, url, alvo):
             break
         pagina.wait_for_timeout(500)
     if not core._url_e_do_alvo(pagina.url, alvo):
-        raise Falha("pagina_de_outro_alvo")
+        # sem sessão, o EMAC manda para o login da Steam: é "login" (o staff entra), não "página de outro"
+        texto, titulo, _ = core._estado_sync(pagina)
+        raise Falha("login" if core._precisa_login(titulo, pagina.url.lower(), texto) else "pagina_de_outro_alvo")
     texto, titulo, _ = core._estado_sync(pagina)
     if core._pagina_inexistente(texto, titulo):
         raise Falha("inexistente")
