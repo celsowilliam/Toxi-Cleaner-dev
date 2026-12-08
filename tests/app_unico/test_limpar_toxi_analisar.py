@@ -98,3 +98,23 @@ def test_detalhe_e_abrir_no_site_para_salvo_e_para_o_analisado(secao, monkeypatc
 def test_o_cabecalho_do_site_com_dois_pontos_e_lido(cabecalho):
     from modulos.toxi import analise_report
     assert analise_report.extrair_dados_report(cabecalho)["report_id_pagina"] == "188001"
+
+
+def test_analisar_nao_alcanca_nenhuma_gravacao(secao, monkeypatch):
+    """Qualquer caminho que grave (site, registro, histórico, arquivo, equipe) derruba o teste se for chamado."""
+    from modulos.toxi import reports_equipe
+    from modulos.toxi.bot import actions, arquivo_reports, storage
+    mundo, gravou = secao
+    chamadas = []
+
+    def proibido(nome):
+        return lambda *a, **k: chamadas.append(nome)
+
+    for alvo, nome in ((actions, "marcar_como_invalido"), (storage, "registrar"), (arquivo_reports, "salvar"),
+                       (reports_equipe, "avisar"), (RegistroAcoes, "reservar")):
+        monkeypatch.setattr(alvo, nome, proibido(nome))
+    mundo.numeros = ["104", "103", "102", "101"]
+    mundo.status = {"101": "revisao", "102": "valido", "103": "falha"}      # o 104 é inválido: na limpeza, gravaria
+    r = _analisar()
+    assert r["estado"] == "terminou" and [c["grupo"] for c in r["cards"]].count("invalido") == 1
+    assert chamadas == [] and mundo.cliques == [] and gravou == []

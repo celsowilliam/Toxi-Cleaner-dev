@@ -217,6 +217,16 @@ describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
     expect(f.agir).not.toHaveBeenCalled();
   });
 
+  it("Enter na data (enviar o formulário) não limpa nem analisa: só o clique grava", async () => {
+    const f = abrir("#/toxi/toxicidade", parada);
+    await pronta();
+    fireEvent.submit(screen.getByLabelText("Dia").closest("form")!);
+    expect(limpar().type).toBe("button");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(f.chamadas.filter(([x]) => x.startsWith("limpar_toxi/") && x !== "limpar_toxi/estado")).toEqual([]);
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
   it("um clique em Limpar inicia, com a data, e os cards aparecem quando termina", async () => {
     let vez = 0;
     const f = abrir("#/toxi/toxicidade", {

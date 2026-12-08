@@ -100,13 +100,14 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
     <>
       {/* relê quando uma limpeza termina */}
       <UltimoLimpo key={l?.estado === "terminou" ? `fim|${l.data}|${limpeza.vez}` : "inicial"} api={api} />
-      <form className="linha-dia" onSubmit={(e) => { e.preventDefault(); limpar(); }}>
+      {/* Enter no campo da data não faz nada: só o clique em Limpar grava no site */}
+      <form className="linha-dia" onSubmit={(e) => e.preventDefault()}>
         <button type="button" className="botao" aria-label="Dia anterior" disabled={!data} onClick={() => setEscolhido(vizinho(data, -1))}>‹</button>
         <label>Dia
           <input type="date" className="campo" value={data ? paraCampo(data) : ""} onChange={(e) => setEscolhido(doCampo(e.target.value))} />
         </label>
         <button type="button" className="botao" aria-label="Dia seguinte" disabled={!data} onClick={() => setEscolhido(vizinho(data, 1))}>›</button>
-        <button type="submit" className="botao primario" disabled={!pode}>Limpar</button>
+        <button type="button" className="botao primario" disabled={!pode} onClick={limpar}>Limpar</button>
         <button type="button" className="botao" disabled={!pode} onClick={analisar}
                 title="Só lê os reports do site deste dia. Não grava nem notifica.">Analisar</button>
       </form>
