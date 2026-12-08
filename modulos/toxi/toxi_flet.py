@@ -329,6 +329,9 @@ class BotWorker(threading.Thread):
             self.navegador_instance = driver
         return driver
 
+    def _consultar_ia(self, scraper, numero, descricao):
+        return scraper.consultar_ia_report(descricao)
+
     def run(self):
         try:
             from modulos.toxi.bot import browser, scraper, evidence, actions
@@ -482,7 +485,7 @@ class BotWorker(threading.Thread):
                 # Hack/smurf sem toxicidade: invalida em silêncio (sem notificar o jogador).
                 # A IA só muda isso se encontrar toxicidade no texto -> revisão manual.
                 if eh_report_silencioso and not eh_duplicado:
-                    veredito = scraper.consultar_ia_report(dados.get("descricao_completa", ""))
+                    veredito = self._consultar_ia(scraper, numero, dados.get("descricao_completa", ""))
                     decisao = (veredito or {}).get("decisao", "INDISPONIVEL")
                     if decisao == "VALIDO_POR_TOXICIDADE":
                         motivo_ia = (veredito or {}).get("motivo", "")

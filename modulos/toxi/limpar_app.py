@@ -14,7 +14,9 @@ from __future__ import annotations
 import datetime
 import logging
 import sys
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from toxigarga_core import erros
 from modulos.toxi.bot.actions import SemNumeroDoReport
@@ -62,6 +64,40 @@ class MotorLimparApp(BotWorker):
         print no Drive nem último dia). Os cards ficam só na memória."""
         self.analise, self.zona_teste, self.cards = True, True, []
         self.fichas = {}
+        self._ia, self._ia_pool, self._ia_trava = {}, ThreadPoolExecutor(max_workers=3), threading.RLock()
+
+    # -- IA em paralelo, SÓ no Analisar: o robô segue lendo e o card é atualizado quando a resposta chega ----------
+    def _consultar_ia(self, scraper, numero, descricao):
+        if not self.analise:                       # na limpeza a resposta decide a gravação: espera, como sempre
+            return super()._consultar_ia(scraper, numero, descricao)
+        self._ia[str(numero)] = self._ia_pool.submit(scraper.consultar_ia_report, descricao)
+        return {"decisao": "CONFERINDO"}
+
+    def _aplicar_ia(self, numero) -> None:
+        with self._ia_trava:
+            futuro = self._ia.get(numero)
+            card = next((c for c in self.cards if c["numero"] == numero), None)
+            if futuro is None or card is None:
+                return
+            if not futuro.done():
+                card.setdefault("local", (card["grupo"], card["motivo"]))
+                card.update(grupo="revisao", motivo="A IA ainda está conferindo este report")
+                return
+            veredito = None if futuro.cancelled() or futuro.exception() else futuro.result()
+            grupo, motivo = card.pop("local", (card["grupo"], card["motivo"]))
+            if (veredito or {}).get("decisao") == "VALIDO_POR_TOXICIDADE":
+                grupo, motivo = "revisao", "IA achou toxicidade em report de hack/smurf"
+            card.update(grupo=grupo, motivo=motivo)
+            del self._ia[numero]
+
+    def _esperar_ia(self) -> None:
+        parado = self._parar.is_set()
+        self._ia_pool.shutdown(wait=not parado, cancel_futures=parado)
+        for numero in list(self._ia):
+            self._aplicar_ia(numero)
+        for card in self.cards:                     # parado antes de a IA responder: fica para a pessoa
+            if card.pop("local", None):
+                card.update(grupo="revisao", motivo="Análise parada antes de a IA conferir")
 
     # -- o Job chama -------------------------------------------------------------------------------
     def executar(self, data: str, quantidade, ao_contar) -> dict:
@@ -72,6 +108,8 @@ class MotorLimparApp(BotWorker):
                 saida.reconfigure(errors="replace")
         with classico.como_app():
             self.run()
+        if self.analise:
+            self._esperar_ia()
         if self._incerta:
             return {"estado": "incerta", "motivo": "incerta"}
         if self._fim == "erro":
@@ -123,6 +161,10 @@ class MotorLimparApp(BotWorker):
         else:
             grupo, motivo = "valido", ""
         self.cards.append({"numero": numero, "grupo": grupo, "motivo": str(motivo or "")[:300]})
+        futuro = self._ia.get(numero)
+        if futuro is not None:
+            self._aplicar_ia(numero)
+            futuro.add_done_callback(lambda _f, n=numero: self._aplicar_ia(n))
         self.vistos.append(numero)
         if self._drive is not None and self._drive.sessao_ok is False:
             self.drive_sem_login = True

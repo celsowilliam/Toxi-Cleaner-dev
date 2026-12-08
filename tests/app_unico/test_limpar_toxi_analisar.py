@@ -118,3 +118,38 @@ def test_analisar_nao_alcanca_nenhuma_gravacao(secao, monkeypatch):
     r = _analisar()
     assert r["estado"] == "terminou" and [c["grupo"] for c in r["cards"]].count("invalido") == 1
     assert chamadas == [] and mundo.cliques == [] and gravou == []
+
+
+@pytest.mark.parametrize("resposta,grupo", [("VALIDO_POR_TOXICIDADE", "revisao"), ("INVALIDO_SMURF_HACK", "invalido")])
+def test_ia_lenta_nao_segura_a_leitura_e_o_card_se_atualiza(secao, monkeypatch, resposta, grupo):
+    import threading
+    import time
+    from modulos.toxi import bot
+    scraper = bot.scraper
+    mundo, _ = secao
+    solta, pedidas = threading.Event(), []
+
+    def ia(descricao):
+        pedidas.append(1)
+        assert solta.wait(5)
+        return {"decisao": resposta, "motivo": "x"}
+
+    monkeypatch.setattr(scraper, "consultar_ia_report", ia, raising=False)
+    monkeypatch.setattr(scraper, "PADRAO_SILENCIOSO", __import__("re").compile("hack"))
+    monkeypatch.setattr(scraper, "classificar_silencioso", lambda *a: "Smurf", raising=False)
+    monkeypatch.setattr(scraper, "texto_corpo", lambda d: "hack")
+    monkeypatch.setattr(scraper, "ler_report_atual", lambda d, report_id=None: {"texto_provas": "", "resumo_desc": "", "descricao_completa": "hack"})
+    mundo.numeros = ["101", "102"]
+    api.analisar({"data": "04/12/2026"})
+    limite = time.time() + 5
+    while time.time() < limite and len(api.estado({})["cards"]) < 2:
+        time.sleep(0.02)
+    r = api.estado({})
+    # os dois já apareceram com a IA presa, e nenhum aparece como decidido antes de ela responder
+    assert [c["grupo"] for c in r["cards"]] == ["revisao", "revisao"] and "IA ainda" in r["cards"][0]["motivo"]
+    assert r["estado"] == "rodando"
+    solta.set()
+    api._estado["job"]._thread.join(10)
+    r = api.estado({})
+    assert r["estado"] == "terminou" and len(pedidas) == 2 and [c["grupo"] for c in r["cards"]] == [grupo, grupo]
+    assert mundo.cliques == []
