@@ -16,7 +16,11 @@ export function useSimulacao(api: ReturnType<typeof punir>) {
   const vez = useRef(0);
   const enviando = useRef(false);                 // durante o envio nada descarta: o resultado precisa aparecer
   const enviado = useRef(false);                  // com resultado na tela, só uma mudança do staff o tira
-  const prender = (sim: boolean) => { enviando.current = sim; if (sim) enviado.current = true; setPreso(sim); };
+  const prender = (sim: boolean, nadaFeito = false) => {
+    enviando.current = sim; if (sim) enviado.current = true;
+    if (nadaFeito) enviado.current = false;       // recusado: se o formulário já mudou, o pedido antigo sai
+    setPreso(sim);
+  };
   const descartar = () => { if (enviando.current) return; enviado.current = false; vez.current += 1; setEstado({}); };
   const simular = (corpo: Record<string, unknown>) => {
     const n = ++vez.current;
@@ -47,7 +51,7 @@ const TEXTOS: Record<string, string> = {
   assunto: "Assunto", texto: "Texto", motivo_ban: "Motivo do banimento",
 };
 
-export function Simulacao({ estado, falta, prender }: { estado: Estado; falta?: string; prender: (sim: boolean) => void }) {
+export function Simulacao({ estado, falta, prender }: { estado: Estado; falta?: string; prender: (sim: boolean, nadaFeito?: boolean) => void }) {
   const cliente = useCliente();
   return (
     <>

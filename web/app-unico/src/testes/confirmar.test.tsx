@@ -142,6 +142,18 @@ describe("Punir: confirmar e andamento (F5)", () => {
     expect(r.textContent).not.toContain("RECEBEU");
   });
 
+  it("recusado com o formulário já mudado: o pedido antigo sai, não há o que reenviar", async () => {
+    let responder!: () => void;
+    abrir({ confirmar: () => new Promise((_r, falha) => { responder = () => falha(new ErroApi(409, "nada_aplicado")); }) });
+    await atePreparar();
+    await confirmar();
+    ESPERA.ms = 100000;
+    fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100009" } });
+    await act(async () => { responder(); });
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Pedido" })).toBeNull());
+    expect(botao("Conferir de novo")).toBeNull();
+  });
+
   it("gravado: o cartão diz quem recebeu", async () => {
     abrir();
     await atePreparar();

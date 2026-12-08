@@ -42,7 +42,7 @@ function travasDe(cliente: ClienteApi) {
   return t;
 }
 
-export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: ClienteApi; r: Rascunho; aoEnviar: (sim: boolean) => void }) {
+export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: ClienteApi; r: Rascunho; aoEnviar: (sim: boolean, nadaFeito?: boolean) => void }) {
   const [preparando, setPreparando] = useState(false);
   const [preparado, setPreparado] = useState<PreparadoPunir | null>(null);
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
@@ -95,7 +95,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
     enviadas.current = p.resumo.linhas;
     redesenhar((n) => n + 1);
     confirmar(cliente, { corpo: p.corpo, token: p.token }).then((d) => {
-      aoEnviar(false);
+      aoEnviar(false, !d.trava);
       window.dispatchEvent(new Event(PUNIU));
       if (d.trava) marcar(d); else todas.forEach((c) => minhas.delete(c));
       if (vivo.current) { setPreparado(null); setDesfecho({ ...d }); redesenhar((n) => n + 1); }
