@@ -50,7 +50,7 @@ CAMPOS = {                            # campos do corpo, além de modalidade, ad
     "smurf_sem_punicao": ("principal", "smurfs", "obs_principal", "obs_smurfs", "motivo_ban"),
     "inversao": ("conta_atual", "contas_novas", "observacao", "nivel", "principal_inativa", "motivo_ban"),
     "compartilhamento": ("contas", "observacao", "nivel"),
-    "toxicidade": ("reportante", "partida", "motivo_id", "descricao", "prova", "jogadores", "motivo_ban"),
+    "toxicidade": ("reportante", "partida", "motivo_id", "descricao", "prova", "jogadores", "motivo_ban", "nota_limpa"),
     "alerta": ("alerta", "assunto", "texto", "contas"),
 }
 CAMPOS_PAR = ("marca", "principal", "smurfs", "nivel", "principal_inativa", "so_observacao", "motivo_ban")
@@ -212,6 +212,8 @@ def _toxicidade(corpo, cfg):
     if partida_txt and not numeros:
         _erro("partida_invalida")
     descricao = _texto(corpo, "descricao", "descricao", "descricao_vazia")
+    if corpo.get("nota_limpa") is True:                       # cartão pelo report: a observação não repete quem denunciou
+        extras["sem_reportante_na_nota"] = True
     prova = _texto(corpo, "prova", "prova", "prova_vazia")
     jogadores = corpo.get("jogadores")
     if not isinstance(jogadores, list) or not jogadores or len(jogadores) > len(LETRAS):

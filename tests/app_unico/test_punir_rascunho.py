@@ -332,3 +332,11 @@ def test_ban_de_toxicidade_exige_as_quatro_partes_e_monta_a_observacao():
     for campo, ruim in (("reportante", "50100,50200"), ("partida", ""), ("prova", ".report"), ("prova", ""), ("descricao", "")):
         with pytest.raises(ErroDeRota):
             rascunho._toxicidade({**corpo, campo: ruim}, {})
+
+
+def test_cartao_pelo_report_vai_sem_partida_e_a_nota_e_so_prova_e_texto():
+    corpo = {"reportante": "50100", "partida": "", "descricao": "xingou (900, 901)", "prova": ".report", "nota_limpa": True,
+             "motivo_id": core.MOTIVOS_PUNICAO[0][0], "jogadores": [{"conta": "100002", "nivel": "1"}]}
+    t = rascunho._toxicidade(corpo, {})[0]["toxicidade"]
+    assert t["partida_id"] == ""
+    assert core.GargaEnforcer._nota_toxicidade(N(toxicidade=t), cartao=True) == "xingou (900, 901)"

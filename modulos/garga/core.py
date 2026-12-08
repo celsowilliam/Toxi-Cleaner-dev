@@ -1967,7 +1967,7 @@ class GargaEnforcer(threading.Thread):
         """Observação interna da punição: "<descrição>" e, se houver, " - <partida> _ <reportante>". A Análise não manda
         partida nem reportante aqui (eles já vão nos campos próprios do formulário), então a nota fica só com a descrição."""
         t = self.toxicidade
-        lista_no_campo = cartao and t.get("reportantes")        # no cartão a lista já vai no campo do site
+        lista_no_campo = cartao and (t.get("reportantes") or t.get("sem_reportante_na_nota"))        # no cartão a lista já vai no campo do site
         partes = [x for x in (t.get("partida_txt"), None if lista_no_campo else t.get("reportante_txt")) if x]
         return f"{t['descricao']} - {' _ '.join(partes)}" if partes else t["descricao"]
 

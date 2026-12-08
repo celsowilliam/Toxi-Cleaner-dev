@@ -1,5 +1,5 @@
 import { Motivos } from "../Motivos";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useCliente } from "../contexto";
 import { mensagemPunir, punir, type Catalogo } from "../punir/dados";
 import { SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
@@ -34,12 +34,19 @@ function doJogador(jogador: Jogador, vereditos: Vereditos) {
   const partida = meus.find((x) => jogador.partidas.some((p) => p.id === x.partida))?.partida ?? jogador.partidas[0].id;
   const ids = [...new Set(jogador.partidas.flatMap((p) => p.reports.map((x) => x.id_reporter)))].filter((i) => /^\d{4,8}$/.test(i));
   const unicos = (l: string[]) => [...new Set(l.map((x) => x.trim()).filter(Boolean))];
-  const consulta = [unicos(meus.flatMap((x) => x.provas)).join("\n"), unicos(meus.map((x) => x.texto)).join("\n"), ids.join(", ")]
-    .filter(Boolean).join("\n\n");
+  // partidas com veredito de punição dele; sem nenhuma, todas
+  const punidas = vereditos.vereditos.filter((x) => x.id_gc === jogador.id_gc && /cart|ban/i.test(x.decisao)).map((x) => x.partida);
+  const lista = `(${[...new Set(punidas.length ? punidas : jogador.partidas.map((p) => p.id))].join(", ")})`;
+  // as falas separadas por partida; sem partida conhecida, diz isso em vez de adivinhar
+  const conhecida = (id: string) => jogador.partidas.some((p) => p.id === id);
+  const falas = [...jogador.partidas.map((p) => [p.id, meus.filter((x) => x.partida === p.id)] as const),
+    ["sem partida", meus.filter((x) => !conhecida(x.partida))] as const]
+    .map(([id, l]) => [id, unicos(l.map((x) => x.texto)).join("\n")] as const).filter(([, t]) => t).map(([id, t]) => `${id}: ${t}`);
+  const consulta = [unicos(meus.flatMap((x) => x.provas)).join("\n"), ...falas, lista, ids.join(", ")].filter(Boolean).join("\n\n");
   const um = [...new Map(jogador.partidas.flatMap((p) => p.reports.map((x) => [x.id_reporter, x.por] as const)))].filter(([i]) => ids.includes(i));
   const links = meus.flatMap((x) => x.provas).filter((x) => /^https?:\/\/\S+$/.test(x));
   const provaBan = links.find((x) => x.includes("drive.google")) ?? links[0] ?? "";
-  return { partida, reporters: um as [string, string][], reportante: ids.join(", "), prova: ".report", descricao: "", consulta, provaBan };
+  return { partida, reporters: um as [string, string][], reportante: ids.join(", "), prova: ".report", descricao: "", descricaoCartao: ` ${lista}`, consulta, provaBan };
 }
 
 export function PunirOJogador(p: Omit<Props, "inteiro">) {
@@ -68,13 +75,13 @@ function Formulario({ api, jogador, vereditos, cat, inteiro, banir }: Props & { 
   const inicio = todo?.partida ?? jogador.partidas[0].id;
   const [partida, setPartida] = useState(inicio);
   const [v, setV] = useState(() => ({ ...(todo ?? doReport(jogador, vereditos, inicio)), motivo: "",
-    nivel: banir ? cat.nivel_ban : "", motivoBan: "", admin: cat.admin_id, umReportante: "", provaBan: todo?.provaBan ?? "" }));
+    nivel: banir ? cat.nivel_ban : "", motivoBan: "", admin: cat.admin_id, umReportante: "", provaBan: todo?.provaBan ?? "", descricaoCartao: todo?.descricaoCartao ?? "" }));
   const sim = useSimulacao(api);
   // pelo report nada é lido ao abrir; no formulário da semana o nick já vai sendo lido enquanto o resto é preenchido
   useNicks(useCliente(), inteiro ? [] : [jogador.id_gc]);
   const [consulta, setConsulta] = useState(todo?.consulta ?? "");
   const { estado, descartar } = sim;
-  const mudar = (campo: "reportante" | "prova" | "descricao" | "motivo" | "nivel" | "motivoBan" | "admin" | "umReportante" | "provaBan", valor: string) => {
+  const mudar = (campo: "reportante" | "prova" | "descricao" | "motivo" | "nivel" | "motivoBan" | "admin" | "umReportante" | "provaBan" | "descricaoCartao", valor: string) => {
     descartar(); setV((x) => ({ ...x, [campo]: valor }));
   };
   const trocar = (id: string) => {            // outra partida: nada da anterior fica, nem o motivo nem a punição
@@ -89,23 +96,29 @@ function Formulario({ api, jogador, vereditos, cat, inteiro, banir }: Props & { 
   // no report o ban leva UM denunciante, escolhido, e o link real da prova (não ".report")
   const umSo = !!inteiro && bane;
   const quem = umSo ? v.umReportante : v.reportante, prova = umSo ? v.provaBan : v.prova;
+  // cartão pelo report: sem partida no site; os números das partidas vão no fim do texto
+  const semPartida = !!inteiro && !bane;
+  const escrito = semPartida ? v.descricaoCartao : v.descricao;
+  const descricao = escrito.trim().replace(/\s*(\([\d, ]*\))$/, " $1").trim();
+  const vazio = !descricao.replace(/\([\d, ]*\)$/, "").trim();
+  const cursorNoComeco = useRef(false);
   const falta = !/^\d{1,12}$/.test(v.admin.trim()) ? "Falta o seu ID de admin."
-    : !v.nivel || (!bane && !v.motivo) || !prova.trim() || !quem || !v.descricao.trim()
+    : !v.nivel || (!bane && !v.motivo) || !prova.trim() || !quem || vazio
       ? "Falta: a punição, o motivo, a prova, quem denunciou e o que aconteceu."
     : bane && !ban ? "Falta o motivo do banimento."
     : bane && !/^https?:\/\/\S+$/.test(prova.trim()) ? "No ban a prova é o link (https://) do que o jogador falou."
-    : v.descricao.trim().length > 1000 ? "O texto passa de 1000 caracteres: encurte."
+    : descricao.length > 1000 ? "O texto passa de 1000 caracteres: encurte."
     : "";
-  useAutomatico(sim, falta ? null : { modalidade: "toxicidade", admin_id: v.admin.trim(), reportante: quem, partida,
-    motivo_id: bane ? "" : v.motivo, descricao: v.descricao.trim(), prova: prova.trim(), jogadores: [{ conta: jogador.id_gc, nivel: v.nivel }],
+  useAutomatico(sim, falta ? null : { modalidade: "toxicidade", admin_id: v.admin.trim(), reportante: quem, partida: semPartida ? "" : partida, ...(semPartida ? { nota_limpa: true } : {}),
+    motivo_id: bane ? "" : v.motivo, descricao, prova: prova.trim(), jogadores: [{ conta: jogador.id_gc, nivel: v.nivel }],
     ...(bane ? { motivo_ban: ban } : {}) });
   const form = (
     <form className="punir-campos detalhe" aria-label="Punir a partir da semana" onSubmit={(e) => e.preventDefault()}>
       <div className="punir-linha">
-        <label className="punir-campo"><span>Partida</span>
+        {!semPartida && <label className="punir-campo"><span>Partida</span>
           <select className="campo mono" value={partida} onChange={(e) => trocar(e.target.value)}>
             {jogador.partidas.map((x) => <option key={x.id} value={x.id}>{x.id}</option>)}
-          </select></label>
+          </select></label>}
         {!inteiro && <label className="punir-campo"><span>Quem denunciou</span>
           <select className="campo" value={v.reportante} onChange={(e) => mudar("reportante", e.target.value)}>
             {dados.reporters.map(([id, nome]) => <option key={id} value={id}>{nome} ({id})</option>)}
@@ -129,7 +142,8 @@ function Formulario({ api, jogador, vereditos, cat, inteiro, banir }: Props & { 
       <label className="punir-campo"><span>Link da prova</span>
         <input className="campo" value={prova} maxLength={500} autoComplete="off" onChange={(e) => mudar(umSo ? "provaBan" : "prova", e.target.value)} /></label>
       <label className="punir-campo"><span>{inteiro ? "O que o jogador fez" : "O que o jogador disse ou fez"}</span>
-        <textarea className="campo" rows={3} value={v.descricao} onChange={(e) => mudar("descricao", e.target.value)} /></label>
+        <textarea className="campo" rows={3} value={escrito} onChange={(e) => mudar(semPartida ? "descricaoCartao" : "descricao", e.target.value)}
+          ref={(el) => { if (el && semPartida && !cursorNoComeco.current) { cursorNoComeco.current = true; el.focus(); el.setSelectionRange(0, 0); } }} /></label>
       <label className="punir-campo"><span>Seu ID de admin</span>
         <input className="campo mono" inputMode="numeric" value={v.admin} maxLength={12} onChange={(e) => mudar("admin", e.target.value)} /></label>
       <div className="caso-decidir"><BotaoSimular estado={estado} /></div>

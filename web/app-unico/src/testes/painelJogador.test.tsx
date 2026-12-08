@@ -46,7 +46,7 @@ describe("painel do jogador", () => {
     expect([um.value, um.options.length]).toEqual(["", 3]);                       // no ban ele escolhe um
     expect((screen.getByLabelText("Punição") as HTMLSelectElement).value).toBe("ban");
     expect((screen.getByLabelText("O que o jogador fez") as HTMLTextAreaElement).value).toBe("");
-    expect((screen.getByLabelText(/Rascunho de consulta/) as HTMLTextAreaElement).value).toBe("https://exemplo.invalid/p\n\nfrase dois\n\n50100, 50200");
+    expect((screen.getByLabelText(/Rascunho de consulta/) as HTMLTextAreaElement).value).toBe("https://exemplo.invalid/p\n\n9000002: frase dois\n\n(9000001, 9000002)\n\n50100, 50200");
     await new Promise((ok) => setTimeout(ok, 900));
     expect((f.cliente.ler as ReturnType<typeof vi.fn>).mock.calls.map(([r]) => r).filter((r) => /punir\/nick|acao\/preparar/.test(r))).toEqual([]);
     expect(f.cliente.agir).not.toHaveBeenCalled();
@@ -66,6 +66,9 @@ describe("painel do jogador", () => {
     f.mandar({ ...pedido, acao: "punir" });
     await waitFor(() => expect((screen.getByLabelText("Link da prova") as HTMLInputElement).value).toBe(".report"));
     expect((screen.getByLabelText(/IDs separados/) as HTMLInputElement).value).toBe("50100, 50200");
+    expect(screen.queryByLabelText("Partida")).toBeNull();
+    const o = screen.getByLabelText("O que o jogador fez") as HTMLTextAreaElement;
+    expect([o.value, o.selectionStart]).toEqual([" (9000001, 9000002)", 0]);
   });
 
   it("trocar de jogador na lista fecha o painel", () => {
