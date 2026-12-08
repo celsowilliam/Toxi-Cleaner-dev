@@ -7,6 +7,7 @@ import { ENVIADA } from "../reports/PassosReais";
 import { lerAndamento, prepararPunicao, type Andamento, type PreparadoPunir } from "./acaoPunir";
 import type { Rascunho } from "./dados";
 import { ROTULO_BAN } from "./MotivoBan";
+import { PUNIU } from "./Ultimos";
 
 // Confirmar a punição e acompanhar conta por conta, como o Garga: ao abrir, as contas são conferidas ao vivo;
 // "Confirmar e punir" grava uma vez. Sem a chave deste PC o app responde 501. Enviada ou incerta, as contas travam.
@@ -95,6 +96,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
     redesenhar((n) => n + 1);
     confirmar(cliente, { corpo: p.corpo, token: p.token }).then((d) => {
       aoEnviar(false);
+      window.dispatchEvent(new Event(PUNIU));
       if (d.trava) marcar(d); else todas.forEach((c) => minhas.delete(c));
       if (vivo.current) { setPreparado(null); setDesfecho({ ...d }); redesenhar((n) => n + 1); }
     });

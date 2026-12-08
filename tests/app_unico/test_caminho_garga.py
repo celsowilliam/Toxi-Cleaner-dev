@@ -283,3 +283,23 @@ def test_so_denuncia_bem_sucedida_dispensa_a_observacao(chave, sem):
     from modulos.garga.alertas import ALERTAS
     nome = next(a["nome"] for a in ALERTAS if a["chave"] == chave)
     assert rascunho.sem_observacao(nome) is sem
+
+
+def test_ultimos_punidos_vem_do_historico_local_com_nick_e_motivo(monkeypatch):
+    from app_unico.secoes.punir import api as punir_api
+    from modulos.garga import core
+    guardado = []
+    monkeypatch.setattr(core, "load_history", lambda: list(guardado))
+    monkeypatch.setattr(core, "save_history", lambda d: guardado.__setitem__(slice(None), d))
+    cg._consumir(_com(("registro_salvo", "100001", "Smurf", "Banida"), ("registro_salvo", "100002", "Alerta", "Enviado")),
+                            {}, {"100001": {"nick": "Falso A", "motivo": "Smurf"}})
+    r = punir_api.rota_ultimos({})["ultimos"]
+    assert [(x["id"], x["nick"], x["punicao"], x["motivo"]) for x in r] == [("100001", "Falso A", "Ban", "Smurf")]
+
+
+def _com(*eventos):
+    import queue
+    fila = queue.Queue()
+    for e in eventos:
+        fila.put(e)
+    return fila

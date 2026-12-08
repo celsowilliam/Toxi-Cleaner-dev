@@ -114,6 +114,18 @@ def rota_andamento(params: dict) -> dict:
         return copy.deepcopy(_andamento)
 
 
-ROTAS_LER = {"catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento,
+def rota_ultimos(params: dict) -> dict:
+    """Últimos punidos e banidos feitos por este PC, do histórico local cifrado (o mesmo da tela Registros)."""
+    if params:
+        raise ErroDeRota(400, "campos_invalidos")
+    from modulos.garga import core
+    feitos = [x for x in core.load_history() if isinstance(x, dict) and x.get("status") in ("Banida", "Punida")]
+    return {"ultimos": [{"id": str(x.get("id", "")), "nick": str(x.get("nick", "")),
+                         "punicao": "Ban" if x["status"] == "Banida" else (f"C{x['nivel']}" if x.get("nivel") else "Cartão"),
+                         "motivo": str(x.get("motivo", "")), "quando": str(x.get("data", ""))[:16]}
+                        for x in reversed(feitos[-20:])]}
+
+
+ROTAS_LER = {"ultimos": rota_ultimos, "catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento,
              "registros": registros.registros, "log": registros.log, "rascunho_escrita": rota_rascunho_escrita}
 ROTAS_AGIR = {}

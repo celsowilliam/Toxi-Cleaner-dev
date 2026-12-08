@@ -330,6 +330,22 @@ def _parou(guarda: af.Guarda, motivo: str):
     raise RuntimeError(motivo)
 
 
+def _anotar(pedido: af.Pedido, dados: dict, cfg: dict, evento) -> None:
+    """A punição do report também entra no histórico local (cifrado) da tela Punir, com o nick lido e o motivo."""
+    try:
+        from app_unico import caminho_garga
+        from modulos.garga import core
+        alvo = str(evento[1])
+        letra = next((k for k, v in pedido.contas.items() if str(v) == alvo), "")
+        nick = next((x["pagina"]["nick"] for x in pedido.resumo.get("letras", []) if x["letra"] == letra), "")
+        extra = dict(evento[4]) if len(evento) > 4 else {}
+        motivo = dados.get("motivo_ban") if extra.get("nivel") == "ban" else \
+            dict(core.MOTIVOS_PUNICAO).get(str(dados.get("motivo_id")), "")
+        caminho_garga._salvar_registro(alvo, *evento[2:4], {**extra, "nick": nick, "motivo": motivo or ""})
+    except Exception as falha:                       # o registro local não pode mudar o resultado da ação
+        log.warning("histórico local não gravado (%s)", type(falha).__name__)
+
+
 def executar(pedido: af.Pedido, guarda: af.Guarda):
     etapas = _configs(pedido, guarda.decisao, guarda.dados)
     if _motor_cls is None:
@@ -348,8 +364,11 @@ def executar(pedido: af.Pedido, guarda: af.Guarda):
             _parou(guarda, "motor parou")
         erro = None
         while not fila.empty():
-            if fila.get()[0] == "erro":
+            evento = fila.get()
+            if evento[0] == "erro":
                 erro = True
+            elif evento[0] == "registro_salvo":
+                _anotar(pedido, guarda.dados, cfg, evento)
         if erro:                                     # o motor não levanta: o erro chega pela fila
             _parou(guarda, "gravação parada")
     if not guarda.completa:

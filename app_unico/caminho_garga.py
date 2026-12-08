@@ -241,11 +241,11 @@ def _salvar_registro(id_, tipo, status, extra=None) -> None:
     from modulos.garga import core
     item = {"id": id_, "tipo": tipo, "status": status, "data": datetime.now().strftime("%d/%m/%Y %H:%M:%S")}
     if extra:
-        item.update({k: v for k, v in extra.items() if k in ("nivel", "prova") and v})
+        item.update({k: v for k, v in extra.items() if k in ("nivel", "prova", "nick", "motivo") and v})
     core.save_history([*core.load_history(), item])
 
 
-def _consumir(fila: queue.Queue, letra_de: Dict[str, str]) -> bool:
+def _consumir(fila: queue.Queue, letra_de: Dict[str, str], quem: Dict[str, dict] = {}) -> bool:
     """Eventos do motor -> andamento da tela e histórico local. Devolve se houve erro."""
     erro = False
     while not fila.empty():
@@ -258,7 +258,8 @@ def _consumir(fila: queue.Queue, letra_de: Dict[str, str]) -> bool:
             elif nome == "alvo" and evento[1] in letra_de:
                 secao.marcar_alvo(letra_de[evento[1]], evento[2], evento[3] if len(evento) > 3 else "")
             elif nome == "registro_salvo":
-                _salvar_registro(*evento[1:])
+                extra = {**(evento[4] if len(evento) > 4 else {}), **quem.get(str(evento[1]), {})}
+                _salvar_registro(*evento[1:4], extra)
             elif nome == "alerta_feito" and evento[1] in letra_de:
                 secao.anotar_print(letra_de[evento[1]], evento[3], evento[2])
         except Exception as falha:                       # o registro local não pode mudar o resultado da ação
@@ -269,13 +270,13 @@ def _consumir(fila: queue.Queue, letra_de: Dict[str, str]) -> bool:
 class _Fila(queue.Queue):
     """Trata cada evento na hora, para a tela acompanhar enquanto o motor roda (ele roda nesta thread)."""
 
-    def __init__(self, letra_de):
+    def __init__(self, letra_de, quem=None):
         super().__init__()
-        self.letra_de, self.erro = letra_de, False
+        self.letra_de, self.erro, self.quem = letra_de, False, quem or {}
 
     def put(self, item, *a, **k):
         super().put(item, *a, **k)
-        if _consumir(self, self.letra_de):
+        if _consumir(self, self.letra_de, self.quem):
             self.erro = True
 
 
@@ -289,7 +290,11 @@ def executar(pedido: af.Pedido, guarda: af.Guarda):
         classe = core.GargaEnforcer
     else:
         classe = _motor_cls
-    fila = _Fila({v: k for k, v in pedido.contas.items()})
+    textos = getattr(r, "textos", None) or {}
+    quem = {str(x.get("id")): {"nick": x.get("nick", ""),
+                               "motivo": textos.get("motivo_ban" if str(x.get("acao", "")).startswith("Ban") else "motivo", "")}
+            for x in pedido.resumo["linhas"]}
+    fila = _Fila({v: k for k, v in pedido.contas.items()}, quem)
     secao.iniciar_andamento(r.caso, sorted(pedido.contas))
     ok = False
     try:

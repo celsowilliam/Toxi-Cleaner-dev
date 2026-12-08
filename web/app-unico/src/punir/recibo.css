@@ -65,3 +65,5 @@
 .punir-resultado p.nao strong, .punir-resultado p.incerto strong { color: #d9a441; }
 .rec-linhas li { overflow-wrap: anywhere; }
 .rec-linhas li span { white-space: nowrap; flex-shrink: 0; }
+.punir-ultimos { margin-top: 20px; }
+.punir-ultimos td.ban { color: #df5660; font-weight: 650; }

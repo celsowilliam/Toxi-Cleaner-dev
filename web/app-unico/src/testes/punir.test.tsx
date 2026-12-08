@@ -95,7 +95,7 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
       .toEqual(["Smurf e punir a principal", "Smurf sem punir a principal", "Inverter punição"]);
     expect(campo("Seu ID de admin").value).toBe("123");
     expect(ver().disabled).toBe(true);
-    expect(f.chamadas).toEqual([["punir/catalogo", {}]]);
+    expect(f.chamadas.filter(([n]) => n !== "punir/ultimos")).toEqual([["punir/catalogo", {}]]);
   });
 
   it("smurf: manda só os campos do contrato, não repete as contas e nada a confirmar antes do preparar", async () => {
@@ -108,7 +108,7 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     expect(within(r).queryByRole("table")).toBeNull();                              // as contas só na conferência ao vivo
     expect(within(r).queryByRole("button", { name: "Confirmar e punir" })).toBeNull();      // antes do preparar não há o que confirmar
     expect(f.agir).not.toHaveBeenCalled();
-    expect(f.chamadas.map(([n]) => n).filter((n) => n !== "acao/preparar")).toEqual(["punir/catalogo", "punir/rascunho"]);
+    expect(f.chamadas.map(([n]) => n).filter((n) => n !== "acao/preparar" && n !== "punir/ultimos")).toEqual(["punir/catalogo", "punir/rascunho"]);
   });
 
   const escondido = () => screen.getByRole("checkbox", { name: "Navegador escondido" }) as HTMLInputElement;

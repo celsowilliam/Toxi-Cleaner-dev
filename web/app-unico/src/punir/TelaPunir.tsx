@@ -12,6 +12,7 @@ import { useLeituraDaChave } from "../reports/dados";
 import { mensagemPunir, punir, type Catalogo, type Modalidade } from "./dados";
 import { DETALHE_BAN, SelecaoMotivoBan, motivoBan, type ModalidadeBan } from "./MotivoBan";
 import { BotaoSimular, Simulacao, useAutomatico, useSimulacao } from "./Simulacao";
+import Ultimos from "./Ultimos";
 import { SEM_FANTASMA, useFantasma } from "../config/garga";
 
 // Punir > Punição (D1, D2, F5): o formulário do Garga por modalidade, como no app antigo. Monta o pedido, mostra o que
@@ -25,7 +26,8 @@ export default function TelaPunir({ aba, aoAba, inicial }: PorAba & Embutido) {
   const cliente = useCliente();
   const api = useMemo(() => (cliente ? punir(cliente) : null), [cliente]);
   if (!cliente || !api) return <p className="aviso-tela">Sem conexão com o app.</p>;
-  return <Carrega cliente={cliente} api={api} aba={aba} aoAba={aoAba} inicial={inicial} />;
+  const tela = <Carrega cliente={cliente} api={api} aba={aba} aoAba={aoAba} inicial={inicial} />;
+  return inicial ? tela : <>{tela}<Ultimos cliente={cliente} /></>;
 }
 
 type Api = ReturnType<typeof punir>;
