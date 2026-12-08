@@ -99,7 +99,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
           <div className="caso-decidir">
             <span className="semana-aviso">Não pode ser desfeita.</span>
             <button type="button" className={r.modalidade === "alerta" ? "botao primario" : "botao perigo-cheio"} onClick={(e) => { if (e.detail < 2) gravar(); }}>
-              {r.modalidade === "alerta" ? <><Send size={15} aria-hidden="true" />Enviar alerta</> : <><Gavel size={15} aria-hidden="true" />Confirmar e punir</>}</button>
+              {r.modalidade === "alerta" ? <><Send size={15} aria-hidden="true" />Enviar alerta agora</> : <><Gavel size={15} aria-hidden="true" />Confirmar e punir</>}</button>
           </div>
         </div>
       )}

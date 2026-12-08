@@ -8,6 +8,8 @@ import TelaPunir from "../punir/TelaPunir";
 // F5: confirmar garga.punir (app_unico/caminho_garga.py) e o andamento por conta. Servidor falso, dados inventados.
 
 type P = Record<string, unknown>;
+// no alerta os botões dizem 'Enviar alerta'
+const APLICAR = /^(Aplicar punição|Enviar alerta)$/, CONFIRMAR = /^(Confirmar e punir|Enviar alerta agora)$/;
 const catalogo = {
   modalidades: [{ id: "alerta", nome: "Alerta", explicacao: "x", tipo: "garga.punir" }],
   niveis: [{ valor: "1", rotulo: "1" }], nivel_ban: "ban", nivel_padrao: "1", motivos: [],
@@ -47,7 +49,7 @@ function abrir(o: Opcoes = {}) {
   render(<ClienteContexto.Provider value={cliente}><TelaPunir /></ClienteContexto.Provider>);
   return { chamadas, agir, de: (x: string) => chamadas.filter(([r]) => r === x) };
 }
-const botao = (nome: string) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
+const botao = (nome: string | RegExp) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
 async function atePreparar() {
   await screen.findByRole("tablist", { name: "Tipo de punição" });
   trocar(screen.getByLabelText("Tipo de alerta"), "padrao");
@@ -55,11 +57,11 @@ async function atePreparar() {
   await simular();
 }
 async function simular() {
-  fireEvent.click(botao("Aplicar punição")!);
+  fireEvent.click(botao(APLICAR)!);
 }
 const confirmar = async () => {
-  await screen.findByRole("button", { name: "Confirmar e punir" });
-  fireEvent.click(botao("Confirmar e punir")!);
+  await screen.findByRole("button", { name: CONFIRMAR });
+  fireEvent.click(botao(CONFIRMAR)!);
 };
 
 beforeEach(() => localStorage.clear());
@@ -73,7 +75,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     expect(c.textContent).toContain("Falso A");
     const corpo = { tipo: "garga.punir", caso: casoDe(1), decisao: "aplicar", letras: ["A", "B"] };
     expect(f.de("acao/preparar")).toEqual([["acao/preparar", corpo]]);
-    fireEvent.click(botao("Confirmar e punir")!, { detail: 2 });
+    fireEvent.click(botao(CONFIRMAR)!, { detail: 2 });
     expect(f.agir).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(botao("Fechar"));
     await confirmar();
@@ -95,14 +97,14 @@ describe("Punir: confirmar e andamento (F5)", () => {
     await atePreparar();
     expect(await screen.findByText("Punir está indisponível neste PC (a chave desta punição está desligada): nada foi feito.")).toBeTruthy();
     expect(botao("Preparar a punição")).toBeNull();
-    expect(botao("Confirmar e punir")).toBeNull();
+    expect(botao(CONFIRMAR)).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
   });
 
   it("Fechar (ou Esc) sai da janela sem punir", async () => {
     const f = abrir();
     await atePreparar();
-    await screen.findByRole("button", { name: "Confirmar e punir" });
+    await screen.findByRole("button", { name: CONFIRMAR });
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
@@ -133,7 +135,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     const f = abrir({ preparar: (p) => preparado(p, extra) });
     await atePreparar();
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
-    expect(botao("Confirmar e punir")).toBeNull();
+    expect(botao(CONFIRMAR)).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
   });
 
@@ -146,7 +148,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     abrir({ contas: simuladas, preparar: (p) => preparado(p, { linhas: vivas }) });
     await atePreparar();
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
-    expect(botao("Confirmar e punir")).toBeNull();
+    expect(botao(CONFIRMAR)).toBeNull();
   });
 
   it("rascunho de outro tipo (toxi.punir) nunca é preparado", async () => {
@@ -170,7 +172,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Resultado incerto: confira no site, não repita.");
     fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100002" } });
     fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100001 100002" } });
-    fireEvent.click(botao("Aplicar punição")!);
+    fireEvent.click(botao(APLICAR)!);
     expect((await screen.findByRole("alert")).textContent).toBe("Resultado incerto: confira no site, não repita.");
     expect(botao("Preparar a punição")).toBeNull();
     expect(f.agir).toHaveBeenCalledTimes(1);
@@ -205,7 +207,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     abrir({ preparar: (p) => ({ ...preparado(p), bloqueado: true }) });
     await atePreparar();
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
-    expect(botao("Confirmar e punir")).toBeNull();
+    expect(botao(CONFIRMAR)).toBeNull();
   });
 
   it("erro sem trava ainda mostra o andamento do pedido", async () => {
