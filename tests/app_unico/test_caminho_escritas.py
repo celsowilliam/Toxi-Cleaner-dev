@@ -107,6 +107,18 @@ def test_planilha_sem_confirmacao_fica_incerta_e_nao_repete(mundo):
     assert executar(pedir("planilha"))["estado"] == "incerto" and len(mundo.envios) == 1
 
 
+@pytest.mark.parametrize("falha,titulo", [(False, "Planilha: enviado"), (True, "Planilha: FALHOU")])
+def test_o_fim_do_envio_avisa_na_tela(mundo, monkeypatch, falha, titulo):
+    vistos = []
+    monkeypatch.setattr(ce.avisos_planilha, "avisar", lambda t, texto, icone: vistos.append(t))
+    mundo.planilha.falha = falha
+    try:
+        executar(pedir("planilha"))
+    except ErroDeRota:
+        pass
+    assert vistos == [titulo]
+
+
 def test_marcar_no_emac(mundo):
     assert executar(pedir("emac"))["executada"] is True
     assert mundo.marcas == [(A, B, "nao")] and mundo.motor.decididos == {55}

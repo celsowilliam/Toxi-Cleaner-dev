@@ -69,6 +69,14 @@ def _presenca_nunca_na_nuvem(monkeypatch):
     monkeypatch.setattr(presenca, "_cliente_padrao", lambda: None)
 
 
+@pytest.fixture(autouse=True)
+def _planilha_sem_janela_nem_vigia(monkeypatch):
+    """Nenhum teste abre janela do Windows nem fica olhando o Replay de verdade."""
+    from app_unico import avisos_planilha
+    monkeypatch.setattr(avisos_planilha, "mostrar_janela", lambda *a: None)
+    monkeypatch.setattr(avisos_planilha, "vigiar", lambda: None)
+
+
 @pytest.fixture
 def relogio():
     return Relogio()

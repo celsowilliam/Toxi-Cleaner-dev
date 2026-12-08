@@ -15,6 +15,7 @@ import time
 from typing import Callable, Optional, Tuple
 
 from app_unico import acoes_fluxo as af
+from app_unico import avisos_planilha
 from app_unico.contrato import ErroDeRota
 from app_unico.secoes.punir import api as secao
 from app_unico.secoes.punir import escritas, rascunho
@@ -94,6 +95,7 @@ def _nuvem(pedido: af.Pedido, guarda: af.Guarda, e) -> None:
 def _enviar(pedido: af.Pedido, guarda: af.Guarda, e) -> None:
     from modulos.garga import core
     if _planilha is None and not os.path.exists(core.CRED_PATH):
+        avisos_planilha.avisar("Planilha: FALHOU", "Nada foi enviado: falta a credencial da planilha neste PC.", avisos_planilha.ERRO)
         raise NadaAplicado("sem credencial da planilha")
     fila: queue.Queue = queue.Queue()
     worker = (_planilha or core.GargaSheetAPIWorker)(
@@ -104,9 +106,14 @@ def _enviar(pedido: af.Pedido, guarda: af.Guarda, e) -> None:
         worker.run()
         eventos = list(fila.queue)
         fim = [x[1] for x in eventos if x[0] == "fim_planilha"]
-        if any(x[0] == "erro" for x in eventos) or not fim:
+        erros = [str(x[1]) for x in eventos if x[0] == "erro"]
+        if erros or not fim:
+            avisos_planilha.avisar("Planilha: FALHOU", "O placar do Garga não foi confirmado na planilha.\n\nPor quê: "
+                                   + (erros[-1] if erros else "a planilha não respondeu") + "\n\nConfira a linha de hoje antes de repetir.",
+                                   avisos_planilha.ERRO)
             raise RuntimeError("a planilha não confirmou o envio")
         secao.avisar(str(fim[-1]))
+        avisos_planilha.avisar("Planilha: enviado", str(fim[-1]), avisos_planilha.OK)
 
     guarda.gravar("A", enviar, lambda: None)
 
