@@ -457,3 +457,14 @@ def test_mensagens_da_porta_nunca_levam_id_do_jogador():
               for n in ast.walk(v.value) if isinstance(n, ast.Name)}
     assert textos and usados <= {"quem", "type", "e"}
     assert 'quem = "report" if alvo is None else "jogador"' in inspect.getsource(core)
+
+
+@pytest.mark.parametrize("com_porta", [True, False])
+def test_alerta_sem_observacao_so_manda_a_mensagem(monkeypatch, com_porta):
+    site = Site()
+    motor = _motor(core.MODO_ALERTA, Porta(site) if com_porta else None, alvos=("111",))
+    motor.toxicidade["sem_observacao"] = True
+    monkeypatch.setattr(motor, "_registrar_print", lambda *a: pytest.fail("não pode gravar observação"))
+    monkeypatch.setattr(core, "_enviar_drive", lambda *a: pytest.fail("não pode subir print"))
+    _rodar(monkeypatch, motor, site)
+    assert _controles(site) == ["#enviarMensagem .enviar-mensagem-btn"] and motor._mensagens_enviadas == {"111": ""}

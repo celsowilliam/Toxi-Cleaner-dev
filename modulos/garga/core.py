@@ -1146,6 +1146,8 @@ def preparar_e_capturar_modal(pagina, caminho, texto_esperado, assunto_esperado=
         raise ErroCaptura("o texto do alerta no pop-up não é o esperado")
     if assunto_esperado is not None and (valor[1] or "").strip() != assunto_esperado.strip():
         raise ErroCaptura("o assunto do alerta no pop-up não é o esperado")
+    if caminho is None:      # alerta sem observação: confere o que vai ser enviado, sem tirar print
+        return
     pagina.evaluate(JS_EXPANDIR_MENSAGEM)
     pagina.evaluate(JS_ESCONDER_SOBREPOSICOES)
     caixa = _caixa_estavel(pagina, seletor)
@@ -2031,7 +2033,7 @@ class GargaEnforcer(threading.Thread):
         """Alerta: só envia a mensagem padrão ao jogador. Não aplica cartão nem ban."""
         a = self.toxicidade
         acao = {"tipo": "mensagem", "nome": a["nome"], "obs": a.get("obs", a["nome"]),
-                "assunto": a["assunto"], "texto": a["texto"]}
+                "assunto": a["assunto"], "texto": a["texto"], "sem_observacao": bool(a.get("sem_observacao"))}
         return [(alvo, [acao], INFO_ALERTA) for alvo in self.smurfs_ids]
 
     def _plano_resultado(self):
@@ -2331,7 +2333,8 @@ class GargaEnforcer(threading.Thread):
             _preencher(pagina, "#enviarMensagem input[name='subject']", acao["assunto"])
             _preencher(pagina, "#enviarMensagem textarea[name='message']", acao["texto"])
             # Print da janela do pop-up já preenchida, antes de enviar: é a prova do que foi mandado
-            caminho = os.path.join(PRINTS_DIR, nome_arquivo_print(alvo))
+            so_mensagem = acao.get("sem_observacao", False)
+            caminho = None if so_mensagem else os.path.join(PRINTS_DIR, nome_arquivo_print(alvo))
             try:
                 preparar_e_capturar_modal(pagina, caminho, acao["texto"], acao["assunto"], fora_da_tela=self.invisivel)
             except ErroCaptura as e:
@@ -2344,7 +2347,7 @@ class GargaEnforcer(threading.Thread):
                 # Só conta como enviado quando o site confirmar
                 pagina.locator(".enviar-success-content").wait_for(state="visible", timeout=10000)
                 _parar(pagina)
-                self._mensagens_enviadas[alvo] = caminho
+                self._mensagens_enviadas[alvo] = caminho or ""
 
             self._exigir_report_pendente(alvo, pagina)
             self._tocados.add(alvo)
@@ -2352,13 +2355,15 @@ class GargaEnforcer(threading.Thread):
                 # a conta grava duas vezes (mensagem e observação com o print): as duas dentro da MESMA passagem
                 def clicar():
                     mandar(_clicar_gravando)
-                    self._registrar_print(pagina, alvo, acao, caminho)
+                    if not so_mensagem:
+                        self._registrar_print(pagina, alvo, acao, caminho)
 
                 self._pela_porta(alvo, lambda: _id_do_perfil_aberto(pagina), clicar,
                                  lambda: self._ir_para(pagina, f"{GC_BASE}/player/{alvo}"))
                 return None
             mandar(_clicar)
-        self._registrar_print(pagina, alvo, acao, caminho)
+        if not acao.get("sem_observacao"):
+            self._registrar_print(pagina, alvo, acao, caminho)
         return None
 
     def _ler_formulario_resultado(self, pagina):

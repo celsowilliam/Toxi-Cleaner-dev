@@ -275,3 +275,11 @@ def test_uma_nova_execucao_nao_herda_os_alertas_da_anterior(mundo):
     executar(_dois_alertas())
     secao.iniciar_andamento("c_outro", ["A"])
     assert secao.rota_andamento({})["alertas"] == []
+
+
+@pytest.mark.parametrize("chave,sem", [("denuncia_ok", True), ("denuncia_ok_smurfs", True), ("denuncia_falsa", False),
+                                       ("votekick", False), ("padrao", False)])
+def test_so_denuncia_bem_sucedida_dispensa_a_observacao(chave, sem):
+    from modulos.garga.alertas import ALERTAS
+    nome = next(a["nome"] for a in ALERTAS if a["chave"] == chave)
+    assert rascunho.sem_observacao(nome) is sem

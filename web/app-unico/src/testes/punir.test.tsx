@@ -64,7 +64,7 @@ const mudar = (nome: string | RegExp, value: string) => {
   if (el.getAttribute("role") === "radiogroup") fireEvent.click(el.querySelector(`input[value="${value}"]`)!);
   else trocar(el, value);
 };
-const ver = () => screen.getByRole("button", { name: "Aplicar punição" }) as HTMLButtonElement;
+const ver = () => screen.getByRole("button", { name: /^(Aplicar punição|Enviar alerta)$/ }) as HTMLButtonElement;
 const simulacao = () => screen.queryByRole("dialog", { name: "Confirmar punição" });
 const aba = (nome: string) => fireEvent.click(screen.getByRole("tab", { name: nome }));
 const escolherRadio = (nome: RegExp) => fireEvent.click(screen.getByRole("radio", { name: nome }));
@@ -242,6 +242,8 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     const f = await abrir();
     aba("Alerta");
     mudar("Tipo de alerta", "padrao"); mudar("Jogadores que recebem", "100001");
+    expect(ver().textContent).toBe("Enviar alerta");
+    expect(screen.queryByRole("button", { name: "Aplicar punição" })).toBeNull();
     expect(campo("Assunto").value).toBe("Assunto padrão");
     expect(await enviar(f)).toEqual({ modalidade: "alerta", admin_id: "123", alerta: "padrao", assunto: "", texto: "", contas: "100001" });
     mudar("Texto da mensagem", "Outro texto");

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Gavel, LoaderCircle } from "lucide-react";
+import { Gavel, LoaderCircle, Send } from "lucide-react";
 import { useCliente } from "../contexto";
 import ConfirmarPunir from "./ConfirmarPunir";
 import { mensagemPunir, type Rascunho, type punir } from "./dados";
@@ -30,6 +30,7 @@ const TEXTOS: Record<string, string> = {
 };
 
 export function Simulacao({ estado, falta, fechar }: { estado: Estado; falta?: string; fechar: () => void }) {
+  const titulo = estado.r?.modalidade === "alerta" ? "Confirmar envio do alerta" : "Confirmar punição";
   const cliente = useCliente();
   const botaoFechar = useRef<HTMLButtonElement>(null);
   const [enviando, setEnviando] = useState(false);
@@ -47,8 +48,8 @@ export function Simulacao({ estado, falta, fechar }: { estado: Estado; falta?: s
       {estado.erro && <p className="faixa-erro" role="alert">{estado.erro}</p>}
       {estado.r && createPortal(
         <div className="punir-fundo" onKeyDown={(e) => { if (e.key === "Escape" && !enviando) fechar(); }}>
-        <div className="punir-simulacao punir-janela" role="dialog" aria-modal="true" aria-label="Confirmar punição">
-          <div className="punir-linha"><b>Confirmar punição</b>
+        <div className="punir-simulacao punir-janela" role="dialog" aria-modal="true" aria-label={titulo}>
+          <div className="punir-linha"><b>{titulo}</b>
             <button ref={botaoFechar} type="button" className="botao" disabled={enviando} onClick={fechar}>Fechar</button></div>
           {estado.r.avisos.map((a) => <p key={a} className="semana-aviso">{a}</p>)}
           <dl className="punir-textos">
@@ -63,6 +64,7 @@ export function Simulacao({ estado, falta, fechar }: { estado: Estado; falta?: s
   );
 }
 
-export function BotaoSimular({ desligado }: { desligado: boolean }) {
-  return <button type="submit" className="botao primario" disabled={desligado}><Gavel size={15} aria-hidden="true" />Aplicar punição</button>;
+export function BotaoSimular({ desligado, alerta }: { desligado: boolean; alerta?: boolean }) {
+  const Icone = alerta ? Send : Gavel;          // alerta é aviso, sem punição: azul do app e sem martelo
+  return <button type="submit" className={alerta ? "botao primario aviso" : "botao primario"} disabled={desligado}><Icone size={15} aria-hidden="true" />{alerta ? "Enviar alerta" : "Aplicar punição"}</button>;
 }

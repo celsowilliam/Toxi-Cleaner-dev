@@ -322,8 +322,8 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
           {!linhas.length && <li className="vazio">Preencha as contas.</li>}
         </ul>
         <p className="semana-aviso">{risco}</p>
-        <p className="texto-2 pequeno">{falta || (!estado.r ? "Pronto para aplicar." : "")}</p>
-        <BotaoSimular desligado={Boolean(falta) || !!estado.lendo} />
+        <p className="texto-2 pequeno">{falta || (!estado.r ? (m === "alerta" ? "Pronto para enviar." : "Pronto para aplicar.") : "")}</p>
+        <BotaoSimular alerta={m === "alerta"} desligado={Boolean(falta) || !!estado.lendo} />
         <Simulacao fechar={descartar} estado={estado} />
         <details className="punir-opcional" open={semAdmin}>
           <summary>Opcional</summary>

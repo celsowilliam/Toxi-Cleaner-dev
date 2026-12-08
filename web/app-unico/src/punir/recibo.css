@@ -43,6 +43,7 @@
 .rec-linhas li.vazio { color: var(--txt-3); border: 0; }
 .rec-recibo .semana-aviso { margin: 12px 0 6px; }
 .rec-recibo .botao.primario { width: 100%; justify-content: center; padding: 12px 24px; border: 0; border-radius: 12px; background: #df5660; color: #fff; font-weight: 650; }
+.rec-recibo .botao.primario.aviso { background: var(--acento); }
 .rec-recibo .botao.primario:disabled { background: #1c202a; color: var(--txt-3); opacity: 1; }
 .rec-recibo .punir-opcional { position: relative; text-align: center; margin-top: 8px; }
 .rec-recibo .punir-opcional > summary { list-style: none; font-size: 13px; padding: 7px 10px; display: inline-block; }

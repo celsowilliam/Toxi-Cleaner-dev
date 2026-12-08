@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Gavel, LoaderCircle } from "lucide-react";
+import { Gavel, LoaderCircle, Send } from "lucide-react";
 import type { ClienteApi } from "../api";
 import Copiar from "../Copiar";
 import { DESLIGADA, confirmar, erroAoPreparar, type Desfecho } from "../reports/acaoReal";
@@ -98,7 +98,8 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
           </table>
           <div className="caso-decidir">
             <span className="semana-aviso">Não pode ser desfeita.</span>
-            <button type="button" className="botao perigo-cheio" onClick={(e) => { if (e.detail < 2) gravar(); }}><Gavel size={15} aria-hidden="true" />Confirmar e punir</button>
+            <button type="button" className={r.modalidade === "alerta" ? "botao primario" : "botao perigo-cheio"} onClick={(e) => { if (e.detail < 2) gravar(); }}>
+              {r.modalidade === "alerta" ? <><Send size={15} aria-hidden="true" />Enviar alerta</> : <><Gavel size={15} aria-hidden="true" />Confirmar e punir</>}</button>
           </div>
         </div>
       )}

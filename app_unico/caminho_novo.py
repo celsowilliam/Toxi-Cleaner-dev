@@ -287,6 +287,10 @@ def _configs(pedido: af.Pedido, decisao, dados: dict) -> list:
                                    staff=dados["staff"])
     except ap.ErroAplicacao:
         raise NadaAplicado("configuração recusada") from None
+    from app_unico.secoes.punir.rascunho import sem_observacao
+    for c in etapas:
+        if c["modo"] == core.MODO_ALERTA:                # só no app novo: o antigo continua gravando a observação
+            c["toxicidade"]["sem_observacao"] = sem_observacao(c["toxicidade"]["nome"])
     tem_resultado = any(c["modo"] == core.MODO_RESULTADO or c.get("resultado_final") for c in etapas)
     if not etapas or not tem_resultado:              # o Resultado é sempre gravado: sem ele, a Guarda nunca fecha
         raise NadaAplicado("sem resultado para gravar")

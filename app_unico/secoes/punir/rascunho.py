@@ -234,6 +234,15 @@ def _toxicidade(corpo, cfg):
     return cfg, [(a, "jogador", _rotulo_nivel(niveis[a])) for a in alvos], textos, []
 
 
+# "Denúncia bem-sucedida" é só um agradecimento a quem denunciou: não vira observação na conta (nem print no Drive).
+# Qualquer outro tipo, inclusive um novo que apareça, grava como sempre.
+_SO_MENSAGEM = frozenset(a["nome"] for a in ALERTAS if a["chave"] in ("denuncia_ok", "denuncia_ok_smurfs"))
+
+
+def sem_observacao(nome: str) -> bool:
+    return nome in _SO_MENSAGEM
+
+
 def _alerta(corpo, cfg):
     chave = corpo.get("alerta")
     padrao = next((a for a in ALERTAS if a["chave"] == chave), None)
@@ -247,7 +256,7 @@ def _alerta(corpo, cfg):
     assunto, texto = (assunto, texto) if assunto else (padrao["assunto"], padrao["texto"])
     ids = list(dict.fromkeys(_contas(corpo, "contas")))
     cfg.update(smurfs_ids=ids, toxicidade={"nome": padrao["nome"], "obs": ROTULOS_OBSERVACAO.get(chave, padrao["nome"]),
-                                           "assunto": assunto, "texto": texto})
+                                           "assunto": assunto, "texto": texto, "sem_observacao": sem_observacao(padrao["nome"])})
     textos = {"mensagem": padrao["nome"] + (" (editada para este envio)" if editada else ""),
               "assunto": assunto, "texto": texto}
     return cfg, [(i, "jogador", "Enviar a mensagem") for i in ids], textos, []
