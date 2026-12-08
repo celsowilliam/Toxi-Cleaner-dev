@@ -110,7 +110,7 @@ def _hash(caminho: str) -> str:
 
 
 def _baixar(link: str, parcial: str) -> None:
-    url = link if link.startswith("https://") and link.split("/")[2].endswith("gamersclub.com.br") \
+    url = link if link.startswith("https://") and ("." + link.split("/")[2]).endswith(".gamersclub.com.br") \
         else "https://demos.gamersclub.com.br/" + os.path.basename(link)
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r, \
             open(parcial, "wb") as f:
@@ -141,7 +141,7 @@ def guardar(partida: str, pasta: str) -> None:
                 return _marcar(partida, "falhou", "a fila do Replay ficou usando a demo; mova à mão depois")
             time.sleep(ESPERA_FILA_S)
         origem = m.report_dados.demos_no_pc().get(nome)
-        parcial = final + ".parcial"
+        parcial = f"{final}.{os.getpid()}.parcial"
         if origem:
             shutil.copyfile(origem, parcial)
             if os.path.getsize(parcial) != os.path.getsize(origem) or _hash(parcial) != _hash(origem):
