@@ -195,7 +195,18 @@ def _compartilhamento(corpo, cfg):
 
 def _toxicidade(corpo, cfg):
     reportante_txt = _texto(corpo, "reportante", "ids", "reportante_invalido")
-    reportante = _conta(reportante_txt, "reportante_invalido")
+    # vários denunciantes: só IDs da GC, separados por vírgula; um item errado e nada é montado
+    varios = [t for t in re.split(r"[,;\s]+", reportante_txt) if t]
+    extras = {}
+    if len(varios) > 1:
+        if not all(re.fullmatch(r"\d{4,8}", t) for t in varios):
+            _erro("reportante_invalido")
+        varios = list(dict.fromkeys(varios))
+        reportante, reportante_txt = varios[0], ", ".join(varios)
+        if len(varios) > 1:
+            extras["reportantes"] = ",".join(varios)          # o campo do site no cartão; registro e histórico seguem com o 1º
+    else:
+        reportante = _conta(reportante_txt, "reportante_invalido")
     partida_txt = _texto(corpo, "partida", "ids")
     numeros = re.findall(r"\d+", partida_txt)
     if partida_txt and not numeros:
@@ -223,14 +234,23 @@ def _toxicidade(corpo, cfg):
     ban = {}
     if core.NIVEL_BAN in niveis.values():
         ban = {"motivo_ban": _motivo_ban(corpo)}
+        # observação do ban, no formato da Análise: "<prova> - <o que falou> - <URL da partida> - <URL do reportante>"
+        if "reportantes" in extras or not re.fullmatch(r"\d{4,8}", reportante):
+            _erro("ban_um_reportante")
+        if not numeros:
+            _erro("ban_sem_partida")
+        if not re.fullmatch(r"https?://\S+", prova.strip()):
+            _erro("ban_prova_link")
+        extras.update(partida_url=f"https://gamersclub.com.br/lobby/partida/{numeros[-1]}",
+                      reportante_url=f"https://gamersclub.com.br/player/{reportante}")
     elif corpo.get("motivo_ban", "") != "":
         _erro("motivo_ban_sem_ban")
     cfg.update(ban)
     cfg.update(smurfs_ids=alvos, nivel_por_alvo=niveis, prova=prova, toxicidade={
         "motivo_id": motivo, "descricao": descricao, "partida_id": numeros[-1] if partida_txt else "",
-        "partida_txt": partida_txt, "reportante_id": reportante, "reportante_txt": reportante_txt})
+        "partida_txt": partida_txt, "reportante_id": reportante, "reportante_txt": reportante_txt, **extras})
     textos = {"motivo": dict(core.MOTIVOS_PUNICAO).get(motivo, ""), "descricao": descricao, "prova": prova,
-              "reportante": reportante, "partida": cfg["toxicidade"]["partida_id"], **ban}
+              "reportante": extras.get("reportantes", reportante), "partida": cfg["toxicidade"]["partida_id"], **ban}
     return cfg, [(a, "jogador", _rotulo_nivel(niveis[a])) for a in alvos], textos, []
 
 

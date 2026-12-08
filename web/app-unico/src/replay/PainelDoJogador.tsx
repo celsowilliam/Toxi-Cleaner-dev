@@ -10,7 +10,8 @@ import { PunirOJogador } from "./PunirDali";
 // Punir, banir ou alertar o jogador aberto na página do Replay. A página só pede (semana e ID); os dados são lidos pelo app e o
 // envio é o mesmo da tela Punir. O painel abre por cima do quadro, que continua montado: "Voltar" cai no mesmo jogador.
 
-type Pedido = { acao: "punir" | "banir" | "alerta"; semana: string; jogador: string };
+type Pedido = { acao: "punir" | "banir" | "alerta"; semana: string; jogador: string; topo: number; esquerda: number };
+const medida = (v: unknown) => (typeof v === "number" && v >= 0 && v < 4000 ? v : 0);
 const ROTULO = { punir: "Punir", banir: "Banir", alerta: "Alerta" };
 
 export default function PainelDoJogador({ cliente, quadro }: { cliente: ClienteApi; quadro: RefObject<HTMLIFrameElement> }) {
@@ -25,10 +26,13 @@ export default function PainelDoJogador({ cliente, quadro }: { cliente: ClienteA
     const ouvir = (e: MessageEvent) => {
       const d = e.data;
       if (e.origin !== ORIGEM_REPLAY || e.source !== quadro.current?.contentWindow || !/^\d{1,12}$/.test(d?.jogador)) return;
-      if (d.tipo === "app-jogador") marcar((jogador = d.jogador));
+      if (d.tipo === "app-jogador") {
+        setPedido((p) => (p && p.jogador !== d.jogador ? null : p));        // trocou de jogador na lista: o painel sai
+        marcar((jogador = d.jogador));
+      }
       else if (d.tipo === "app-punir" && Object.prototype.hasOwnProperty.call(ROTULO, d.acao) && typeof d.semana === "string") {
         jogador = d.jogador;
-        setPedido({ acao: d.acao, semana: d.semana, jogador: d.jogador });
+        setPedido({ acao: d.acao, semana: d.semana, jogador: d.jogador, topo: medida(d.topo), esquerda: medida(d.esquerda) });
       }
     };
     const puniu = () => { if (jogador) marcar(jogador); };
@@ -37,11 +41,14 @@ export default function PainelDoJogador({ cliente, quadro }: { cliente: ClienteA
     return () => { window.removeEventListener("message", ouvir); window.removeEventListener(PUNIU, puniu); };
   }, [cliente, quadro]);
   if (!pedido) return null;
+  // no lugar dos cartões: abaixo do nome e dos botões do jogador, à direita da lista (que continuam à vista na página)
+  const q = quadro.current?.getBoundingClientRect?.();
+  const area = { top: (q?.top ?? 0) + pedido.topo, left: (q?.left ?? 0) + pedido.esquerda };
   return (
-    <div className="painel-jogador" role="region" aria-label={`${ROTULO[pedido.acao]} jogador`}>
+    <div className="painel-jogador" style={area} role="region" aria-label={`${ROTULO[pedido.acao]} jogador`}>
       <div className="caso-decidir">
         <button type="button" className="botao" onClick={() => setPedido(null)}>Voltar ao jogador</button>
-        <b>{ROTULO[pedido.acao]} · ID <span className="mono">{pedido.jogador}</span></b>
+        <b>{ROTULO[pedido.acao]} <span className="mono">{pedido.jogador}</span></b>
       </div>
       {pedido.acao === "alerta" ? <TelaPunir key={pedido.jogador} aba="alerta" inicial={{ contas: pedido.jogador }} />
         : <DoReport key={`${pedido.acao}|${pedido.jogador}`} cliente={cliente} pedido={pedido} />}

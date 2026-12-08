@@ -311,7 +311,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
             {!soBan && <Motivos rotulo="Motivo da punição" valor={val("motivo_id")} opcoes={cat.motivos.map((x) => [x.valor, x.rotulo] as const)} aoMudar={(v) => mudar("motivo_id", v)} />}
             {selecaoBan}
             {texto("Quem denunciou", "reportante", conta)}
-            {texto("Partida (opcional)", "partida", "ID ou link da partida")}
+            {texto(jogadores.some((j) => j.nivel === cat.nivel_ban) ? "Partida" : "Partida (opcional)", "partida", "ID ou link da partida")}
             <div className="toda">{texto("Link da prova", "prova", "Cole o link da prova", 500)}</div>
             <div className="toda">{area("O que o jogador disse ou fez", "descricao", "O que aconteceu na partida", 1000)}</div>
           </>}

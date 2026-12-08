@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Gavel, LoaderCircle, Send } from "lucide-react";
 import type { ClienteApi } from "../api";
 import Copiar from "../Copiar";
@@ -18,6 +18,15 @@ import { naFila, useNicks } from "./nicks";
 export const PUNIR_DESLIGADO = "Punir está indisponível neste PC (a chave desta punição está desligada): nada foi feito.";
 export const INTERVALO_ANDAMENTO_MS = 1500;
 export const ARMAR = { ms: 600 };      // botão que acabou de aparecer ou mudar de texto ainda não aceita clique
+
+/** Punir pelo report: o ID e o nick já vêm dos dados do Replay (nada é lido ao abrir); o clique lê e compara. */
+export const NickEsperado = createContext<Record<string, string> | null>(null);
+const chaveNick = (s: string) => {
+  const e = document.createElement("textarea");
+  e.innerHTML = s;
+  const t = e.value.trim().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return t.replace(/[^\p{L}\p{N}]/gu, "") || t;
+};
 
 type LinhaViva = PreparadoPunir["resumo"]["linhas"][number];
 const bane = (l: LinhaViva) => /^Banir|^Ban permanente/.test(l.acao);
@@ -49,8 +58,9 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
   const [, redesenhar] = useState(0);
   const [aplicando, setAplicando] = useState(false);
   const direto = r.modalidade === "toxicidade";
-  const nicks = useNicks(direto ? cliente : null, r.contas.map((c) => c.entrada));
-  const lidas = r.contas.map((c) => ({ c, n: nicks.de(c.entrada) }));
+  const esperado = useContext(NickEsperado);
+  const nicks = useNicks(direto && !esperado ? cliente : null, r.contas.map((c) => c.entrada));
+  const lidas = r.contas.map((c) => ({ c, n: esperado ? (c.entrada in esperado ? { id: c.entrada, nick: esperado[c.entrada] } : { erro: "Conta fora deste report." }) : nicks.de(c.entrada) }));
   const semNick = lidas.find((x) => x.n.erro);
   const prontas = lidas.every((x) => x.n.id);
   const [nomes, setNomes] = useState<Record<string, string> | null>(null);   // enviado: o andamento vale mesmo com erro
@@ -105,7 +115,9 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
     };
     naFila(cliente, () => prepararPunicao(cliente, r)).then((p) => {
       if (!vivo.current) return parou(null);                       // saiu da tela antes de gravar: não grava
-      if (p.resumo.linhas.some((l) => { const n = nicks.de(l.entrada); return n.id !== l.id || n.nick !== l.nick; }))
+      const outro = esperado && p.resumo.linhas.find((l) => l.id !== l.entrada || !(l.entrada in esperado) || chaveNick(l.nick) !== chaveNick(esperado[l.entrada]));
+      if (outro) return parou({ texto: `Nada foi aplicado: o site mostra "${outro.nick}" no ID ${outro.id} e o report diz "${esperado![outro.entrada]}". Se o jogador trocou de nick, aplique pela tela Punir.`, erro: true, trava: false });
+      if (!esperado && p.resumo.linhas.some((l) => { const n = nicks.de(l.entrada); return n.id !== l.id || n.nick !== l.nick; }))
         return parou({ texto: "Nada foi aplicado: a conta lida no envio não é a do nick mostrado. Confira o ID.", erro: true, trava: false });
       if (p.resumo.linhas.some((l) => minhas.has(l.id))) return parou(null, p);   // mesma conta já enviada, digitada de outro jeito
       if (p.recente) return parou(null, p);                        // já recebeu ação há pouco: só com um segundo clique

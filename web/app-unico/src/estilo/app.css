@@ -646,5 +646,9 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .pagina.sem-moldura .pagina-topo { margin-bottom: var(--e2); padding: 0 var(--e3); }
 .pagina.sem-moldura .replay-quadro { height: calc(100vh - 62px); border: 0; border-radius: 0; display: block; }
 
-/* punir/alertar o jogador por cima da página do Replay */
-.painel-jogador { position: fixed; inset: 0; z-index: 30; overflow: auto; padding: 16px; background: var(--fundo); display: flex; flex-direction: column; gap: 12px; }
+/* punir/alertar o jogador no lugar dos cartões da página do Replay */
+.painel-jogador { position: fixed; right: 0; bottom: 0; z-index: 30; overflow: auto; padding: 4px 24px 24px; background: #0f1115; display: flex; flex-direction: column; gap: 12px; }
+.punir-report { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.punir-report > form { margin: 0; }
+.punir-report > textarea { min-height: 420px; resize: vertical; }
+@media (max-width: 900px) { .punir-report { grid-template-columns: 1fr; } }

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApi, type ClienteApi } from "../api";
-import ConfirmarPunir, { ARMAR } from "../punir/ConfirmarPunir";
+import ConfirmarPunir, { ARMAR, NickEsperado } from "../punir/ConfirmarPunir";
 import type { Rascunho } from "../punir/dados";
 import { ESPERA_NICK, useNicks } from "../punir/nicks";
 
@@ -133,5 +133,18 @@ describe("Toxicidade em um clique", () => {
     t.rerender(<Ver conta="222" />);
     expect(screen.queryByText("n111")).toBeNull();
     await screen.findByText("n222");
+  });
+
+  it.each([["Falso", 1], ["Outro Nick", 0]])("pelo report (nick esperado %s): não lê o nick ao abrir e só grava se bater", async (nome, vezes) => {
+    const agir = vi.fn(async () => ({ executada: true, estado: "feito" }));
+    const ler = vi.fn(async (rota: string) => rota === "/api/acao/preparar" ? { token: "t", expira_em: 1, resumo: resumo() }
+      : rota === "/api/punir/andamento" ? { estado: "feito", caso: r.caso, mensagem: "", alvos: [], alertas: [] } : { ultimos: [], demos: [] });
+    const cliente = { abrirSessao: async () => true, temSessao: () => true, sair: () => {}, ler, agir } as unknown as ClienteApi;
+    render(<NickEsperado.Provider value={{ "100002": nome as string }}><ConfirmarPunir cliente={cliente} r={r} aoEnviar={() => {}} /></NickEsperado.Provider>);
+    await new Promise((ok) => setTimeout(ok, 20));
+    expect(ler).not.toHaveBeenCalled();
+    fireEvent.click(await liberado(new RegExp(`Punir ${nome}`)));
+    if (vezes) await waitFor(() => expect(agir).toHaveBeenCalledTimes(1));
+    else { expect((await screen.findByRole("alert")).textContent).toContain("Nada foi aplicado"); expect(agir).not.toHaveBeenCalled(); }
   });
 });

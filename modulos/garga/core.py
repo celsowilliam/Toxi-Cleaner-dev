@@ -1963,11 +1963,12 @@ class GargaEnforcer(threading.Thread):
         nota = "Punição por compartilhamento de conta."
         return nota + (f" - {self.obs_smurfs}" if self.obs_smurfs else "")
 
-    def _nota_toxicidade(self):
+    def _nota_toxicidade(self, cartao=False):
         """Observação interna da punição: "<descrição>" e, se houver, " - <partida> _ <reportante>". A Análise não manda
         partida nem reportante aqui (eles já vão nos campos próprios do formulário), então a nota fica só com a descrição."""
         t = self.toxicidade
-        partes = [x for x in (t.get("partida_txt"), t.get("reportante_txt")) if x]
+        lista_no_campo = cartao and t.get("reportantes")        # no cartão a lista já vai no campo do site
+        partes = [x for x in (t.get("partida_txt"), None if lista_no_campo else t.get("reportante_txt")) if x]
         return f"{t['descricao']} - {' _ '.join(partes)}" if partes else t["descricao"]
 
     def _nota_ban(self):
@@ -2024,8 +2025,8 @@ class GargaEnforcer(threading.Thread):
             if nivel == NIVEL_BAN:
                 plano.append((alvo, [self._ban(MOTIVO_TOXICIDADE_BAN, self._nota_ban())], INFO_TOX_BAN))
             else:
-                acao = self._punicao(alvo, t["motivo_id"], self._nota_toxicidade(), t["reportante_id"],
-                                     partida=t["partida_id"])
+                acao = self._punicao(alvo, t["motivo_id"], self._nota_toxicidade(cartao=True),
+                                     t.get("reportantes") or t["reportante_id"], partida=t["partida_id"])
                 plano.append((alvo, [acao], INFO_TOX_PUNICAO))
         return plano
 

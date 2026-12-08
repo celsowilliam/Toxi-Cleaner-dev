@@ -79,7 +79,10 @@ def cfg_antigo(modalidade, c):
 @pytest.mark.parametrize("modalidade", list(EXEMPLOS))
 def test_o_motor_faz_o_mesmo_plano_que_com_a_tela_antiga(modalidade):
     r = rascunho.criar(EXEMPLOS[modalidade])
-    novo, velho = motor(dict(r.cfg)), motor(cfg_antigo(modalidade, EXEMPLOS[modalidade]))
+    cfg = dict(r.cfg)
+    if modalidade == "toxicidade":      # a ÚNICA diferença de propósito: a observação do ban vai com as URLs (regra de 08/12)
+        cfg["toxicidade"] = {k: v for k, v in cfg["toxicidade"].items() if k not in ("partida_url", "reportante_url")}
+    novo, velho = motor(cfg), motor(cfg_antigo(modalidade, EXEMPLOS[modalidade]))
     assert novo._montar_plano() == velho._montar_plano()
     assert [x[0] for x in novo._montar_plano()] == [r.contas[x["letra"]] for x in r.linhas]     # letra = ordem do motor
     assert r.tipo == (rascunho.SMURF if modalidade.startswith(("smurf", "inversao")) else rascunho.GARGA)
@@ -287,7 +290,7 @@ def test_so_ban_dispensa_o_motivo_de_cartao_e_cartao_continua_exigindo():
     from app_unico.secoes.punir import rascunho
 
     def montar(*niveis):
-        corpo = {"reportante": "111111", "partida": "", "motivo_id": "", "descricao": "x", "prova": "https://x.invalid/p",
+        corpo = {"reportante": "111111", "partida": "900", "motivo_id": "", "descricao": "x", "prova": "https://x.invalid/p",
                  "jogadores": [{"conta": str(222220 + i), "nivel": n} for i, n in enumerate(niveis)],
                  "motivo_ban": core.MOTIVO_TOXICIDADE_BAN}
         return rascunho._toxicidade(corpo, {})
@@ -296,3 +299,36 @@ def test_so_ban_dispensa_o_motivo_de_cartao_e_cartao_continua_exigindo():
     assert cfg["toxicidade"]["motivo_id"] == "" and textos["motivo"] == "" and cfg["motivo_ban"] == core.MOTIVO_TOXICIDADE_BAN
     with pytest.raises(ErroDeRota):
         montar(core.NIVEL_BAN, "1")
+
+
+def test_varios_denunciantes_so_ids_da_gc_e_um_errado_recusa_tudo():
+    corpo = {"reportante": "50100, 50200,50100", "partida": "", "descricao": "texto", "prova": ".report", "motivo_id": core.MOTIVOS_PUNICAO[0][0],
+             "jogadores": [{"conta": "100002", "nivel": "1"}]}
+    cfg = {}
+    saida = rascunho._toxicidade(corpo, cfg)
+    t = saida[0]["toxicidade"]
+    assert (t["reportante_id"], t["reportantes"], t["reportante_txt"]) == ("50100", "50100,50200", "50100, 50200")
+    for ruim in ("50100, abc", "50100, 12", "50100, 76561190000000000"):
+        with pytest.raises(ErroDeRota):
+            rascunho._toxicidade({**corpo, "reportante": ruim}, {})
+    um = rascunho._toxicidade({**corpo, "reportante": "50100"}, {})[0]["toxicidade"]
+    assert "reportantes" not in um and um["reportante_id"] == "50100"
+
+
+def test_cartao_manda_todos_no_campo_do_site_e_o_ban_guarda_a_lista_na_observacao():
+    motor = N(toxicidade={"descricao": "texto", "partida_txt": "9", "reportante_txt": "50100, 50200", "reportantes": "50100,50200"})
+    assert core.GargaEnforcer._nota_toxicidade(motor, cartao=True) == "texto - 9"
+    assert core.GargaEnforcer._nota_toxicidade(motor) == "texto - 9 _ 50100, 50200"
+
+
+def test_ban_de_toxicidade_exige_as_quatro_partes_e_monta_a_observacao():
+    corpo = {"reportante": "50100", "partida": "900", "descricao": "falou isso", "prova": "https://drive.google.com/x",
+             "motivo_ban": core.MOTIVOS_BAN[0][0], "jogadores": [{"conta": "100002", "nivel": core.NIVEL_BAN}]}
+    t = rascunho._toxicidade(corpo, {})[0]
+    motor = N(toxicidade=t["toxicidade"], prova=t["prova"])
+    nota = f"{motor.prova} - {core.GargaEnforcer._nota_ban(motor)}"
+    assert nota == ("https://drive.google.com/x - falou isso - https://gamersclub.com.br/lobby/partida/900"
+                    " - https://gamersclub.com.br/player/50100")
+    for campo, ruim in (("reportante", "50100,50200"), ("partida", ""), ("prova", ".report"), ("prova", ""), ("descricao", "")):
+        with pytest.raises(ErroDeRota):
+            rascunho._toxicidade({**corpo, campo: ruim}, {})

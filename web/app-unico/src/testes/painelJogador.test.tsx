@@ -7,8 +7,8 @@ import PainelDoJogador from "../replay/PainelDoJogador";
 // Botões do topo do jogador na página do Replay: o painel vem preenchido e nada é gravado sem o clique. Dados inventados.
 
 const jogador = { id_gc: "111", nick: "Falso", banido: false, partidas: [
-  { id: "9000001", conferencia: [], reports: [{ por: "R1", id_reporter: "501" }] },
-  { id: "9000002", conferencia: [], reports: [{ por: "R2", id_reporter: "502" }] }] };
+  { id: "9000001", conferencia: [], reports: [{ por: "R1", id_reporter: "50100" }] },
+  { id: "9000002", conferencia: [], reports: [{ por: "R2", id_reporter: "50200" }] }] };
 const vereditos = { ok: true, semana: "Semana 16", finais: [], rascunhos: [], vereditos: [
   { id_gc: "111", partida: "9000002", decisao: "x", texto: "frase dois", provas: ["https://exemplo.invalid/p"], quando: "" }] };
 
@@ -37,15 +37,18 @@ describe("painel do jogador", () => {
     expect(screen.queryByRole("region")).toBeNull();
   });
 
-  it("Banir abre preenchido com o que os vereditos dizem, sem gravar; Voltar fecha", async () => {
+  it("Banir abre preenchido, sem ler o site e sem gravar; Voltar fecha", async () => {
     const f = montar();
     f.mandar(pedido);
     await waitFor(() => expect((screen.getByLabelText("Link da prova") as HTMLInputElement).value).toBe("https://exemplo.invalid/p"));
     expect((screen.getByLabelText("Partida") as HTMLSelectElement).value).toBe("9000002");
-    expect((screen.getByLabelText("Quem denunciou") as HTMLSelectElement).options.length).toBe(2);
+    const um = screen.getByLabelText("Quem denunciou (um só)") as HTMLSelectElement;
+    expect([um.value, um.options.length]).toEqual(["", 3]);                       // no ban ele escolhe um
     expect((screen.getByLabelText("Punição") as HTMLSelectElement).value).toBe("ban");
-    fireEvent.change(screen.getByLabelText("Partida"), { target: { value: "9000001" } });
-    expect((screen.getByLabelText("O que o jogador disse ou fez") as HTMLTextAreaElement).value).toBe("frase dois");
+    expect((screen.getByLabelText("O que o jogador fez") as HTMLTextAreaElement).value).toBe("");
+    expect((screen.getByLabelText(/Rascunho de consulta/) as HTMLTextAreaElement).value).toBe("https://exemplo.invalid/p\n\nfrase dois\n\n50100, 50200");
+    await new Promise((ok) => setTimeout(ok, 900));
+    expect((f.cliente.ler as ReturnType<typeof vi.fn>).mock.calls.map(([r]) => r).filter((r) => /punir\/nick|acao\/preparar/.test(r))).toEqual([]);
     expect(f.cliente.agir).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Voltar ao jogador" }));
     expect(screen.queryByRole("region")).toBeNull();
@@ -56,5 +59,19 @@ describe("painel do jogador", () => {
     f.mandar({ tipo: "app-jogador", jogador: "111" });
     await waitFor(() => expect(f.janela.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ tipo: "app-aplicados", jogador: "111" }), "http://127.0.0.1:8771"));
+  });
+
+  it("Punir (cartão) leva todos os IDs e .report", async () => {
+    const f = montar();
+    f.mandar({ ...pedido, acao: "punir" });
+    await waitFor(() => expect((screen.getByLabelText("Link da prova") as HTMLInputElement).value).toBe(".report"));
+    expect((screen.getByLabelText(/IDs separados/) as HTMLInputElement).value).toBe("50100, 50200");
+  });
+
+  it("trocar de jogador na lista fecha o painel", () => {
+    const f = montar();
+    f.mandar(pedido);
+    f.mandar({ tipo: "app-jogador", jogador: "222" });
+    expect(screen.queryByRole("region")).toBeNull();
   });
 });
