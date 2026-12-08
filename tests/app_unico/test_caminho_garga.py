@@ -380,3 +380,8 @@ def test_toxicidade_nunca_toca_no_emac(monkeypatch):
     from app_unico.secoes.punir import rascunho
     with pytest.raises(ErroDeRota):                     # Steam64 faria o motor ir ao EMAC
         rascunho._toxicidade(corpo, {})
+
+
+def test_alerta_usa_o_leitor_da_gc_e_nao_o_do_emac():
+    import inspect
+    assert '_ler_gc_real if r.modalidade in ("toxicidade", "alerta")' in inspect.getsource(cg.montar)

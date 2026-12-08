@@ -205,7 +205,7 @@ def montar(tipo: str, caso: str, decisao: str, letras: Tuple[str, ...]) -> af.Pe
         raise ErroDeRota(409, "tipo_diferente")
     if tuple(sorted(letras)) != tuple(sorted(r.contas)):          # a punição é a do rascunho inteiro, nunca um pedaço
         raise ErroDeRota(400, "letras_invalidas")
-    leitor = _ler_gc_real if r.modalidade == "toxicidade" else _ler_contas_real
+    leitor = _ler_gc_real if r.modalidade in ("toxicidade", "alerta") else _ler_contas_real
     vivas = _lendo(_ler_contas, leitor, [x["entrada"] for x in r.linhas])
     linhas, steams = [], []
     for x in r.linhas:
