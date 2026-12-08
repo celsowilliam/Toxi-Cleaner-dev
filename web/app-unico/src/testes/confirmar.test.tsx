@@ -82,6 +82,14 @@ describe("Punir: confirmar e andamento (F5)", () => {
     expect(botao("Preparar a punição")).toBeNull();
   });
 
+  it("conta com ação recente: a confirmação avisa e continua liberada", async () => {
+    const f = abrir({ preparar: (p: P) => ({ ...preparado(p), recente: "A conta A já recebeu uma ação há 3 min. Confira antes de repetir." }) });
+    await atePreparar();
+    expect(await screen.findByText(/já recebeu uma ação há 3 min/)).toBeTruthy();
+    await confirmar();
+    expect(f.agir).toHaveBeenCalledTimes(1);
+  });
+
   it("desligado (501): diz que está desligado e não há o que confirmar", async () => {
     const f = abrir({ preparar: () => { throw new AcaoIndisponivel(); } });
     await atePreparar();

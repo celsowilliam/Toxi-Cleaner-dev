@@ -276,15 +276,16 @@ def test_sem_ficha_para(mundo):
     assert mundo.chamadas == []
 
 
-def test_conta_punida_ha_menos_de_30_min_para_mesmo_em_outro_report(mundo):
+def test_conta_punida_ha_pouco_so_avisa_e_o_aviso_some_em_30_min(mundo):
     mundo.confirmar(mundo.preparar())
     mundo.ids[OUTRO] = {"A": STEAM}
     mundo.t += 29 * 60
     mundo.lida = mundo.t
-    recusa("conta_punida_ha_pouco", lambda: mundo.confirmar(mundo.preparar(OUTRO), caso=OUTRO))
-    mundo.t += 60
+    assert mundo.fluxo._recente(mundo.fluxo._montar(*mundo.fluxo._entrada(mundo.corpo(OUTRO)))).startswith("A conta A já recebeu")
+    assert mundo.confirmar(mundo.preparar(OUTRO), caso=OUTRO)["executada"]       # avisa, não bloqueia
+    mundo.t += 31 * 60
     mundo.lida = mundo.t
-    assert mundo.confirmar(mundo.preparar(OUTRO), caso=OUTRO)["executada"]
+    assert mundo.fluxo._recente(mundo.fluxo._montar(*mundo.fluxo._entrada(mundo.corpo(OUTRO)))) == ""
 
 
 # ------------------------------------------------------------------ 5: conferência do alvo (186184)

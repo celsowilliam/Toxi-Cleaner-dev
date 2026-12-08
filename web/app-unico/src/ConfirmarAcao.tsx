@@ -48,7 +48,7 @@ async function preparar(cliente: ClienteApi, a: Acao) {
       || !obj(r.resumo) || r.resumo.rascunho !== a.caso || r.resumo.acao !== a.acao) throw new RespostaEstranha();
   const resumo = r.resumo;
   const igual = Object.entries(a.foto).every(([k, v]) => JSON.stringify(resumo[k]) === JSON.stringify(v));
-  return { corpo, token: igual ? r.token : null };
+  return { corpo, token: igual ? r.token : null, recente: typeof r.recente === "string" ? r.recente : "" };
 }
 
 type Preparado = Awaited<ReturnType<typeof preparar>>;
@@ -112,13 +112,14 @@ export default function ConfirmarAcao({ cliente, a }: { cliente: ClienteApi; a: 
       {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Conferindo agora...</p>}
       {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto}</p>}
       {!preparando && !preparado && desfecho && <div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div>}
-      {preparado && (preparado.token === null ? <><p className="faixa-erro" role="alert">{MUDOU}</p><div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div></> : (
+      {preparado && (preparado.token === null ? <><p className="faixa-erro" role="alert">{MUDOU}</p><div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div></> : (<>
+        {preparado.recente && <p className="semana-aviso" role="note">{preparado.recente}</p>}
         <div className="caso-decidir" role="group" aria-label="Conferência">
           <span className="texto-2">Conferido agora: igual à prévia.</span>
           <label className="marcar"><input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />{CONFIRMACAO}</label>
           <button type="button" className="botao perigo-cheio" disabled={!entendi} onClick={gravar}>Confirmar</button>
         </div>
-      ))}
+      </>))}
       {enviado && desfecho && <Acompanhar cliente={cliente} a={a} caso={a.caso} emVoo={false} />}
     </>
   );

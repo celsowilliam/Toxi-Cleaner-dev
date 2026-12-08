@@ -86,6 +86,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
       {preparado && (
         <div role="region" aria-label="Conferência">
           <p className="texto-2">{preparado.resumo.nome} · ID de admin <span className="mono">{preparado.resumo.admin_id}</span> · lido ao vivo</p>
+          {preparado.recente && <p className="semana-aviso" role="note">{preparado.recente}</p>}
           {r.textos.motivo_ban && <p className="texto-2">{ROTULO_BAN}: <b>{r.textos.motivo_ban}</b></p>}
           <table className="tabela">
             <thead><tr><th>Letra</th><th>Nick</th><th>ID GC</th><th>O que acontece</th></tr></thead>

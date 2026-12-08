@@ -8,7 +8,7 @@ import type { Rascunho } from "./dados";
 export type CorpoPunir = { tipo: string; caso: string; decisao: "aplicar"; letras: string[] };
 export type LinhaViva = { letra: string; papel: string; entrada: string; acao: string; id: string; nick: string; banido: boolean };
 export type ResumoPunir = { nome: string; admin_id: string; linhas: LinhaViva[] };
-export type PreparadoPunir = { corpo: CorpoPunir; resumo: ResumoPunir; token: string };
+export type PreparadoPunir = { corpo: CorpoPunir; resumo: ResumoPunir; token: string; recente?: string };
 export type Alvo = { letra: string; estado: string; detalhe: string; print: string };
 export type Alerta = { letra: string; nome: string; print: string };
 export type Andamento = {
@@ -45,7 +45,7 @@ export async function prepararPunicao(cliente: ClienteApi, r: Rascunho): Promise
   const x = await cliente.ler<unknown>("/api/acao/preparar", corpo);
   // estes tipos nunca respondem "bloqueado": o que não bate vira erro
   if (obj(x) && x.bloqueado === undefined && typeof x.token === "string" && x.token && typeof x.expira_em === "number"
-      && resumoValido(x.resumo, r)) return { corpo, resumo: x.resumo, token: x.token };
+      && resumoValido(x.resumo, r)) return { corpo, resumo: x.resumo, token: x.token, ...(typeof x.recente === "string" ? { recente: x.recente } : {}) };
   throw new RespostaEstranha();
 }
 

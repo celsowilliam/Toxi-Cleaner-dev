@@ -43,7 +43,7 @@ export type Corpo = { tipo: "toxi.punir"; caso: string; decisao: string | Record
 export type Conta = { id: string; nick: string };
 export type Linha = { letra: string; salvo: Conta; pagina: Conta; bate: boolean };
 export type Resumo = { numero: string; numero_na_pagina: string; letras: Linha[]; dados: Dados };
-export type Preparado = { corpo: Corpo; resumo: Resumo; token: string | null };   // token null = bloqueado
+export type Preparado = { corpo: Corpo; resumo: Resumo; token: string | null; recente?: string };   // token null = bloqueado
 
 /** O que ainda falta para preparar, na ordem da tela. Lista vazia = dá para preparar. */
 export function faltaPreparar(caso: Caso, resultado: string, porLetra: Record<string, string>, dados: Dados): string[] {
@@ -115,10 +115,11 @@ export async function preparar(cliente: ClienteApi, caso: Caso, corpo: Corpo): P
     // bloqueio sem nenhuma diferença para mostrar é resposta estranha
     if (x.numero_na_pagina !== x.numero || !x.letras.every((l) => l.bate)) return { corpo, resumo: x, token: null };
   }
-  if (exato(r, ["token", "expira_em", "resumo"]) && typeof r.token === "string" && r.token
-      && typeof r.expira_em === "number" && resumoValido(r.resumo, caso, corpo)
-      && r.resumo.numero_na_pagina === r.resumo.numero && r.resumo.letras.every(confere)) {
-    return { corpo, resumo: r.resumo, token: r.token };
+  const { recente, ...x } = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;   // aviso opcional: nunca bloqueia
+  if (exato(x, ["token", "expira_em", "resumo"]) && typeof x.token === "string" && x.token
+      && typeof x.expira_em === "number" && resumoValido(x.resumo, caso, corpo)
+      && x.resumo.numero_na_pagina === x.resumo.numero && x.resumo.letras.every(confere)) {
+    return { corpo, resumo: x.resumo, token: x.token, ...(typeof recente === "string" ? { recente } : {}) };
   }
   throw new RespostaEstranha();
 }
@@ -147,7 +148,6 @@ const NADA_FEITO: Record<string, string> = {
   caso_nao_consegui_ler: "Não consegui ler os jogadores deste caso.",
   aguarde_15s: "Outra ação acabou de ser aceita. Aguarde 15 segundos e prepare de novo.",
   outra_acao_em_andamento: "Há outra ação em andamento. Aguarde e prepare de novo.",
-  conta_punida_ha_pouco: "Uma das contas foi punida há pouco. Não repita.",
   conta_ja_punida_neste_report: "Uma das contas já foi punida neste report. Não repita.",
   ficha_velha: "A leitura do site ficou velha. Prepare de novo e confira.",
   ficha_mudou: "O site ou a ficha mudou. Prepare de novo e confira.",

@@ -5,7 +5,7 @@ deste PC) e um `Caminho` registrado (o app registra só `toxi.punir`; os testes 
 
 A tela manda tipo, caso (identificador opaco criado pelo Python), decisão e letras. O alvo é montado aqui, pelo caminho, a
 partir do caso. Ordem do confirmar: token (uso único, conferido pelo servidor) -> mesmo pedido do preparar -> texto de
-confirmação -> trava de 15 s -> ficha remontada e igual -> ficha lida há no máximo 5 min -> contas não punidas há 30 min ->
+confirmação -> trava de 15 s -> ficha remontada e igual -> ficha lida há no máximo 5 min -> aviso (não bloqueia) se a conta recebeu ação há pouco ->
 alvo lido na hora e comparado AQUI, letra por letra (186184) -> reserva no registro, por conta -> executor, que só grava
 pela `Guarda` (reconfere antes de cada clique e depois de cada Salvar). Dúvida antes da reserva para sem gravar; depois
 dela, vira "incerto".
@@ -34,7 +34,7 @@ log = logging.getLogger("app_unico.acoes")
 
 TEXTO_CONFIRMACAO = "Entendo que não pode ser desfeita"
 TRAVA_S = 15              # depois de aceitar uma execução, nenhuma outra entra por este tempo
-JA_PUNIDO_S = 30 * 60     # contas de uma execução aceita: nada novo para elas por este tempo
+JA_PUNIDO_S = 30 * 60     # contas de uma execução aceita: a confirmação AVISA por este tempo, sem bloquear (08/12)
 LEITURA_MAX_S = 5 * 60    # confirmar só com a ficha lida há até isto
 _CAMPOS = ("tipo", "caso", "decisao", "letras")
 _CASO = re.compile(r"^c_[A-Za-z0-9_-]{16,64}$")      # opaco: um número de report ou um Steam não passa
@@ -297,7 +297,20 @@ class Fluxo:
         p = self._montar(e, caminho)
         if p.divergente:                                  # mostra o que não bate; sem token, nada a confirmar
             return {"bloqueado": True, "resumo": p.resumo}
-        return self._guardar(e, _alvo(e["tipo"], e["decisao"], p), p.resumo)
+        resposta = self._guardar(e, _alvo(e["tipo"], e["decisao"], p), p.resumo)
+        aviso = self._recente(p) if caminho.pune else ""
+        return {**resposta, "recente": aviso} if aviso else resposta     # fora do resumo: não entra no alvo conferido
+
+    def _recente(self, p: Pedido) -> str:
+        agora = self._agora()
+        idades = {letra: agora - self._punidas[s] for letra, s in p.contas.items() if s in self._punidas}
+        idades = {letra: s for letra, s in idades.items() if s < JA_PUNIDO_S}
+        if not idades:
+            return ""
+        letras = ", ".join(sorted(idades))
+        quem = f"A conta {letras} já recebeu" if len(idades) == 1 else f"As contas {letras} já receberam"
+        minutos = int(min(idades.values()) // 60)
+        return f"{quem} uma ação {'agora há pouco' if minutos < 1 else f'há {minutos} min'}. Confira antes de repetir."
 
     def _guardar(self, e: dict, alvo: str, resumo: dict) -> dict:
         ident = f"{alvo}.{secrets.token_hex(8)}"          # cada preparar é um pedido: o token de uma aba não serve noutra
@@ -341,8 +354,6 @@ class Fluxo:
         if not isinstance(p.ficha_lida_em, (int, float)) or not 0 <= agora - p.ficha_lida_em <= LEITURA_MAX_S:
             raise ErroDeRota(409, "ficha_velha")
         self._punidas = {s: t for s, t in self._punidas.items() if agora - t < JA_PUNIDO_S}
-        if caminho.pune and any(s in self._punidas for s in p.contas.values()):
-            raise ErroDeRota(409, "conta_punida_ha_pouco")
         if p.divergente or not _provado(caminho, p, tuple(p.contas)):        # cabeçalho e cada letra, contra o site agora (186184)
             raise ErroDeRota(409, "alvo_nao_conferido")
 
@@ -353,6 +364,7 @@ class Fluxo:
             comecou.append(True)
             self._travado_ate = self._agora() + TRAVA_S   # já reservado: antes do primeiro clique
             marcadas = tuple(contas.values()) if caminho.pune else ()
+            antes = {s: self._punidas.get(s) for s in marcadas}
             for s in marcadas:
                 self._punidas[s] = self._agora()
             guarda = Guarda(caminho, p, e["decisao"], e["dados"])
@@ -361,8 +373,11 @@ class Fluxo:
             except NadaAplicado as erro:
                 if guarda.tocou or guarda.estragada:      # já houve clique ou o alvo mudou: não dá para jurar "nada"
                     raise AlvoMudou from erro
-                for s in marcadas:                        # nada aconteceu: pode tentar de novo
-                    self._punidas.pop(s, None)
+                for s, quando in antes.items():           # nada aconteceu: o aviso volta a ser o de antes
+                    if quando is None:
+                        self._punidas.pop(s, None)
+                    else:
+                        self._punidas[s] = quando
                 raise
             if not guarda.completa:                       # erro engolido, letra sem gravar ou clique por fora
                 raise AlvoMudou

@@ -176,6 +176,7 @@ export function Conferencia({ p, semDados }: { p: Preparado; semDados?: boolean 
   const outroNumero = resumo.numero_na_pagina !== resumo.numero;
   return (
     <>
+      {p.recente && <p className="semana-aviso" role="note">{p.recente}</p>}
       <p className={outroNumero ? "faixa-erro" : "texto-2"}>
         Report salvo {resumo.numero} · página ao vivo {resumo.numero_na_pagina || "(não consegui ler o número)"}
       </p>
