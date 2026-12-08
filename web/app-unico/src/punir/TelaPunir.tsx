@@ -1,3 +1,5 @@
+import { TextoLongo } from "../TextoLongo";
+import type { ChangeEvent } from "react";
 import { Ficha } from "../Ficha";
 import { Motivos } from "../Motivos";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -149,8 +151,8 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
   const texto = (rotulo: string, c: string, dica: string, max = 600) => (
     <Campo rotulo={rotulo}><input className="campo" value={val(c)} placeholder={dica} maxLength={max} autoComplete="off" onChange={(e) => mudar(c, e.target.value)} /></Campo>
   );
-  const area = (rotulo: string, c: string, dica: string, max: number) => (
-    <Campo rotulo={rotulo}><textarea className="campo" rows={2} value={val(c)} placeholder={dica} maxLength={max} onChange={(e) => mudar(c, e.target.value)} /></Campo>
+  const area = (rotulo: string, c: string, dica: string, max: number, Caixa: "textarea" | typeof TextoLongo = TextoLongo) => (
+    <Campo rotulo={rotulo}><Caixa className="campo" rows={2} value={val(c)} placeholder={dica} maxLength={max} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => mudar(c, e.target.value)} /></Campo>
   );
   const nivel = (
     <div className="punir-campo curto"><span>Nível da punição</span>
@@ -309,7 +311,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
           </div>}
           {m === "alerta" && padrao && <>
             <div className="toda"><Campo rotulo="Assunto"><input className="campo" value={assunto} maxLength={200} onChange={(e) => mudar("assunto", e.target.value)} /></Campo></div>
-            <div className="toda"><Campo rotulo="Texto da mensagem"><textarea className="campo" rows={5} value={mensagem} maxLength={4000} onChange={(e) => mudar("texto", e.target.value)} /></Campo></div>
+            <div className="toda"><Campo rotulo="Texto da mensagem"><TextoLongo className="campo" rows={5} value={mensagem} maxLength={4000} onChange={(e) => mudar("texto", e.target.value)} /></Campo></div>
           </>}
         </div>
       </div>
@@ -326,7 +328,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
         <details className="punir-opcional" open={semAdmin}>
           <summary>Opcional</summary>
           <div className="punir-campos">
-            {(m === "smurf" || m === "smurf_sem_punicao") && area("Observação da principal", "obs_principal", "Opcional", 1000)}
+            {(m === "smurf" || m === "smurf_sem_punicao") && area("Observação da principal", "obs_principal", "Opcional", 1000, "textarea")}
             {(m === "smurf" || m === "inversao") && principalInativa}
             {children(descartar)}
           </div>

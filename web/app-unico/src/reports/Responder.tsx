@@ -1,3 +1,4 @@
+import { TextoLongo } from "../TextoLongo";
 import { Motivos } from "../Motivos";
 import { Ficha } from "../Ficha";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -199,7 +200,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
                     <label className="punir-campo"><span>Link da prova</span>
                       <input className="campo" value={j.prova} maxLength={500} autoComplete="off" placeholder="Cole o link da prova" onChange={(e) => mudar(l, { prova: e.target.value })} /></label>
                     <label className="punir-campo"><span>O que o jogador fez</span>
-                      <textarea className="campo" rows={2} value={j.descricao} maxLength={1000} placeholder="Descreva em uma frase" onChange={(e) => mudar(l, { descricao: e.target.value })} /></label>
+                      <TextoLongo className="campo" rows={2} value={j.descricao} maxLength={1000} placeholder="Descreva em uma frase" onChange={(e) => mudar(l, { descricao: e.target.value })} /></label>
                   </>}
                 </div>
               )}
