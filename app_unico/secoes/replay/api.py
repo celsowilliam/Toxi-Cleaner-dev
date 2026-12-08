@@ -194,7 +194,14 @@ def rota_frente(params):
     return _ok(movidas=int(motor.mandar("frente", {"ids": _lista(p["partidas"])}).get("movidas", 0)))
 
 
-ROTAS_LER = {"estado": rota_estado, "quadro": rota_quadro, **voz.ROTAS_LER, **smurf.ROTAS_LER, **arquivos.ROTAS_LER,
+def rota_pedido_veredito(params):
+    """O que o replay no navegador pediu para abrir aqui (entregue uma vez). Só mostra a tela; nada é salvo."""
+    _campos(params, ())
+    from app_unico import pedido_veredito             # aqui dentro: o módulo importa o motor desta seção
+    return _ok(pedido=pedido_veredito.tirar())
+
+
+ROTAS_LER = {"estado": rota_estado, "quadro": rota_quadro, "pedido_veredito": rota_pedido_veredito, **voz.ROTAS_LER, **smurf.ROTAS_LER, **arquivos.ROTAS_LER,
              **escritas.ROTAS_LER}
 ROTAS_LOCAIS = {"preparar_tudo": rota_preparar_tudo, "gerar": rota_gerar, "preparar": rota_preparar, "extrair": rota_extrair, "veredito": rota_veredito,
                 "final": rota_final, "parar": rota_parar, "cancelar": rota_cancelar, "pausa": rota_pausa, "frente": rota_frente,

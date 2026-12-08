@@ -1,3 +1,4 @@
+import { usePedidoVeredito } from "./replay/pedidoVeredito";
 import { FalhaCentral } from "./FalhaCentral";
 import { useCallback, useEffect, useState } from "react";
 import Busca from "./Busca";
@@ -75,6 +76,9 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
     setRota({ secao, sub, aba });
   }, []);
 
+  const aviso = usePedidoVeredito(cliente ?? null, rota.secao === "replay" && acharSub(acharSecao("replay"), rota.sub).id === "semana",
+    useCallback(() => ir("replay", "semana"), [ir]));
+
   const secao = acharSecao(rota.secao);
   const sub = acharSub(secao, rota.sub);
 
@@ -91,6 +95,12 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
       </aside>
       <main className="principal">
         <FalhaCentral />
+        {aviso && (
+          <div className="replay-barra" role="status">
+            <span className="texto-2">A prova do replay está pronta. Abrir o veredito sai desta tela e apaga o que não foi salvo.</span>
+            <button type="button" className="botao" onClick={aviso}>Abrir veredito</button>
+          </div>
+        )}
         <Pagina secao={secao} sub={sub} aba={rota.aba} aoEscolher={(id) => ir(secao.id, id)} aoAba={(a) => ir(secao.id, sub.id, a)} />
       </main>
       <Busca aberta={buscando} aoFechar={() => setBuscando(false)} aoIr={ir} />

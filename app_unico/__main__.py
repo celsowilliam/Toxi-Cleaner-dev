@@ -14,7 +14,7 @@ import threading
 
 from toxigarga_core.history import conta as conta_do_trabalho
 
-from . import avisos_planilha, config, logs, replay_exe, replay_servidor, sem_console, voz_exe
+from . import avisos_planilha, config, logs, pedido_veredito, replay_exe, replay_servidor, sem_console, voz_exe
 from .arquivos import IndiceArquivos
 from .casca import Casca, abrir_no_navegador_padrao
 from .contrato import carregar_secoes
@@ -230,6 +230,7 @@ def main(argv=None) -> int:
         servidor.iniciar()
         replay_servidor.iniciar()                            # um software só: o Replay sobe junto, oculto
         avisos_planilha.vigiar()                             # avisa o fim de cada gravação na planilha
+        pedido_veredito.iniciar()                            # "abrir veredito" do replay no navegador vem para o app
         if config.IMPORTAR_REPLAY_AO_ABRIR:                  # passo 5: em segundo plano, só lê a origem do Replay
             partida_dados.importar_ao_abrir()
         casca = Casca()

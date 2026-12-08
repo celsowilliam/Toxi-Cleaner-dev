@@ -75,6 +75,8 @@ def _planilha_sem_janela_nem_vigia(monkeypatch):
     from app_unico import avisos_planilha
     monkeypatch.setattr(avisos_planilha, "mostrar_janela", lambda *a: None)
     monkeypatch.setattr(avisos_planilha, "vigiar", lambda: None)
+    from app_unico import pedido_veredito
+    monkeypatch.setattr(pedido_veredito, "iniciar", lambda: None)
 
 
 @pytest.fixture
