@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { ARMAR } from "../punir/ConfirmarPunir";
 import { trocar } from "./trocar";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,8 +73,7 @@ const marcado = (l: string) => (within(grupo(l)!).getAllByRole("radio") as HTMLI
 const acao = (l: string, v: string) => fireEvent.click((within(grupo(l)!).getAllByRole("radio") as HTMLInputElement[]).find((r) => r.value === v)!);
 const texto = (nome: string) => within(secao()).getByRole("textbox", { name: nome }) as HTMLInputElement;
 const mudar = (el: Element, value: string) => trocar(el, value);
-const botao = (nome: string) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
-const entendo = () => screen.getByRole("checkbox", { name: "Entendo que não pode ser desfeita" }) as HTMLInputElement;
+const botao = (nome: string | RegExp) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
 const conferencia = () => screen.queryByRole("region", { name: "Conferência" });
 
 function preencher(acoes: Record<string, string> = { A: "2" }) {
@@ -94,8 +94,7 @@ async function atePreparar(f: ReturnType<typeof falso>, acoes?: Record<string, s
 async function ateConfirmar(f: ReturnType<typeof falso>) {
   await atePreparar(f);
   await screen.findByRole("region", { name: "Conferência" });
-  fireEvent.click(entendo());
-  fireEvent.click(botao("Confirmar")!);
+  fireEvent.click(botao(/^Gravar /)!);
 }
 const pausa = () => new Promise((r) => setTimeout(r, 20));
 const corpoEsperado = {
@@ -104,6 +103,7 @@ const corpoEsperado = {
     motivo_ban: BANS[0] },
 };
 
+beforeEach(() => { ARMAR.ms = 0; });
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -115,7 +115,7 @@ describe("Ação real: passo 1, preparar", () => {
     preencher();
     expect(f.preparos()).toHaveLength(0);
     expect(f.agir).not.toHaveBeenCalled();
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
     expect(secao().textContent).not.toMatch(/Falso Alfa|7000001/);
   });
 
@@ -251,7 +251,7 @@ describe("Ação real: passo 1, preparar", () => {
     await atePreparar(f);
     expect((await screen.findByRole("alert")).textContent).toMatch(/Bloqueado/);
     expect(conferencia()).toBeTruthy();
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "Entendo que não pode ser desfeita" })).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
   });
@@ -298,14 +298,14 @@ describe("Ação real: passo 1, preparar", () => {
     await atePreparar(f);
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
     expect(conferencia()).toBeNull();
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
     expect(secao().textContent).not.toMatch(/Falso Alfa|7000001/);
   });
 
   it("nick que difere só em maiúscula e espaço confere, como no servidor", async () => {
     const f = falso({ preparar: com({ pagina: { id: "7000001", nick: "  falso   ALFA " } }) });
     await atePreparar(f);
-    expect(await screen.findByRole("button", { name: "Confirmar" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Gravar / })).toBeTruthy();
   });
 
   it("501 diz só que não está ligado: sem campos, sem botão, sem conferência", async () => {
@@ -327,21 +327,16 @@ describe("Ação real: passo 1, preparar", () => {
     const f = falso({ preparar: () => { throw e; } });
     await atePreparar(f);
     expect((await screen.findByRole("alert")).textContent).toMatch(frase);
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
   });
 });
 
 describe("Ação real: passo 2, confirmar", () => {
-  it("só depois de marcar, com o mesmo corpo, o texto exato e o token de ação", async () => {
+  it("um clique, com o mesmo corpo, o texto exato e o token de ação", async () => {
     const f = falso();
     await atePreparar(f, { A: "2", B: "ban" });
     await screen.findByRole("region", { name: "Conferência" });
-    expect(entendo().checked).toBe(false);
-    expect(botao("Confirmar")!.disabled).toBe(true);
-    fireEvent.click(botao("Confirmar")!);
-    expect(f.agir).not.toHaveBeenCalled();
-    fireEvent.click(entendo());
-    fireEvent.click(botao("Confirmar")!);
+    fireEvent.click(botao(/^Gravar /)!);
     expect(await screen.findByText("Ação gravada.")).toBeTruthy();
     expect(f.agir.mock.calls).toEqual([["/api/acao/confirmar",
       { ...corpoEsperado, confirmacao: "Entendo que não pode ser desfeita" }, "t-acao"]]);
@@ -353,8 +348,7 @@ describe("Ação real: passo 2, confirmar", () => {
     const f = falso({ confirmar: () => new Promise(() => {}) });
     await atePreparar(f);
     await screen.findByRole("region", { name: "Conferência" });
-    fireEvent.click(entendo());
-    const b = botao("Confirmar")!;
+    const b = botao(/^Gravar /)!;
     fireEvent.click(b); fireEvent.click(b); fireEvent.click(b);
     await pausa();
     expect(f.agir).toHaveBeenCalledTimes(1);
@@ -366,8 +360,7 @@ describe("Ação real: passo 2, confirmar", () => {
     const f = falso({ confirmar: () => new Promise(() => {}) });
     await atePreparar(f);
     await screen.findByRole("region", { name: "Conferência" });
-    fireEvent.click(entendo());
-    const b = botao("Confirmar")!;
+    const b = botao(/^Gravar /)!;
     act(() => { b.click(); b.click(); });
     expect(f.agir).toHaveBeenCalledTimes(1);
   });
@@ -381,18 +374,16 @@ describe("Ação real: passo 2, confirmar", () => {
     ["descrição", () => mudar(texto("Descrição"), "x")],
     ["staff", () => mudar(texto("Staff"), "Outro Staff")],
     ["alerta", () => mudar(lista("Tipo de alerta"), "padrao")],
-  ])("mudar %s descarta o preparado e a marcação", async (_n, alterar) => {
+  ])("mudar %s descarta o preparado", async (_n, alterar) => {
     const f = falso();
     await atePreparar(f);
     await screen.findByRole("region", { name: "Conferência" });
-    fireEvent.click(entendo());
     alterar();
     expect(conferencia()).toBeNull();
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
     if (!botao("Preparar")!.disabled) {
       fireEvent.click(botao("Preparar")!);
       await screen.findByRole("region", { name: "Conferência" });
-      expect(entendo().checked).toBe(false);
     }
     expect(f.agir).not.toHaveBeenCalled();
   });
@@ -437,7 +428,7 @@ describe("Ação real: passo 2, confirmar", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Resultado incerto: confira no site, não repita.");
     const semNada = () => {
       expect(botao("Preparar")).toBeNull();
-      expect(botao("Confirmar")).toBeNull();
+      expect(botao(/^Gravar /)).toBeNull();
     };
     semNada();
     await escolher("9100002");
@@ -471,14 +462,13 @@ describe("Ação real: passo 2, confirmar", () => {
     await ateConfirmar(f);
     expect((await screen.findByRole("alert")).textContent).toMatch(frase);
     expect(conferencia()).toBeNull();
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
     await pausa();
     expect(f.agir).toHaveBeenCalledTimes(1);
     expect(f.preparos()).toHaveLength(1);
     fireEvent.click(botao("Preparar")!);
     await screen.findByRole("region", { name: "Conferência" });
-    fireEvent.click(entendo());
-    fireEvent.click(botao("Confirmar")!);
+    fireEvent.click(botao(/^Gravar /)!);
     await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(2));    // o segundo pedido preparado também pode ser confirmado
   });
 
@@ -515,8 +505,7 @@ describe("Ação real: avisar o denunciante", () => {
     expect(f.preparos()[0][1].letras).toEqual(["A"]);
     expect([...within(c).getAllByRole("row")[2].querySelectorAll("td")].map((x) => x.textContent))
       .toEqual(["Denunciante", "Avisar", "Nick não salvo ID 7000009", "Falso Relator ID 7000009", "Sim"]);
-    fireEvent.click(entendo());
-    fireEvent.click(botao("Confirmar")!);
+    fireEvent.click(botao(/^Gravar /)!);
     await screen.findByText("Ação gravada.");
     expect(f.agir.mock.calls[0][1]).toMatchObject({ letras: ["A"], dados: { avisar_denunciante: "sim" } });
   });
@@ -553,17 +542,16 @@ describe("Ação real: avisar o denunciante", () => {
     const f = falso();
     await atePreparar(f);
     await screen.findByRole("region", { name: "Conferência" });
-    fireEvent.click(entendo());
     fireEvent.click(caixa()!);
     expect(conferencia()).toBeNull();
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
   });
 
   it("Denunciante diferente na página: bloqueado, sem confirmar", async () => {
     const pagina = { id: "7999999", nick: "Outro Falso" };
     await pedindo(falso({ preparar: (p) => ({ bloqueado: true, resumo: comR({ pagina, bate: false })(p).resumo }) }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Bloqueado/);
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
   });
 
   it.each<[string, (p: Corpo) => unknown]>([
@@ -578,7 +566,7 @@ describe("Ação real: avisar o denunciante", () => {
   ])("pedindo o aviso, resposta estranha é erro: %s", async (_n, responder) => {
     await pedindo(falso({ preparar: responder }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
   });
 
   it.each([
@@ -589,13 +577,12 @@ describe("Ação real: avisar o denunciante", () => {
     const falha = () => { throw new ErroApi(409, codigo); };
     await pedindo(falso({ preparar: falha }));
     expect((await screen.findByRole("alert")).textContent).toMatch(frase);
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
     cleanup();
     const f = falso({ preparar: comR(), confirmar: falha });
     await pedindo(f);
     await screen.findByRole("region", { name: "Conferência" });
-    fireEvent.click(entendo());
-    fireEvent.click(botao("Confirmar")!);
+    fireEvent.click(botao(/^Gravar /)!);
     expect((await screen.findByRole("alert")).textContent).toMatch(frase);
     expect(botao("Preparar")).toBeTruthy();
     expect(f.agir).toHaveBeenCalledTimes(1);
@@ -604,7 +591,7 @@ describe("Ação real: avisar o denunciante", () => {
   it("R sem ter pedido é erro", async () => {
     await atePreparar(falso({ preparar: comR() }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
   });
 });
 
@@ -630,7 +617,6 @@ describe("Ação real: o que nunca dispara e o que não vaza", () => {
     expect(f.preparos()).toHaveLength(0);
     fireEvent.click(botao("Preparar")!);
     await screen.findByRole("region", { name: "Conferência" });
-    fireEvent.click(entendo());
     teclar();
     expect(f.preparos()).toHaveLength(1);
     expect(f.agir).not.toHaveBeenCalled();
@@ -669,8 +655,7 @@ describe("Ação real: o que nunca dispara e o que não vaza", () => {
     preencher();
     fireEvent.click(botao("Preparar")!);
     await screen.findByRole("region", { name: "Conferência" });
-    fireEvent.click(entendo());
-    fireEvent.click(botao("Confirmar")!);
+    fireEvent.click(botao(/^Gravar /)!);
     expect((await screen.findByRole("alert")).textContent).toMatch(/venceu/);
     expect(pedidos.slice(2)).toEqual([["/api/acao/preparar", "Bearer t-ler"], ["/api/acao/confirmar", "Bearer t-acao"]]);
     expect(cliente.temSessao()).toBe(true);
@@ -752,5 +737,23 @@ describe("Motivo do banimento no Resolver", () => {
     expect(montarCorpo(caso, "invalido", {}, d)!.dados.motivo_ban).toBe("");
     expect(montarCorpo(caso, "", { A: "1" }, d)!.dados.motivo_ban).toBe("");
     expect(montarCorpo(caso, "", { A: "ban" }, { ...d, motivo_ban: "" })).toBeNull();
+  });
+});
+
+describe("Botão de gravar", () => {
+  it("diz o que faz e, recém-aparecido, não aceita clique", async () => {
+    ARMAR.ms = 60;
+    const f = falso();
+    await atePreparar(f, { A: "2", B: "ban" });
+    const b = (await screen.findByRole("button", { name: /^Gravar / })) as HTMLButtonElement;
+    expect(b.textContent).toMatch(/Falso Alfa: C2, Falso Beta: Ban/);
+    expect(b.disabled).toBe(true);
+    fireEvent.click(b);
+    expect(f.agir).not.toHaveBeenCalled();
+    await waitFor(() => expect(b.disabled).toBe(false));
+    fireEvent.click(b);
+    fireEvent.click(b);
+    expect(await screen.findByText("Ação gravada.")).toBeTruthy();
+    expect(f.agir).toHaveBeenCalledTimes(1);
   });
 });

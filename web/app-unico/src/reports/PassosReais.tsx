@@ -4,11 +4,12 @@ import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import type { Caso } from "./casoAberto";
 import Escolha from "./Escolha";
+import BotaoGravar from "../BotaoGravar";
 import { useLeituraDaChave } from "./dados";
 import { mensagemPunir, punir } from "../punir/dados";
 import { ROTULO_BAN, SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
 import {
-  ALERTAS, CONFIRMACAO, DENUNCIANTE, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confere, confirmar, erroAoPreparar,
+  ALERTAS, DENUNCIANTE, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confere, confirmar, erroAoPreparar,
   faltaPreparar, montarCorpo, preparar, type Conta, type Dados, type Desfecho, type Preparado,
 } from "./acaoReal";
 
@@ -34,7 +35,6 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
   const [dados, setDados] = useState<Dados>(VAZIOS);
   const [preparando, setPreparando] = useState(false);
   const [preparado, setPreparado] = useState<Preparado | null>(null);
-  const [entendi, setEntendi] = useState(false);
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
   const vez = useRef(0);                                   // mudou um campo: o que foi (ou está sendo) preparado não vale
   const enviou = useRef(false);
@@ -55,7 +55,7 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
 
   const descartar = () => {
     vez.current += 1;
-    setPreparando(false); setPreparado(null); setEntendi(false); setDesfecho(null);
+    setPreparando(false); setPreparado(null); setDesfecho(null);
   };
   const campo = (nome: keyof Dados) => ({
     value: dados[nome],
@@ -82,7 +82,7 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
     if (minhas.has(caso.caso)) { setPreparado(null); return; }   // o mesmo report aberto em outro lugar já foi enviado
     enviou.current = true;                                 // um clique só, mesmo antes do próximo desenho
     minhas.set(caso.caso, ENVIADA);
-    setPreparado(null); setEntendi(false);
+    setPreparado(null);
     confirmar(cliente, { ...p, token: p.token }).then((d) => {
       if (d.trava) minhas.set(caso.caso, d); else minhas.delete(caso.caso);
       setDesfecho({ ...d });
@@ -144,8 +144,7 @@ export default function PassosReais({ cliente, caso }: { cliente: ClienteApi; ca
             ? <p className="faixa-erro" role="alert">Bloqueado: o site não bate com o report salvo. Nada a confirmar.</p>
             : (
               <div className="caso-decidir">
-                <label><input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />{CONFIRMACAO}</label>
-                <button type="button" className="botao perigo-cheio" disabled={!entendi} onClick={gravar}>Confirmar</button>
+                <BotaoGravar key={preparado.token} texto={textoDoBotao(preparado)} aoClicar={gravar} />
               </div>
             )}
         </div>
@@ -167,6 +166,15 @@ const rotulo = (lista: readonly (readonly [string, string])[], v: string) => lis
 
 function Quem({ c, semNick = "Nick não lido" }: { c: Conta; semNick?: string }) {
   return <>{c.nick || semNick} <span className="mono">{c.id ? `ID ${c.id}` : "ID não lido"}</span></>;
+}
+
+/** O que o clique vai fazer, com o nick (ou o ID) de quem está na página ao vivo. */
+export function textoDoBotao({ resumo, corpo }: { resumo: Preparado["resumo"]; corpo: { decisao: string | Record<string, string> } }): string {
+  const d = corpo.decisao;
+  if (typeof d === "string") return `Gravar ${rotulo(RESULTADOS, d)} no report ${resumo.numero}`;
+  const partes = resumo.letras.filter((l) => l.letra !== DENUNCIANTE && d[l.letra])
+    .map((l) => `${l.pagina?.nick || `ID ${l.pagina?.id ?? ""}`}: ${rotulo(PUNICOES, d[l.letra])}`);
+  return `Gravar ${partes.join(", ")}`;
 }
 
 export function Conferencia({ p, semDados }: { p: Preparado; semDados?: boolean }) {

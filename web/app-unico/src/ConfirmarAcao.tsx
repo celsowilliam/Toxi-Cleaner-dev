@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "./api";
 import { RespostaEstranha } from "./reports/dados";
-import { CONFIRMACAO, DESLIGADA, confirmar, erroAoPreparar, type Desfecho } from "./reports/acaoReal";
+import BotaoGravar from "./BotaoGravar";
+import { DESLIGADA, confirmar, erroAoPreparar, type Desfecho } from "./reports/acaoReal";
 import { ENVIADA } from "./reports/PassosReais";
 
 // Preparar e Confirmar de uma escrita de um alvo só (placar, planilha, EMAC e as do Replay), nos mesmos dois passos da
@@ -28,6 +29,11 @@ export type Acao = {
 };
 
 export const MUDOU = "O que mudaria agora é diferente da prévia. Peça a prévia de novo.";
+
+const NOMES: Record<string, string> = {
+  "garga.placar": "no placar", "garga.planilha": "na planilha", "replay.planilha": "na planilha", "replay.drive": "no Drive",
+  "replay.apagar": "a exclusão",
+};
 
 type Trava = { desfecho: Desfecho; caso: string };
 // só em memória; depois de fechar o app quem barra é o registro de ações
@@ -56,7 +62,6 @@ type Preparado = Awaited<ReturnType<typeof preparar>>;
 export default function ConfirmarAcao({ cliente, a }: { cliente: ClienteApi; a: Acao }) {
   const [preparando, setPreparando] = useState(false);
   const [preparado, setPreparado] = useState<Preparado | null>(null);
-  const [entendi, setEntendi] = useState(false);
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
   const [enviado, setEnviado] = useState(false);
   const vivo = useRef(true);
@@ -84,7 +89,7 @@ export default function ConfirmarAcao({ cliente, a }: { cliente: ClienteApi; a: 
 
   const pedir = () => {
     if (preparando) return;
-    setPreparando(true); setPreparado(null); setEntendi(false); setDesfecho(null);
+    setPreparando(true); setPreparado(null); setDesfecho(null);
     preparar(cliente, a).then(
       (p) => { if (vivo.current) { enviou.current = false; setPreparando(false); setPreparado(p); } },
       (e) => {
@@ -99,7 +104,7 @@ export default function ConfirmarAcao({ cliente, a }: { cliente: ClienteApi; a: 
     if (!p?.token || enviou.current) return;
     enviou.current = true;
     minhas.set(a.alvo, { desfecho: ENVIADA, caso: a.caso });
-    setPreparado(null); setEntendi(false); setEnviado(true);
+    setPreparado(null); setEnviado(true);
     confirmar(cliente, { corpo: p.corpo, token: p.token }, a.recusas).then((d) => {
       // só o que ficou sem certeza (ou já estava registrado) segue travado
       if (d.trava && d.erro) minhas.set(a.alvo, { desfecho: d, caso: a.caso }); else minhas.delete(a.alvo);
@@ -116,8 +121,7 @@ export default function ConfirmarAcao({ cliente, a }: { cliente: ClienteApi; a: 
         {preparado.recente && <p className="semana-aviso" role="note">{preparado.recente}</p>}
         <div className="caso-decidir" role="group" aria-label="Conferência">
           <span className="texto-2">Conferido agora: igual à prévia.</span>
-          <label className="marcar"><input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />{CONFIRMACAO}</label>
-          <button type="button" className="botao perigo-cheio" disabled={!entendi} onClick={gravar}>Confirmar</button>
+          <BotaoGravar key={preparado.token} texto={`Gravar ${NOMES[a.tipo] ?? "agora"}`} aoClicar={gravar} />
         </div>
       </>))}
       {enviado && desfecho && <Acompanhar cliente={cliente} a={a} caso={a.caso} emVoo={false} />}

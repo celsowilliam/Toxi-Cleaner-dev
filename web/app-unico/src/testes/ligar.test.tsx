@@ -1,6 +1,7 @@
+import { ARMAR } from "../punir/ConfirmarPunir";
 import { trocar } from "./trocar";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
 import PunirDali from "../replay/PunirDali";
@@ -40,16 +41,16 @@ function replayFalso(o: Opcoes = {}) {
   render(<ClienteContexto.Provider value={cliente}><Previa pedido={pedido} rotulo="Ver" /></ClienteContexto.Provider>);
   return { chamadas, agir, de: (x: string) => chamadas.filter(([r]) => r === x).map(([, p]) => p) };
 }
-const botao = (nome: string) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
+const botao = (nome: string | RegExp) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
 async function atePreparar() {
   fireEvent.click(botao("Ver")!);
 }
 async function confirmar() {
-  fireEvent.click(await screen.findByRole("checkbox", { name: CONF }));
-  fireEvent.click(botao("Confirmar")!);
+  fireEvent.click(await screen.findByRole("button", { name: /^Gravar / }));
 }
 const corpo = { tipo: "replay.planilha", caso: casoDe(1), decisao: "executar", letras: ["A"] };
 
+beforeEach(() => { ARMAR.ms = 0; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Confirmar das escritas do Replay", () => {
@@ -58,14 +59,11 @@ describe("Confirmar das escritas do Replay", () => {
     await atePreparar();
     await screen.findByRole("group", { name: "Conferência" });
     expect(f.de("acao/preparar")).toEqual([corpo]);
-    expect(botao("Confirmar")!.disabled).toBe(true);
-    fireEvent.click(botao("Confirmar")!);
-    expect(f.agir).not.toHaveBeenCalled();
     await confirmar();
     expect(await screen.findByText("Ação gravada.")).toBeTruthy();
     expect(f.agir.mock.calls).toEqual([["/api/acao/confirmar", { ...corpo, confirmacao: CONF }, "t-acao"]]);
     expect(botao("Preparar")).toBeNull();
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
   });
 
   it("chave desligada neste PC (501): a tela diz e não há o que confirmar", async () => {
@@ -87,7 +85,7 @@ describe("Confirmar das escritas do Replay", () => {
     const f = replayFalso({ preparar });
     await atePreparar();
     expect((await screen.findByRole("alert")).textContent).toMatch(frase);
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
   });
 

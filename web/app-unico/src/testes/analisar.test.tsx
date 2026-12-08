@@ -1,3 +1,4 @@
+import { ARMAR } from "../punir/ConfirmarPunir";
 import { trocar } from "./trocar";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,7 +64,7 @@ const analisar = async (n = "9100002") => fireEvent.click(await screen.findByRol
 const painel = () => screen.getByRole("region", { name: "Reports de 21/11/2026" }).querySelector("article") as HTMLElement;
 const resultado = () => screen.findByRole("complementary", { name: "Resultado do report" });
 const doResultado = () => screen.queryByRole("complementary", { name: "Resultado do report" });
-const botao = (n: string) => screen.queryByRole("button", { name: n }) as HTMLButtonElement | null;
+const botao = (n: string | RegExp) => screen.queryByRole("button", { name: n }) as HTMLButtonElement | null;
 const marcar = (s: HTMLElement, nome: string) => fireEvent.click(within(s).getByRole("radio", { name: nome }));
 const escrever = (nome: string, value: string) => fireEvent.change(screen.getByRole("textbox", { name: nome }), { target: { value } });
 const assinar = async () => fireEvent.change(await screen.findByRole("textbox", { name: "Staff" }), { target: { value: "Staff Falso" } });
@@ -74,10 +75,10 @@ async function atePreparar(decisao = "Inválido") {
   fireEvent.click(botao("Concluir")!);
 }
 const confirmar = async () => {
-  fireEvent.click(await screen.findByRole("checkbox", { name: "Entendo que não pode ser desfeita" }));
-  fireEvent.click(botao("Confirmar")!);
+  fireEvent.click(await screen.findByRole("button", { name: /^Gravar / }));
 };
 
+beforeEach(() => { ARMAR.ms = 0; });
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -155,7 +156,6 @@ describe("Analisar um report (B4)", () => {
     await screen.findByRole("region", { name: "Conferência" });
     expect(f.de("acao/preparar")).toEqual([["acao/preparar", { tipo: "toxi.resultado", caso: C2, decisao: "invalido",
       letras: ["A", "B"], dados: { staff: "Staff Falso", obs: "" } }]]);
-    expect(botao("Confirmar")!.disabled).toBe(true);
     await confirmar();
     await waitFor(() => expect(screen.getByRole("region", { name: "Report em tela inteira" }).textContent).toContain("1 concluído"));
     expect(f.agir.mock.calls).toEqual([["/api/acao/confirmar", { tipo: "toxi.resultado", caso: C2, decisao: "invalido",
@@ -181,7 +181,7 @@ describe("Analisar um report (B4)", () => {
     const f = abrir({ preparar: (c) => preparado(c, extra as P) });
     await atePreparar();
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
     expect(f.agir).not.toHaveBeenCalled();
   });
 
@@ -189,7 +189,7 @@ describe("Analisar um report (B4)", () => {
     abrir({ preparar: (c) => ({ bloqueado: true, resumo: preparado(c).resumo }) });
     await atePreparar();
     expect((await screen.findByRole("alert")).textContent).toMatch(/Bloqueado/);
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
   });
 
   it("ação desligada (501) no preparar", async () => {
@@ -286,7 +286,7 @@ describe("Analisar um report (B4)", () => {
     jogadorA(); jogadorB();
     fireEvent.click(botao("Concluir")!);
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura|não bate/);
-    expect(botao("Confirmar")).toBeNull();
+    expect(botao(/^Gravar /)).toBeNull();
   });
 
   it("no Analisar do dia, o card com caso responde aqui; sem caso só abre no site", async () => {

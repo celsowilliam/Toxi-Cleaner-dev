@@ -10,11 +10,12 @@ import { mensagemPunir, punir } from "../punir/dados";
 import { SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
 import { nomeStaff } from "../toxi/limpeza";
 import {
-  ALERTAS, CONFIRMACAO, DENUNCIANTE, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confirmar, erroAoPreparar, preparar,
+  ALERTAS, DENUNCIANTE, DESLIGADA, LIMITE_DADO, MOTIVOS, PUNICOES, RESULTADOS, confirmar, erroAoPreparar, preparar,
   type Corpo, type Desfecho, type Preparado,
 } from "./acaoReal";
 import { RespostaEstranha, useLeituraDaChave } from "./dados";
 import { Conferencia, ENVIADA, travasDe } from "./PassosReais";
+import BotaoGravar from "../BotaoGravar";
 import TelaPunir from "../punir/TelaPunir";
 import { PorPartida } from "../toxi/TelaDevolverRp";
 import { prepararResultado, type CorpoResultado, type Pagina, type PreparadoResultado } from "./reportVivo";
@@ -63,7 +64,6 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
             [cliente, pagina.caso, jogadores, resultado, obs, avisar, motivoDoBan, contas]);
   const [preparando, setPreparando] = useState(false);
   const [pronto, setPronto] = useState<Pronto | null>(null);
-  const [entendi, setEntendi] = useState(false);
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
   const vez = useRef(0);
   const enviou = useRef(false);
@@ -86,7 +86,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
   if (desfecho?.desligada) return <>{leitura}<p className="texto-2" role="status">{DESLIGADA}</p></>;
   if (trava) return <>{leitura}<p className={trava.erro ? "faixa-erro" : "texto-2"} role={trava.erro ? "alert" : "status"}>{trava.texto}</p></>;
 
-  const descartar = () => { vez.current += 1; setPreparando(false); setPronto(null); setEntendi(false); setDesfecho(null); };
+  const descartar = () => { vez.current += 1; setPreparando(false); setPronto(null); setDesfecho(null); };
   const mudar = (l: string, novo: Partial<Jogador>) => {
     descartar();
     if (novo.acao && novo.acao !== "nada") { setResultado("punir"); setObs(""); }
@@ -155,7 +155,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
     if (minhas.has(pagina.caso)) { setPronto(null); return; }     // o mesmo report já foi enviado de outro lugar
     enviou.current = true;                                        // um clique só
     minhas.set(pagina.caso, ENVIADA);
-    setPronto(null); setEntendi(false);
+    setPronto(null);
     confirmar(cliente, { corpo: x.corpo, token: x.token }).then((d) => {
       if (d.trava) minhas.set(pagina.caso, d); else minhas.delete(pagina.caso);
       setDesfecho({ ...d });
@@ -287,8 +287,10 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
             ? <p className="faixa-erro" role="alert">Bloqueado: o site não bate com o report salvo. Nada a confirmar.</p>
             : (
               <div className="caso-decidir">
-                <label><input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />{CONFIRMACAO}</label>
-                <button type="button" className="botao perigo-cheio" disabled={!entendi} onClick={gravar}>Confirmar</button>
+                <BotaoGravar key={pronto.p.token} aoClicar={gravar}
+                             texto={pronto.tipo === "punir"
+                               ? `Gravar ${punidos.map((l) => `${nome(l)}: ${rotuloAcao(jogadores[l].acao)}`).join(", ")}`
+                               : `Gravar ${pronto.p.resumo.resultado} no report ${pronto.p.resumo.numero}`} />
               </div>
             )}
         </div>
