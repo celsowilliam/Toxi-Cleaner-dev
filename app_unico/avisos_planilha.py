@@ -19,7 +19,7 @@ log = logging.getLogger("app_unico.avisos_planilha")
 OK, ATENCAO, ERRO = 0x40, 0x30, 0x10                       # ícones do MessageBox
 _NA_FRENTE = 0x40000 | 0x10000                             # sempre no topo e em primeiro plano
 PAUSA_S = 2.0
-_ESCREVENDO = ("Copiando a aba", "Preenchendo", "Ajustando")     # daqui em diante a planilha já pode ter mudado
+_ESCREVENDO = ("Copiando a aba", "Preenchendo", "Ajustando", "Escrevendo")     # daqui em diante a planilha já pode ter mudado
 
 
 def _janela(titulo: str, texto: str, icone: int) -> None:
