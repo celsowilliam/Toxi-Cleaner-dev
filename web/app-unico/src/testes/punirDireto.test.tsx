@@ -79,4 +79,25 @@ describe("Toxicidade em um clique", () => {
     await new Promise((ok) => setTimeout(ok, 20));
     expect(f.agir).not.toHaveBeenCalled();
   });
+
+  it("a mesma conta digitada como link, já enviada, não grava de novo", async () => {
+    const link = "https://gamersclub.com.br/player/100002";
+    const outro = { ...r, caso: "c_" + "e".repeat(24), contas: [{ ...r.contas[0], entrada: link }] } as Rascunho;
+    const agir = vi.fn(async () => ({ executada: true, estado: "feito" }));
+    let atual = r;
+    const ler = vi.fn(async (rota: string) => rota === "/api/acao/preparar"
+      ? { token: "t", expira_em: 1, resumo: { ...resumo(), rascunho: atual.caso, linhas: [{ ...resumo().linhas[0], entrada: atual.contas[0].entrada }] } }
+      : rota === "/api/punir/andamento" ? { estado: "feito", caso: atual.caso, mensagem: "", alvos: [], alertas: [] } : { ultimos: [], demos: [] });
+    const cliente = { abrirSessao: async () => true, temSessao: () => true, sair: () => {}, ler, agir } as unknown as ClienteApi;
+    const um = render(<ConfirmarPunir cliente={cliente} r={r} aoEnviar={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /Punir ID 100002/ }));
+    await waitFor(() => expect(agir).toHaveBeenCalledTimes(1));
+    um.unmount();
+    atual = outro;
+    render(<ConfirmarPunir cliente={cliente} r={outro} aoEnviar={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Punir ID https/ }));
+    await waitFor(() => expect(ler.mock.calls.filter(([x]) => x === "/api/acao/preparar").length).toBe(2));
+    await new Promise((ok) => setTimeout(ok, 20));
+    expect(agir).toHaveBeenCalledTimes(1);
+  });
 });

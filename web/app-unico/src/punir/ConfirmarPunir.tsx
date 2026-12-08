@@ -106,6 +106,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
     filas.set(cliente, vez.catch(() => {}));
     vez.then((p) => {
       if (!vivo.current) return parou(null);                       // saiu da tela antes de gravar: não grava
+      if (p.resumo.linhas.some((l) => minhas.has(l.id))) return parou(null, p);   // mesma conta já enviada, digitada de outro jeito
       if (p.recente) return parou(null, p);                        // já recebeu ação há pouco: só com um segundo clique
       setAplicando(false);
       enviar(p);
