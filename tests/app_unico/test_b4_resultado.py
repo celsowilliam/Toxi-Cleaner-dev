@@ -371,6 +371,7 @@ def test_sem_o_botao_de_notificar_nada_e_gravado(mundo, monkeypatch):
 def test_nomes_vem_do_perfil_so_na_tela_e_a_prova_abre_pelo_indice(mundo, monkeypatch):
     sem_nick = [{"id": "111", "nick": ""}, {"id": "222", "nick": ""}]
     mundo["pagina"] = pagina(jogadores=sem_nick)
+    mundo["pagina"].dados["provas"] = "https://youtu.be/inventado"
     monkeypatch.setattr(lr, "_nicks", {})
     monkeypatch.setattr(lr, "_leitor_nicks", lambda ids: {i: "Nome" + i for i in ids})
     abertos = []

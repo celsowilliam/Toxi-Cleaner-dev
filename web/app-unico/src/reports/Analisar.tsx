@@ -74,6 +74,8 @@ export default function Analisar({ cliente, pendente, aoFechar, aoConcluir }: {
   );
 }
 
+const AVISOS: Record<string, string> = { perigoso: "Link perigoso", suspeito: "Link suspeito", desconhecido: "Site desconhecido" };
+
 function Leitura({ p, cliente, aoFalhar }: { p: Pagina; cliente: ClienteApi; aoFalhar: (t: string) => void }) {
   const pessoa = (papel: string, nick: string, id: string, selo: string, alvo?: boolean) => (
     <div className={alvo ? "resp-pessoa alvo" : "resp-pessoa"}>
@@ -92,8 +94,11 @@ function Leitura({ p, cliente, aoFalhar }: { p: Pagina; cliente: ClienteApi; aoF
       <div className="resp-queixa">
         {p.descricao && <blockquote className="texto-cru">{p.descricao}</blockquote>}
         {/* o endereço vem do report: o app abre pelo índice, no navegador, só no clique */}
-        {p.links.length > 0 ? p.links.map((u, i) => p.perigosos?.includes(i) ? (
-          <p key={`${i}-${u}`} className="faixa-erro">Link perigoso{p.links.length > 1 ? ` (prova ${i + 1})` : ""}: o app não abre.</p>
+        {p.links.length > 0 ? p.links.map((u, i) => (p.classes?.[i] ?? "confiavel") !== "confiavel" ? (
+          <p key={`${i}-${u}`} className={p.classes![i] === "desconhecido" ? "texto-2 pequeno texto-cru" : "faixa-erro"}>
+            {AVISOS[p.classes![i]]}{p.links.length > 1 ? ` (prova ${i + 1})` : ""}: o app não abre.
+            {p.classes![i] === "desconhecido" && <> <span className="mono">{u}</span></>}
+          </p>
         ) : (
           <button key={`${i}-${u}`} type="button" className="resp-link" title={u}
                   onClick={() => { cliente.ler("/api/report_vivo/abrir_prova", { caso: p.caso, indice: i }).catch(() => aoFalhar("Não consegui abrir a prova.")); }}>

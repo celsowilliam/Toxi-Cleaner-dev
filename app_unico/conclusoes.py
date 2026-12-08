@@ -69,6 +69,25 @@ def registrar(numero: str, resultado: str, punicao: str, por: str) -> None:
     sincronizar_ao_fundo(forcar=True)
 
 
+def _enviar(cliente, lote: dict) -> None:
+    from toxigarga_core.history.equipe import ErroEquipe
+    itens = [{"report_id": n, "resultado": v["resultado"], "punicao": v["punicao"],
+              "concluido_em": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(v["quando"]))} for n, v in lote.items()]
+    recusa = ("formato_invalido", "concluido_em_invalido")
+    try:
+        cliente.registrar_conclusoes(itens)
+    except ErroEquipe as erro:
+        if erro.erro not in recusa:
+            raise
+        for item in itens:                  # um item recusado não segura os outros; o recusado não volta a ser enviado
+            try:
+                cliente.registrar_conclusoes([item])
+            except ErroEquipe as de_novo:
+                if de_novo.erro not in recusa:
+                    raise
+                log.warning("conclusão recusada pelo servidor (%s)", de_novo.erro)
+
+
 def sincronizar() -> None:
     """Envia o que este PC ainda não enviou e baixa o da equipe."""
     try:
@@ -81,15 +100,14 @@ def sincronizar() -> None:
             return
         with _trava:
             faltam = {n: v for n, v in _ler().items() if not v.get("enviada") and not v.get("da_equipe")}
-        if faltam:
-            cliente.registrar_conclusoes([{"report_id": n, "resultado": v["resultado"], "punicao": v["punicao"],
-                                           "concluido_em": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(v["quando"]))}
-                                          for n, v in list(faltam.items())[:200]])
+        lote = dict(list(faltam.items())[:200])
+        if lote:
+            _enviar(cliente, lote)
         linhas = cliente.ler_conclusoes(DIAS)
         with _trava:
             d = _ler()
-            for n in list(faltam)[:200]:
-                if n in d:
+            for n, v in lote.items():
+                if n in d and d[n]["quando"] == v["quando"]:          # concluído de novo no meio: vai na próxima
                     d[n]["enviada"] = True
             for l in linhas:
                 n = str(l.get("report_id") or "")

@@ -1,5 +1,6 @@
 -- Migration 0010: conclusão de cada report respondido, compartilhada pela equipe (check verde em todos os PCs)
 --
+-- Se a 0009 já estiver aplicada neste projeto, rode a 0009 DE NOVO depois desta (senão as duas funções negam).
 -- Depende da 0003 (já aplicada). Só ACRESCENTA: uma tabela fechada e duas funções que exigem o código da equipe.
 -- Não altera nem apaga nada que já existe. Sem credenciais neste arquivo.
 -- Aplicar colando no SQL Editor do Supabase (logado na conta do dono, com 2FA), como as anteriores.

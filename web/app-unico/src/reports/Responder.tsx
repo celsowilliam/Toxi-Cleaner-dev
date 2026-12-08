@@ -38,7 +38,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
   cliente: ClienteApi; pagina: Pagina; leitura: ReactNode; aoConcluir?: () => void;
 }) {
   const letras = pagina.jogadores.map((j) => j.letra);
-  const seguro = pagina.links.find((_, i) => !pagina.perigosos?.includes(i)) ?? "";
+  const seguro = pagina.links.find((_, i) => !["perigoso", "suspeito"].includes(pagina.classes?.[i] ?? "")) ?? "";
   const novo = (): Jogador => ({ ...NOVO, prova: seguro });     // já vem com o link do report, editável
   // 186184: o rascunho só volta se as contas lidas são as mesmas de quando foi escrito
   const contas = pagina.jogadores.map((j) => j.id).join();

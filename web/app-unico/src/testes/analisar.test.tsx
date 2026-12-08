@@ -393,8 +393,15 @@ describe("Conclusão da equipe e link perigoso (07/12)", () => {
     expect(f.de("report_vivo/ler")).toEqual([]);
   });
 
+  it("site desconhecido: mostra o endereço, sem botão", async () => {
+    abrir({ ler: () => pagina({ classes: ["desconhecido"] }), estado: { analise: true, cards } });
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir o report 9100002 no app" }));
+    expect((await screen.findByText(/Site desconhecido/)).textContent).toContain("https://exemplo.invalid/p");
+    expect(botao("Ver a prova")).toBeNull();
+  });
+
   it("link perigoso: sem botão de abrir e fora do campo de prova", async () => {
-    abrir({ ler: () => pagina({ links: ["https://bit.ly/x"], perigosos: [0] }), estado: { analise: true, cards } });
+    abrir({ ler: () => pagina({ links: ["https://bit.ly/x"], classes: ["perigoso"] }), estado: { analise: true, cards } });
     fireEvent.click(await screen.findByRole("button", { name: "Abrir o report 9100002 no app" }));
     expect(await screen.findByText(/Link perigoso/)).toBeTruthy();
     expect(botao("Ver a prova")).toBeNull();

@@ -80,6 +80,11 @@ def pendentes(params: dict) -> dict:
                                        "grupo": i["grupo"]} for i in do_dia]}
 
 
+def _classe(url: str) -> str:
+    from app_unico.secoes.toxicidade_dia import api as dia
+    return evidence.classe_link(url, dia._config_local()["whitelist_dominios"])
+
+
 def _ids(dados: dict) -> list:
     return [str(j["id"]) for j in dados["jogadores"]] + [str(dados.get("perfil_reportante") or "")]
 
@@ -122,7 +127,7 @@ def ler(params: dict) -> dict:
             "reportante": {"id": d.get("perfil_reportante", ""), "nick": d.get("nick_reportante") or nicks.get(reportante, "")},
             "tipo": d.get("tipo_report", ""), "modo_jogo": d.get("modo_jogo", ""), "partida": d.get("id_partida", ""),
             "descricao": d.get("descricao", ""), "provas": d.get("provas", ""), "links": links,
-            "perigosos": [i for i, u in enumerate(links) if evidence.link_perigoso(u)],
+            "classes": [_classe(u) for u in links],
             "outros_do_dia": _outros_do_dia(item), "lido_em": time.strftime("%H:%M", time.localtime(quando))}
 
 
@@ -156,8 +161,8 @@ def abrir_prova(params: dict) -> dict:
     if not links or isinstance(i, bool) or not str(i).isdigit() or int(i) >= len(links):
         raise ErroDeRota(404, "prova_nao_listada")
     url = links[int(i)]
-    if evidence.link_perigoso(url):
-        raise ErroDeRota(409, "link_perigoso")
+    if _classe(url) != "confiavel":                 # o app só abre site conhecido; o resto o staff vê o endereço
+        raise ErroDeRota(409, "link_nao_confiavel")
     if not url.lower().startswith(("https://", "http://")) or not _abrir_url(url):
         raise ErroDeRota(503, "navegador_nao_abriu")
     return {"aberto": True}
