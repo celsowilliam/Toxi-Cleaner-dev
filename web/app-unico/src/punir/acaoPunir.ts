@@ -56,7 +56,7 @@ export async function lerAndamento(cliente: ClienteApi): Promise<Andamento> {
       || !x.alvos.every((a) => obj(a) && txts(a, "letra", "estado", "detalhe")
         && (a.print === undefined || (typeof a.print === "string" && /^(https?:\/\/\S+)?$/.test(a.print))))
       || !Array.isArray(x.alertas) || !x.alertas.every((a) => obj(a) && txts(a, "letra", "nome", "print")
-        && /^[A-L]$/.test(a.letra as string) && /^https?:\/\/\S+$/.test(a.print as string))) {
+        && /^[A-Y]$/.test(a.letra as string) && /^https?:\/\/\S+$/.test(a.print as string))) {
     throw new RespostaEstranha();
   }
   return { ...x, alvos: (x.alvos as Obj[]).map((a) => ({ ...a, print: a.print ?? "" })) } as unknown as Andamento;

@@ -51,7 +51,7 @@ def rota_catalogo(params: dict) -> dict:
         "alertas": [{"chave": a["chave"], "nome": a["nome"], "assunto": a["assunto"], "texto": a["texto"]}
                     for a in ALERTAS],
         "admin_id": _admin_salvo(),
-        "max_contas": len(rascunho.LETRAS),
+        "max_contas": rascunho.MAX_CONTAS,
     }
 
 

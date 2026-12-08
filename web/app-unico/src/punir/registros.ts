@@ -25,7 +25,7 @@ const grupo = (g: unknown): g is Obj => obj(g) && num(g.total_links) && Array.is
 const incerta = (x: unknown) => obj(x) && Number.isInteger(x.id) && typeof x.tipo === "string"
   && typeof x.modalidade === "string" && /^[a-z_]{1,40}$/.test(x.modalidade)
   && typeof x.dia === "string" && /^\d{2}\/\d{2}\/\d{4}$/.test(x.dia) && typeof x.desde === "string" && /^\d{2}\/\d{2} \d{2}:\d{2}$/.test(x.desde)
-  && Array.isArray(x.letras) && x.letras.every((l) => typeof l === "string" && /^[A-L]$/.test(l));
+  && Array.isArray(x.letras) && x.letras.every((l) => typeof l === "string" && /^[A-Y]$/.test(l));
 
 export function registros(cliente: ClienteApi) {
   return {

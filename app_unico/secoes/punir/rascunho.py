@@ -24,7 +24,9 @@ from modulos.garga import core
 from modulos.garga.alertas import ALERTAS, ROTULOS_OBSERVACAO
 from modulos.garga.painel_smurf import punicao
 
-LETRAS = "ABCDEFGHIJKL"              # limite de contas por pedido no app (o Garga antigo não tinha limite)
+LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXY"
+MAX_CONTAS = 12                      # limite por pedido no app (o Garga antigo não tinha limite)
+MAX_ALERTA = 25                      # alerta só manda mensagem: o Celso pediu até 25
 VALIDADE_S = 30 * 60
 MAX_RASCUNHOS = 20
 DECISAO = "aplicar"                  # a única decisão: o que fazer está todo no rascunho
@@ -218,7 +220,7 @@ def _toxicidade(corpo, cfg):
         extras["sem_reportante_na_nota"] = True
     prova = _texto(corpo, "prova", "prova", "prova_vazia")
     jogadores = corpo.get("jogadores")
-    if not isinstance(jogadores, list) or not jogadores or len(jogadores) > len(LETRAS):
+    if not isinstance(jogadores, list) or not jogadores or len(jogadores) > MAX_CONTAS:
         _erro("jogadores_invalidos")
     alvos, niveis = [], {}
     for j in jogadores:
@@ -367,7 +369,7 @@ def criar(corpo: dict, foto_do_par=None) -> Rascunho:
     if modalidade in ("smurf", "smurf_sem_punicao", "inversao"):        # as três banem
         cfg["motivo_ban"] = _motivo_ban(corpo)
         textos = {**textos, "motivo_ban": cfg["motivo_ban"]}
-    if len(linhas) > len(LETRAS):
+    if len(linhas) > (MAX_ALERTA if modalidade == "alerta" else MAX_CONTAS):
         _erro("contas_demais")
     # o modo do par pode ser "sem punir" (só observação) mesmo pedido pela modalidade "smurf": vale o que será feito
     if origem == "par" and cfg["modo"] == core.MODO_SMURF_SEM_PUNICAO:
