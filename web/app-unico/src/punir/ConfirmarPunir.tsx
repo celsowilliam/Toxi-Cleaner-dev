@@ -86,7 +86,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
   if (trava) {
     return (
       <>
-        <p className={trava.desfecho.erro ? "faixa-erro" : "texto-2"} role={trava.desfecho.erro ? "alert" : "status"}>{trava.desfecho.texto}</p>
+        <p className={trava.desfecho.erro ? "faixa-erro" : "texto-2"} role={trava.desfecho.erro ? "alert" : "status"}>{r.modalidade === "alerta" && trava.desfecho === ENVIADA ? "Enviando os alertas, pode levar alguns minutos. Não feche o app." : trava.desfecho.texto}</p>
         <Acompanhar cliente={cliente} caso={trava.caso} emVoo={trava.desfecho === ENVIADA} entradas={trava.letras}
                     alerta={r.modalidade === "alerta"} desfecho={trava.desfecho} linhas={trava.linhas} textos={trava.textos} />
         {r.modalidade === "alerta" && trava.desfecho !== ENVIADA && (

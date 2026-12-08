@@ -206,7 +206,11 @@ def montar(tipo: str, caso: str, decisao: str, letras: Tuple[str, ...]) -> af.Pe
     if tuple(sorted(letras)) != tuple(sorted(r.contas)):          # a punição é a do rascunho inteiro, nunca um pedaço
         raise ErroDeRota(400, "letras_invalidas")
     leitor = _ler_gc_real if r.modalidade in ("toxicidade", "alerta") else _ler_contas_real
-    vivas = _lendo(_ler_contas, leitor, [x["entrada"] for x in r.linhas])
+    entradas = [x["entrada"] for x in r.linhas]
+    if r.modalidade == "alerta" and all(e.isdigit() and len(e) <= 12 for e in entradas):
+        vivas = {e: {"id": e} for e in entradas}        # alerta não abre o admin: a conta é conferida no perfil, no envio
+    else:
+        vivas = _lendo(_ler_contas, leitor, entradas)
     linhas, steams = [], []
     for x in r.linhas:
         lida = vivas.get(x["entrada"]) or {}
@@ -235,6 +239,8 @@ def chave(pedido: af.Pedido) -> str:
 # ----------------------------------------------------------------- leitura do alvo (2) e do jogador (3)
 def ler_alvo(pedido: af.Pedido) -> af.Prova:
     linhas = {x["letra"]: x for x in pedido.resumo["linhas"]}
+    if pedido.resumo["modalidade"] == "alerta":
+        return af.Prova("", dict(pedido.contas))          # idem: sem passar pelo admin antes de enviar
     vivas = _lendo(_conferir, _conferir_real, [pedido.contas[x] for x in sorted(pedido.contas)])
     contas = {}
     for letra, gc in pedido.contas.items():
