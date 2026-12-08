@@ -341,7 +341,10 @@ def _anotar(pedido: af.Pedido, dados: dict, cfg: dict, evento) -> None:
         extra = dict(evento[4]) if len(evento) > 4 else {}
         motivo = dados.get("motivo_ban") if extra.get("nivel") == "ban" else \
             dict(core.MOTIVOS_PUNICAO).get(str(dados.get("motivo_id")), "")
-        caminho_garga._salvar_registro(alvo, *evento[2:4], {**extra, "nick": nick, "motivo": motivo or ""})
+        from app_unico import guardados
+        salvo = guardados.ler(pedido.report)
+        partida = str(salvo[0].get("id_partida", "")) if salvo else ""
+        caminho_garga._salvar_registro(alvo, *evento[2:4], {**extra, "nick": nick, "motivo": motivo or "", "partida": partida})
     except Exception as falha:                       # o registro local não pode mudar o resultado da ação
         log.warning("histórico local não gravado (%s)", type(falha).__name__)
 

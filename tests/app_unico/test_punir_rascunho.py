@@ -206,7 +206,7 @@ def test_a_secao_so_le_e_o_catalogo_traz_as_listas_do_motor(monkeypatch):
     monkeypatch.setattr(core, "load_local_prefs", lambda: {"admin_id": "42"})
     reg = carregar_secoes()
     assert "punir" not in reg.falhas and api.ROTAS_AGIR == {}
-    assert {n for s, n, e in reg.listar() if s == "punir" and e == "ler"} == {"catalogo", "rascunho", "andamento", "registros", "log", "rascunho_escrita", "ultimos"}
+    assert {n for s, n, e in reg.listar() if s == "punir" and e == "ler"} == {"catalogo", "rascunho", "andamento", "registros", "log", "rascunho_escrita", "ultimos", "demo"}
     c = api.rota_catalogo({})
     assert [m["id"] for m in c["modalidades"]] == list(EXEMPLOS)
     assert [n["valor"] for n in c["niveis"]] == ["1", "2", "3", "4", "5"] and c["admin_id"] == "42"

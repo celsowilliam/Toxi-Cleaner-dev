@@ -22,6 +22,7 @@ import time
 from datetime import datetime
 from typing import Callable, Dict, Optional, Tuple
 
+from app_unico import guardar_demo
 from app_unico import acoes_fluxo as af
 from app_unico import caminho_novo
 from app_unico.contrato import ErroDeRota
@@ -243,6 +244,8 @@ def _salvar_registro(id_, tipo, status, extra=None) -> None:
     if extra:
         item.update({k: v for k, v in extra.items() if k in ("nivel", "prova", "nick", "motivo") and v})
     core.save_history([*core.load_history(), item])
+    if tipo == "Toxicidade" and status == "Banida":          # ban confirmado pelo motor
+        guardar_demo.pedir((extra or {}).get("partida"))
 
 
 def _consumir(fila: queue.Queue, letra_de: Dict[str, str], quem: Dict[str, dict] = {}) -> bool:
@@ -292,7 +295,8 @@ def executar(pedido: af.Pedido, guarda: af.Guarda):
         classe = _motor_cls
     textos = getattr(r, "textos", None) or {}
     quem = {str(x.get("id")): {"nick": x.get("nick", ""),
-                               "motivo": textos.get("motivo_ban" if str(x.get("acao", "")).startswith("Ban") else "motivo", "")}
+                               "motivo": textos.get("motivo_ban" if str(x.get("acao", "")).startswith("Ban") else "motivo", ""),
+                               "partida": textos.get("partida", "")}
             for x in pedido.resumo["linhas"]}
     fila = _Fila({v: k for k, v in pedido.contas.items()}, quem)
     secao.iniciar_andamento(r.caso, sorted(pedido.contas))

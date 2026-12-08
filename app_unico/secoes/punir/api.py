@@ -126,6 +126,14 @@ def rota_ultimos(params: dict) -> dict:
                         for x in reversed(feitos[-20:])]}
 
 
-ROTAS_LER = {"ultimos": rota_ultimos, "catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento,
+def rota_demo(params: dict) -> dict:
+    """As demos que este PC está guardando ou guardou depois de um ban."""
+    if params:
+        raise ErroDeRota(400, "campos_invalidos")
+    from app_unico import guardar_demo
+    return {"demos": [{k: x[k] for k in ("partida", "estado", "motivo")} for x in guardar_demo.andamento()[:5]]}
+
+
+ROTAS_LER = {"demo": rota_demo, "ultimos": rota_ultimos, "catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento,
              "registros": registros.registros, "log": registros.log, "rascunho_escrita": rota_rascunho_escrita}
 ROTAS_AGIR = {}

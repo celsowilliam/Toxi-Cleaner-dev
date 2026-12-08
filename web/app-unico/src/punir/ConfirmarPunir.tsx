@@ -8,6 +8,7 @@ import { lerAndamento, prepararPunicao, type Andamento, type PreparadoPunir } fr
 import type { Rascunho } from "./dados";
 import { ROTULO_BAN } from "./MotivoBan";
 import { PUNIU } from "./Ultimos";
+import Demos from "./Demos";
 
 // Confirmar a punição e acompanhar conta por conta, como o Garga: ao abrir, as contas são conferidas ao vivo;
 // "Confirmar e punir" grava uma vez. Sem a chave deste PC o app responde 501. Enviada ou incerta, as contas travam.
@@ -168,6 +169,7 @@ function Acompanhar({ cliente, caso, emVoo, entradas, alerta, desfecho, linhas, 
     <>
       {erro && <p className="faixa-erro" role="alert">Não consegui ler o andamento: confira no site.</p>}
       {desfecho !== ENVIADA && <Resultado desfecho={desfecho} a={a} linhas={linhas} alerta={alerta} textos={textos} />}
+      {desfecho !== ENVIADA && !desfecho.erro && linhas.some(bane) && <Demos cliente={cliente} />}
       {a && (
         <div role="region" aria-label="Andamento">
           {a.mensagem && <p className="texto-2 texto-cru">{a.mensagem}</p>}

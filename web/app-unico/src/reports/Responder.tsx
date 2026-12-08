@@ -1,3 +1,4 @@
+import Demos from "../punir/Demos";
 import { TextoLongo } from "../TextoLongo";
 import { Motivos } from "../Motivos";
 import { Ficha } from "../Ficha";
@@ -255,6 +256,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
         <button type="button" className="botao primario resp-concluir" disabled={!!falta || preparando} onClick={pedir}>Concluir</button>
       {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo o site...</p>}
       {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto}</p>}
+      {desfecho && !desfecho.erro && comBan && <Demos cliente={cliente} />}
       {pronto && (
         <div role="region" aria-label="Conferência">
           {pronto.tipo === "punir" ? <>
