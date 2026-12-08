@@ -89,6 +89,12 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
         <p className={trava.desfecho.erro ? "faixa-erro" : "texto-2"} role={trava.desfecho.erro ? "alert" : "status"}>{trava.desfecho.texto}</p>
         <Acompanhar cliente={cliente} caso={trava.caso} emVoo={trava.desfecho === ENVIADA} entradas={trava.letras}
                     alerta={r.modalidade === "alerta"} desfecho={trava.desfecho} linhas={trava.linhas} textos={trava.textos} />
+        {r.modalidade === "alerta" && trava.desfecho !== ENVIADA && (
+          // alerta é só mensagem: o resultado fica na tela e o staff libera outro envio sem fechar o app
+          <div><button type="button" className="botao" onClick={() => {
+            minhas.clear(); enviou.current = false; setNomes(null); setPreparado(null); setDesfecho(null); setAplicando(false); redesenhar((n) => n + 1);
+          }}>Liberar novo envio</button></div>
+        )}
       </>
     );
   }

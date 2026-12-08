@@ -24,16 +24,17 @@ from modulos.garga import core
 from modulos.garga.alertas import ALERTAS, ROTULOS_OBSERVACAO
 from modulos.garga.painel_smurf import punicao
 
-LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXY"
+# um caractere por conta (o resto do código conta com isso): A-Z, a-z e letras gregas
+LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" + "".join(map(chr, range(0x3B1, 0x3CA))) + "ΓΔΘΛΞΠΣΦΨΩБГДЖЗИЙЛПЦЧШЭЮЯ"[:100 - 52 - 25]
 MAX_CONTAS = 12                      # limite por pedido no app (o Garga antigo não tinha limite)
-MAX_ALERTA = 25                      # alerta só manda mensagem: o Celso pediu até 25
+MAX_ALERTA = 100                     # alerta só manda mensagem: o Celso pediu até 100
 VALIDADE_S = 30 * 60
 MAX_RASCUNHOS = 20
 DECISAO = "aplicar"                  # a única decisão: o que fazer está todo no rascunho
 GARGA, SMURF = "garga.punir", "smurf.punir"
 _SEP = re.compile(r"[\s,;\-]+")      # o mesmo `separar_tokens` do Garga
 _CHAVE_MARCA = secrets.token_bytes(16)
-MAX = {"obs": 1000, "prova": 500, "descricao": 1000, "assunto": 200, "texto": 4000, "ids": 1600}
+MAX = {"obs": 1000, "prova": 500, "descricao": 1000, "assunto": 200, "texto": 4000, "ids": 6000}
 
 # (id, nome, explicação, tipo de ação, modo do motor): os mesmos nomes do seletor antigo
 MODALIDADES = (
