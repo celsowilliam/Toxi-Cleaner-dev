@@ -1,5 +1,21 @@
 """Isolamento global: nenhum teste lê o cofre DPAPI nem o servidor da equipe do PC de quem roda a suíte."""
+import os
+
 import pytest
+
+from tests import guarda_pasta_real
+
+if not os.environ.get("TOXI_TESTE_SEM_DESVIO"):      # só para achar quem escreveria: o gancho continua recusando
+    guarda_pasta_real.desviar()                       # antes de qualquer módulo calcular caminhos a partir de `~`
+
+
+@pytest.fixture(autouse=True)
+def _nunca_a_pasta_real():
+    """Falha o teste mesmo quando o código engole o erro da escrita recusada."""
+    antes = len(guarda_pasta_real.tentativas)
+    yield
+    novas = guarda_pasta_real.tentativas[antes:]
+    assert not novas, f"o teste tentou escrever na pasta real do PC: {sorted(set(novas))}"
 
 
 @pytest.fixture(autouse=True)
