@@ -1,4 +1,5 @@
 import { Motivos } from "../Motivos";
+import { Ficha } from "../Ficha";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Ban, Bell, CircleHelp, Gavel, Undo2 } from "lucide-react";
 import { LoaderCircle } from "lucide-react";
@@ -50,6 +51,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
   const [obs, setObs] = useState(antes?.obs ?? "");
   const [avisar, setAvisar] = useState(antes?.avisar ?? false);
   const [outro, setOutro] = useState(false);
+  const [aberta, setAberta] = useState(letras[0]);     // com 2+ reportados, a ficha à vista
   const [devolver, setDevolver] = useState(false);
   const [staff, setStaff] = useState("");
   const [semNome, setSemNome] = useState(false);   // só então o campo aparece
@@ -167,10 +169,12 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
     <section className="responder resp-grade" aria-label="Responder o report">
       <div className="resp-esquerda">
         {leitura}
-        {pagina.jogadores.map(({ letra: l }, posicao) => {
+        {pagina.jogadores.map(({ letra: l, id }, posicao) => {
           const j = jogadores[l];
           return (
             <div key={l} className="bloco" role="group" aria-label={`Reportado ${l}`}>
+              <Ficha so={letras.length === 1} aberta={aberta === l} nome={nome(l)} id={id} aoAbrir={() => setAberta(l)}
+                     completa={!!j.acao && !falhas(j) && !(l === primeiroBan && !ban)}>
               <span className="texto-3 pequeno">Punição de {nome(l)}</span>
               <div className="resp-niveis" role="radiogroup" aria-label={`Punição do jogador ${l}`}>
                 {OPCOES.map(([v, t]) => (
@@ -199,6 +203,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
                   </>}
                 </div>
               )}
+              </Ficha>
               {posicao === letras.length - 1 && (
                 <button type="button" className="resp-link" aria-expanded={outro} onClick={() => setOutro((x) => !x)}>+ Adicionar outro reportado</button>
               )}

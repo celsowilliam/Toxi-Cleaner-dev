@@ -1,3 +1,4 @@
+import { Ficha } from "../Ficha";
 import { Motivos } from "../Motivos";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, LoaderCircle, Plus, X } from "lucide-react";
@@ -135,6 +136,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
 }) {
   const [v, setV] = useState<Valores>({ ...inicial, nivel: cat.nivel_padrao });
   const [inativa, setInativa] = useState(false);
+  const [aberto, setAberto] = useState(0);     // com 2+ jogadores, a ficha à vista
   const [jogadores, setJogadores] = useState<Jogador[]>([{ conta: "", nivel: "" }]);    // a punição nunca vem escolhida
   const { estado, descartar, simular } = useSimulacao(api);
   useEffect(() => { descartar(); }, [invisivel]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -264,18 +266,21 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
             <legend className="so-leitor">Jogadores e punição</legend>
             {jogadores.map((j, i) => (
               <div key={i} className="punir-jogador">
+                <Ficha so={jogadores.length === 1} aberta={aberto === i} nome={`Jogador ${i + 1}`} id={j.conta.trim()}
+                       completa={!!j.conta.trim() && !!j.nivel} aoAbrir={() => setAberto(i)}
+                       acao={<button type="button" className="botao-icone" aria-label={`Tirar jogador ${i + 1}`}
+                           onClick={() => { descartar(); setJogadores((x) => x.filter((_, k) => k !== i)); setAberto((a) => Math.max(0, a > i || a === jogadores.length - 1 ? a - 1 : a)); }}><X size={14} /></button>}>
                 <div className="punir-linha">
                   <input className="campo" value={j.conta} placeholder="ID ou link do jogador" aria-label={`Jogador ${i + 1}`} maxLength={600}
                          onChange={(e) => jogador(i, "conta", e.target.value)} />
-                  {jogadores.length > 1 && <button type="button" className="botao-icone" aria-label={`Tirar jogador ${i + 1}`}
-                      onClick={() => { descartar(); setJogadores((x) => x.filter((_, k) => k !== i)); }}><X size={14} /></button>}
                 </div>
                 <Botoes rotulo={`Punição do jogador ${i + 1}`} nome={`punicao-${i}`} valor={j.nivel} aoMudar={(x) => jogador(i, "nivel", x)}
                         opcoes={[...cat.niveis, { valor: cat.nivel_ban, rotulo: "Ban" }]} />
+                </Ficha>
               </div>
             ))}
             <div><button type="button" className="botao-link" disabled={jogadores.length >= cat.max_contas}
-                         onClick={() => { descartar(); setJogadores((x) => [...x, { conta: "", nivel: "" }]); }}><Plus size={14} aria-hidden="true" />Adicionar jogador</button></div>
+                         onClick={() => { descartar(); setAberto(jogadores.length); setJogadores((x) => [...x, { conta: "", nivel: "" }]); }}><Plus size={14} aria-hidden="true" />Adicionar jogador</button></div>
           </fieldset>
         </section>}
 

@@ -1,0 +1,12 @@
+.ficha-topo { display: flex; align-items: center; gap: 8px; }
+.ficha-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ficha-abrir b, .ficha-abrir span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ficha-abrir span { color: var(--txt); opacity: .6; }
+.ficha-abrir em { margin-left: auto; flex: none; font-style: normal; font-size: 12px; opacity: .75; }
+.ficha-abrir em.pendente { color: #e0a458; opacity: 1; }
+.ficha-corpo { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .22s ease, visibility 0s .22s; }
+.ficha-corpo > div { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.ficha-corpo.aberta { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows .22s ease; }
+/* aberta e parada: nada é cortado (listas que saem da ficha) */
+.ficha-corpo.aberta > div { overflow: visible; transition: overflow 0s .22s allow-discrete; }
+@media (prefers-reduced-motion: reduce) { .ficha-corpo, .ficha-corpo > div { transition: none !important; } }
