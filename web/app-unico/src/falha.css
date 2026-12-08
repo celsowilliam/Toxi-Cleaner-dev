@@ -1,0 +1,12 @@
+/* aviso de falha: cartão flutuante no canto, sem empurrar a tela */
+.falha-cartao {
+  position: fixed; right: var(--e4); bottom: var(--e4); z-index: 50; width: min(380px, calc(100vw - 2 * var(--e4)));
+  max-height: calc(100vh - 2 * var(--e4)); overflow: auto; display: flex; flex-direction: column; gap: var(--e2);
+  background: var(--sup-2); border: 1px solid var(--borda-forte); border-left: 3px solid var(--perigo);
+  border-radius: var(--raio); padding: var(--e3) var(--e4); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); overflow-wrap: anywhere;
+}
+.falha-cartao header { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); }
+.falha-resumo { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--txt-2); }
+.falha-gravou { color: var(--aviso); }
+.falha-cartao summary { cursor: pointer; color: var(--acento); }
+.falha-cartao details p { margin-top: var(--e2); }

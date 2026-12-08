@@ -17,6 +17,17 @@ describe("aviso central de falha", () => {
     for (const parte of ["Onde: App, ao ler os dados", "O site demorou demais", "GC lenta", "nada foi gravado", "tente de novo"]) expect(t).toContain(parte);
   });
 
+  it("é um cartão com detalhes recolhidos, diz de onde vem a fila e fecha", async () => {
+    render(<FalhaCentral />);
+    await act(() => cliente(async () => resposta(200, { falha: { ...causa, gravou: false } })).ler("/api/replay/estado"));
+    const cartao = screen.getByRole("region", { name: "O que deu errado" });
+    expect(cartao.className).toBe("falha-cartao");
+    expect(cartao.querySelector("details")!.open).toBe(false);
+    expect(cartao.textContent).toContain("Fila do Replay GC");
+    await act(async () => screen.getByRole("button", { name: "Fechar aviso" }).click());
+    expect(screen.queryByRole("region", { name: "O que deu errado" })).toBeNull();
+  });
+
   it("numa ação, nunca jura que não gravou", async () => {
     render(<FalhaCentral />);
     await act(() => cliente(async () => { throw new TypeError("rede"); }).agir("/api/devolver_rp/enviar", {}, "t").catch(() => {}));

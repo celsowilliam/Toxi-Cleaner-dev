@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { aoFalhar, type Falha } from "./api";
+import "./falha.css";
 
 // O aviso único de falha do app: ONDE, O QUE, POR QUÊ, SE GRAVOU e O QUE FAZER. Todo pedido passa por api.ts, que avisa aqui.
 
@@ -14,18 +15,24 @@ const tela = () => document.querySelector("aside a[aria-current]")?.textContent?
 
 export function FalhaCentral() {
   const [falha, setFalha] = useState<(Falha & { onde: string }) | null>(null);
-  useEffect(() => aoFalhar((f) => setFalha({ ...f, onde: `${tela()}, ao ${passoDe(f.rota)}` })), []);
+  useEffect(() => aoFalhar((f) => setFalha({ ...f, onde: f.rota === "/api/replay/estado" ? "Fila do Replay GC, ao gerar a partida" : `${tela()}, ao ${passoDe(f.rota)}` })), []);
   if (!falha) return null;
   return (
-    <section className="caso-decidir" aria-label="O que deu errado">
-      <div>
+    <section className="falha-cartao" aria-label="O que deu errado">
+      <header>
+        <b role="alert">Algo deu errado</b>
+        <button type="button" className="botao-icone" aria-label="Fechar aviso" onClick={() => setFalha(null)}>×</button>
+      </header>
+      <p className="falha-resumo">{falha.o_que}</p>
+      {falha.gravou === null && <p className="falha-gravou">Não sei se gravou: confira no site antes de repetir.</p>}
+      <details key={falha.rota + falha.o_que}>
+        <summary>Ver detalhes</summary>
         <p><b>Onde:</b> {falha.onde}</p>
         <p><b>O que aconteceu:</b> {falha.o_que}</p>
         <p><b>Por quê:</b> {falha.por_que}</p>
         <p><b>Gravou?</b> {falha.gravou === false ? "Não, nada foi gravado." : "Não sei: confira no site antes de repetir."}</p>
         <p><b>O que fazer:</b> {falha.gravou === null ? "confira no site e só então repita" : falha.fazer}</p>
-      </div>
-      <button type="button" className="botao" onClick={() => setFalha(null)}>Fechar aviso</button>
+      </details>
     </section>
   );
 }
