@@ -316,3 +316,13 @@ def test_com_o_robo_rodando_a_tela_punir_nao_prepara(mundo, monkeypatch):
     with pytest.raises(ErroDeRota) as erro:
         cg.montar("garga.punir", r.caso, "aplicar", ("A", "B"))
     assert erro.value.codigo == "outra_acao_em_andamento"
+
+
+def test_o_que_ja_foi_aplicado_no_jogador_e_so_dele(monkeypatch):
+    from modulos.garga import security
+    monkeypatch.setattr(security, "carregar_criptografado", lambda *a: [
+        {"id": "5", "tipo": "Toxicidade", "status": "Punida", "data": "01/01/2026 10:00:00"},
+        {"id": "6", "tipo": "Toxicidade", "status": "Banida", "data": "01/01/2026 11:00:00"}])
+    assert secao.rota_jogador({"id": "5"}) == {"aplicados": [{"o_que": "Toxicidade · Punida", "quando": "01/01/2026 10:00"}]}
+    with pytest.raises(ErroDeRota):
+        secao.rota_jogador({"id": "../5"})

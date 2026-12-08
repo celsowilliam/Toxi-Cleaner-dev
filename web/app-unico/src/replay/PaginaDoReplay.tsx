@@ -3,6 +3,7 @@ import { ExternalLink, LoaderCircle, RefreshCw } from "lucide-react";
 import { useCliente } from "../contexto";
 import type { ClienteApi } from "../api";
 import { useEntrega } from "./pedidoVeredito";
+import PainelDoJogador from "./PainelDoJogador";
 
 // As próprias páginas do Replay GC (127.0.0.1:8771) dentro do app, sem cópia. A origem é outra: o JS delas não alcança o token
 // do app, e o sandbox não deixa a página tomar a janela. A tela do app continua a um clique (e é o que aparece sem o Replay).
@@ -68,6 +69,7 @@ function Quadro({ cliente, caminho, titulo, pura, children }: Props & { cliente:
           <button type="button" className="botao" onClick={() => setDoApp(true)}><ExternalLink size={14} aria-hidden="true" />Tela do app</button>
         </div>
       )}
+      {caminho === "/report" && <PainelDoJogador cliente={cliente} quadro={quadro} />}
       <iframe ref={quadro} className="replay-quadro" name={DO_REPLAY.includes(caminho) ? "app-replay" : "app-ferramenta"} title={`Replay GC: ${titulo}`} src={ORIGEM_REPLAY + caminho} sandbox={SANDBOX}
               allow="clipboard-write; autoplay; fullscreen" />
     </>

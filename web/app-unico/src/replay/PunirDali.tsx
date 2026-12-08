@@ -23,7 +23,23 @@ export default function PunirDali({ jogador, vereditos }: { jogador: Jogador; ve
 }
 
 type Api = ReturnType<typeof punir>;
-type Props = { api: Api; jogador: Jogador; vereditos: Vereditos };
+// `inteiro` (botões no topo do jogador, na página do Replay): vale o jogador todo, não uma partida
+type Props = { api: Api; jogador: Jogador; vereditos: Vereditos; inteiro?: boolean; banir?: boolean };
+
+/** O jogador inteiro: quem reportou em qualquer partida e o que os vereditos salvos dizem. */
+function doJogador(jogador: Jogador, vereditos: Vereditos) {
+  const meus = [...vereditos.vereditos, ...vereditos.rascunhos].filter((x) => x.id_gc === jogador.id_gc);
+  const partida = meus.find((x) => jogador.partidas.some((p) => p.id === x.partida))?.partida ?? jogador.partidas[0].id;
+  const reporters = [...new Map(jogador.partidas.flatMap((p) => p.reports.map((x) => [x.id_reporter, x.por] as const)))]
+    .filter(([i]) => /^\d+$/.test(i));
+  return { partida, reporters, reportante: doReport(jogador, vereditos, partida).reportante || (reporters[0]?.[0] ?? ""),
+    prova: meus.map((x) => x.provas[0]).find(Boolean) ?? "",
+    descricao: [...new Set(meus.map((x) => x.texto.trim()).filter(Boolean))].join(" | ") };
+}
+
+export function PunirOJogador(p: Omit<Props, "inteiro">) {
+  return <Carrega {...p} inteiro />;
+}
 
 function Carrega(p: Props) {
   const lido = useLeituraDaChave(() => p.api.catalogo(), "catalogo", mensagemPunir);
@@ -42,19 +58,23 @@ function doReport(jogador: Jogador, vereditos: Vereditos, id: string) {
   return { reporters, reportante: reporters[0]?.[0] ?? "", prova: v?.provas[0] ?? r?.provas[0] ?? "", descricao: v?.texto || r?.texto || "" };
 }
 
-function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo }) {
-  const inicio = jogador.partidas[0].id;
+function Formulario({ api, jogador, vereditos, cat, inteiro, banir }: Props & { cat: Catalogo }) {
+  const todo = inteiro ? doJogador(jogador, vereditos) : null;
+  const inicio = todo?.partida ?? jogador.partidas[0].id;
   const [partida, setPartida] = useState(inicio);
-  const [v, setV] = useState(() => ({ ...doReport(jogador, vereditos, inicio), motivo: "", nivel: "", motivoBan: "", admin: cat.admin_id }));
+  const [v, setV] = useState(() => ({ ...(todo ?? doReport(jogador, vereditos, inicio)), motivo: "",
+    nivel: banir ? cat.nivel_ban : "", motivoBan: "", admin: cat.admin_id }));
   const sim = useSimulacao(api);
   const { estado, descartar } = sim;
   const mudar = (campo: "reportante" | "prova" | "descricao" | "motivo" | "nivel" | "motivoBan" | "admin", valor: string) => {
     descartar(); setV((x) => ({ ...x, [campo]: valor }));
   };
   const trocar = (id: string) => {            // outra partida: nada da anterior fica, nem o motivo nem a punição
-    descartar(); setPartida(id); setV((x) => ({ ...doReport(jogador, vereditos, id), motivo: "", nivel: "", motivoBan: "", admin: x.admin }));
+    descartar(); setPartida(id);
+    if (inteiro) return;                       // o pedido é do jogador inteiro: o que foi preenchido fica
+    setV((x) => ({ ...doReport(jogador, vereditos, id), motivo: "", nivel: "", motivoBan: "", admin: x.admin }));
   };
-  const dados = doReport(jogador, vereditos, partida);
+  const dados = todo ?? doReport(jogador, vereditos, partida);
   // só o ban leva motivo; sem escolha vale o padrão da toxicidade, e sem lista do app não se pede ban
   const bane = v.nivel === cat.nivel_ban;
   const ban = bane ? motivoBan(cat, "toxicidade", v.motivoBan) : "";

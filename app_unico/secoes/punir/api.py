@@ -127,6 +127,19 @@ def rota_ultimos(params: dict) -> dict:
                         for x in reversed(banidos[-3:])]}
 
 
+def rota_jogador(params: dict) -> dict:
+    """O que este PC já aplicou NESTE jogador (para marcar na página dos reports): do mesmo histórico local."""
+    jogador = params.get("id")
+    if set(params) != {"id"} or not isinstance(jogador, str) or not jogador.isdigit() or len(jogador) > 12:
+        raise ErroDeRota(400, "campos_invalidos")
+    from modulos.garga import core
+    from modulos.garga import security
+    historico = security.carregar_criptografado(core.LOCAL_HISTORY_FILE, core.APP_DIR, [])
+    dele = [x for x in historico if isinstance(x, dict) and str(x.get("id")) == jogador]
+    return {"aplicados": [{"o_que": " · ".join(str(x[k]) for k in ("tipo", "status") if x.get(k)),
+                           "quando": str(x.get("data", ""))[:16]} for x in reversed(dele[-3:])]}
+
+
 def rota_demo(params: dict) -> dict:
     """As demos que este PC está guardando ou guardou depois de um ban."""
     if params:
@@ -135,6 +148,6 @@ def rota_demo(params: dict) -> dict:
     return {"demos": [{k: x[k] for k in ("partida", "estado", "motivo")} for x in guardar_demo.andamento()[:5]]}
 
 
-ROTAS_LER = {"demo": rota_demo, "ultimos": rota_ultimos, "catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento,
+ROTAS_LER = {"jogador": rota_jogador, "demo": rota_demo, "ultimos": rota_ultimos, "catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento,
              "registros": registros.registros, "log": registros.log, "rascunho_escrita": rota_rascunho_escrita}
 ROTAS_AGIR = {}

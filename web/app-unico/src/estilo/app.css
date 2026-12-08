@@ -645,3 +645,6 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .pagina.sem-moldura { max-width: none; padding: var(--e2) 0 0; }
 .pagina.sem-moldura .pagina-topo { margin-bottom: var(--e2); padding: 0 var(--e3); }
 .pagina.sem-moldura .replay-quadro { height: calc(100vh - 62px); border: 0; border-radius: 0; display: block; }
+
+/* punir/alertar o jogador por cima da página do Replay */
+.painel-jogador { position: fixed; inset: 0; z-index: 30; overflow: auto; padding: 16px; background: var(--fundo); display: flex; flex-direction: column; gap: 12px; }
