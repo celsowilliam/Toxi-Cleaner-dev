@@ -5,8 +5,8 @@ import { useState } from "react";
 
 const partes = (t: string) => t.split(/[\s,;]+/).filter(Boolean);
 
-export default function Tags({ rotulo, dica, aoMudar }: { rotulo: string; dica: string; aoMudar: (v: string) => void }) {
-  const [e, setE] = useState<{ tags: string[]; resto: string }>({ tags: [], resto: "" });
+export default function Tags({ rotulo, dica, aoMudar, inicial }: { rotulo: string; dica: string; aoMudar: (v: string) => void; inicial?: string }) {
+  const [e, setE] = useState<{ tags: string[]; resto: string }>({ tags: partes(inicial ?? ""), resto: "" });
   const gravar = (tags: string[], resto: string) => {
     setE({ tags: [...new Set(tags)], resto });
     aoMudar([...new Set([...tags, ...partes(resto)])].join("\n"));

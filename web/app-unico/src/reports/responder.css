@@ -53,3 +53,4 @@
 .cheia-filtros button[aria-selected="true"], .cheia-lista li button[aria-current] { background: #26335c; color: var(--txt); }
 .cheia-ok { color: var(--ok); }
 .cheia-corpo { overflow-y: auto; padding: 16px; }
+.resp-extra { grid-column: 1 / -1; }

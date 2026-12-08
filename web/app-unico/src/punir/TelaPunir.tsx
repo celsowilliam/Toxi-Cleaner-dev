@@ -243,7 +243,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
   const conta = "ID, Steam64 ou link do perfil";
   const varias = "Cole os IDs ou links";
   const papel = (titulo: string, selo?: string) => <h4 className="rec-papel"><i aria-hidden="true" /><span>{titulo}</span>{selo && <em>{selo}</em>}</h4>;
-  const tags = (rotulo: string, c: string) => <Tags rotulo={rotulo} dica={varias} aoMudar={(x) => mudar(c, x)} />;
+  const tags = (rotulo: string, c: string) => <Tags rotulo={rotulo} dica={varias} inicial={inicial?.[c]} aoMudar={(x) => mudar(c, x)} />;
   const liga = <div className="rec-liga" aria-hidden="true"><ArrowDown size={20} /></div>;
   const quantas = (c: string) => (lista(c).length ? ` (${lista(c).length})` : "");
   const linkDaProva = texto("Link da prova", "link", "Cole o link", 500);

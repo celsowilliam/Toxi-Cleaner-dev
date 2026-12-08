@@ -239,9 +239,9 @@ describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
     const a = await screen.findByRole("status", { name: "Limpeza em andamento" });
     expect(a.textContent).toContain("Limpando 20/11/2026: 1 report feito.");
     expect(limpar().disabled).toBe(true);
-    expect(principal().querySelector(".placar")).toBeNull();                   // cards só no fim
+    expect(await screen.findByText(/O robô ainda está rodando/)).toBeTruthy();    // os cards já aparecem durante a limpeza
     expect(await screen.findByRole("region", { name: "Reports de 20/11/2026" }, { timeout: 4000 })).toBeTruthy();
-    expect(screen.getByText("Limpeza de 20/11/2026 concluída: 4 reports.")).toBeTruthy();
+    expect(await screen.findByText("Limpeza de 20/11/2026 concluída: 4 reports.", {}, { timeout: 4000 })).toBeTruthy();
     // preparar (leitura) devolve o token; iniciar (ação) o usa, com a inicial do staff tirada do nome guardado
     expect(f.chamadas.filter(([n]) => n === "limpar_toxi/preparar")).toEqual([["limpar_toxi/preparar",
       { data: "20/11/2026", quantidade_maxima: null, staff: "PF" }]]);
@@ -304,7 +304,7 @@ describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
     expect(await screen.findByText("Parando ao fim do report atual.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Parar" })).toBeNull();
     expect(limpar().disabled).toBe(true);
-    expect(f.chamadas).toEqual([["limpar_toxi/parar", {}]]);
+    expect(f.chamadas.filter(([n]) => n.startsWith("limpar_toxi/"))).toEqual([["limpar_toxi/parar", {}]]);
   });
 
   it.each<[string, P, RegExp, boolean]>([

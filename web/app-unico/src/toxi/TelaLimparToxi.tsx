@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useState , useRef } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
@@ -125,8 +125,8 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
         </div>
       )}
       {l?.analise && (!escolhido || escolhido === l.data) && <Analise cards={l.cards ?? []} data={l.data ?? ""} cliente={cliente} rodando={rodando} />}
-      {l && !l.analise && (l.estado === "terminou" || l.estado === "parou") && l.data && (!escolhido || escolhido === l.data)
-        && <DoDiaEscolhido rodada={l.reports} key={`${l.data}|${l.estado}|${l.feitos}|${limpeza.vez}`} api={api} cliente={cliente} data={l.data} />}
+      {l && !l.analise && (l.estado === "terminou" || l.estado === "parou" || (rodando && l.feitos > 0)) && l.data && (!escolhido || escolhido === l.data)
+        && <DoDiaEscolhido rodada={l.reports} rodando={rodando} key={`${l.data}|${limpeza.vez}`} versao={`${l.estado}|${l.feitos}`} api={api} cliente={cliente} data={l.data} />}
     </>
   );
 }
@@ -183,14 +183,14 @@ function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data
   return (
     <section className="toxi-dia" aria-label={`Análise dos reports do site de ${data}`}>
       <h3 className="hist-titulo">Reports do site (análise)</h3>
+      {rodando && <p className="semana-aviso" role="note">{ROBO_RODANDO}</p>}
       <ul className="cards-report">
         {cards.map((c) => (
           <Fragment key={c.numero}>
           <CartaoReport cliente={cliente} numero={c.numero} categoria={GRUPOS[c.grupo][1]} situacao={GRUPOS[c.grupo][0]} motivo={c.motivo} feito={conclusoes[c.numero] ? resumoDe(conclusoes[c.numero]) : !!c.caso && feito(cliente, c.caso)}
-            aoClicar={c.caso && !rodando ? () => setAberto((a) => (a?.caso === c.caso ? null : { numero: c.numero, caso: c.caso!, grupo: "analise" })) : undefined}
+            aoClicar={c.caso ? () => setAberto((a) => (a?.caso === c.caso ? null : { numero: c.numero, caso: c.caso!, grupo: "analise" })) : undefined}
             acoes={c.caso && (
               <button type="button" className="botao primario" aria-label={`Analisar o report ${c.numero}`} aria-expanded={aberto?.caso === c.caso}
-                      disabled={rodando} title={rodando ? "Pare a análise ou espere terminar" : undefined}
                       onClick={() => setAberto((a) => (a?.caso === c.caso ? null : { numero: c.numero, caso: c.caso!, grupo: "analise" }))}>
                 Analisar
               </button>
@@ -215,11 +215,17 @@ function soDaRodada(d: DoDia, rodada?: string[]): DoDia {
   return { ...d, reports, porCategoria, total: reports.length, revisao: porCategoria.revisao ?? 0, semNumero: 0 };
 }
 
-function DoDiaEscolhido({ api, cliente, data, rodada }: { api: Api; cliente: ClienteApi; data: string; rodada?: string[] }) {
-  const lido = useLeituraDaChave(() => api.dia(data), data, mensagemToxi);
-  if (lido.carregando) return <Lendo />;
-  if (lido.erro || !lido.dados) return <Erro texto={lido.erro ?? "Não consegui ler."} />;
-  return <Reports d={soDaRodada(lido.dados, rodada)} cliente={cliente} />;
+const ROBO_RODANDO = "O robô ainda está rodando: dá para abrir, ler e preencher; gravar libera quando ele terminar ou for parado.";
+
+function DoDiaEscolhido({ api, cliente, data, rodada, versao, rodando }: {
+  api: Api; cliente: ClienteApi; data: string; rodada?: string[]; versao?: string; rodando?: boolean;
+}) {
+  const lido = useLeituraDaChave(() => api.dia(data), `${data}|${versao ?? ""}`, mensagemToxi);
+  const ultimo = useRef<DoDia>();                   // relendo: a lista e o report aberto continuam na tela
+  if (lido.dados) ultimo.current = lido.dados;
+  if (lido.erro) return <Erro texto={lido.erro} />;
+  if (!ultimo.current) return <Lendo />;
+  return <>{rodando && <p className="semana-aviso" role="note">{ROBO_RODANDO}</p>}<Reports d={soDaRodada(ultimo.current, rodada)} cliente={cliente} /></>;
 }
 
 function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
@@ -227,7 +233,7 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
   const [aberto, setAberto] = useState("");                // id do caso que está sendo resolvido
   const [analise, setAnalise] = useState<Pendente | null>(null);   // um report por vez
   // quais seguem pendentes no site (do que está salvo neste PC; não abre navegador). Falhou: sem "Analisar" e com aviso
-  const pendentes = useLeituraDaChave(() => lerPendentes(cliente, d.data), `pendentes|${d.data}`, mensagemVivo);
+  const pendentes = useLeituraDaChave(() => lerPendentes(cliente, d.data), `pendentes|${d.data}|${d.total}`, mensagemVivo);
   const fechar = () => { setAberto(""); setAnalise(null); };
   const [recolhida, setRecolhida] = useState(false);
   const conclusoes = useConclusoes(cliente, (pendentes.dados ?? []).map((x) => x.numero), analise ? 1 : 0);

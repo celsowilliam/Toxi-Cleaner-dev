@@ -55,6 +55,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
   const [outro, setOutro] = useState(false);
   const [aberta, setAberta] = useState(letras[0]);     // com 2+ reportados, a ficha à vista
   const [devolver, setDevolver] = useState(false);
+  const [avisando, setAvisando] = useState(false);
   const [staff, setStaff] = useState("");
   const [semNome, setSemNome] = useState(false);   // só então o campo aparece
   const [motivoDoBan, setMotivoDoBan] = useState(antes?.motivoDoBan ?? "");
@@ -207,7 +208,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
               )}
               </Ficha>
               {posicao === letras.length - 1 && (
-                <button type="button" className="resp-link" aria-expanded={outro} onClick={() => setOutro((x) => !x)}>+ Adicionar outro reportado</button>
+                <button type="button" className="botao resp-outro" aria-expanded={outro} onClick={() => setOutro((x) => !x)}>+ Adicionar outro reportado</button>
               )}
             </div>
           );
@@ -218,6 +219,10 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
             <TelaPunir aba="toxicidade" inicial={{ reportante: pagina.reportante.id, partida: pagina.partida, prova: seguro }} />
           </section>
         )}
+        <div className="resp-sec">
+          <button type="button" className="botao" aria-expanded={avisando} disabled={!pagina.reportante.id}
+                  onClick={() => setAvisando((x) => !x)}><Bell size={14} aria-hidden="true" />Avisar quem reportou</button>
+        </div>
         {devolver && (
           <section aria-label="Devolver pontos da partida">
             <PorPartida cliente={cliente} partidaInicial={pagina.partida} reportados={pagina.jogadores.map((j) => j.id)}
@@ -289,6 +294,12 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
         </div>
       )}
       </aside>
+      {avisando && (
+        <section className="resp-extra bloco" aria-label="Avisar quem reportou">
+          <p className="texto-2 pequeno">Fora do report: só manda a mensagem, sem concluir este report.</p>
+          <TelaPunir aba="alerta" inicial={{ alerta: "denuncia_ok", contas: pagina.reportante.id }} />
+        </section>
+      )}
     </section>
   );
 }
