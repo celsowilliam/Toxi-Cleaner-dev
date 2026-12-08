@@ -15,6 +15,7 @@ Log: só tipo de exceção e código. Nunca ID, nick, Steam ou prova.
 from __future__ import annotations
 
 import contextlib
+import functools
 import logging
 import queue
 import threading
@@ -88,6 +89,40 @@ def _ler_contas_real(entradas) -> Dict[str, dict]:
     return saida
 
 
+JS_NICK_ADMIN = "() => { const h = document.querySelector('.page-heading h2'); return h ? h.textContent.trim() : ''; }"
+
+
+def _ler_gc_real(entradas, entrar: bool = True) -> Dict[str, dict]:
+    """TOXICIDADE: só o admin da GC, como o app antigo. O EMAC nunca é aberto (08/12: o login dele travava o envio)."""
+    from modulos.garga import core
+    from modulos.garga.painel_smurf import contas
+    saida = {}
+    with caminho_novo._sessao_leitura() as ctx:
+        pagina = ctx.pages[0] if ctx.pages else ctx.new_page()
+        for gc in entradas:
+            if not gc.isdigit() or core.eh_id_steam(gc):
+                raise ContaNaoLida("conta_nao_lida")
+            url = f"{core.GC_BASE}/admins/membros/view/{gc}"
+            try:
+                try:
+                    contas._abrir(pagina, url, gc)
+                except contas.Falha as erro:
+                    if str(erro) != "login" or not entrar:
+                        raise
+                    _entrar(core, pagina, "admin", {"emac": {"gc_id": gc}})       # "admin": o login é o da GC
+                    contas._abrir(pagina, url, gc)
+                dados = pagina.evaluate(contas.JS_ADMIN_CONTA) or {}
+                nick = str(pagina.evaluate(JS_NICK_ADMIN) or "")
+            except contas.Falha as erro:
+                raise ContaNaoLida("login" if str(erro) == "login" else "conta_nao_lida") from None
+            if str(core._id_do_perfil_aberto(pagina) or "") != gc:
+                raise ContaNaoLida("conta_nao_lida")
+            steams = dados.get("steams") or []
+            saida[gc] = {"id": gc, "nick": nick, "banido": contas.ban_do_admin(dados).get("banido") is True,
+                         "steam": str(steams[0]) if len(steams) == 1 else ""}
+    return saida
+
+
 class _SemTela:
     """O "estado" que `pedir_login` espera: aqui o aviso da tela vem de `nucleo/login`."""
     cancelar = threading.Event()
@@ -148,7 +183,8 @@ def _lendo(funcao, real, alvos) -> dict:
 def ler_nick(entrada: str) -> dict:
     """O nick de uma conta, lido enquanto o formulário é preenchido. Só abre e lê; a conferência do envio é outra."""
     caminho_novo.sem_limpeza_rodando()
-    lida = _lendo(_ler_contas, _ler_contas_real, [entrada]).get(entrada) or {}
+    # em segundo plano nunca se abre janela de login: sem sessão, a tela libera o botão só com o ID
+    lida = _lendo(_ler_contas, functools.partial(_ler_gc_real, entrar=False), [entrada]).get(entrada) or {}
     if not lida.get("id"):
         raise ErroDeRota(409, "conta_nao_lida")
     return {"entrada": entrada, "id": str(lida["id"]), "nick": str(lida.get("nick", ""))}
@@ -169,7 +205,8 @@ def montar(tipo: str, caso: str, decisao: str, letras: Tuple[str, ...]) -> af.Pe
         raise ErroDeRota(409, "tipo_diferente")
     if tuple(sorted(letras)) != tuple(sorted(r.contas)):          # a punição é a do rascunho inteiro, nunca um pedaço
         raise ErroDeRota(400, "letras_invalidas")
-    vivas = _lendo(_ler_contas, _ler_contas_real, [x["entrada"] for x in r.linhas])
+    leitor = _ler_gc_real if r.modalidade == "toxicidade" else _ler_contas_real
+    vivas = _lendo(_ler_contas, leitor, [x["entrada"] for x in r.linhas])
     linhas, steams = [], []
     for x in r.linhas:
         lida = vivas.get(x["entrada"]) or {}

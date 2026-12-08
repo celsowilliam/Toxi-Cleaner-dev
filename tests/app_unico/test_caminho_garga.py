@@ -338,3 +338,45 @@ def test_nick_na_hora_so_le_a_conta_pedida(monkeypatch):
     monkeypatch.setattr(cg, "_ler_contas", lambda e: {})
     with pytest.raises(ErroDeRota):
         secao.rota_nick({"conta": "100002"})
+
+
+def test_toxicidade_nunca_toca_no_emac(monkeypatch):
+    from modulos.garga import core
+    from modulos.garga.painel_smurf import contas
+    abertas = []
+
+    def proibido(*_a, **_k):
+        raise AssertionError("a toxicidade chamou o EMAC")
+
+    class Pagina:
+        url = ""
+
+        def evaluate(self, js, *_):
+            return "Falso" if js == cg.JS_NICK_ADMIN else {"steams": ["76561198000000001"]}
+
+    pagina = Pagina()
+
+    def abrir(p, url, alvo):
+        abertas.append(url)
+        p.url = url
+
+    @contextlib.contextmanager
+    def sessao():
+        yield SimpleNamespace(pages=[pagina])
+
+    monkeypatch.setattr(cg, "_ler_contas", None)
+    monkeypatch.setattr(cg, "_ler_contas_real", proibido)
+    for nome in ("resolver_steam", "ler_conta", "_ler_emac"):
+        monkeypatch.setattr(contas, nome, proibido)
+    monkeypatch.setattr(contas, "_abrir", abrir)
+    monkeypatch.setattr(contas, "ban_do_admin", lambda d: {"banido": False})
+    monkeypatch.setattr(caminho_novo, "_sessao_leitura", sessao)
+    monkeypatch.setattr(caminho_novo, "sem_limpeza_rodando", lambda: None)
+    assert cg.ler_nick("100002") == {"entrada": "100002", "id": "100002", "nick": "Falso"}
+    assert cg._lendo(None, cg._ler_gc_real, ["100002"])["100002"]["steam"] == "76561198000000001"
+    assert abertas and all(u.startswith(core.GC_BASE) and core.EMAC_BASE not in u for u in abertas)
+    corpo = {"reportante": "50100", "partida": "", "descricao": "x", "prova": ".report", "motivo_id": core.MOTIVOS_PUNICAO[0][0],
+             "jogadores": [{"conta": "76561198000000001", "nivel": "1"}]}
+    from app_unico.secoes.punir import rascunho
+    with pytest.raises(ErroDeRota):                     # Steam64 faria o motor ir ao EMAC
+        rascunho._toxicidade(corpo, {})

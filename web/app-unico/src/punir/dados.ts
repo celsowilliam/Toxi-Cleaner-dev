@@ -98,6 +98,7 @@ const MENSAGENS: Record<string, string> = {
   motivo_invalido: "Escolha o motivo.",
   descricao_vazia: "Escreva o que o jogador disse ou fez.",
   prova_vazia: "Cole o link da prova.",
+  toxicidade_so_id_gc: "Na toxicidade use o ID ou link da GC, não o da Steam.",
   ban_um_reportante: "No ban de toxicidade vai um denunciante só, pelo ID da GC.",
   ban_sem_partida: "No ban de toxicidade a partida é obrigatória.",
   ban_prova_link: "No ban de toxicidade a prova é o link (https://) do que o jogador falou.",

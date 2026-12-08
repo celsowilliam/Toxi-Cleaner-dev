@@ -112,10 +112,11 @@ describe("Toxicidade em um clique", () => {
     expect(agir).toHaveBeenCalledTimes(1);
   });
 
-  it("nick que não foi lido: diz por quê e o botão não libera", async () => {
-    const f = falso(undefined, () => { throw new ErroApi(409, "conta_nao_lida"); });
-    expect((await screen.findByRole("alert")).textContent).toContain("Não consegui ler o nick");
-    expect(f.botao().disabled).toBe(true);
+  it("nick que não foi lido: o botão libera só com o ID e o envio grava", async () => {
+    const f = falso(undefined, () => { throw new ErroApi(503, "leitura_indisponivel"); });
+    expect((await screen.findByRole("note")).textContent).toContain("Não consegui ler o nick");
+    fireEvent.click(await liberado(/Punir ID 100002/));
+    await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(1));
   });
 
   it("outra conta no envio (nick diferente do mostrado): não grava", async () => {

@@ -62,7 +62,8 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
   const nicks = useNicks(direto && !esperado ? cliente : null, r.contas.map((c) => c.entrada));
   const lidas = r.contas.map((c) => ({ c, n: esperado ? (c.entrada in esperado ? { id: c.entrada, nick: esperado[c.entrada] } : { erro: "Conta fora deste report." }) : nicks.de(c.entrada) }));
   const semNick = lidas.find((x) => x.n.erro);
-  const prontas = lidas.every((x) => x.n.id);
+  // sem conseguir ler o nick (sem abrir login), o botão libera só com o ID; o envio confere a conta na GC
+  const prontas = lidas.every((x) => x.n.id || (!esperado && x.n.erro));
   const [nomes, setNomes] = useState<Record<string, string> | null>(null);   // enviado: o andamento vale mesmo com erro
   const vivo = useRef(true);
   const enviou = useRef(false);
@@ -117,7 +118,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
       if (!vivo.current) return parou(null);                       // saiu da tela antes de gravar: não grava
       const outro = esperado && p.resumo.linhas.find((l) => l.id !== l.entrada || !(l.entrada in esperado) || chaveNick(l.nick) !== chaveNick(esperado[l.entrada]));
       if (outro) return parou({ texto: `Nada foi aplicado: o site mostra "${outro.nick}" no ID ${outro.id} e o report diz "${esperado![outro.entrada]}". Se o jogador trocou de nick, aplique pela tela Punir.`, erro: true, trava: false });
-      if (!esperado && p.resumo.linhas.some((l) => { const n = nicks.de(l.entrada); return n.id !== l.id || n.nick !== l.nick; }))
+      if (!esperado && p.resumo.linhas.some((l) => { const n = nicks.de(l.entrada); return !n.erro && (n.id !== l.id || n.nick !== l.nick); }))
         return parou({ texto: "Nada foi aplicado: a conta lida no envio não é a do nick mostrado. Confira o ID.", erro: true, trava: false });
       if (p.resumo.linhas.some((l) => minhas.has(l.id))) return parou(null, p);   // mesma conta já enviada, digitada de outro jeito
       if (p.recente) return parou(null, p);                        // já recebeu ação há pouco: só com um segundo clique
@@ -148,8 +149,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
       {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto === DESLIGADA ? PUNIR_DESLIGADO : desfecho.texto}</p>}
       {!direto && !preparando && !preparado && desfecho && <div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div>}
       {direto && !preparado && !nomes && semNick && (
-        <><p className="faixa-erro" role="alert">{semNick.n.erro} (ID {semNick.c.entrada})</p>
-          <div><button type="button" className="botao" onClick={nicks.reler}>Ler de novo</button></div></>
+        <p className="semana-aviso" role="note">{semNick.n.erro} (ID {semNick.c.entrada}) {esperado ? "" : "Dá para aplicar assim: confira o ID."}</p>
       )}
       {direto && !preparado && !nomes && (
         <div className="caso-decidir">

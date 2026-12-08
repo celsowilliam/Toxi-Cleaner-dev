@@ -207,6 +207,8 @@ def _toxicidade(corpo, cfg):
             extras["reportantes"] = ",".join(varios)          # o campo do site no cartão; registro e histórico seguem com o 1º
     else:
         reportante = _conta(reportante_txt, "reportante_invalido")
+    if core.eh_id_steam(reportante):
+        _erro("toxicidade_so_id_gc")
     partida_txt = _texto(corpo, "partida", "ids")
     numeros = re.findall(r"\d+", partida_txt)
     if partida_txt and not numeros:
@@ -223,6 +225,8 @@ def _toxicidade(corpo, cfg):
         if not isinstance(j, dict) or set(j) != {"conta", "nivel"} or not isinstance(j["conta"], str):
             _erro("jogadores_invalidos")
         alvo = _conta(j["conta"])
+        if core.eh_id_steam(alvo):                          # Steam64 só se traduz pelo EMAC, que a toxicidade não usa
+            _erro("toxicidade_so_id_gc")
         if alvo in niveis:
             _erro("conta_repetida")
         alvos.append(alvo)
