@@ -7,9 +7,10 @@ import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { Erro } from "./comum";
 import { enviarRp, enviarRpJogador } from "./rp";
+import BotaoGravar from "../BotaoGravar";
 
-// ToxiCleaner > Devolver RP > Por partida, como no antigo: ID ou URL da partida, os dois times, o motivo e o botão. O envio
-// pede UMA confirmação; quem manda é o motor em Python (app_unico/secoes/devolver_rp), que pula quem já recebeu.
+// ToxiCleaner > Devolver RP > Por partida, como no antigo: ID ou URL da partida, os dois times, o motivo e o botão. Um clique
+// envia (o botão diz o quê); quem manda é o motor em Python (app_unico/secoes/devolver_rp), que pula quem já recebeu.
 
 type Jogador = { id: number; time: string; pontos: number | null; sugestao: number | null };
 type Estado = {
@@ -25,7 +26,7 @@ const MENSAGENS: Record<string, string> = {
   partida_invalida: "Informe o número ou o link da partida.", ocupado: "O navegador está ocupado: espere terminar.",
   busque_de_novo: "Busque a partida de novo.", quantidade_invalida: "Valor inválido ou acima do limite.", sem_valores: "Preencha o RP de pelo menos um jogador.",
   ja_registrado: "Um destes jogadores já tem devolução registrada ou sem confirmação nesta partida. Nada foi enviado.",
-  motor_indisponivel: "O motor de devolução não está disponível: nada foi feito.", pedido_vencido: "O pedido venceu: confirme de novo.",
+  motor_indisponivel: "O motor de devolução não está disponível: nada foi feito.", pedido_vencido: "O pedido venceu: clique de novo.",
 };
 const dizer = (e: unknown) => (e instanceof AcaoIndisponivel ? "Devolver RP está com o programa antigo neste PC. Nada foi enviado."
   : e instanceof ErroApi && MENSAGENS[e.codigo] ? MENSAGENS[e.codigo] : "Não consegui falar com o app. Confira antes de repetir.");
@@ -82,36 +83,37 @@ function PorJogador({ cliente }: { cliente: ClienteApi }) {
   const { estado, ler, andando } = useEstadoRp(cliente);
   const [jogador, setJogador] = useState("");
   const [campos, setCampos] = useState({ rp: "", motivo: "", torneio: "", partida: "", desafio: "", freeze: "" });
-  const [confirmando, setConfirmando] = useState<{ operacao: "rp" | "desafio" | "freeze"; valor: number } | null>(null);
+  const enviou = useRef(false);                       // um envio por vez, mesmo antes do próximo desenho
   const [aviso, setAviso] = useState("");
-  const mudar = (c: keyof typeof campos, v: string) => { setConfirmando(null); setAviso(""); setCampos((x) => ({ ...x, [c]: v })); };
+  const mudar = (c: keyof typeof campos, v: string) => { setAviso(""); setCampos((x) => ({ ...x, [c]: v })); };
   const ficha = estado?.fase === "pronta" ? estado.ficha : null;
   const numero = (t: string) => (/^[+-]?\d{1,6}$/.test(t.trim()) ? Number(t) : null);
   const rpValor = numero(campos.rp);
   const rpOk = rpValor !== null && rpValor !== 0 && Math.abs(rpValor) <= (estado?.limite ?? 0);
   const pedir = (rota: string, corpo: Record<string, unknown>) => cliente.ler(`/api/devolver_rp/${rota}`, corpo).catch((e) => setAviso(dizer(e))).finally(ler);
-  const enviar = async () => {
-    if (!confirmando || !ficha) return;
-    const { operacao, valor } = confirmando;
-    setConfirmando(null); setAviso("");
+  const enviar = async (operacao: "rp" | "desafio" | "freeze", valor: number) => {
+    if (!ficha || enviou.current) return;
+    enviou.current = true; setAviso("");
     try {
       await enviarRpJogador(cliente, { jogador: String(ficha.id), operacao, valor, motivo: operacao === "rp" ? campos.motivo : "",
                                        torneio: operacao === "rp" ? campos.torneio : "", partida: operacao === "rp" ? campos.partida : "" });
     } catch (e) { setAviso(dizer(e)); }
-    void ler();
+    await ler();
+    enviou.current = false;
   };
   const contador = (rotulo: string, c: "desafio" | "freeze", atual: number | null) => (
     <Bloco titulo={rotulo}>
       <p className="rp-numero"><b>{atual ?? "—"}</b> <span className="texto-3 pequeno">{rotulo} restantes</span></p>
       <label className="punir-campo"><span>Novo valor de {rotulo}</span><input className="campo mono" inputMode="numeric" value={campos[c]} maxLength={4} onChange={(e) => mudar(c, e.target.value)} /></label>
-      <button type="button" className="botao primario" disabled={!/^\d{1,3}$|^1000$/.test(campos[c])} onClick={() => setConfirmando({ operacao: c, valor: Number(campos[c]) })}>Alterar {rotulo}</button>
+      <BotaoGravar key={`${ficha?.id}|${campos[c]}`} desligado={!/^\d{1,3}$|^1000$/.test(campos[c])} aoClicar={() => void enviar(c, Number(campos[c]))}
+                   texto={campos[c] ? `Definir ${rotulo} = ${campos[c]} no jogador ${ficha?.id}` : `Alterar ${rotulo}`} />
     </Bloco>
   );
   return (
     <div className="form-novo">
-      <Cabecalho icone={ArrowLeftRight} titulo="Devolver RP por jogador" sub="Busque o jogador, confira o RP e confirme o envio." />
+      <Cabecalho icone={ArrowLeftRight} titulo="Devolver RP por jogador" sub="Busque o jogador, confira o RP e envie." />
       <Bloco titulo="Jogador">
-      <form className="linha-dia" onSubmit={(e) => { e.preventDefault(); if (jogador.trim() && !andando) { setConfirmando(null); setAviso(""); void pedir("buscar_jogador", { jogador }); } }}>
+      <form className="linha-dia" onSubmit={(e) => { e.preventDefault(); if (jogador.trim() && !andando) { setAviso(""); void pedir("buscar_jogador", { jogador }); } }}>
         <label>ID do jogador (GC ID)<input className="campo" value={jogador} maxLength={300} autoComplete="off" onChange={(e) => setJogador(e.target.value)} /></label>
         <button type="submit" className="botao primario" disabled={!estado || andando || !jogador.trim()}>Buscar</button>
         {(estado?.fase === "buscando" || estado?.fase === "login") && <button type="button" className="botao" onClick={() => void pedir("cancelar", {})}>Cancelar</button>}
@@ -133,18 +135,12 @@ function PorJogador({ cliente }: { cliente: ClienteApi }) {
               {campos.motivo === "cheater" && <label className="punir-campo"><span>ID da partida</span><input className="campo mono" value={campos.partida} maxLength={12} onChange={(e) => mudar("partida", e.target.value)} /></label>}
               {campos.motivo && <p className="texto-3 pequeno">Este motivo notifica o jogador.</p>}
               {rpOk && ficha.rating !== null && <p className={rpValor! > 0 ? "rp-previa soma" : "rp-previa tira"}>de {ficha.rating} para {ficha.rating + rpValor!}</p>}
-              <button type="button" className="botao primario" disabled={!rpOk} onClick={() => setConfirmando({ operacao: "rp", valor: rpValor! })}>Enviar</button>
+              <BotaoGravar key={`${ficha.id}|${campos.rp}|${campos.motivo}|${campos.torneio}|${campos.partida}`} desligado={!rpOk} aoClicar={() => void enviar("rp", rpValor!)}
+                           texto={rpOk ? `Enviar ${rpValor! > 0 ? "+" : ""}${rpValor} RP ao jogador ${ficha.id}` : "Enviar"} />
             </Bloco>
             {contador("Desafio RP", "desafio", ficha.desafio)}
             {contador("Freeze RP", "freeze", ficha.freeze)}
           </div>
-          {confirmando && (
-            <div className="caso-decidir" role="group" aria-label="Confirmar">
-              <span>Jogador {ficha.id}: {confirmando.operacao === "rp" ? `${confirmando.valor > 0 ? "+" : ""}${confirmando.valor} RP` : `${confirmando.operacao} = ${confirmando.valor}`}. Não pode ser desfeito.</span>
-              <button type="button" className="botao perigo-cheio" onClick={() => void enviar()}>Confirmar</button>
-              <button type="button" className="botao" onClick={() => setConfirmando(null)}>Cancelar</button>
-            </div>
-          )}
         </>
       )}
       <Resultados estado={estado} />
@@ -160,8 +156,8 @@ export function PorPartida({ cliente, partidaInicial, reportados = [], nomes = {
   const [partida, setPartida] = useState("");
   const [valores, setValores] = useState<Record<number, string>>({});
   const [motivo, setMotivo] = useState("");
-  const [confirmando, setConfirmando] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const mandou = useRef(false);
   const [aviso, setAviso] = useState("");
 
   const fase = estado?.fase;
@@ -180,7 +176,7 @@ export function PorPartida({ cliente, partidaInicial, reportados = [], nomes = {
     setValores(perdeu(estado!.jogadores));
   });
 
-  const mexer = () => { setConfirmando(false); setAviso(""); };
+  const mexer = () => setAviso("");
   const pedir = (rota: string, corpo: Record<string, unknown>) => cliente.ler(`/api/devolver_rp/${rota}`, corpo).catch((e) => setAviso(dizer(e))).finally(ler);
   const buscar = () => { mexer(); setValores({}); setMotivo(""); void pedir("buscar", { partida }); };
 
@@ -196,17 +192,18 @@ export function PorPartida({ cliente, partidaInicial, reportados = [], nomes = {
   const pronto = daqui && fase === "pronta" && quantos > 0 && !invalido && !enviando;
 
   const enviar = async () => {
-    if (!pronto || !estado) return;
-    setConfirmando(false); setEnviando(true); setAviso("");
+    if (!pronto || !estado || mandou.current) return;
+    mandou.current = true; setEnviando(true); setAviso("");
     try { await enviarRp(cliente, { partida: String(estado.partida), quantidades, motivo }); } catch (e) { setAviso(dizer(e)); }
-    setEnviando(false); void ler();
+    await ler();
+    mandou.current = false; setEnviando(false);
   };
 
   const sinal = (n: number) => (n > 0 ? `+${n}` : String(n));
   return (
     <div className="form-novo">
       {!partidaInicial && <>
-      <Cabecalho icone={ArrowLeftRight} titulo="Devolver RP por partida" sub="Busque a partida, preencha o RP de cada jogador e confirme." />
+      <Cabecalho icone={ArrowLeftRight} titulo="Devolver RP por partida" sub="Busque a partida, preencha o RP de cada jogador e devolva." />
       <Bloco titulo="Partida">
       <form className="linha-dia" onSubmit={(e) => { e.preventDefault(); if (partida.trim() && !andando) buscar(); }}>
         <label>ID ou URL da partida<input className="campo" value={partida} maxLength={300} autoComplete="off" onChange={(e) => setPartida(e.target.value)} /></label>
@@ -249,14 +246,8 @@ export function PorPartida({ cliente, partidaInicial, reportados = [], nomes = {
             <button type="button" className="botao" onClick={() => { mexer(); setValores(perdeu(estado.jogadores)); }}>Preencher quem perdeu</button>
             <button type="button" className="botao" onClick={() => { mexer(); setValores({}); }}>Limpar</button>
             {invalido && <Erro texto={`Use números inteiros diferentes de zero, até ${estado.limite}.`} />}
-            <button type="button" className="botao primario" disabled={!pronto || confirmando} onClick={() => setConfirmando(true)}>Devolver RP</button>
-            {confirmando && pronto && (
-              <div className="rp-confirmar" role="group" aria-label="Confirmar a devolução">
-                <span>Partida {estado.partida}: {quantos} jogador(es), total {sinal(total)} RP. Não pode ser desfeito.</span>
-                <button type="button" className="botao perigo-cheio" onClick={() => void enviar()}>Confirmar</button>
-                <button type="button" className="botao" onClick={() => setConfirmando(false)}>Cancelar</button>
-              </div>
-            )}
+            <BotaoGravar key={JSON.stringify([estado.partida, quantidades, motivo])} desligado={!pronto} aoClicar={() => void enviar()}
+                         texto={quantos ? `Devolver ${sinal(total)} RP a ${quantos} ${quantos === 1 ? "jogador" : "jogadores"} na partida ${estado.partida}` : "Devolver RP"} />
           </aside>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { ARMAR } from "../punir/ConfirmarPunir";
 import { waitFor, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
@@ -432,37 +433,49 @@ describe("Limpeza saiu do menu", () => {
 });
 
 describe("Devolver RP", () => {
+  beforeEach(() => { ARMAR.ms = 0; });
   const estado = (extra = {}) => ({ fase: "pronta", partida: 555, progresso: "", erro: null, limite: 100, resultados: [], resumo: null,
     motivos: [{ valor: "", rotulo: "Não definido (sem notificação)" }],
     jogadores: [{ id: 11, time: "A", pontos: -20, sugestao: 20 }, { id: 22, time: "B", pontos: 15, sugestao: null }], ...extra });
 
-  const rp = () => within(principal().querySelector(".tela-hist") as HTMLElement).getByRole("button", { name: "Devolver RP" }) as HTMLButtonElement;
+  const rp = () => within(principal().querySelector(".tela-hist") as HTMLElement).getByRole("button", { name: /^Devolver / }) as HTMLButtonElement;
 
-  it("por jogador: só envia depois de Confirmar", async () => {
+  it("por jogador: um clique envia", async () => {
     const f = abrir("#/toxi/rp/jogador", {
       "devolver_rp/estado": () => estado({ partida: null, jogador: 77, ficha: { id: 77, rating: 1000, desafio: 1, freeze: 0 }, jogadores: [], motivos_jogador: [{ valor: "", rotulo: "Não definido" }] }),
       "devolver_rp/preparar_jogador": () => ({ token: "t-j", expira_em: 1 }),
       "devolver_rp/enviar_jogador": () => ({ iniciado: true }),
     });
     fireEvent.change(await screen.findByLabelText("RP a adicionar (negativo retira)"), { target: { value: "-5" } });
-    fireEvent.click(botao("Enviar"));
-    expect(f.agir).not.toHaveBeenCalled();
-    fireEvent.click(botao("Confirmar"));
+    const b = screen.getByRole("button", { name: "Enviar -5 RP ao jogador 77" });
+    fireEvent.click(b);
+    fireEvent.click(b);
     await waitFor(() => expect(f.agir.mock.calls[0][1]).toMatchObject({ jogador: "77", operacao: "rp", valor: -5 }));
+    expect(f.agir).toHaveBeenCalledTimes(1);
   });
 
-  it("só envia depois de Confirmar, com os valores preenchidos", async () => {
+  it("um clique envia, com os valores preenchidos", async () => {
     const f = abrir("#/toxi/rp/partida", {
       "devolver_rp/estado": () => estado(),
       "devolver_rp/preparar": () => ({ token: "t-rp", expira_em: 1 }),
       "devolver_rp/enviar": () => ({ iniciado: true }),
     });
     fireEvent.click(await screen.findByRole("button", { name: "Preencher quem perdeu" }));
+    expect(rp().textContent).toBe("Devolver +20 RP a 1 jogador na partida 555");
     fireEvent.click(rp());
-    expect(f.agir).not.toHaveBeenCalled();
-    fireEvent.click(botao("Confirmar"));
+    fireEvent.click(rp());
     await waitFor(() => expect(f.agir.mock.calls).toEqual([["/api/devolver_rp/enviar",
       { partida: "555", quantidades: { "11": 20 }, motivo: "", confirmacao: "Entendo que não pode ser desfeita" }, "t-rp"]]));
+  });
+
+  it("botão que acabou de mudar não aceita clique", async () => {
+    ARMAR.ms = 60;
+    const f = abrir("#/toxi/rp/partida", { "devolver_rp/estado": () => estado() });
+    fireEvent.click(await screen.findByRole("button", { name: "Preencher quem perdeu" }));
+    expect(rp().disabled).toBe(true);
+    fireEvent.click(rp());
+    expect(f.agir).not.toHaveBeenCalled();
+    await waitFor(() => expect(rp().disabled).toBe(false));
   });
 
   it("valor acima do limite não deixa enviar", async () => {
