@@ -290,6 +290,8 @@ def test_ultimos_punidos_vem_do_historico_local_com_nick_e_motivo(monkeypatch):
     from modulos.garga import core
     guardado = []
     monkeypatch.setattr(core, "load_history", lambda: list(guardado))
+    from modulos.garga import security
+    monkeypatch.setattr(security, "carregar_criptografado", lambda *a: list(guardado))
     monkeypatch.setattr(core, "save_history", lambda d: guardado.__setitem__(slice(None), d))
     cg._consumir(_com(("registro_salvo", "100001", "Smurf", "Banida"), ("registro_salvo", "100002", "Alerta", "Enviado")),
                             {}, {"100001": {"nick": "Falso A", "motivo": "Smurf"}})
