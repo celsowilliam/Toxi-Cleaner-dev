@@ -24,7 +24,7 @@ export default function Tags({ rotulo, dica, aoMudar, inicial }: { rotulo: strin
           <button type="button" aria-label={`Tirar ${t}`} onClick={() => gravar(e.tags.filter((x) => x !== t), e.resto)}>×</button>
         </span>
       ))}
-      <textarea rows={1} aria-label={rotulo} placeholder={e.tags.length ? "" : dica} value={e.resto} maxLength={600}
+      <textarea rows={1} aria-label={rotulo} placeholder={e.tags.length ? "" : dica} value={e.resto} maxLength={1600}
                 onChange={(ev) => escrever(ev.target.value)} onBlur={() => fechar()}
                 onKeyDown={(ev) => {
                   if (ev.key === "Enter") { ev.preventDefault(); fechar(); }

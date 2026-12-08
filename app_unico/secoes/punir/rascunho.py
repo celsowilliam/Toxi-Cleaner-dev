@@ -33,7 +33,7 @@ DECISAO = "aplicar"                  # a única decisão: o que fazer está todo
 GARGA, SMURF = "garga.punir", "smurf.punir"
 _SEP = re.compile(r"[\s,;\-]+")      # o mesmo `separar_tokens` do Garga
 _CHAVE_MARCA = secrets.token_bytes(16)
-MAX = {"obs": 1000, "prova": 500, "descricao": 1000, "assunto": 200, "texto": 4000, "ids": 600}
+MAX = {"obs": 1000, "prova": 500, "descricao": 1000, "assunto": 200, "texto": 4000, "ids": 1600}
 
 # (id, nome, explicação, tipo de ação, modo do motor): os mesmos nomes do seletor antigo
 MODALIDADES = (
