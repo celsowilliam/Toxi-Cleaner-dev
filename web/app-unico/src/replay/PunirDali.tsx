@@ -4,6 +4,7 @@ import { useCliente } from "../contexto";
 import { mensagemPunir, punir, type Catalogo } from "../punir/dados";
 import { SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
 import { BotaoSimular, Simulacao, useAutomatico, useSimulacao } from "../punir/Simulacao";
+import { useNicks } from "../punir/nicks";
 import { useLeituraDaChave, type Jogador, type Vereditos } from "../reports/dados";
 
 // Punir a partir da semana (E1): o pedido de toxicidade já preenchido com o que o report e o veredito dizem. O motivo e a
@@ -65,6 +66,7 @@ function Formulario({ api, jogador, vereditos, cat, inteiro, banir }: Props & { 
   const [v, setV] = useState(() => ({ ...(todo ?? doReport(jogador, vereditos, inicio)), motivo: "",
     nivel: banir ? cat.nivel_ban : "", motivoBan: "", admin: cat.admin_id }));
   const sim = useSimulacao(api);
+  useNicks(useCliente(), [jogador.id_gc]);          // já vai lendo o nick enquanto o resto é preenchido
   const { estado, descartar } = sim;
   const mudar = (campo: "reportante" | "prova" | "descricao" | "motivo" | "nivel" | "motivoBan" | "admin", valor: string) => {
     descartar(); setV((x) => ({ ...x, [campo]: valor }));

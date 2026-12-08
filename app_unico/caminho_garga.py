@@ -145,6 +145,15 @@ def _lendo(funcao, real, alvos) -> dict:
         raise ErroDeRota(503, "leitura_indisponivel") from None
 
 
+def ler_nick(entrada: str) -> dict:
+    """O nick de uma conta, lido enquanto o formulário é preenchido. Só abre e lê; a conferência do envio é outra."""
+    caminho_novo.sem_limpeza_rodando()
+    lida = _lendo(_ler_contas, _ler_contas_real, [entrada]).get(entrada) or {}
+    if not lida.get("id"):
+        raise ErroDeRota(409, "conta_nao_lida")
+    return {"entrada": entrada, "id": str(lida["id"]), "nick": str(lida.get("nick", ""))}
+
+
 def _nao_pode_estar_banida(linha: dict) -> bool:
     return linha["papel"] == SMURFS_QUE_NAO_PODEM_ESTAR_BANIDAS
 

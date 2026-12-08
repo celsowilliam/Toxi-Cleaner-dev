@@ -326,3 +326,15 @@ def test_o_que_ja_foi_aplicado_no_jogador_e_so_dele(monkeypatch):
     assert secao.rota_jogador({"id": "5"}) == {"aplicados": [{"o_que": "Toxicidade · Punida", "quando": "01/01/2026 10:00"}]}
     with pytest.raises(ErroDeRota):
         secao.rota_jogador({"id": "../5"})
+
+
+def test_nick_na_hora_so_le_a_conta_pedida(monkeypatch):
+    pedidas = []
+    monkeypatch.setattr(cg, "_ler_contas", lambda e: pedidas.append(e) or {e[0]: {"id": e[0], "nick": "Falso", "banido": False}})
+    monkeypatch.setattr(caminho_novo, "sem_limpeza_rodando", lambda: None)
+    monkeypatch.setattr(secao, "LER_NICK", cg.ler_nick)
+    assert secao.rota_nick({"conta": "https://gamersclub.com.br/player/100002"}) == {"entrada": "100002", "id": "100002", "nick": "Falso"}
+    assert pedidas == [["100002"]]
+    monkeypatch.setattr(cg, "_ler_contas", lambda e: {})
+    with pytest.raises(ErroDeRota):
+        secao.rota_nick({"conta": "100002"})

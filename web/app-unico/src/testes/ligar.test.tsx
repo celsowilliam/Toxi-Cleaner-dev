@@ -192,7 +192,7 @@ describe("Punir a partir da semana, em um clique", () => {
       vereditos: [{ id_gc: "111", partida: "9000001", decisao: "x", texto: "frase", provas: ["https://exemplo.invalid/p"], quando: "01/01" }] } as unknown as Vereditos;
     const cliente = {
       abrirSessao: async () => true, temSessao: () => true, sair: () => {}, agir: vi.fn(),
-      ler: vi.fn(async (rota: string) => rota.endsWith("catalogo")
+      ler: vi.fn(async (rota: string) => rota.endsWith("punir/nick") ? { entrada: "111", id: "111", nick: "Falso" } : rota.endsWith("catalogo")
         ? { modalidades: [], niveis: [{ valor: "1", rotulo: "1" }], nivel_ban: "ban", nivel_padrao: "1", motivos: [{ valor: "23", rotulo: "Voz" }],
             alertas: [], admin_id: "7", max_contas: 12 }
         : { caso: casoDe(1), tipo: "garga.punir", modalidade: "toxicidade", decisao: "aplicar", letras: ["A"],
@@ -203,7 +203,9 @@ describe("Punir a partir da semana, em um clique", () => {
     fireEvent.change(await screen.findByLabelText("Punição"), { target: { value: "1" } });
     trocar(screen.getByLabelText("Motivo"), "23");
     fireEvent.click(botao("Aplicar punição")!);
-    fireEvent.click(await screen.findByRole("button", { name: /Punir ID 111/ }));
+    const b = await screen.findByRole("button", { name: /Punir Falso/ }, { timeout: 3000 }) as HTMLButtonElement;
+    await new Promise((ok) => setTimeout(ok, 700));                              // o botão recém-aparecido não aceita clique
+    fireEvent.click(b);
     expect(await screen.findByRole("alert")).toBeTruthy();                       // leitura que não confere: nada é gravado
     expect(cliente.agir).not.toHaveBeenCalled();
   });

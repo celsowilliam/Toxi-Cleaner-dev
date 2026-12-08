@@ -140,6 +140,22 @@ def rota_jogador(params: dict) -> dict:
                            "quando": str(x.get("data", ""))[:16]} for x in reversed(dele[-3:])]}
 
 
+LER_NICK = None            # a leitura no site; quem liga é a montagem das ações (a seção não alcança o robô)
+
+
+def rota_nick(params: dict) -> dict:
+    conta = params.get("conta")
+    if set(params) != {"conta"} or not isinstance(conta, str) or not conta.strip() or len(conta) > 600:
+        raise ErroDeRota(400, "campos_invalidos")
+    from modulos.garga import core
+    entrada = core.extrair_id_limpo(conta.strip())
+    if not entrada:
+        raise ErroDeRota(400, "conta_invalida")
+    if LER_NICK is None:
+        raise ErroDeRota(503, "leitura_indisponivel")
+    return LER_NICK(entrada)
+
+
 def rota_demo(params: dict) -> dict:
     """As demos que este PC está guardando ou guardou depois de um ban."""
     if params:
@@ -148,6 +164,6 @@ def rota_demo(params: dict) -> dict:
     return {"demos": [{k: x[k] for k in ("partida", "estado", "motivo")} for x in guardar_demo.andamento()[:5]]}
 
 
-ROTAS_LER = {"jogador": rota_jogador, "demo": rota_demo, "ultimos": rota_ultimos, "catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento,
+ROTAS_LER = {"nick": rota_nick, "jogador": rota_jogador, "demo": rota_demo, "ultimos": rota_ultimos, "catalogo": rota_catalogo, "rascunho": rota_rascunho, "andamento": rota_andamento,
              "registros": registros.registros, "log": registros.log, "rascunho_escrita": rota_rascunho_escrita}
 ROTAS_AGIR = {}

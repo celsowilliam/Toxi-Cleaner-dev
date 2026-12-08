@@ -8,6 +8,7 @@ import Tags from "./Tags";
 import "./recibo.css";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
+import { useNicks } from "./nicks";
 import { useLeituraDaChave } from "../reports/dados";
 import { mensagemPunir, punir, type Catalogo, type Modalidade } from "./dados";
 import { DETALHE_BAN, SelecaoMotivoBan, motivoBan, type ModalidadeBan } from "./MotivoBan";
@@ -146,6 +147,8 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
   const [jogadores, setJogadores] = useState<Jogador[]>([{ conta: "", nivel: "" }]);    // a punição nunca vem escolhida
   const sim = useSimulacao(api);
   const { estado, descartar } = sim;
+  const cliente = useCliente();
+  const nicks = useNicks(m === "toxicidade" ? cliente : null, jogadores.map((j) => j.conta));
   useEffect(() => { descartar(); }, [invisivel]);   // eslint-disable-line react-hooks/exhaustive-deps
   const mudar = (campo: string, valor: string) => { descartar(); setV((x) => ({ ...x, [campo]: valor })); };
   const jogador = (i: number, campo: keyof Jogador, valor: string) => {
@@ -281,6 +284,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
                 <div className="punir-linha">
                   <input className="campo" value={j.conta} placeholder="ID ou link do jogador" aria-label={`Jogador ${i + 1}`} maxLength={600}
                          onChange={(e) => jogador(i, "conta", e.target.value)} />
+                  {nicks.de(j.conta).id && <b>{nicks.de(j.conta).nick || "sem nick"}</b>}
                 </div>
                 <Botoes rotulo={`Punição do jogador ${i + 1}`} nome={`punicao-${i}`} valor={j.nivel} aoMudar={(x) => jogador(i, "nivel", x)}
                         opcoes={[...cat.niveis, { valor: cat.nivel_ban, rotulo: "Ban" }]} />

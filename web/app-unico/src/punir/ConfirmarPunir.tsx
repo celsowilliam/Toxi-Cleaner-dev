@@ -9,17 +9,15 @@ import type { Rascunho } from "./dados";
 import { ROTULO_BAN } from "./MotivoBan";
 import { PUNIU } from "./Ultimos";
 import Demos from "./Demos";
+import { naFila, useNicks } from "./nicks";
 
-// Punir e acompanhar conta por conta. Toxicidade (decisão do Celso, 08/12: não precisa ver o nick antes): o botão já aparece
-// com o ID, e o mesmo clique confere no site e grava; o que não bater não grava. Demais modalidades: ao abrir, as contas são
+// Punir e acompanhar conta por conta. Toxicidade (08/12): o nick é lido enquanto o formulário é preenchido e o botão libera
+// quando ele chega; o mesmo clique confere de novo no site e grava; o que não bater não grava. Demais modalidades: ao abrir, as contas são
 // conferidas ao vivo e o botão mostra o nick. Sem a chave deste PC o app responde 501. Enviada ou incerta, as contas travam.
 
 export const PUNIR_DESLIGADO = "Punir está indisponível neste PC (a chave desta punição está desligada): nada foi feito.";
 export const INTERVALO_ANDAMENTO_MS = 1500;
 export const ARMAR = { ms: 600 };      // botão que acabou de aparecer ou mudar de texto ainda não aceita clique
-
-// uma conferência de cada vez: o navegador do robô é um só
-const filas = new WeakMap<ClienteApi, Promise<unknown>>();
 
 type LinhaViva = PreparadoPunir["resumo"]["linhas"][number];
 const bane = (l: LinhaViva) => /^Banir|^Ban permanente/.test(l.acao);
@@ -51,6 +49,10 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
   const [, redesenhar] = useState(0);
   const [aplicando, setAplicando] = useState(false);
   const direto = r.modalidade === "toxicidade";
+  const nicks = useNicks(direto ? cliente : null, r.contas.map((c) => c.entrada));
+  const lidas = r.contas.map((c) => ({ c, n: nicks.de(c.entrada) }));
+  const semNick = lidas.find((x) => x.n.erro);
+  const prontas = lidas.every((x) => x.n.id);
   const [nomes, setNomes] = useState<Record<string, string> | null>(null);   // enviado: o andamento vale mesmo com erro
   const vivo = useRef(true);
   const enviou = useRef(false);
@@ -79,9 +81,8 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
   const pedir = () => {
     if (preparando) return;
     setPreparando(true); setPreparado(null); setDesfecho(null);
-    const vez = (filas.get(cliente) ?? Promise.resolve()).then(() => (vivo.current ? prepararPunicao(cliente, r) : new Promise<never>(() => {})));
-    filas.set(cliente, vez.catch(() => {}));
-    vez.then(
+    // saiu da tela antes da vez: nem lê
+    naFila(cliente, async () => (vivo.current ? prepararPunicao(cliente, r) : null)).then(((x) => x ?? new Promise<never>(() => {}))).then(
       (p) => { if (vivo.current) { enviou.current = false; desde.current = Date.now(); setPreparando(false); setPreparado(p); } },
       (e) => { if (vivo.current) { setPreparando(false); setDesfecho(erroAoPreparar(e)); } });
   };
@@ -94,7 +95,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
   };
   // um clique: confere no site (sessão, conta, repetida, Steam) e grava no mesmo envio; qualquer dúvida para sem gravar
   const aplicar = () => {
-    if (enviou.current || Date.now() - desde.current < ARMAR.ms) return;
+    if (!prontas || enviou.current || Date.now() - desde.current < ARMAR.ms) return;
     enviou.current = true;
     setAplicando(true); setDesfecho(null); aoEnviar(true);
     const parou = (d: Desfecho | null, p?: PreparadoPunir) => {
@@ -102,10 +103,10 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
       if (!vivo.current) return;
       desde.current = Date.now(); setAplicando(false); setDesfecho(d); if (p) setPreparado(p);
     };
-    const vez = (filas.get(cliente) ?? Promise.resolve()).then(() => prepararPunicao(cliente, r));
-    filas.set(cliente, vez.catch(() => {}));
-    vez.then((p) => {
+    naFila(cliente, () => prepararPunicao(cliente, r)).then((p) => {
       if (!vivo.current) return parou(null);                       // saiu da tela antes de gravar: não grava
+      if (p.resumo.linhas.some((l) => { const n = nicks.de(l.entrada); return n.id !== l.id || n.nick !== l.nick; }))
+        return parou({ texto: "Nada foi aplicado: a conta lida no envio não é a do nick mostrado. Confira o ID.", erro: true, trava: false });
       if (p.resumo.linhas.some((l) => minhas.has(l.id))) return parou(null, p);   // mesma conta já enviada, digitada de outro jeito
       if (p.recente) return parou(null, p);                        // já recebeu ação há pouco: só com um segundo clique
       setAplicando(false);
@@ -121,7 +122,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
     setNomes(letras);
     enviadas.current = p.resumo.linhas;
     redesenhar((n) => n + 1);
-    confirmar(cliente, { corpo: p.corpo, token: p.token }).then((d) => {
+    naFila(cliente, () => confirmar(cliente, { corpo: p.corpo, token: p.token })).then((d) => {
       aoEnviar(false, !d.trava);
       window.dispatchEvent(new Event(PUNIU));
       if (d.trava) marcar(d); else todas.forEach((c) => minhas.delete(c));
@@ -134,12 +135,17 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
       {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Conferindo as contas no site...</p>}
       {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto === DESLIGADA ? PUNIR_DESLIGADO : desfecho.texto}</p>}
       {!direto && !preparando && !preparado && desfecho && <div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div>}
+      {direto && !preparado && !nomes && semNick && (
+        <><p className="faixa-erro" role="alert">{semNick.n.erro} (ID {semNick.c.entrada})</p>
+          <div><button type="button" className="botao" onClick={nicks.reler}>Ler de novo</button></div></>
+      )}
       {direto && !preparado && !nomes && (
         <div className="caso-decidir">
+          {lidas.length > 1 && <p className="texto-2">{lidas.map(({ c, n }) => `${n.nick || "..."} (${c.entrada})`).join(", ")}</p>}
           {r.textos.motivo_ban && <p className="texto-2">{ROTULO_BAN}: <b>{r.textos.motivo_ban}</b></p>}
-          <button type="button" className="botao perigo-cheio" disabled={aplicando} onClick={(e) => { if (e.detail < 2) aplicar(); }}>
+          <button type="button" className="botao perigo-cheio" disabled={aplicando || !prontas} onClick={(e) => { if (e.detail < 2) aplicar(); }}>
             <Gavel size={15} aria-hidden="true" />
-            {aplicando ? "Aplicando..." : rotulo(r.contas.map((c) => ({ letra: c.letra, entrada: c.entrada, id: c.entrada, nick: "", acao: c.acao }) as LinhaViva), false)}</button>
+            {aplicando ? "Aplicando..." : rotulo(lidas.map(({ c, n }) => ({ letra: c.letra, entrada: c.entrada, id: n.id ?? c.entrada, nick: n.nick ?? "", acao: c.acao }) as LinhaViva), false)}</button>
           <span className="texto-3 pequeno">Um clique aplica. Não pode ser desfeita.</span>
         </div>
       )}

@@ -407,4 +407,6 @@ def montar_fluxo(tokens, registro: Callable[[], RegistroAcoes] = RegistroAcoes):
     from app_unico import caminho_escritas, caminho_garga, caminho_replay, caminho_resultado  # eles importam este módulo
     caminhos = {TIPO: CAMINHO, **caminho_garga.CAMINHOS, **caminho_escritas.CAMINHOS, **caminho_replay.CAMINHOS,
                 **caminho_resultado.CAMINHOS}
+    from app_unico.secoes.punir import api as punir
+    punir.LER_NICK = caminho_garga.ler_nick
     return af.Fluxo(tokens, caminhos, registro, agora=_agora, resolver_incertos=True)
