@@ -238,6 +238,7 @@ def dados_report():
         m.CSV_PATH, m.DEMOS_ROOT, m.open = caminho_csv, pasta_demos(), abrir
         m.vereditos, m.rascunhos, m.finais = (lambda: vereditos), (lambda: rascunhos), (lambda: finais)
         m.banidos = types.SimpleNamespace(status=lambda: banidos)
+        m.nomes_guardados = set                      # a pasta de demos guardadas é só da tela do Replay
         return m.dados_report()
 
 
