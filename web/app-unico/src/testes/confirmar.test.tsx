@@ -136,6 +136,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     await confirmar();
     fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100009" } });
     await act(async () => { responder(); });
+    await new Promise((x) => setTimeout(x, 30));                        // o cartão não pode sumir depois da resposta
     const r = await screen.findByRole("region", { name: "Resultado" });
     expect(r.textContent).toContain("Falso A (ID 100001) INCERTO");
     expect(r.textContent).not.toContain("RECEBEU");

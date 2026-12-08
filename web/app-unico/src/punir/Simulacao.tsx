@@ -15,15 +15,16 @@ export function useSimulacao(api: ReturnType<typeof punir>) {
   const [preso, setPreso] = useState(false);
   const vez = useRef(0);
   const enviando = useRef(false);                 // durante o envio nada descarta: o resultado precisa aparecer
-  const prender = (sim: boolean) => { enviando.current = sim; setPreso(sim); };
-  const descartar = () => { if (enviando.current) return; vez.current += 1; setEstado({}); };
+  const enviado = useRef(false);                  // com resultado na tela, só uma mudança do staff o tira
+  const prender = (sim: boolean) => { enviando.current = sim; if (sim) enviado.current = true; setPreso(sim); };
+  const descartar = () => { if (enviando.current) return; enviado.current = false; vez.current += 1; setEstado({}); };
   const simular = (corpo: Record<string, unknown>) => {
     const n = ++vez.current;
     setEstado({ lendo: true });
     api.rascunho(corpo).then((r) => { if (n === vez.current) setEstado({ r }); },
                              (e) => { if (n === vez.current) setEstado({ erro: mensagemPunir(e) }); });
   };
-  return { estado, descartar, simular, preso, prender };
+  return { estado, descartar, simular, preso, prender, enviado };
 }
 
 /** `corpo` null = falta alguma coisa. Pedido diferente do que está na tela é descartado e lido de novo. */
@@ -33,7 +34,7 @@ export function useAutomatico(sim: ReturnType<typeof useSimulacao>, corpo: Recor
   const vazio = !sim.estado.r && !sim.estado.lendo && !sim.estado.erro;
   useEffect(() => {
     if (sim.preso) return;
-    if (!vazio) { if (chave !== feita.current) sim.descartar(); return; }
+    if (!vazio) { if (chave !== feita.current && !sim.enviado.current) sim.descartar(); return; }
     if (!chave) return;
     const relogio = window.setTimeout(() => { feita.current = chave; sim.simular(JSON.parse(chave)); }, ESPERA.ms);
     return () => window.clearTimeout(relogio);
