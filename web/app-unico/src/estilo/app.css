@@ -641,3 +641,7 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .motivo-chips button { background: transparent; border: 0; border-radius: 9px; color: var(--txt); padding: 9px 12px; font: inherit; text-align: left; cursor: pointer; flex: none; }
 .motivo-chips button:hover, .motivo-chips button[aria-pressed="true"] { background: #26335c; }
 .card-feito { color: var(--ok); font-size: var(--t-tabela); font-weight: 600; }
+/* Reports por semana: a página do Replay ocupa a área toda, sem título repetido nem caixa */
+.pagina.sem-moldura { max-width: none; padding: var(--e2) 0 0; }
+.pagina.sem-moldura .pagina-topo { margin-bottom: var(--e2); padding: 0 var(--e3); }
+.pagina.sem-moldura .replay-quadro { height: calc(100vh - 62px); border: 0; border-radius: 0; display: block; }

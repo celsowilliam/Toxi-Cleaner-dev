@@ -45,11 +45,11 @@ export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
     const titulo = sub.grupo ?? secao.titulo;
     const irmas = secao.subs.filter((s) => s.grupo === sub.grupo);
     return (
-      <section className="pagina larga" aria-labelledby="titulo-secao">
+      <section className={chave === "replay/semana" ? "pagina larga sem-moldura" : "pagina larga"} aria-labelledby="titulo-secao">
         <header className="pagina-topo compacto">
-          {chave !== "punir/aplicar" && <span className="pagina-icone" aria-hidden="true"><Icone size={20} /></span>}
+          {chave !== "punir/aplicar" && chave !== "replay/semana" && <span className="pagina-icone" aria-hidden="true"><Icone size={20} /></span>}
           {/* Punir tem o próprio cabeçalho (desenho B): aqui o título fica só para o leitor de tela */}
-          <div className={chave === "punir/aplicar" ? "so-leitor" : undefined}><h1 id="titulo-secao">{titulo}</h1></div>
+          <div className={chave === "punir/aplicar" || chave === "replay/semana" ? "so-leitor" : undefined}><h1 id="titulo-secao">{titulo}</h1></div>
           {irmas.length > 1 && (
             <nav className="abas" aria-label={`Telas de ${titulo}`}>
               {irmas.map((s) => (
