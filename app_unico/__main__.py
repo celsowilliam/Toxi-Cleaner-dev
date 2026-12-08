@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import threading
+import time
 
 from toxigarga_core.history import conta as conta_do_trabalho
 
@@ -214,6 +215,13 @@ def main(argv=None) -> int:
         return 0
     try:
         logs.configurar(os.path.join(config.pasta_dados(), "logs"))
+        antes = [time.perf_counter()]
+
+        def mediu(etapa: str) -> None:                        # quanto cada passo da abertura leva, no log
+            agora = time.perf_counter()
+            log.info("abertura: %s %.2fs", etapa, agora - antes[0])
+            antes[0] = agora
+
         try:
             porta, aviso = escolher_porta()                  # A4
         except PortaIndisponivel as e:
@@ -224,15 +232,20 @@ def main(argv=None) -> int:
             log.warning("porta reserva em uso")
         if dados_classico != "nao_se_aplica":
             log.info("dados do Clássico: %s", dados_classico)
+        mediu("porta")
         servidor, tokens = montar(porta)
+        mediu("seções e servidor")
         conta_do_trabalho.ligar(conta_do_trabalho.Conta())  # sem login, as chamadas à equipe seguem iguais
+        mediu("conta da equipe")
         ligar_acoes(servidor, tokens, dados_classico)
         servidor.iniciar()
+        mediu("ações e escuta")
         replay_servidor.iniciar()                            # um software só: o Replay sobe junto, oculto
         avisos_planilha.vigiar()                             # avisa o fim de cada gravação na planilha
         pedido_veredito.iniciar()                            # "abrir veredito" do replay no navegador vem para o app
         if config.IMPORTAR_REPLAY_AO_ABRIR:                  # passo 5: em segundo plano, só lê a origem do Replay
             partida_dados.importar_ao_abrir()
+        mediu("tarefas de fundo")
         casca = Casca()
         url = servidor.url_abertura(tokens.nova_abertura())
 
