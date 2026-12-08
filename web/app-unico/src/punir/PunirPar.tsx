@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ClienteApi } from "../api";
 import { useLeituraDaChave } from "../reports/dados";
 import { mensagemPunir, punir, type Catalogo } from "./dados";
-import { BotaoSimular, Simulacao, useSimulacao } from "./Simulacao";
+import { BotaoSimular, Simulacao, useAutomatico, useSimulacao } from "./Simulacao";
 import { useEscrita, VistaEscrita } from "./Escrita";
 import { SEM_FANTASMA, useFantasma } from "../config/garga";
 import { SelecaoMotivoBan, motivoBan } from "./MotivoBan";
@@ -48,23 +48,21 @@ function Decidir({ api, cat, marca, letras, invisivel }: {
   const [admin, setAdmin] = useState(cat.admin_id);
   const [escolhidoBan, setEscolhidoBan] = useState("");
   const ban = motivoBan(cat, opcao === "sem" ? "smurf_sem_punicao" : "smurf", escolhidoBan);     // as três opções banem a smurf
-  const { estado, descartar, simular } = useSimulacao(api);
+  const sim = useSimulacao(api);
+  const { estado, descartar } = sim;
   useEffect(() => { descartar(); }, [invisivel]);   // eslint-disable-line react-hooks/exhaustive-deps
   const falta = !opcao ? "Escolha o que fazer." : !principal ? "Escolha a conta principal."
     : !smurfs.length ? "Marque pelo menos uma smurf." : !/^\d{1,12}$/.test(admin.trim()) ? "Falta o seu ID de admin."
     : !ban ? "Falta o motivo do banimento." : "";
-  const enviar = () => {
-    if (falta) return;
-    simular({
+  useAutomatico(sim, falta ? null : {
       modalidade: opcao === "sem" ? "smurf_sem_punicao" : "smurf", origem: "par", admin_id: admin.trim(), marca, principal,
       smurfs: letras.filter((l) => smurfs.includes(l)), motivo_ban: ban,
       ...(opcao === "punir" ? { nivel: cat.nivel_padrao, principal_inativa: inativa } : {}),
       ...(opcao === "observacao" ? { so_observacao: true } : {}),
       ...(invisivel ? { invisivel: true } : {}),
-    });
-  };
+  });
   return (
-    <form className="punir-campos" aria-label="Punir a partir do par" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+    <form className="punir-campos" aria-label="Punir a partir do par" onSubmit={(e) => e.preventDefault()}>
       <div className="punir-modalidades" role="radiogroup" aria-label="O que fazer">
         {OPCOES.map(([v, t]) => (
           <label key={v} className="marcar"><input type="radio" name="opcao-par" checked={opcao === v} onChange={() => { descartar(); setOpcao(v); }} />{t}</label>
@@ -98,9 +96,9 @@ function Decidir({ api, cat, marca, letras, invisivel }: {
         <input className="campo mono" inputMode="numeric" maxLength={12} value={admin} onChange={(e) => { descartar(); setAdmin(e.target.value); }} />
       </label>
       <div className="caso-decidir">
-        <BotaoSimular desligado={Boolean(falta) || !!estado.lendo} />
+        <BotaoSimular estado={estado} />
       </div>
-      <Simulacao fechar={descartar} estado={estado} falta={falta} />
+      <Simulacao prender={sim.prender} estado={estado} falta={falta} />
     </form>
   );
 }

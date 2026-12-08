@@ -11,7 +11,7 @@ import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import { mensagemPunir, punir, type Catalogo, type Modalidade } from "./dados";
 import { DETALHE_BAN, SelecaoMotivoBan, motivoBan, type ModalidadeBan } from "./MotivoBan";
-import { BotaoSimular, Simulacao, useSimulacao } from "./Simulacao";
+import { BotaoSimular, Simulacao, useAutomatico, useSimulacao } from "./Simulacao";
 import { SEM_FANTASMA, useFantasma } from "../config/garga";
 
 // Punir > Punição (D1, D2, F5): o formulário do Garga por modalidade, como no app antigo. Monta o pedido, mostra o que
@@ -78,7 +78,7 @@ function Punicao({ cliente, api, cat, aba, aoAba, inicial }: { cliente: ClienteA
         <Ajuda key={grupo[0]}>
           {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => <p key={m.id}><b>{m.nome}:</b> {m.explicacao}</p>)}
           {grupo[0] !== "Compartilhamento" && grupo[0] !== "Alerta" && <p>{DETALHE_BAN}</p>}
-          <p>O botão só mostra o resumo, com as contas conferidas no site. Nada é feito sem a confirmação.</p>
+          <p>As contas são conferidas no site antes de o botão ligar. Um clique no botão aplica.</p>
         </Ajuda>
       </div>
       <section aria-label={atual.nome}>
@@ -111,6 +111,8 @@ function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   return <label className="punir-campo"><span>{rotulo}</span>{children}</label>;
 }
 
+// link de perfil vira o ID: o endereço inteiro quebrava o resumo
+const curta = (quem: string) => /(?:player|view)\/(\d+)/.exec(quem)?.[1] ?? quem;
 const curto = (valor: string, rotulo: string) => (/^[1-5]$/.test(valor) ? `C${valor}` : rotulo);
 const duracao = (valor: string, rotulo: string) => (/^[1-5]$/.test(valor) ? /\((.*)\)/.exec(rotulo)?.[1] ?? "" : "permanente");
 
@@ -140,7 +142,8 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
   const [inativa, setInativa] = useState(false);
   const [aberto, setAberto] = useState(0);     // com 2+ jogadores, a ficha à vista
   const [jogadores, setJogadores] = useState<Jogador[]>([{ conta: "", nivel: "" }]);    // a punição nunca vem escolhida
-  const { estado, descartar, simular } = useSimulacao(api);
+  const sim = useSimulacao(api);
+  const { estado, descartar } = sim;
   useEffect(() => { descartar(); }, [invisivel]);   // eslint-disable-line react-hooks/exhaustive-deps
   const mudar = (campo: string, valor: string) => { descartar(); setV((x) => ({ ...x, [campo]: valor })); };
   const jogador = (i: number, campo: keyof Jogador, valor: string) => {
@@ -221,6 +224,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
     : m === "alerta" && (!val("alerta") || !t("contas") || !assunto.trim() || !mensagem.trim()) ? "Falta o tipo de alerta, a mensagem e pelo menos uma conta."
     : bane && !ban ? "Falta o motivo do banimento."
     : "";
+  useAutomatico(sim, falta ? null : corpo());
   // o recibo: o destino de cada conta digitada (a conferência com o site vem na confirmação)
   const lista = (c: string) => val(c).split(/[\s,;]+/).filter(Boolean);
   const doCartao = `Cartão ${cartao}`;
@@ -243,7 +247,7 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
   const linkDaProva = texto("Link da prova", "link", "Cole o link", 500);
 
   return (
-    <form className="rec-form" aria-label="Pedido de punição" onSubmit={(e) => { e.preventDefault(); if (!falta) simular(corpo()); }}>
+    <form className="rec-form" aria-label="Pedido de punição" onSubmit={(e) => e.preventDefault()}>
       <div className="rec-esq">
         {(m === "smurf" || m === "smurf_sem_punicao") && <>
           <section className="rec-conta">{papel("Conta principal", destino)}
@@ -318,13 +322,13 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
       <aside className="rec-recibo" aria-label="Resumo">
         <h4>O que vai acontecer</h4>
         <ul className="rec-linhas">
-          {linhas.map(([quem, o, ban], i) => <li key={`${i}-${quem}`} className={ban ? "ban" : undefined}>{quem}<span>{o}</span></li>)}
+          {linhas.map(([quem, o, ban], i) => <li key={`${i}-${quem}`} className={ban ? "ban" : undefined} title={quem}>{curta(quem)}<span>{o}</span></li>)}
           {!linhas.length && <li className="vazio">Preencha as contas.</li>}
         </ul>
         <p className="semana-aviso">{risco}</p>
-        <p className="texto-2 pequeno">{falta || (!estado.r ? (m === "alerta" ? "Pronto para enviar." : "Pronto para aplicar.") : "")}</p>
-        <BotaoSimular alerta={m === "alerta"} desligado={Boolean(falta) || !!estado.lendo} />
-        <Simulacao fechar={descartar} estado={estado} />
+        <p className="texto-2 pequeno">{falta || (!estado.r ? "Aguarde a conferência das contas." : "")}</p>
+        <BotaoSimular alerta={m === "alerta"} estado={estado} />
+        <Simulacao prender={sim.prender} estado={estado} />
         <details className="punir-opcional" open={semAdmin}>
           <summary>Opcional</summary>
           <div className="punir-campos">

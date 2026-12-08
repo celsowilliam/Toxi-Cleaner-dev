@@ -1,26 +1,43 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Gavel, LoaderCircle, Send } from "lucide-react";
 import { useCliente } from "../contexto";
 import ConfirmarPunir from "./ConfirmarPunir";
 import { mensagemPunir, type Rascunho, type punir } from "./dados";
 
-// "Aplicar punição": um clique abre a janela de confirmação (avisos, textos e as contas conferidas ao vivo) e o
-// "Confirmar e punir" grava (ConfirmarPunir). Qualquer campo mudado descarta o que estava na tela.
+// Sem janela de confirmação: com o formulário completo o app monta o pedido e confere as contas no site sozinho; o botão
+// que grava aparece ali mesmo, com o nick lido (ConfirmarPunir). Campo mudado descarta e relê. Enter nunca envia.
 
 type Estado = { lendo?: boolean; r?: Rascunho; erro?: string };
+export const ESPERA = { ms: 800 };      // parar de digitar antes de ler o site
 
 export function useSimulacao(api: ReturnType<typeof punir>) {
   const [estado, setEstado] = useState<Estado>({});
+  const [preso, setPreso] = useState(false);
   const vez = useRef(0);
-  const descartar = () => { vez.current += 1; setEstado({}); };
+  const enviando = useRef(false);                 // durante o envio nada descarta: o resultado precisa aparecer
+  const prender = (sim: boolean) => { enviando.current = sim; setPreso(sim); };
+  const descartar = () => { if (enviando.current) return; vez.current += 1; setEstado({}); };
   const simular = (corpo: Record<string, unknown>) => {
     const n = ++vez.current;
     setEstado({ lendo: true });
     api.rascunho(corpo).then((r) => { if (n === vez.current) setEstado({ r }); },
                              (e) => { if (n === vez.current) setEstado({ erro: mensagemPunir(e) }); });
   };
-  return { estado, descartar, simular };
+  return { estado, descartar, simular, preso, prender };
+}
+
+/** `corpo` null = falta alguma coisa. Pedido diferente do que está na tela é descartado e lido de novo. */
+export function useAutomatico(sim: ReturnType<typeof useSimulacao>, corpo: Record<string, unknown> | null) {
+  const chave = corpo ? JSON.stringify(corpo) : "";
+  const feita = useRef("");
+  const vazio = !sim.estado.r && !sim.estado.lendo && !sim.estado.erro;
+  useEffect(() => {
+    if (sim.preso) return;
+    if (!vazio) { if (chave !== feita.current) sim.descartar(); return; }
+    if (!chave) return;
+    const relogio = window.setTimeout(() => { feita.current = chave; sim.simular(JSON.parse(chave)); }, ESPERA.ms);
+    return () => window.clearTimeout(relogio);
+  }, [chave, vazio, sim.preso]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 const TEXTOS: Record<string, string> = {
@@ -29,42 +46,34 @@ const TEXTOS: Record<string, string> = {
   assunto: "Assunto", texto: "Texto", motivo_ban: "Motivo do banimento",
 };
 
-export function Simulacao({ estado, falta, fechar }: { estado: Estado; falta?: string; fechar: () => void }) {
-  const titulo = estado.r?.modalidade === "alerta" ? "Confirmar envio do alerta" : "Confirmar punição";
+export function Simulacao({ estado, falta, prender }: { estado: Estado; falta?: string; prender: (sim: boolean) => void }) {
   const cliente = useCliente();
-  const botaoFechar = useRef<HTMLButtonElement>(null);
-  const [enviando, setEnviando] = useState(false);
-  useEffect(() => {                                    // no envio a janela não solta: sem Fechar, Esc nem Tab para o fundo
-    if (!enviando) return;
-    const prender = (e: KeyboardEvent) => { if (e.key === "Tab") e.preventDefault(); };
-    document.addEventListener("keydown", prender, true);
-    return () => document.removeEventListener("keydown", prender, true);
-  }, [enviando]);
-  useEffect(() => { botaoFechar.current?.focus(); }, [estado.r]);   // o foco nunca começa no botão que pune
   return (
     <>
       {falta && <p className="texto-3 pequeno">{falta}</p>}
       {estado.lendo && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Montando...</p>}
       {estado.erro && <p className="faixa-erro" role="alert">{estado.erro}</p>}
-      {estado.r && createPortal(
-        <div className="punir-fundo" onKeyDown={(e) => { if (e.key === "Escape" && !enviando) fechar(); }}>
-        <div className="punir-simulacao punir-janela" role="dialog" aria-modal="true" aria-label={titulo}>
-          <div className="punir-linha"><b>{titulo}</b>
-            <button ref={botaoFechar} type="button" className="botao" disabled={enviando} onClick={fechar}>Fechar</button></div>
+      {estado.r && (
+        <div className="punir-pronto" role="group" aria-label="Pedido">
           {estado.r.avisos.map((a) => <p key={a} className="semana-aviso">{a}</p>)}
-          <dl className="punir-textos">
-            {Object.entries(estado.r.textos).filter(([, v]) => v).map(([k, v]) => (
-              <div key={k}><dt className="texto-3 pequeno">{TEXTOS[k] ?? k}</dt><dd className="texto-cru">{v}</dd></div>
-            ))}
-          </dl>
-          {cliente && <ConfirmarPunir key={estado.r.caso} cliente={cliente} r={estado.r} aoEnviar={setEnviando} />}
+          {cliente && <ConfirmarPunir key={estado.r.caso} cliente={cliente} r={estado.r} aoEnviar={prender} />}
+          <details><summary className="texto-3 pequeno">Textos que serão gravados</summary>
+            <dl className="punir-textos">
+              {Object.entries(estado.r.textos).filter(([, v]) => v).map(([k, v]) => (
+                <div key={k}><dt className="texto-3 pequeno">{TEXTOS[k] ?? k}</dt><dd className="texto-cru">{v}</dd></div>
+              ))}
+            </dl>
+          </details>
         </div>
-        </div>, document.body)}
+      )}
     </>
   );
 }
 
-export function BotaoSimular({ desligado, alerta }: { desligado: boolean; alerta?: boolean }) {
+/** Enquanto as contas não foram conferidas só existe o botão apagado (nunca envia). */
+export function BotaoSimular({ estado, alerta }: { estado: Estado; alerta?: boolean }) {
+  if (estado.r) return null;
   const Icone = alerta ? Send : Gavel;          // alerta é aviso, sem punição: azul do app e sem martelo
-  return <button type="submit" className={alerta ? "botao primario aviso" : "botao primario"} disabled={desligado}><Icone size={15} aria-hidden="true" />{alerta ? "Enviar alerta" : "Aplicar punição"}</button>;
+  return <button type="button" className={alerta ? "botao primario aviso" : "botao primario"} disabled>
+    <Icone size={15} aria-hidden="true" />{estado.lendo ? "Conferindo..." : alerta ? "Enviar alerta" : "Aplicar punição"}</button>;
 }

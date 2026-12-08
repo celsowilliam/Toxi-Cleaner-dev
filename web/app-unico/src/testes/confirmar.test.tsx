@@ -4,12 +4,14 @@ import { trocar } from "./trocar";
 import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
 import TelaPunir from "../punir/TelaPunir";
+import { ESPERA } from "../punir/Simulacao";
+import { ARMAR } from "../punir/ConfirmarPunir";
 
 // F5: confirmar garga.punir (app_unico/caminho_garga.py) e o andamento por conta. Servidor falso, dados inventados.
 
 type P = Record<string, unknown>;
 // no alerta os botões dizem 'Enviar alerta'
-const APLICAR = /^(Aplicar punição|Enviar alerta)$/, CONFIRMAR = /^(Confirmar e punir|Enviar alerta agora)$/;
+const CONFIRMAR = /^Enviar alerta a /;
 const catalogo = {
   modalidades: [{ id: "alerta", nome: "Alerta", explicacao: "x", tipo: "garga.punir" }],
   niveis: [{ valor: "1", rotulo: "1" }], nivel_ban: "ban", nivel_padrao: "1", motivos: [],
@@ -54,17 +56,13 @@ async function atePreparar() {
   await screen.findByRole("tablist", { name: "Tipo de punição" });
   trocar(screen.getByLabelText("Tipo de alerta"), "padrao");
   fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100001 100002" } });
-  await simular();
-}
-async function simular() {
-  fireEvent.click(botao(APLICAR)!);
 }
 const confirmar = async () => {
   await screen.findByRole("button", { name: CONFIRMAR });
   fireEvent.click(botao(CONFIRMAR)!);
 };
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); ESPERA.ms = 0; ARMAR.ms = 0; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Punir: confirmar e andamento (F5)", () => {
@@ -77,7 +75,6 @@ describe("Punir: confirmar e andamento (F5)", () => {
     expect(f.de("acao/preparar")).toEqual([["acao/preparar", corpo]]);
     fireEvent.click(botao(CONFIRMAR)!, { detail: 2 });
     expect(f.agir).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(botao("Fechar"));
     await confirmar();
     expect(await screen.findByText("Ação gravada.")).toBeTruthy();
     expect(f.agir.mock.calls).toEqual([["/api/acao/confirmar", { ...corpo, confirmacao: "Entendo que não pode ser desfeita" }, "t-acao"]]);
@@ -101,27 +98,54 @@ describe("Punir: confirmar e andamento (F5)", () => {
     expect(f.agir).not.toHaveBeenCalled();
   });
 
-  it("Fechar (ou Esc) sai da janela sem punir", async () => {
-    const f = abrir();
+  it("sem janela: botão apagado até a conferência, com o nick lido; Enter no formulário não envia", async () => {
+    let soltar!: () => void;
+    const f = abrir({ preparar: (p) => new Promise((r) => { soltar = () => r(preparado(p)); }) });
     await atePreparar();
-    await screen.findByRole("button", { name: CONFIRMAR });
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await screen.findByText("Conferindo as contas no site...");
+    expect(botao(CONFIRMAR)).toBeNull();
+    await act(async () => { soltar(); });
+    expect(botao("Enviar alerta a 2 jogadores")!.textContent).toBe("Enviar alerta a 2 jogadores");
     expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.submit(screen.getByLabelText("Jogadores que recebem").closest("form")!);
     expect(f.agir).not.toHaveBeenCalled();
   });
 
-  it("durante o envio não fecha (botão e Esc) e o Tab não sai; com a resposta volta", async () => {
-    let responder!: (v: unknown) => void;
-    abrir({ confirmar: () => new Promise((r) => { responder = r; }) });
+  it("botão que acabou de aparecer não aceita clique", async () => {
+    ARMAR.ms = 100000;
+    const f = abrir();
     await atePreparar();
     await confirmar();
-    expect(botao("Fechar")!.disabled).toBe(true);
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(fireEvent.keyDown(document.body, { key: "Tab" })).toBe(false);
-    await act(async () => { responder({ executada: true, estado: "feito" }); });
-    expect(botao("Fechar")!.disabled).toBe(false);
-    expect(fireEvent.keyDown(document.body, { key: "Tab" })).toBe(true);
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("mudar uma conta apaga o botão e lê de novo", async () => {
+    const f = abrir();
+    await atePreparar();
+    await screen.findByRole("button", { name: CONFIRMAR });
+    ESPERA.ms = 100000;
+    fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100001 100003" } });
+    await waitFor(() => expect(botao(CONFIRMAR)).toBeNull());
+    expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("mexer no formulário durante o envio não perde o resultado; falha não parece sucesso", async () => {
+    let responder!: () => void;
+    abrir({ confirmar: () => new Promise((_r, falha) => { responder = () => falha(new ErroApi(502, "resultado_incerto")); }) });
+    await atePreparar();
+    await confirmar();
+    fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100009" } });
+    await act(async () => { responder(); });
+    const r = await screen.findByRole("region", { name: "Resultado" });
+    expect(r.textContent).toContain("Falso A (ID 100001) INCERTO");
+    expect(r.textContent).not.toContain("RECEBEU");
+  });
+
+  it("gravado: o cartão diz quem recebeu", async () => {
+    abrir();
+    await atePreparar();
+    await confirmar();
+    expect((await screen.findByRole("region", { name: "Resultado" })).textContent).toContain("JOGADOR Falso A (ID 100001) RECEBEU O ALERTA");
   });
 
   const troca = (extra: P) => [{ ...linhas[0], ...extra }, linhas[1]];
@@ -172,7 +196,6 @@ describe("Punir: confirmar e andamento (F5)", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Resultado incerto: confira no site, não repita.");
     fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100002" } });
     fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100001 100002" } });
-    fireEvent.click(botao(APLICAR)!);
     expect((await screen.findByRole("alert")).textContent).toBe("Resultado incerto: confira no site, não repita.");
     expect(botao("Preparar a punição")).toBeNull();
     expect(f.agir).toHaveBeenCalledTimes(1);

@@ -53,3 +53,15 @@
 .rec-recibo .punir-opcional .campo { background: var(--bg); }
 .rec.embutido .rec-form, .rec.estreito .rec-form { grid-template-columns: 1fr; gap: 14px; }
 @media (max-width: 900px) { .rec-form { grid-template-columns: 1fr; gap: 14px; } .rec-dados { grid-template-columns: 1fr; } .rec-dados > * { grid-column: 1 / -1; } }
+
+.punir-contas { list-style: none; margin: 8px 0; padding: 0; }
+.punir-contas li { padding: 4px 0; overflow-wrap: anywhere; }
+.punir-contas li.ban span:last-child { color: #df5660; font-weight: 650; white-space: nowrap; }
+.rec-recibo .botao.perigo-cheio, .rec-recibo .botao.primario.aviso { width: 100%; justify-content: center; }
+.punir-resultado p { margin: 8px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid; }
+.punir-resultado p.ok { border-color: #df5660; }
+.punir-resultado p.ok strong { color: #df5660; }
+.punir-resultado p.nao, .punir-resultado p.incerto { border-color: #d9a441; border-style: dashed; }
+.punir-resultado p.nao strong, .punir-resultado p.incerto strong { color: #d9a441; }
+.rec-linhas li { overflow-wrap: anywhere; }
+.rec-linhas li span { white-space: nowrap; flex-shrink: 0; }

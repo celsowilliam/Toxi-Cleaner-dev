@@ -13,8 +13,25 @@ import { ROTULO_BAN } from "./MotivoBan";
 
 export const PUNIR_DESLIGADO = "Punir está indisponível neste PC (a chave desta punição está desligada): nada foi feito.";
 export const INTERVALO_ANDAMENTO_MS = 1500;
+export const ARMAR = { ms: 600 };      // botão que acabou de aparecer ou mudar de texto ainda não aceita clique
 
-type Trava = { desfecho: Desfecho; caso: string; letras: Record<string, string> };
+// uma conferência de cada vez: o navegador do robô é um só
+const filas = new WeakMap<ClienteApi, Promise<unknown>>();
+
+type LinhaViva = PreparadoPunir["resumo"]["linhas"][number];
+const bane = (l: LinhaViva) => /^Banir|^Ban permanente/.test(l.acao);
+
+/** O que o botão faz, com o nick lido agora. */
+export function rotulo(linhas: LinhaViva[], alerta: boolean): string {
+  const um = linhas.length === 1 ? linhas[0].nick || `ID ${linhas[0].id}` : "";
+  if (alerta) return um ? `Enviar alerta a ${um}` : `Enviar alerta a ${linhas.length} jogadores`;
+  const bans = linhas.filter(bane).length;
+  if (bans === linhas.length) return um ? `Banir ${um}` : `Banir ${bans} contas`;
+  if (um) return `Punir ${um}: ${linhas[0].acao}`;
+  return bans ? `Aplicar: ${bans} ${bans === 1 ? "ban" : "bans"} e mais ${linhas.length - bans}` : `Punir ${linhas.length} contas`;
+}
+
+type Trava = { desfecho: Desfecho; caso: string; letras: Record<string, string>; linhas: LinhaViva[]; textos: Record<string, string> };
 // por conta (o que foi digitado e o ID lido ao vivo): um rascunho novo da mesma conta não libera punir de novo.
 // Só em memória; o registro do app é quem barra depois de fechar.
 const travas = new WeakMap<ClienteApi, Map<string, Trava>>();
@@ -33,6 +50,8 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
   const vivo = useRef(true);
   const enviou = useRef(false);
   const iniciou = useRef(false);
+  const desde = useRef(0);
+  const enviadas = useRef<LinhaViva[]>([]);
   const pedirRef = useRef<() => void>();
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
   // o que vai acontecer já está na tela: conferir as contas agora é parte do mesmo clique; só punir pede a confirmação
@@ -47,7 +66,7 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
       <>
         <p className={trava.desfecho.erro ? "faixa-erro" : "texto-2"} role={trava.desfecho.erro ? "alert" : "status"}>{trava.desfecho.texto}</p>
         <Acompanhar cliente={cliente} caso={trava.caso} emVoo={trava.desfecho === ENVIADA} entradas={trava.letras}
-                    alerta={r.modalidade === "alerta"} />
+                    alerta={r.modalidade === "alerta"} desfecho={trava.desfecho} linhas={trava.linhas} textos={trava.textos} />
       </>
     );
   }
@@ -55,21 +74,24 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
   const pedir = () => {
     if (preparando) return;
     setPreparando(true); setPreparado(null); setDesfecho(null);
-    prepararPunicao(cliente, r).then(
-      (p) => { if (vivo.current) { enviou.current = false; setPreparando(false); setPreparado(p); } },
+    const vez = (filas.get(cliente) ?? Promise.resolve()).then(() => (vivo.current ? prepararPunicao(cliente, r) : new Promise<never>(() => {})));
+    filas.set(cliente, vez.catch(() => {}));
+    vez.then(
+      (p) => { if (vivo.current) { enviou.current = false; desde.current = Date.now(); setPreparando(false); setPreparado(p); } },
       (e) => { if (vivo.current) { setPreparando(false); setDesfecho(erroAoPreparar(e)); } });
   };
   pedirRef.current = pedir;
   const gravar = () => {
     const p = preparado;
-    if (!p?.token || enviou.current) return;
+    if (!p?.token || enviou.current || Date.now() - desde.current < ARMAR.ms) return;
     enviou.current = true;
     const todas = [...p.resumo.linhas.map((l) => l.entrada), ...p.resumo.linhas.map((l) => l.id)];
     const letras = Object.fromEntries(p.resumo.linhas.map((l) => [l.letra, `${l.nick || "nick não lido"} (ID ${l.id})`]));
-    const marcar = (d: Desfecho) => todas.forEach((c) => minhas.set(c, { desfecho: d, caso: p.corpo.caso, letras }));
+    const marcar = (d: Desfecho) => todas.forEach((c) => minhas.set(c, { desfecho: d, caso: p.corpo.caso, letras, linhas: p.resumo.linhas, textos: r.textos }));
     marcar(ENVIADA);
     aoEnviar(true);
     setNomes(letras);
+    enviadas.current = p.resumo.linhas;
     redesenhar((n) => n + 1);
     confirmar(cliente, { corpo: p.corpo, token: p.token }).then((d) => {
       aoEnviar(false);
@@ -88,22 +110,22 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
           <p className="texto-2">{preparado.resumo.nome} · ID de admin <span className="mono">{preparado.resumo.admin_id}</span> · lido ao vivo</p>
           {preparado.recente && <p className="semana-aviso" role="note">{preparado.recente}</p>}
           {r.textos.motivo_ban && <p className="texto-2">{ROTULO_BAN}: <b>{r.textos.motivo_ban}</b></p>}
-          <table className="tabela">
-            <thead><tr><th>Letra</th><th>Nick</th><th>ID GC</th><th>O que acontece</th></tr></thead>
-            <tbody>
-              {preparado.resumo.linhas.map((l) => (
-                <tr key={l.letra}><td>{l.letra}</td><td>{l.nick || "Nick não lido"}</td><td className="mono">{l.id}</td><td>{l.acao}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="punir-contas">
+            {preparado.resumo.linhas.map((l) => (
+              <li key={l.letra} className={bane(l) ? "ban" : undefined}><b>{l.nick || "Nick não lido"}</b> <span className="mono">{l.id}</span> <span>{l.acao}</span></li>
+            ))}
+          </ul>
           <div className="caso-decidir">
-            <span className="semana-aviso">Não pode ser desfeita.</span>
-            <button type="button" className={r.modalidade === "alerta" ? "botao primario" : "botao perigo-cheio"} onClick={(e) => { if (e.detail < 2) gravar(); }}>
-              {r.modalidade === "alerta" ? <><Send size={15} aria-hidden="true" />Enviar alerta agora</> : <><Gavel size={15} aria-hidden="true" />Confirmar e punir</>}</button>
+            <button type="button" className={r.modalidade === "alerta" ? "botao primario aviso" : "botao perigo-cheio"}
+                    onClick={(e) => { if (e.detail < 2) gravar(); }}>
+              {r.modalidade === "alerta" ? <Send size={15} aria-hidden="true" /> : <Gavel size={15} aria-hidden="true" />}
+              {rotulo(preparado.resumo.linhas, r.modalidade === "alerta")}</button>
+            <span className="texto-3 pequeno">Um clique aplica. Não pode ser desfeita.</span>
           </div>
         </div>
       )}
-      {nomes && desfecho && <Acompanhar cliente={cliente} caso={r.caso} emVoo={false} entradas={nomes} alerta={r.modalidade === "alerta"} />}
+      {nomes && desfecho && <Acompanhar cliente={cliente} caso={r.caso} emVoo={false} entradas={nomes} alerta={r.modalidade === "alerta"}
+                                        desfecho={desfecho} linhas={enviadas.current} textos={r.textos} />}
     </>
   );
 }
@@ -113,8 +135,9 @@ const ESTADO_ALVO: Record<string, string> = {
 };
 
 /** O andamento DESTE rascunho (o de outro nunca aparece). Lê enquanto a confirmação não responde ou o robô roda. */
-function Acompanhar({ cliente, caso, emVoo, entradas, alerta }: {
+function Acompanhar({ cliente, caso, emVoo, entradas, alerta, desfecho, linhas, textos }: {
   cliente: ClienteApi; caso: string; emVoo: boolean; entradas: Record<string, string>; alerta: boolean;
+  desfecho: Desfecho; linhas: LinhaViva[]; textos: Record<string, string>;
 }) {
   const [a, setA] = useState<Andamento | null>(null);
   const [erro, setErro] = useState(false);
@@ -142,6 +165,7 @@ function Acompanhar({ cliente, caso, emVoo, entradas, alerta }: {
   return (
     <>
       {erro && <p className="faixa-erro" role="alert">Não consegui ler o andamento: confira no site.</p>}
+      {desfecho !== ENVIADA && <Resultado desfecho={desfecho} a={a} linhas={linhas} alerta={alerta} textos={textos} />}
       {a && (
         <div role="region" aria-label="Andamento">
           {a.mensagem && <p className="texto-2 texto-cru">{a.mensagem}</p>}
@@ -169,5 +193,34 @@ function Acompanhar({ cliente, caso, emVoo, entradas, alerta }: {
         </div>
       )}
     </>
+  );
+}
+
+/** O que ficou de fato: só diz BANIDO/PUNIDO com o resultado confirmado; falha e dúvida nunca parecem sucesso. */
+function Resultado({ desfecho, a, linhas, alerta, textos }: {
+  desfecho: Desfecho; a: Andamento | null; linhas: LinhaViva[]; alerta: boolean; textos: Record<string, string>;
+}) {
+  const como = (l: LinhaViva) => {
+    const alvo = a?.alvos.find((x) => x.letra === l.letra);
+    if (alvo?.estado === "concluido") return "ok";
+    if (!desfecho.erro) return alvo ? "incerto" : "ok";
+    return desfecho.trava ? "incerto" : "nao";
+  };
+  const feito = (l: LinhaViva) => (alerta ? "RECEBEU O ALERTA" : bane(l) ? "BANIDO"
+    : /só observação/.test(l.acao) ? "RECEBEU OBSERVAÇÃO" : `PUNIDO: ${l.acao}`);
+  return (
+    <div className="punir-resultado" role="region" aria-label="Resultado">
+      {linhas.map((l) => {
+        const x = como(l);
+        const motivo = bane(l) ? textos.motivo_ban : textos.motivo;
+        return (
+          <p key={l.letra} className={x}>
+            JOGADOR <b>{l.nick || "nick não lido"}</b> (ID {l.id}){" "}
+            <strong>{x === "ok" ? feito(l) : x === "nao" ? "NÃO APLICADO" : "INCERTO: confira no site"}</strong>
+            {x === "ok" && !alerta && motivo ? <> por {motivo}</> : null}
+          </p>
+        );
+      })}
+    </div>
   );
 }

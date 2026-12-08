@@ -28,7 +28,8 @@ describe("Punir > Smurf no molde limpo", () => {
   it("mostra as contas ligadas, o recibo e um botão; o opcional vem recolhido e a explicação fica no '?'", async () => {
     const c = await abrir();
     expect(titulos(c)).toEqual(["Conta principal", "Smurfs"]);
-    expect(c.querySelectorAll("button[type=submit]")).toHaveLength(1);
+    expect(c.querySelectorAll("button[type=submit]")).toHaveLength(0);      // Enter não envia
+    expect(c.querySelectorAll("aside button.primario:disabled")).toHaveLength(1);
     expect(recolhido(c).open).toBe(false);
     for (const n of ["Observação da principal", "Seu ID de admin"]) expect(recolhido(c).contains(screen.getByLabelText(n))).toBe(true);
     expect(recolhido(c).contains(screen.getByLabelText("Observação das smurfs"))).toBe(false);
@@ -64,7 +65,8 @@ describe("Punir > Smurf no molde limpo", () => {
   ])("%s no mesmo molde", async (aba, passos, risco) => {
     const c = await abrir(aba);
     expect(titulos(c)).toEqual(passos);
-    expect(c.querySelectorAll("button[type=submit]")).toHaveLength(1);
+    expect(c.querySelectorAll("button[type=submit]")).toHaveLength(0);      // Enter não envia
+    expect(c.querySelectorAll("aside button.primario:disabled")).toHaveLength(1);
     expect(recolhido(c).open).toBe(false);
     expect(recolhido(c).contains(screen.getByLabelText("Seu ID de admin"))).toBe(true);
     expect(c.querySelector("form .semana-aviso")!.textContent).toMatch(risco);

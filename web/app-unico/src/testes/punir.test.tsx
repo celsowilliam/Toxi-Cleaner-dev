@@ -1,3 +1,4 @@
+import { ESPERA } from "../punir/Simulacao";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { trocar } from "./trocar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -65,7 +66,7 @@ const mudar = (nome: string | RegExp, value: string) => {
   else trocar(el, value);
 };
 const ver = () => screen.getByRole("button", { name: /^(Aplicar punição|Enviar alerta)$/ }) as HTMLButtonElement;
-const simulacao = () => screen.queryByRole("dialog", { name: "Confirmar punição" });
+const simulacao = () => screen.queryByRole("group", { name: "Pedido" });
 const aba = (nome: string) => fireEvent.click(screen.getByRole("tab", { name: nome }));
 const escolherRadio = (nome: RegExp) => fireEvent.click(screen.getByRole("radio", { name: nome }));
 const erro = (status: number, codigo: string) => () => { throw new ErroApi(status, codigo); };
@@ -78,14 +79,12 @@ async function abrir(rotas: Rotas = {}) {
 }
 async function enviar(f: ReturnType<typeof falso>) {
   const antes = f.rascunhos().length;
-  expect(ver().disabled).toBe(false);
-  fireEvent.click(ver());
   await waitFor(() => expect(f.rascunhos()).toHaveLength(antes + 1));
   return f.rascunhos()[antes];
 }
 const smurfPreenchido = () => { mudar(/^Conta principal/, " 100001 "); mudar(/^Smurfs/, "100002\n100003"); };
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); ESPERA.ms = 0; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Punir: o pedido por modalidade (só simulação)", () => {
@@ -104,8 +103,8 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     smurfPreenchido();
     expect(await enviar(f)).toEqual({ modalidade: "smurf", admin_id: "123", principal: "100001", smurfs: "100002\n100003",
       obs_principal: "", obs_smurfs: "", nivel: "2", principal_inativa: false, motivo_ban: SMURF });
-    const r = await screen.findByRole("dialog", { name: "Confirmar punição" });
-    expect(within(r).getByRole("button", { name: "Fechar" })).toBeTruthy();
+    const r = await screen.findByRole("group", { name: "Pedido" });
+    expect(within(r).queryByRole("button", { name: "Fechar" })).toBeNull();
     expect(within(r).queryByRole("table")).toBeNull();                              // as contas só na conferência ao vivo
     expect(within(r).queryByRole("button", { name: "Confirmar e punir" })).toBeNull();      // antes do preparar não há o que confirmar
     expect(f.agir).not.toHaveBeenCalled();
@@ -118,11 +117,14 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     let soltar!: (v: unknown) => void;
     const f = await abrir({ "config_garga/ler": () => new Promise((r) => { soltar = r; }) });
     smurfPreenchido();
-    await enviar(f);
-    await screen.findByRole("dialog", { name: "Confirmar punição" });
+    expect((await enviar(f)).invisivel).toBeUndefined();
+    await screen.findByRole("group", { name: "Pedido" });
+    ESPERA.ms = 100000;
     soltar(salvo(true));
     await waitFor(() => expect(escondido().checked).toBe(true));
-    expect(simulacao()).toBeNull();
+    await waitFor(() => expect(simulacao()).toBeNull());
+    ESPERA.ms = 0;
+    mudar("Seu ID de admin", "124");
     expect((await enviar(f)).invisivel).toBe(true);
   });
 
@@ -255,12 +257,12 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     let vez = 0;
     await abrir({ "punir/rascunho": (p) => (++vez === 1 ? simulado(p) : new Promise((r) => { soltar = () => r(simulado(p)); })) });
     smurfPreenchido();
-    fireEvent.click(ver());
-    await screen.findByRole("dialog", { name: "Confirmar punição" });
+    await screen.findByRole("group", { name: "Pedido" });
     mudar("Seu ID de admin", "124");
     expect(simulacao()).toBeNull();
-    fireEvent.click(ver());
+    await waitFor(() => expect(vez).toBe(2));
     mudar(/^Smurfs/, "100004");
+    ESPERA.ms = 100000;
     soltar(null);
     await new Promise((r) => setTimeout(r, 20));
     expect(simulacao()).toBeNull();
@@ -274,7 +276,6 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
   ])("%s: erro, sem simulação", async (_n, rascunho, frase) => {
     await abrir({ "punir/rascunho": rascunho });
     smurfPreenchido();
-    fireEvent.click(ver());
     expect((await screen.findByRole("alert")).textContent).toMatch(frase);
     expect(simulacao()).toBeNull();
   });
@@ -318,7 +319,7 @@ describe("Punir a partir do par do Smurf", () => {
     const enviado = await enviar(f);
     expect(enviado).toEqual(corpo);
     expect(JSON.stringify(enviado)).not.toContain("7656");
-    expect(await screen.findByRole("dialog", { name: "Confirmar punição" })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "Pedido" })).toBeTruthy();
     expect(f.agir).not.toHaveBeenCalled();
   });
 

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useCliente } from "../contexto";
 import { mensagemPunir, punir, type Catalogo } from "../punir/dados";
 import { SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
-import { BotaoSimular, Simulacao, useSimulacao } from "../punir/Simulacao";
+import { BotaoSimular, Simulacao, useAutomatico, useSimulacao } from "../punir/Simulacao";
 import { useLeituraDaChave, type Jogador, type Vereditos } from "../reports/dados";
 
 // Punir a partir da semana (E1): o pedido de toxicidade já preenchido com o que o report e o veredito dizem. O motivo e a
@@ -46,7 +46,8 @@ function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo })
   const inicio = jogador.partidas[0].id;
   const [partida, setPartida] = useState(inicio);
   const [v, setV] = useState(() => ({ ...doReport(jogador, vereditos, inicio), motivo: "", nivel: "", motivoBan: "", admin: cat.admin_id }));
-  const { estado, descartar, simular } = useSimulacao(api);
+  const sim = useSimulacao(api);
+  const { estado, descartar } = sim;
   const mudar = (campo: "reportante" | "prova" | "descricao" | "motivo" | "nivel" | "motivoBan" | "admin", valor: string) => {
     descartar(); setV((x) => ({ ...x, [campo]: valor }));
   };
@@ -63,11 +64,11 @@ function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo })
     : bane && !ban ? "Falta o motivo do banimento."
     : v.descricao.trim().length > 1000 ? "O texto passa de 1000 caracteres: encurte."
     : "";
-  const enviar = () => simular({ modalidade: "toxicidade", admin_id: v.admin.trim(), reportante: v.reportante, partida,
+  useAutomatico(sim, falta ? null : { modalidade: "toxicidade", admin_id: v.admin.trim(), reportante: v.reportante, partida,
     motivo_id: bane ? "" : v.motivo, descricao: v.descricao.trim(), prova: v.prova.trim(), jogadores: [{ conta: jogador.id_gc, nivel: v.nivel }],
     ...(bane ? { motivo_ban: ban } : {}) });
   return (
-    <form className="punir-campos detalhe" aria-label="Punir a partir da semana" onSubmit={(e) => { e.preventDefault(); if (!falta) enviar(); }}>
+    <form className="punir-campos detalhe" aria-label="Punir a partir da semana" onSubmit={(e) => e.preventDefault()}>
       <div className="punir-linha">
         <label className="punir-campo"><span>Partida</span>
           <select className="campo mono" value={partida} onChange={(e) => trocar(e.target.value)}>
@@ -92,8 +93,8 @@ function Formulario({ api, jogador, vereditos, cat }: Props & { cat: Catalogo })
         <textarea className="campo" rows={3} value={v.descricao} onChange={(e) => mudar("descricao", e.target.value)} /></label>
       <label className="punir-campo"><span>Seu ID de admin</span>
         <input className="campo mono" inputMode="numeric" value={v.admin} maxLength={12} onChange={(e) => mudar("admin", e.target.value)} /></label>
-      <div className="caso-decidir"><BotaoSimular desligado={Boolean(falta) || !!estado.lendo} /></div>
-      <Simulacao fechar={descartar} estado={estado} falta={falta} />
+      <div className="caso-decidir"><BotaoSimular estado={estado} /></div>
+      <Simulacao prender={sim.prender} estado={estado} falta={falta} />
     </form>
   );
 }
