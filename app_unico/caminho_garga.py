@@ -151,6 +151,8 @@ def _nao_pode_estar_banida(linha: dict) -> bool:
 
 # ----------------------------------------------------------------- montagem (1)
 def montar(tipo: str, caso: str, decisao: str, letras: Tuple[str, ...]) -> af.Pedido:
+    from app_unico import caminho_novo
+    caminho_novo.sem_limpeza_rodando()                      # com o robô rodando nada grava no site
     r = rascunho.buscar(caso)
     if r is None:
         raise ErroDeRota(404, "rascunho_vencido")
@@ -287,6 +289,11 @@ def executar(pedido: af.Pedido, guarda: af.Guarda):
     r = rascunho.buscar(pedido.resumo["rascunho"])
     if r is None:
         raise NadaAplicado("rascunho vencido")
+    from app_unico import caminho_novo
+    try:
+        caminho_novo.sem_limpeza_rodando()
+    except ErroDeRota:
+        raise NadaAplicado("limpeza em andamento") from None
     cfg = _cfg_do_motor(r, pedido.resumo["linhas"])
     if _motor_cls is None:
         from modulos.garga import core

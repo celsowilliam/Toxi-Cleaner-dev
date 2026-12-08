@@ -303,3 +303,12 @@ def _com(*eventos):
     for e in eventos:
         fila.put(e)
     return fila
+
+
+def test_com_o_robo_rodando_a_tela_punir_nao_prepara(mundo, monkeypatch):
+    from app_unico.secoes.limpar_toxi import api as limpeza
+    r = _dois_alertas()
+    monkeypatch.setattr(limpeza, "rodando", lambda: True)
+    with pytest.raises(ErroDeRota) as erro:
+        cg.montar("garga.punir", r.caso, "aplicar", ("A", "B"))
+    assert erro.value.codigo == "outra_acao_em_andamento"
