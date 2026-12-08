@@ -146,6 +146,28 @@ describe("Toxicidade em um clique", () => {
     expect(ler).not.toHaveBeenCalled();
     fireEvent.click(await liberado(new RegExp(`Punir ${nome}`)));
     if (vezes) await waitFor(() => expect(agir).toHaveBeenCalledTimes(1));
-    else { expect((await screen.findByRole("alert")).textContent).toContain("Nada foi aplicado"); expect(agir).not.toHaveBeenCalled(); }
+    else {
+      expect((await screen.findByRole("status")).textContent).toContain("Nick mudou: Outro Nick agora é Falso (ID 100002)");
+      expect(agir).not.toHaveBeenCalled();
+      fireEvent.click(await liberado(/Aplicar mesmo assim em Falso/));
+      await waitFor(() => expect(agir).toHaveBeenCalledTimes(1));
+    }
+  });
+
+  it("o nick lido mudou de novo entre os cliques: pede de novo; ID diferente continua recusado", async () => {
+    let lido = { nick: "Um", id: "100002" };
+    const agir = vi.fn(async () => ({ executada: true, estado: "feito" }));
+    const ler = vi.fn(async () => ({ token: "t", expira_em: 1, resumo: { ...resumo(), linhas: [{ ...resumo().linhas[0], ...lido }] } }));
+    const cliente = { abrirSessao: async () => true, temSessao: () => true, sair: () => {}, ler, agir } as unknown as ClienteApi;
+    render(<NickEsperado.Provider value={{ "100002": "Antigo" }}><ConfirmarPunir cliente={cliente} r={r} aoEnviar={() => {}} /></NickEsperado.Provider>);
+    fireEvent.click(await liberado(/Punir Antigo/));
+    await liberado(/mesmo assim em Um/);
+    lido = { nick: "Dois", id: "100002" };
+    fireEvent.click(await liberado(/mesmo assim em Um/));
+    await liberado(/mesmo assim em Dois/);
+    lido = { nick: "Dois", id: "999999" };
+    fireEvent.click(await liberado(/mesmo assim em Dois/));
+    await screen.findByRole("alert");
+    expect(agir).not.toHaveBeenCalled();
   });
 });
