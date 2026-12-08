@@ -14,6 +14,7 @@ Log: só tipo de exceção e código. Nunca ID, nick, Steam ou prova.
 """
 from __future__ import annotations
 
+import secrets
 import contextlib
 import functools
 import logging
@@ -233,7 +234,11 @@ def montar(tipo: str, caso: str, decisao: str, letras: Tuple[str, ...]) -> af.Pe
 
 
 def chave(pedido: af.Pedido) -> str:
-    return classico.chave_manual(pedido.resumo["modalidade"], _agora())
+    chave_do_dia = classico.chave_manual(pedido.resumo["modalidade"], _agora())
+    if pedido.resumo["modalidade"] == "alerta":
+        # alerta é só mensagem: o staff pode mandar de novo à mesma conta (pedido do Celso, 08/12); chave própria por envio
+        return f"{chave_do_dia}-{secrets.token_hex(4)}"
+    return chave_do_dia
 
 
 # ----------------------------------------------------------------- leitura do alvo (2) e do jogador (3)
