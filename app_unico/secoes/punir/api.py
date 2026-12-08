@@ -115,17 +115,16 @@ def rota_andamento(params: dict) -> dict:
 
 
 def rota_ultimos(params: dict) -> dict:
-    """Últimos punidos e banidos feitos por este PC, do histórico local cifrado (o mesmo da tela Registros)."""
+    """Os 3 últimos BANIDOS por este PC, do histórico local cifrado (o mesmo da tela Registros)."""
     if params:
         raise ErroDeRota(400, "campos_invalidos")
     from modulos.garga import core
     from modulos.garga import security
     historico = security.carregar_criptografado(core.LOCAL_HISTORY_FILE, core.APP_DIR, [])
-    feitos = [x for x in historico if isinstance(x, dict) and x.get("status") in ("Banida", "Punida")]
+    banidos = [x for x in historico if isinstance(x, dict) and x.get("status") == "Banida"]
     return {"ultimos": [{"id": str(x.get("id", "")), "nick": str(x.get("nick", "")),
-                         "punicao": "Ban" if x["status"] == "Banida" else (f"C{x['nivel']}" if x.get("nivel") else "Cartão"),
                          "motivo": str(x.get("motivo", "")), "quando": str(x.get("data", ""))[:16]}
-                        for x in reversed(feitos[-20:])]}
+                        for x in reversed(banidos[-3:])]}
 
 
 def rota_demo(params: dict) -> dict:

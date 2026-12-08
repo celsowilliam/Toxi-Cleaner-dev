@@ -296,7 +296,9 @@ def test_ultimos_punidos_vem_do_historico_local_com_nick_e_motivo(monkeypatch):
     cg._consumir(_com(("registro_salvo", "100001", "Smurf", "Banida"), ("registro_salvo", "100002", "Alerta", "Enviado")),
                             {}, {"100001": {"nick": "Falso A", "motivo": "Smurf"}})
     r = punir_api.rota_ultimos({})["ultimos"]
-    assert [(x["id"], x["nick"], x["punicao"], x["motivo"]) for x in r] == [("100001", "Falso A", "Ban", "Smurf")]
+    assert [(x["id"], x["nick"], x["motivo"]) for x in r] == [("100001", "Falso A", "Smurf")]
+    guardado[:] = [{"id": str(n), "status": s} for n, s in ((1, "Banida"), (2, "Banida"), (3, "Punida"), (4, "Banida"), (5, "Banida"), (6, "Enviado"))]
+    assert [x["id"] for x in punir_api.rota_ultimos({})["ultimos"]] == ["5", "4", "2"]          # só ban, só 3
 
 
 def _com(*eventos):
