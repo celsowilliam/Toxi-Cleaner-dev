@@ -92,7 +92,7 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
   it("abrir só lê o catálogo; os quatro tipos e as três opções de smurf aparecem; o ID de admin vem preenchido", async () => {
     const f = await abrir();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Smurf", "Compartilhamento", "Toxicidade", "Alerta"]);
-    expect(within(screen.getByRole("radiogroup", { name: "O que fazer" })).getAllByRole("radio").map((r) => r.closest("label")!.querySelector("b")!.textContent))
+    expect(within(screen.getByRole("radiogroup", { name: "O que fazer" })).getAllByRole("radio").map((r) => r.getAttribute("aria-label")))
       .toEqual(["Smurf e punir a principal", "Smurf sem punir a principal", "Inverter punição"]);
     expect(campo("Seu ID de admin").value).toBe("123");
     expect(ver().disabled).toBe(true);
@@ -217,7 +217,7 @@ describe("Punir: o pedido por modalidade (só simulação)", () => {
     expect(screen.queryByLabelText("Motivo do banimento")).toBeNull();
     mudar("Contas que compartilharam", "100001 100002"); mudar("Nível da punição", "1");
     fireEvent.click(screen.getByRole("checkbox", { name: "Navegador escondido" }));
-    expect(await enviar(f)).toEqual({ modalidade: "compartilhamento", admin_id: "123", invisivel: true, contas: "100001 100002", observacao: "", nivel: "1" });
+    expect(await enviar(f)).toEqual({ modalidade: "compartilhamento", admin_id: "123", invisivel: true, contas: "100001\n100002", observacao: "", nivel: "1" });
   });
 
   it("toxicidade: a punição de cada jogador não vem escolhida, aceita Ban e respeita o máximo", async () => {

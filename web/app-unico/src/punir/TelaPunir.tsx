@@ -1,7 +1,8 @@
 import { Motivos } from "../Motivos";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Gavel, LoaderCircle, Mail, Plus, TriangleAlert, Users, UserX, X, type LucideIcon } from "lucide-react";
-import { Bloco, Cabecalho, Itens } from "../formulario";
+import { ArrowDown, LoaderCircle, Plus, X } from "lucide-react";
+import Tags from "./Tags";
+import "./recibo.css";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
@@ -38,12 +39,8 @@ const GRUPOS: [string, string[]][] = [
   ["Toxicidade", ["toxicidade"]], ["Alerta", ["alerta"]],
 ];
 
-const CABECALHO: Record<string, [LucideIcon, string, string]> = {
-  Smurf: [UserX, "Punir smurf", "Escolha as contas, o motivo do banimento e a observação."],
-  Compartilhamento: [Users, "Punir compartilhamento", "Escolha as contas, o nível e a observação."],
-  Toxicidade: [TriangleAlert, "Punir toxicidade", "Escolha quem, o motivo e anexe a prova."],
-  Alerta: [Mail, "Enviar alerta", "Escolha quem recebe e a mensagem. Não é punição."],
-};
+const TITULOS: Record<string, string> = { Smurf: "Punir smurf", Compartilhamento: "Punir compartilhamento", Toxicidade: "Punir toxicidade", Alerta: "Enviar alerta" };
+const MODOS: Record<string, string> = { smurf: "Punir principal", smurf_sem_punicao: "Só observação", inversao: "Inverter" };
 
 function Punicao({ cliente, api, cat, aba, aoAba, inicial }: { cliente: ClienteApi; api: Api; cat: Catalogo } & PorAba & Embutido) {
   const modalidades = GRUPOS.flatMap(([, ids]) => ids).map((i) => cat.modalidades.find((m) => m.id === i)).filter((m): m is Modalidade => !!m);
@@ -59,28 +56,29 @@ function Punicao({ cliente, api, cat, aba, aoAba, inicial }: { cliente: ClienteA
 
   if (!atual || !grupo) return <p className="faixa-erro" role="alert">O app não mandou nenhuma modalidade conhecida.</p>;
   return (
-    <div className="tela-hist tela-punir">
-      {!inicial && <div className="abas filtros" role="tablist" aria-label="Tipo de punição">
-        {grupos.map(([nome, ids]) => (
-          <button key={nome} type="button" role="tab" aria-selected={nome === grupo[0]} className={nome === grupo[0] ? "aba atual" : "aba"}
-                  onClick={() => { setId(ids.find((i) => modalidades.some((m) => m.id === i))!); aoAba?.(nome.toLowerCase()); }}>{nome}</button>
-        ))}
-      </div>}
-      <section className="punir-form form-novo" aria-label={atual.nome}>
-        <Cabecalho icone={CABECALHO[grupo[0]]?.[0] ?? Gavel} titulo={CABECALHO[grupo[0]]?.[1] ?? atual.nome} sub={CABECALHO[grupo[0]]?.[2] ?? ""}>
-          <Ajuda key={grupo[0]}>
-            {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => <p key={m.id}><b>{m.nome}:</b> {m.explicacao}</p>)}
-            {grupo[0] !== "Compartilhamento" && grupo[0] !== "Alerta" && <p>{DETALHE_BAN}</p>}
-            <p>O botão só mostra o resumo, com as contas conferidas no site. Nada é feito sem a confirmação.</p>
-          </Ajuda>
-        </Cabecalho>
+    <div className={inicial ? "tela-punir rec embutido" : "tela-punir rec"}>
+      <div className="rec-topo">
+        <h3>{TITULOS[grupo[0]]}</h3>
+        {!inicial && <div className="rec-abas" role="tablist" aria-label="Tipo de punição">
+          {grupos.map(([nome, ids]) => (
+            <button key={nome} type="button" role="tab" aria-selected={nome === grupo[0]}
+                    onClick={() => { setId(ids.find((i) => modalidades.some((m) => m.id === i))!); aoAba?.(nome.toLowerCase()); }}>{nome}</button>
+          ))}
+        </div>}
         {grupo[1].length > 1 && (
-          <div className="punir-modalidades emlinha" role="radiogroup" aria-label="O que fazer">
+          <div className="rec-seg" role="radiogroup" aria-label="O que fazer">
             {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => (
-              <label key={m.id} className="marcar"><input type="radio" name="modalidade" checked={m.id === id} onChange={() => setId(m.id)} /><b>{m.nome}</b></label>
+              <label key={m.id} title={m.nome}><input type="radio" name="modalidade" aria-label={m.nome} checked={m.id === id} onChange={() => setId(m.id)} /><span aria-hidden="true">{MODOS[m.id] ?? m.nome}</span></label>
             ))}
           </div>
         )}
+        <Ajuda key={grupo[0]}>
+          {modalidades.filter((m) => grupo[1].includes(m.id)).map((m) => <p key={m.id}><b>{m.nome}:</b> {m.explicacao}</p>)}
+          {grupo[0] !== "Compartilhamento" && grupo[0] !== "Alerta" && <p>{DETALHE_BAN}</p>}
+          <p>O botão só mostra o resumo, com as contas conferidas no site. Nada é feito sem a confirmação.</p>
+        </Ajuda>
+      </div>
+      <section aria-label={atual.nome}>
         {/* key: cada modalidade começa em branco, nada passa de uma para a outra */}
         <Formulario key={id} api={api} cat={cat} modalidade={id} admin={admin} invisivel={invisivel} inicial={inicial}>
           {(mudou) => (
@@ -189,16 +187,17 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
   const mensagem = v.texto ?? padrao?.texto ?? "";
 
   // o corpo leva só os campos da modalidade; quem valida é o app
+  const comLink = (c: string) => [t("link"), t(c)].filter(Boolean).join("\n");
   const corpo = (): Record<string, unknown> => {
     const base = { modalidade: m, admin_id: admin.trim(), ...(invisivel ? { invisivel: true } : {}) };
     switch (m) {
       case "smurf": return { ...base, principal: t("principal"), smurfs: t("smurfs"), obs_principal: t("obs_principal"),
-        obs_smurfs: t("obs_smurfs"), nivel: cat.nivel_padrao, principal_inativa: inativa, ...doBan };
+        obs_smurfs: comLink("obs_smurfs"), nivel: cat.nivel_padrao, principal_inativa: inativa, ...doBan };
       case "smurf_sem_punicao": return { ...base, principal: t("principal"), smurfs: t("smurfs"), obs_principal: t("obs_principal"),
-        obs_smurfs: t("obs_smurfs"), ...doBan };
-      case "inversao": return { ...base, conta_atual: t("conta_atual"), contas_novas: t("contas_novas"), observacao: t("observacao"),
+        obs_smurfs: comLink("obs_smurfs"), ...doBan };
+      case "inversao": return { ...base, conta_atual: t("conta_atual"), contas_novas: t("contas_novas"), observacao: comLink("observacao"),
         nivel: cat.nivel_padrao, principal_inativa: inativa, ...doBan };
-      case "compartilhamento": return { ...base, contas: t("contas"), observacao: t("observacao"), nivel: val("nivel") };
+      case "compartilhamento": return { ...base, contas: t("contas"), observacao: comLink("observacao"), nivel: val("nivel") };
       case "toxicidade": return { ...base, reportante: t("reportante"), partida: t("partida"), motivo_id: soBan ? "" : val("motivo_id"),
         descricao: t("descricao"), prova: t("prova"), jogadores: jogadores.map((j) => ({ conta: j.conta.trim(), nivel: j.nivel })), ...doBan };
       default: {
@@ -218,62 +217,49 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
     : m === "alerta" && (!val("alerta") || !t("contas") || !assunto.trim() || !mensagem.trim()) ? "Falta o tipo de alerta, a mensagem e pelo menos uma conta."
     : bane && !ban ? "Falta o motivo do banimento."
     : "";
-  // o resumo fixo: o nível em destaque e o que já foi preenchido
-  const escolhidos = m === "toxicidade" ? [...new Set(jogadores.map((j) => j.nivel).filter(Boolean))]
-    : m === "compartilhamento" ? [val("nivel")] : doSmurf ? [cat.nivel_ban] : [];
-  const rotuloDe = (n: string) => (n === cat.nivel_ban ? "Ban" : cat.niveis.find((x) => x.valor === n)?.rotulo ?? n);
-  const [grande, detalhe] = m === "alerta" ? ["Alerta", padrao?.nome ?? "Nenhum tipo escolhido"]
-    : escolhidos.length === 1 ? [curto(escolhidos[0], rotuloDe(escolhidos[0])), duracao(escolhidos[0], rotuloDe(escolhidos[0]))]
-    : escolhidos.length ? ["Várias", "um nível por jogador"] : ["—", "Nenhum nível marcado"];
-  const admin_ok: [string, boolean] = ["Seu ID de admin", /^\d{1,12}$/.test(admin.trim())];
-  const doMotivoBan: [string, boolean][] = bane ? [["Motivo do banimento", !!ban]] : [];
-  const itens: [string, boolean][] = m === "toxicidade" ? [
-    ["Jogador", jogadores.every((j) => !!j.conta.trim())], ["Punição", jogadores.every((j) => !!j.nivel)],
-    ...(soBan ? [] : [["Motivo", !!val("motivo_id")] as [string, boolean]]), ...doMotivoBan,
-    ["Quem denunciou", !!t("reportante")], ["Prova", !!t("prova")], ["O que aconteceu", !!t("descricao")],
-  ] : m === "compartilhamento" ? [["Contas", !!t("contas")]]
-    : m === "alerta" ? [["Contas", !!t("contas")], ["Tipo de alerta", !!val("alerta")], ["Mensagem", !!(assunto.trim() && mensagem.trim())]]
-    : m === "inversao" ? [["Conta punida hoje", !!t("conta_atual")], ["Contas a banir", !!t("contas_novas")], ...doMotivoBan]
-    : [["Conta principal", !!t("principal")], ["Smurfs", !!t("smurfs")], ...doMotivoBan];
-  const opcional = (extra?: ReactNode) => (
-    <details className="punir-opcional" open={semAdmin}>
-      <summary>Opcional</summary>
-      <div className="punir-campos">{extra}{children(descartar)}</div>
-    </details>
-  );
+  // o recibo: o destino de cada conta digitada (a conferência com o site vem na confirmação)
+  const lista = (c: string) => val(c).split(/[\s,;]+/).filter(Boolean);
+  const doCartao = `Cartão ${cartao}`;
+  const destino = m === "smurf_sem_punicao" ? "Só observação"
+    : m === "inversao" ? `Desbanida + ${inativa ? "alerta" : "cartão"}` : inativa ? "Alerta" : doCartao;
+  const nivelDe = (n: string) => (n === cat.nivel_ban ? "Ban permanente" : n ? `Cartão ${cat.niveis.find((x) => x.valor === n)?.rotulo ?? n}` : "Sem punição escolhida");
+  type Linha = [string, string, boolean];
+  const banir = (c: string): Linha[] => lista(c).map((x) => [x, "Ban permanente", true]);
+  const linhas: Linha[] = m === "inversao" ? [...lista("conta_atual").map((x): Linha => [x, destino, false]), ...banir("contas_novas")]
+    : doSmurf ? [...lista("principal").map((x): Linha => [x, destino, false]), ...banir("smurfs")]
+    : m === "compartilhamento" ? lista("contas").map((x) => [x, nivelDe(val("nivel")), false])
+    : m === "alerta" ? lista("contas").map((x) => [x, "Alerta", false])
+    : jogadores.filter((j) => j.conta.trim()).map((j) => [j.conta.trim(), nivelDe(j.nivel), j.nivel === cat.nivel_ban]);
   const conta = "ID, Steam64 ou link do perfil";
-  const varias = "Um ID ou link por linha";
+  const varias = "Cole os IDs ou links";
+  const papel = (titulo: string, selo?: string) => <h4 className="rec-papel"><i aria-hidden="true" /><span>{titulo}</span>{selo && <em>{selo}</em>}</h4>;
+  const tags = (rotulo: string, c: string) => <Tags rotulo={rotulo} dica={varias} aoMudar={(x) => mudar(c, x)} />;
+  const liga = <div className="rec-liga" aria-hidden="true"><ArrowDown size={20} /></div>;
+  const quantas = (c: string) => (lista(c).length ? ` (${lista(c).length})` : "");
+  const linkDaProva = texto("Link da prova", "link", "Cole o link", 500);
 
   return (
-    <form className="punir-colunas" aria-label="Pedido de punição" onSubmit={(e) => { e.preventDefault(); if (!falta) simular(corpo()); }}>
-      <div className="punir-campos passos">
-      {(m === "smurf" || m === "smurf_sem_punicao") && <Bloco titulo="Quem">
-        {texto(m === "smurf" ? "Conta principal (recebe o cartão)" : "Conta principal (só observação)", "principal", conta)}
-        {area("Smurfs (serão banidas)", "smurfs", varias, 600)}
-      </Bloco>}
-      {m === "inversao" && <Bloco titulo="Quem">
-        {texto("Conta punida hoje (será desbanida e recebe o cartão)", "conta_atual", conta)}
-        {area("Contas que serão banidas como smurf", "contas_novas", varias, 600)}
-      </Bloco>}
-      {doSmurf && <>
-        <Bloco titulo="O quê"><div className="punir-linha">{selecaoBan}</div></Bloco>
-        <Bloco titulo="Prova">
-          {m === "inversao" ? area("Observação", "observacao", "Link da prova ou o que você viu", 1000)
-            : area("Observação das smurfs", "obs_smurfs", "Link da prova ou o que você viu", 1000)}
-        </Bloco>
-        {opcional(<>
-          {m !== "inversao" && area("Observação da principal", "obs_principal", "Opcional", 1000)}
-          {m !== "smurf_sem_punicao" && principalInativa}
-        </>)}
-      </>}
-      {m === "compartilhamento" && <>
-        <Bloco titulo="Quem">{area("Contas que compartilharam", "contas", varias, 600)}</Bloco>
-        <Bloco titulo="O quê">{nivel}</Bloco>
-        <Bloco titulo="Prova">{area("Observação", "observacao", "Link da prova ou o que você viu", 1000)}</Bloco>
-        {opcional()}
-      </>}
-      {m === "toxicidade" && <>
-        <Bloco titulo="Jogador">
+    <form className="rec-form" aria-label="Pedido de punição" onSubmit={(e) => { e.preventDefault(); if (!falta) simular(corpo()); }}>
+      <div className="rec-esq">
+        {(m === "smurf" || m === "smurf_sem_punicao") && <>
+          <section className="rec-conta">{papel("Conta principal", destino)}
+            <input className="campo" aria-label={m === "smurf" ? "Conta principal (recebe o cartão)" : "Conta principal (só observação)"} value={val("principal")} placeholder={conta} maxLength={600} autoComplete="off" onChange={(e) => mudar("principal", e.target.value)} />
+          </section>
+          {liga}
+          <section className="rec-conta verm">{papel(`Smurfs${quantas("smurfs")}`, "Ban permanente")}{tags("Smurfs (serão banidas)", "smurfs")}</section>
+        </>}
+        {m === "inversao" && <>
+          <section className="rec-conta">{papel("Conta punida hoje", destino)}
+            <input className="campo" aria-label="Conta punida hoje (será desbanida e recebe o cartão)" value={val("conta_atual")} placeholder={conta} maxLength={600} autoComplete="off" onChange={(e) => mudar("conta_atual", e.target.value)} />
+          </section>
+          {liga}
+          <section className="rec-conta verm">{papel(`Contas a banir${quantas("contas_novas")}`, "Ban permanente")}{tags("Contas que serão banidas como smurf", "contas_novas")}</section>
+        </>}
+        {m === "compartilhamento" && <section className="rec-conta">{papel(`Contas que compartilharam${quantas("contas")}`, doCartao)}
+          {tags("Contas que compartilharam", "contas")}{nivel}
+        </section>}
+        {m === "alerta" && <section className="rec-conta">{papel(`Jogadores que recebem${quantas("contas")}`, padrao?.nome)}{tags("Jogadores que recebem", "contas")}</section>}
+        {m === "toxicidade" && <section className="rec-conta verm">{papel("Jogadores e punição")}
           <fieldset className="punir-jogadores">
             <legend className="so-leitor">Jogadores e punição</legend>
             {jogadores.map((j, i) => (
@@ -291,46 +277,55 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
             <div><button type="button" className="botao-link" disabled={jogadores.length >= cat.max_contas}
                          onClick={() => { descartar(); setJogadores((x) => [...x, { conta: "", nivel: "" }]); }}><Plus size={14} aria-hidden="true" />Adicionar jogador</button></div>
           </fieldset>
-        </Bloco>
-        <Bloco titulo="Motivo">
-          <div className="punir-linha">
+        </section>}
+
+        <div className="rec-dados">
+          {doSmurf && <>
+            <div>{selecaoBan}</div>
+            {linkDaProva}
+            <div className="toda">{m === "inversao" ? area("Observação", "observacao", "O que você viu", 900)
+              : area("Observação das smurfs", "obs_smurfs", "O que você viu", 900)}</div>
+          </>}
+          {m === "compartilhamento" && <>
+            <div className="toda">{linkDaProva}</div>
+            <div className="toda">{area("Observação", "observacao", "O que você viu", 900)}</div>
+          </>}
+          {m === "toxicidade" && <>
             {!soBan && <Motivos rotulo="Motivo da punição" valor={val("motivo_id")} opcoes={cat.motivos.map((x) => [x.valor, x.rotulo] as const)} aoMudar={(v) => mudar("motivo_id", v)} />}
             {selecaoBan}
-          </div>
-          <div className="punir-linha">{texto("Quem denunciou", "reportante", conta)}{texto("Partida (opcional)", "partida", "ID ou link da partida")}</div>
-        </Bloco>
-        <Bloco titulo="Prova">
-          {texto("Link da prova", "prova", "Cole o link da prova", 500)}
-          {area("O que o jogador disse ou fez", "descricao", "Escreva o que aconteceu na partida", 1000)}
-        </Bloco>
-        {opcional()}
-      </>}
-      {m === "alerta" && <>
-        <Bloco titulo="Quem">{area("Jogadores que recebem", "contas", varias, 600)}</Bloco>
-        <Bloco titulo="O quê">
-          <Campo rotulo="Tipo de alerta">
-            <select className="campo" value={val("alerta")} onChange={(e) => { descartar(); setV((x) => ({ contas: x.contas, alerta: e.target.value })); }}>
-              <option value="">Selecione o alerta</option>
-              {cat.alertas.map((a) => <option key={a.chave} value={a.chave}>{a.nome}</option>)}
-            </select>
-          </Campo>
-          {padrao && <>
-            <Campo rotulo="Assunto"><input className="campo" value={assunto} maxLength={200} onChange={(e) => mudar("assunto", e.target.value)} /></Campo>
-            <Campo rotulo="Texto da mensagem"><textarea className="campo" rows={5} value={mensagem} maxLength={4000} onChange={(e) => mudar("texto", e.target.value)} /></Campo>
+            {texto("Quem denunciou", "reportante", conta)}
+            {texto("Partida (opcional)", "partida", "ID ou link da partida")}
+            <div className="toda">{texto("Link da prova", "prova", "Cole o link da prova", 500)}</div>
+            <div className="toda">{area("O que o jogador disse ou fez", "descricao", "O que aconteceu na partida", 1000)}</div>
           </>}
-        </Bloco>
-        {opcional()}
-      </>}
+          {m === "alerta" && <div className="toda">
+            <Motivos rotulo="Tipo de alerta" vazio="Selecione o alerta" valor={val("alerta")} opcoes={cat.alertas.map((a) => [a.chave, a.nome] as const)}
+                     aoMudar={(x) => { descartar(); setV((o) => ({ contas: o.contas, alerta: x })); }} />
+          </div>}
+          {m === "alerta" && padrao && <>
+            <div className="toda"><Campo rotulo="Assunto"><input className="campo" value={assunto} maxLength={200} onChange={(e) => mudar("assunto", e.target.value)} /></Campo></div>
+            <div className="toda"><Campo rotulo="Texto da mensagem"><textarea className="campo" rows={5} value={mensagem} maxLength={4000} onChange={(e) => mudar("texto", e.target.value)} /></Campo></div>
+          </>}
+        </div>
       </div>
-      <aside className="punir-resumo" aria-label="Resumo">
-        <div><span className="texto-2 pequeno">{m === "alerta" ? "Vai enviar" : "Punição escolhida"}</span>
-          <p className="form-grande">{grande}</p><span className="texto-2">{detalhe}</span></div>
-        <Itens itens={[...itens, admin_ok]} />
+      <aside className="rec-recibo" aria-label="Resumo">
+        <h4>O que vai acontecer</h4>
+        <ul className="rec-linhas">
+          {linhas.map(([quem, o, ban], i) => <li key={`${i}-${quem}`} className={ban ? "ban" : undefined}>{quem}<span>{o}</span></li>)}
+          {!linhas.length && <li className="vazio">Preencha as contas.</li>}
+        </ul>
         <p className="semana-aviso">{risco}</p>
-        {!falta && !estado.r && <p className="texto-2 pequeno">Pronto para aplicar.</p>}
-        {falta && <p className="texto-2 pequeno">{falta}</p>}
+        <p className="texto-2 pequeno">{falta || (!estado.r ? "Pronto para aplicar." : "")}</p>
         <BotaoSimular desligado={Boolean(falta) || !!estado.lendo} />
         <Simulacao fechar={descartar} estado={estado} />
+        <details className="punir-opcional" open={semAdmin}>
+          <summary>Opcional</summary>
+          <div className="punir-campos">
+            {(m === "smurf" || m === "smurf_sem_punicao") && area("Observação da principal", "obs_principal", "Opcional", 1000)}
+            {(m === "smurf" || m === "inversao") && principalInativa}
+            {children(descartar)}
+          </div>
+        </details>
       </aside>
     </form>
   );

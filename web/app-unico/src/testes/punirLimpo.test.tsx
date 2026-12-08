@@ -21,12 +21,13 @@ async function abrir(aba = "smurf", admin = "123") {
   await screen.findByRole("form", { name: "Pedido de punição" });
   return container;
 }
+const titulos = (c: HTMLElement) => [...c.querySelectorAll(".rec-papel > span")].map((h) => h.textContent);
 const recolhido = (c: HTMLElement) => c.querySelector("details.punir-opcional") as HTMLDetailsElement;
 
 describe("Punir > Smurf no molde limpo", () => {
-  it("mostra quem, o quê, prova e um botão; o opcional vem recolhido e a explicação fica no '?'", async () => {
+  it("mostra as contas ligadas, o recibo e um botão; o opcional vem recolhido e a explicação fica no '?'", async () => {
     const c = await abrir();
-    expect([...c.querySelectorAll(".punir-campos .punir-passo")].map((h) => h.textContent)).toEqual(["Quem", "O quê", "Prova"]);
+    expect(titulos(c)).toEqual(["Conta principal", "Smurfs"]);
     expect(c.querySelectorAll("button[type=submit]")).toHaveLength(1);
     expect(recolhido(c).open).toBe(false);
     for (const n of ["Observação da principal", "Seu ID de admin"]) expect(recolhido(c).contains(screen.getByLabelText(n))).toBe(true);
@@ -57,12 +58,12 @@ describe("Punir > Smurf no molde limpo", () => {
   });
 
   it.each<[string, string[], RegExp]>([
-    ["compartilhamento", ["Quem", "O quê", "Prova"], /Cada conta recebe cartão: 2/],
-    ["toxicidade", ["Jogador", "Motivo", "Prova"], /Escolha a punição de cada jogador/],
-    ["alerta", ["Quem", "O quê"], /não dá para desfazer/],
+    ["compartilhamento", ["Contas que compartilharam"], /Cada conta recebe cartão: 2/],
+    ["toxicidade", ["Jogadores e punição"], /Escolha a punição de cada jogador/],
+    ["alerta", ["Jogadores que recebem"], /não dá para desfazer/],
   ])("%s no mesmo molde", async (aba, passos, risco) => {
     const c = await abrir(aba);
-    expect([...c.querySelectorAll(".punir-campos .punir-passo")].map((h) => h.textContent)).toEqual(passos);
+    expect(titulos(c)).toEqual(passos);
     expect(c.querySelectorAll("button[type=submit]")).toHaveLength(1);
     expect(recolhido(c).open).toBe(false);
     expect(recolhido(c).contains(screen.getByLabelText("Seu ID de admin"))).toBe(true);
@@ -78,3 +79,17 @@ describe("Punir > Smurf no molde limpo", () => {
     expect(c.querySelector("form .semana-aviso")!.textContent).toBe("1 jogador com ban permanente. 1 jogador com cartão.");
   });
 });
+
+describe("Punir: o recibo (desenho B)", () => {
+  it("cada conta aparece com o seu destino, em etiquetas, e o link vai junto da observação", async () => {
+    const c = await abrir();
+    const linhas = () => [...c.querySelectorAll(".rec-linhas li")].map((l) => l.textContent);
+    expect(linhas()).toEqual(["Preencha as contas."]);
+    fireEvent.change(screen.getByLabelText("Conta principal (recebe o cartão)"), { target: { value: "100001" } });
+    fireEvent.change(screen.getByLabelText("Smurfs (serão banidas)"), { target: { value: "100002 100003" } });
+    expect(linhas()).toEqual(["100001Cartão 2", "100002Ban permanente", "100003Ban permanente"]);
+    fireEvent.click(screen.getByRole("button", { name: "Tirar 100002" }));
+    expect(linhas()).toEqual(["100001Cartão 2", "100003Ban permanente"]);
+  });
+});
+

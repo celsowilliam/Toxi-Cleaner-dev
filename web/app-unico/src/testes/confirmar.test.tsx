@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { trocar } from "./trocar";
 import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
 import TelaPunir from "../punir/TelaPunir";
@@ -49,7 +50,7 @@ function abrir(o: Opcoes = {}) {
 const botao = (nome: string) => screen.queryByRole("button", { name: nome }) as HTMLButtonElement | null;
 async function atePreparar() {
   await screen.findByRole("tablist", { name: "Tipo de punição" });
-  fireEvent.change(screen.getByLabelText("Tipo de alerta"), { target: { value: "padrao" } });
+  trocar(screen.getByLabelText("Tipo de alerta"), "padrao");
   fireEvent.change(screen.getByLabelText("Jogadores que recebem"), { target: { value: "100001 100002" } });
   await simular();
 }

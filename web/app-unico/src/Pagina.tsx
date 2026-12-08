@@ -47,8 +47,9 @@ export default function Pagina({ secao, sub, aba, aoEscolher, aoAba }: Props) {
     return (
       <section className="pagina larga" aria-labelledby="titulo-secao">
         <header className="pagina-topo compacto">
-          <span className="pagina-icone" aria-hidden="true"><Icone size={20} /></span>
-          <div><h1 id="titulo-secao">{titulo}</h1></div>
+          {chave !== "punir/aplicar" && <span className="pagina-icone" aria-hidden="true"><Icone size={20} /></span>}
+          {/* Punir tem o próprio cabeçalho (desenho B): aqui o título fica só para o leitor de tela */}
+          <div className={chave === "punir/aplicar" ? "so-leitor" : undefined}><h1 id="titulo-secao">{titulo}</h1></div>
           {irmas.length > 1 && (
             <nav className="abas" aria-label={`Telas de ${titulo}`}>
               {irmas.map((s) => (
