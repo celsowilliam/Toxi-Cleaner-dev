@@ -184,8 +184,8 @@ describe("Confirmar das escritas do Garga", () => {
   });
 });
 
-describe("Punir a partir da semana confirma em dois passos", () => {
-  it("depois da prévia a punição já é conferida sozinha", async () => {
+describe("Punir a partir da semana, em um clique", () => {
+  it("o botão aparece com o ID e a conferência vem no clique", async () => {
     const jogador = { id_gc: "111", nick: "Falso", banido: false,
       partidas: [{ id: "9000001", reports: [{ por: "R", id_reporter: "501", motivo: "x", round: "1", hora: "10:00" }] }] } as unknown as Jogador;
     const vereditos = { semana: "Semana 16", finais: [], rascunhos: [],
@@ -203,6 +203,8 @@ describe("Punir a partir da semana confirma em dois passos", () => {
     fireEvent.change(await screen.findByLabelText("Punição"), { target: { value: "1" } });
     trocar(screen.getByLabelText("Motivo"), "23");
     fireEvent.click(botao("Aplicar punição")!);
-    expect(await screen.findByText(/Erro de leitura/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Punir ID 111/ }));
+    expect(await screen.findByRole("alert")).toBeTruthy();                       // leitura que não confere: nada é gravado
+    expect(cliente.agir).not.toHaveBeenCalled();
   });
 });

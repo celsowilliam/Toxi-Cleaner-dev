@@ -10,8 +10,9 @@ import { ROTULO_BAN } from "./MotivoBan";
 import { PUNIU } from "./Ultimos";
 import Demos from "./Demos";
 
-// Confirmar a punição e acompanhar conta por conta, como o Garga: ao abrir, as contas são conferidas ao vivo;
-// "Confirmar e punir" grava uma vez. Sem a chave deste PC o app responde 501. Enviada ou incerta, as contas travam.
+// Punir e acompanhar conta por conta. Toxicidade (decisão do Celso, 08/12: não precisa ver o nick antes): o botão já aparece
+// com o ID, e o mesmo clique confere no site e grava; o que não bater não grava. Demais modalidades: ao abrir, as contas são
+// conferidas ao vivo e o botão mostra o nick. Sem a chave deste PC o app responde 501. Enviada ou incerta, as contas travam.
 
 export const PUNIR_DESLIGADO = "Punir está indisponível neste PC (a chave desta punição está desligada): nada foi feito.";
 export const INTERVALO_ANDAMENTO_MS = 1500;
@@ -48,16 +49,18 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
   const [preparado, setPreparado] = useState<PreparadoPunir | null>(null);
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
   const [, redesenhar] = useState(0);
+  const [aplicando, setAplicando] = useState(false);
+  const direto = r.modalidade === "toxicidade";
   const [nomes, setNomes] = useState<Record<string, string> | null>(null);   // enviado: o andamento vale mesmo com erro
   const vivo = useRef(true);
   const enviou = useRef(false);
   const iniciou = useRef(false);
-  const desde = useRef(0);
+  const desde = useRef(Date.now());
   const enviadas = useRef<LinhaViva[]>([]);
   const pedirRef = useRef<() => void>();
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
   // o que vai acontecer já está na tela: conferir as contas agora é parte do mesmo clique; só punir pede a confirmação
-  useEffect(() => { if (!iniciou.current) { iniciou.current = true; pedirRef.current?.(); } }, []);
+  useEffect(() => { if (!iniciou.current) { iniciou.current = true; if (!direto) pedirRef.current?.(); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const minhas = travasDe(cliente);
   const contas = [...r.contas.map((c) => c.entrada), ...(preparado?.resumo.linhas.map((l) => l.id) ?? [])];
   const trava = contas.map((c) => minhas.get(c)).find(Boolean);
@@ -87,6 +90,28 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
     const p = preparado;
     if (!p?.token || enviou.current || Date.now() - desde.current < ARMAR.ms) return;
     enviou.current = true;
+    enviar(p);
+  };
+  // um clique: confere no site (sessão, conta, repetida, Steam) e grava no mesmo envio; qualquer dúvida para sem gravar
+  const aplicar = () => {
+    if (enviou.current || Date.now() - desde.current < ARMAR.ms) return;
+    enviou.current = true;
+    setAplicando(true); setDesfecho(null); aoEnviar(true);
+    const parou = (d: Desfecho | null, p?: PreparadoPunir) => {
+      enviou.current = false; aoEnviar(false, true);
+      if (!vivo.current) return;
+      desde.current = Date.now(); setAplicando(false); setDesfecho(d); if (p) setPreparado(p);
+    };
+    const vez = (filas.get(cliente) ?? Promise.resolve()).then(() => prepararPunicao(cliente, r));
+    filas.set(cliente, vez.catch(() => {}));
+    vez.then((p) => {
+      if (!vivo.current) return parou(null);                       // saiu da tela antes de gravar: não grava
+      if (p.recente) return parou(null, p);                        // já recebeu ação há pouco: só com um segundo clique
+      setAplicando(false);
+      enviar(p);
+    }, (e) => parou(erroAoPreparar(e)));
+  };
+  const enviar = (p: PreparadoPunir) => {
     const todas = [...p.resumo.linhas.map((l) => l.entrada), ...p.resumo.linhas.map((l) => l.id)];
     const letras = Object.fromEntries(p.resumo.linhas.map((l) => [l.letra, `${l.nick || "nick não lido"} (ID ${l.id})`]));
     const marcar = (d: Desfecho) => todas.forEach((c) => minhas.set(c, { desfecho: d, caso: p.corpo.caso, letras, linhas: p.resumo.linhas, textos: r.textos }));
@@ -107,7 +132,16 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
     <>
       {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Conferindo as contas no site...</p>}
       {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto === DESLIGADA ? PUNIR_DESLIGADO : desfecho.texto}</p>}
-      {!preparando && !preparado && desfecho && <div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div>}
+      {!direto && !preparando && !preparado && desfecho && <div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div>}
+      {direto && !preparado && !nomes && (
+        <div className="caso-decidir">
+          {r.textos.motivo_ban && <p className="texto-2">{ROTULO_BAN}: <b>{r.textos.motivo_ban}</b></p>}
+          <button type="button" className="botao perigo-cheio" disabled={aplicando} onClick={(e) => { if (e.detail < 2) aplicar(); }}>
+            <Gavel size={15} aria-hidden="true" />
+            {aplicando ? "Aplicando..." : rotulo(r.contas.map((c) => ({ letra: c.letra, entrada: c.entrada, id: c.entrada, nick: "", acao: c.acao }) as LinhaViva), false)}</button>
+          <span className="texto-3 pequeno">Um clique aplica. Não pode ser desfeita.</span>
+        </div>
+      )}
       {preparado && (
         <div role="region" aria-label="Conferência">
           <p className="texto-2">{preparado.resumo.nome} · ID de admin <span className="mono">{preparado.resumo.admin_id}</span> · lido ao vivo</p>
