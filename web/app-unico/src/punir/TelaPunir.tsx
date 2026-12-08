@@ -204,9 +204,9 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
     const base = { modalidade: m, admin_id: admin.trim(), ...(invisivel ? { invisivel: true } : {}) };
     switch (m) {
       case "smurf": return { ...base, principal: t("principal"), smurfs: t("smurfs"), obs_principal: t("obs_principal"),
-        obs_smurfs: comLink("obs_smurfs"), nivel: cat.nivel_padrao, principal_inativa: inativa, ...doBan };
+        obs_smurfs: "", nivel: cat.nivel_padrao, principal_inativa: inativa, ...doBan };
       case "smurf_sem_punicao": return { ...base, principal: t("principal"), smurfs: t("smurfs"), obs_principal: t("obs_principal"),
-        obs_smurfs: comLink("obs_smurfs"), ...doBan };
+        obs_smurfs: "", ...doBan };
       case "inversao": return { ...base, conta_atual: t("conta_atual"), contas_novas: t("contas_novas"), observacao: comLink("observacao"),
         nivel: cat.nivel_padrao, principal_inativa: inativa, ...doBan };
       case "compartilhamento": return { ...base, contas: t("contas"), observacao: comLink("observacao"), nivel: val("nivel") };
@@ -299,9 +299,8 @@ function Formulario({ api, cat, modalidade: m, admin, invisivel, inicial, childr
         <div className="rec-dados">
           {doSmurf && <>
             <div>{selecaoBan}</div>
-            {linkDaProva}
-            <div className="toda">{m === "inversao" ? area("Observação", "observacao", "O que você viu", 900)
-              : area("Observação das smurfs", "obs_smurfs", "O que você viu", 900)}</div>
+            {/* ban de smurf grava só "Conta principal: <URL>": sem prova nem observação */}
+            {m === "inversao" && <>{linkDaProva}<div className="toda">{area("Observação", "observacao", "O que você viu", 900)}</div></>}
           </>}
           {m === "compartilhamento" && <>
             <div className="toda">{linkDaProva}</div>

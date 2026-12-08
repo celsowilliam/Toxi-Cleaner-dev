@@ -29,7 +29,7 @@ def corpo(modalidade, **campos):
 
 
 EXEMPLOS = {
-    "smurf": corpo("smurf", principal="100001", smurfs="100002, 100003", obs_principal="op", obs_smurfs="os",
+    "smurf": corpo("smurf", principal="100001", smurfs="100002, 100003", obs_principal="op", obs_smurfs="",
                    nivel="3", principal_inativa=True, motivo_ban=core.MOTIVO_SMURF),
     "smurf_sem_punicao": corpo("smurf_sem_punicao", principal="100001", smurfs="100002", obs_principal="", obs_smurfs="",
                                motivo_ban=core.MOTIVO_SMURF),
@@ -340,3 +340,8 @@ def test_cartao_pelo_report_vai_sem_partida_e_a_nota_e_so_prova_e_texto():
     t = rascunho._toxicidade(corpo, {})[0]["toxicidade"]
     assert t["partida_id"] == ""
     assert core.GargaEnforcer._nota_toxicidade(N(toxicidade=t), cartao=True) == "xingou (900, 901)"
+
+
+def test_a_nota_da_smurf_e_so_a_conta_principal():
+    r = rascunho.criar({**EXEMPLOS["smurf"], "obs_smurfs": "texto que não vai"})
+    assert r.cfg["obs_smurfs"] == ""

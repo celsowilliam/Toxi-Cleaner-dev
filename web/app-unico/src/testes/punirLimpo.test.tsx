@@ -32,7 +32,7 @@ describe("Punir > Smurf no molde limpo", () => {
     expect(c.querySelectorAll("aside button.primario:disabled")).toHaveLength(1);
     expect(recolhido(c).open).toBe(false);
     for (const n of ["Observação da principal", "Seu ID de admin"]) expect(recolhido(c).contains(screen.getByLabelText(n))).toBe(true);
-    expect(recolhido(c).contains(screen.getByLabelText("Observação das smurfs"))).toBe(false);
+    expect(screen.queryByLabelText("Observação das smurfs")).toBeNull();
     const ajuda = c.querySelector("details.ajuda") as HTMLDetailsElement;
     expect(ajuda.open).toBe(false);
     expect(ajuda.textContent).toContain("explica smurf");

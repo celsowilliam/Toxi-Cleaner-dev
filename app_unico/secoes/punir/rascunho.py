@@ -165,7 +165,7 @@ def _smurf(corpo, cfg, punir: bool):
     nivel = _nivel(corpo.get("nivel")) if punir else core.NIVEL_PADRAO
     inativa = _bool(corpo, "principal_inativa") if punir else False
     cfg.update(main_id=principal, smurfs_ids=smurfs, punir_principal=punir, nivel_punicao=nivel, main_inativa=inativa,
-               obs_principal=_texto(corpo, "obs_principal", "obs"), obs_smurfs=_texto(corpo, "obs_smurfs", "obs"))
+               obs_principal=_texto(corpo, "obs_principal", "obs"), obs_smurfs="")          # a nota da smurf é só "Conta principal: <URL>"
     linhas = [(s, "smurf", "Banir (permaban automático)") for s in smurfs]
     linhas.append((principal, "principal", _acao_principal(punir, nivel, inativa)))
     return cfg, linhas, {"obs_principal": cfg["obs_principal"], "obs_smurfs": cfg["obs_smurfs"]}, []
