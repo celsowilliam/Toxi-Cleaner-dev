@@ -21,10 +21,11 @@ def _classe(link):
 
 
 @pytest.mark.parametrize("link", [
-    "http://192.168.0.9/video", "http://[::1]/a", "http://3232235529/a", "https://bit.ly/abc", "grabify.link/x",
+    "http://192.168.0.9/video", "http://[::1]/a", "http://3232235529/a", "grabify.link/x", "https://iplogger.org/x",
     "https://site.exemplo/prova.exe", "https://site.exemplo/a.exe;x", "https://site.exemplo/a.EXE%3F",
     "https://site.exemplo/baixar?arquivo=prova.scr", "https://stearncommunity.com/x", "https://steam-community.net/x",
-    "https://disc0rd-nitro.com/x", "https://gamersclub.xyz/x", "https://xn--stemcommunity-abc.com/x",
+    "https://disc0rd-nitro.com/x", "https://gamersclub.xyz/x",
+    "https://xn--stemcommunity-abc.com/x",
     "https://steamcommunity.com@mal.exemplo/x", "https://mal.exemplo\\@drive.google.com/x",
 ])
 def test_so_o_certo_e_perigoso_invalida_e_notifica(link):
@@ -33,7 +34,7 @@ def test_so_o_certo_e_perigoso_invalida_e_notifica(link):
 
 
 @pytest.mark.parametrize("link", [
-    "https://steamcharts.com/app/730", "https://steamladder.com/x", "https://xgamesclub.com/x",
+    "https://bit.ly/abc", "https://t.co/x", "https://tinyurl.com/x", "https://steamcharts.com/app/730", "https://steamladder.com/x", "https://xgamesclub.com/x",
     "https://www.dropbox.com/s/1/video.zip", "https://site.exemplo/p.rar", "https://site.exemplo/app.js",
     "https://cdn.discordapp.com/a/b/c.exe", "https://yout0be.com/x", "https://drive-google.com/x", "https://imgur.co/x",
     "https://lightshot.com.ru/x", "https://steamcommunnity.exemplo/x", "https://gamersclub.suporte.exemplo/x",
@@ -59,7 +60,8 @@ def test_confiavel_passa_e_nao_notifica(link):
 
 @pytest.mark.parametrize("link", [
     "https://site.exemplo/video", "https://meuvideo.exemplo/?u=youtube.com", "https://s.team/p/abc",
-    "https://steamdb.info/app", "https://www.google.com.br/x", "https://discord.js.org/x",
+    "https://steamdb.info/app", "https://www.google.com.br/x", "https://discord.js.org/x", "https://discord.co/x",
+    "https://gamersclub.com/x",
 ])
 def test_desconhecido_vai_para_revisao_e_nao_notifica(link):
     assert _classe(link) == "desconhecido"
@@ -68,9 +70,9 @@ def test_desconhecido_vai_para_revisao_e_nao_notifica(link):
 
 def test_misturas_ficam_para_o_staff():
     assert _status("https://youtube.com/watch?v=1 grabify.link/abc") == "ambiguo"      # sem https:// não escapa
-    assert _status("https://bit.ly/x https://site.exemplo/y") == "ambiguo"
+    assert _status("https://grabify.link/x https://site.exemplo/y") == "ambiguo"
     assert _status("https://youtu.be/1 https://imgur.co/x") == "ambiguo"
-    assert _status("https://bit.ly/x gamersclub.com.br/player/1") == "invalido"
+    assert _status("https://grabify.link/x gamersclub.com.br/player/1") == "invalido"
     assert _status("https://gamersclub.com.br/player/1") == "invalido" and _status("sem link") == "invalido"
 
 

@@ -294,3 +294,15 @@ def test_o_porque_da_revisao_vai_para_o_arquivo_do_report():
     assert arquivo_reports.montar_registro("1", "Revisão manual", "Revisão manual", "", [], "", "", {
         "porque_revisao": "Link do Drive não pôde ser verificado automaticamente."})["porque_revisao"].startswith("Link do Drive")
     assert arquivo_reports.montar_registro("1", "Válido", "Válido", "", [], "", "")["porque_revisao"] == ""
+
+
+@pytest.mark.parametrize("status", ["invalido", "ambiguo", "valido"])
+def test_o_robo_do_app_so_confere_o_drive_de_prova_valida(mundo, monkeypatch, status):
+    """Um link perigoso disfarçado de Drive deixa o report "invalido": o robô não pode abri-lo."""
+    from modulos.toxi.toxi_flet import BotWorker
+    vistos = []
+    monkeypatch.setattr(BotWorker, "_avaliar_drive", lambda self, t, r, n, com_print=False: vistos.append(n) or r)
+    mundo.numeros, mundo.status = ["101"], {"101": status}
+    rodar("ambos")
+    assert vistos == (["101"] if status == "valido" else [])
+

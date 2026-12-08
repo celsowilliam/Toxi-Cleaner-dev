@@ -448,7 +448,7 @@ class BotWorker(threading.Thread):
                         continue   # sem voltar à lista: o próximo report abre pela URL dele
                     classificar = evidence.classificar_links if self.EXIGE_NOTIFICAR else evidence.classificar_provas
                     resultado = classificar(dados["texto_provas"], self.config["whitelist_dominios"], self.config["blacklist_padroes"])
-                    if not (self.EXIGE_NOTIFICAR and resultado["status"] == "ambiguo"):   # app novo: em dúvida, nada é aberto nem vira inválido
+                    if not self.EXIGE_NOTIFICAR or resultado["status"] == "valido":   # app novo: perigoso ou em dúvida, nada é aberto
                         resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero,
                                                         com_print=not self.zona_teste and not dados.get("eh_duplicado"))
                     corpo_pagina_original = self._tentar(lambda: scraper.texto_corpo(driver))

@@ -38,11 +38,11 @@ RE_DEMO = re.compile(r"\bdemos?\b|\.dem\b|demos\.gamersclub", re.IGNORECASE)
 CONFIAVEIS = ("youtube.com", "youtu.be", "drive.google.com", "docs.google.com", "imgur.com", "medal.tv", "streamable.com",
               "twitch.tv", "gyazo.com", "prnt.sc", "prntscr.com", "lightshot.com", "tiktok.com", "steamcommunity.com",
               "steampowered.com", "steamusercontent.com", "discord.com", "discord.gg", "discordapp.com", "discordapp.net")
+ESPIOES = ("grabify.link", "iplogger.org", "iplogger.com")      # só servem para pegar o IP de quem abre
 ENCURTADORES = ("bit.ly", "tinyurl.com", "t.co", "goo.gl", "is.gd", "v.gd", "cutt.ly", "rebrand.ly", "shorturl.at", "ow.ly",
-                "tiny.cc", "rb.gy", "t.ly", "s.id", "encurtador.com.br", "abre.ai", "shorte.st", "adf.ly", "grabify.link",
-                "iplogger.org", "iplogger.com")
+                "tiny.cc", "rb.gy", "t.ly", "s.id", "encurtador.com.br", "abre.ai", "shorte.st", "adf.ly")   # gente honesta usa
 # domínios verdadeiros com uma marca no nome: não são imitação
-OFICIAIS = ("s.team", "steamstatic.com", "steamdb.info", "steamrep.com", "steamid.io", "discord.media", "discord.js.org",
+OFICIAIS = ("s.team", "discord.co", "gamersclub.com", "steamstatic.com", "steamdb.info", "steamrep.com", "steamid.io", "discord.media", "discord.js.org",
             "gamersclub.com.br", "gamersclub.gg", "google.com", "google.com.br", "googleusercontent.com", "goo.gle")
 # imitação certa (perigoso): o nome do domínio É a marca (Steam, Gamers Club, Discord) fora do domínio verdadeiro
 MARCAS_CERTAS = ("steamcommunity", "steampowered", "gamersclub", "discord", "discordapp")
@@ -102,8 +102,10 @@ def classe_link(link: str, whitelist_dominios=()) -> str:
     except ValueError:
         if re.fullmatch(r"(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+))*", host):     # IP escrito de outro jeito
             return "perigoso"
-    if _do(host, ENCURTADORES):
+    if _do(host, ESPIOES):
         return "perigoso"
+    if _do(host, ENCURTADORES):
+        return "suspeito"
     confiavel = _do(host, CONFIAVEIS + tuple(d.lower() for d in whitelist_dominios))
     valores = [v for _, v in parse_qsl(u.query)]
     nomes = [re.split(r"[;?#]", unquote(unquote(x)))[0].rstrip("/. ") for x in [u.path, *valores]]
