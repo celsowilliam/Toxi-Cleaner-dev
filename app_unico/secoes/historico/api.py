@@ -20,8 +20,6 @@ import re
 from typing import Any, Callable, Dict, Optional
 
 from app_unico.contrato import ErroDeRota
-from modulos.garga import historico_equipe
-from modulos.toxi import limpezas_por_dia
 from modulos.toxi.bot import arquivo_reports, estatisticas
 from toxigarga_core.history.equipe import LimiteExcedido
 from toxigarga_core.history.leitura import SemPermissaoLeitura
@@ -43,6 +41,26 @@ _fontes: Dict[str, Optional[Callable[..., Any]]] = {
 
 
 # ------------------------------------------------------------------ fontes reais (só leitura, dados locais do ToxiBot)
+# Estes dois carregam o app antigo inteiro (flet, selenium, IA): cerca de 1 s. Entram no primeiro uso (ou no aquecimento
+# em segundo plano do `__main__`), nunca antes de a janela aparecer.
+def _equipe():
+    from modulos.garga import historico_equipe
+    return historico_equipe
+
+
+def _limpezas():
+    from modulos.toxi import limpezas_por_dia
+    return limpezas_por_dia
+
+
+def aquecer() -> None:
+    try:
+        _equipe()
+        _limpezas()
+    except Exception:                       # a tela que precisar mostra o erro dela
+        pass
+
+
 def _config_local():
     """config.json local (sem a busca na nuvem do Clássico, que espera a rede). Sem ele: 503 config_indisponivel."""
     from modulos.toxi.caminhos import recurso
@@ -106,6 +124,7 @@ def _lido(fonte, nome):
 
 def _criar_leitor_real():
     try:
+        from modulos.garga import historico_equipe
         return historico_equipe._criar_leitor_padrao()      # None se o PC não está conectado à equipe
     except Exception as e:
         log.warning("leitura da equipe indisponível (%s)", type(e).__name__)
@@ -164,12 +183,12 @@ def limpezas_dias(params: dict) -> dict:
     itens = _lido(_fonte("itens_gc"), "itens_gc")
     data = params.get("data")
     if data is None:
-        return {"dias": [{"data": d, "quantidade": n} for d, n in limpezas_por_dia.dias(itens)]}
+        return {"dias": [{"data": d, "quantidade": n} for d, n in _limpezas().dias(itens)]}
     if not isinstance(data, str) or not _DATA_BR.match(data):
         raise ErroDeRota(400, "data_invalida")
     saida = []
-    for item in limpezas_por_dia.do_dia(itens, data):
-        status, motivo = limpezas_por_dia.status_do_item(item)
+    for item in _limpezas().do_dia(itens, data):
+        status, motivo = _limpezas().status_do_item(item)
         saida.append({"id": str(item.get("id", "")), "data_report": data, "status": status, "motivo": motivo})
     return {"data": data, "reports": saida}
 
@@ -210,7 +229,7 @@ def equipe(params: dict) -> dict:
     registros = _ler_nuvem(lambda: leitor.listar(limite=limite, modulo=None if modulo == "todos" else modulo))
     busca = str(params.get("busca") or "")
     saida = []
-    for registro, d in historico_equipe.filtrar(registros, busca=busca, acao=acao):
+    for registro, d in _equipe().filtrar(registros, busca=busca, acao=acao):
         saida.append({"id": str(registro.get("id", "")), **d})
     return {"registros": saida}
 
