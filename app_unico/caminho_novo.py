@@ -47,7 +47,7 @@ CAMPOS = ("motivo_id", "prova", "descricao", "staff", "alerta", "avisar_denuncia
 LETRA_DENUNCIANTE = "R"                                              # conta extra: o denunciante (só com avisar_denunciante = sim)
 _ACAO = {"alerta": "alerta", "ban": "ban", "1": 1, "2": 2, "3": 3, "4": 4, "5": 5}
 _RESULTADO = {"invalido": "Inválido", "insuficiente": "Insuficiente"}
-_RE_JOGADOR = re.compile(r"Jogador:\s*(\d+)\s*-\s*([^\n]+)")
+_RE_JOGADOR = re.compile(r"Jogador:\s*(\d+)(?:\s*-\s*([^\n]+))?")      # a página pode vir só com o ID (10/12)
 _RE_ID = re.compile(r"[0-9]{1,12}")
 ESPERA_CABECALHO_S = 15
 ESPERA_LOGIN_S = 10 * 60
@@ -111,7 +111,7 @@ def _ler_report_real(numero: str) -> Tuple[Optional[str], List[Tuple[str, str]],
         except Exception as erro:
             log.warning("leitura da página falhou (%s)", type(erro).__name__)
             raise LeituraIndisponivel("página indisponível") from None
-    jogadores = [(m.group(1), m.group(2).strip()) for m in _RE_JOGADOR.finditer(texto)]
+    jogadores = [(m.group(1), (m.group(2) or "").strip()) for m in _RE_JOGADOR.finditer(texto)]
     # "Perfil do Reportante": o ID (e o nick, se a página mostrar). Mesma leitura que a Análise usa.
     rep = ar.extrair_dados_report(texto)
     return core.numero_do_report(texto), jogadores, (rep["perfil_reportante"], rep["nick_reportante"])
@@ -199,7 +199,8 @@ def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dic
         s_id = str(salvos[pos].get("id") or "").strip()
         s_nick = str(salvos[pos].get("nick") or "")
         p_id, p_nick = pagina[pos] if pos < len(pagina) else ("", "")
-        bate = bool(p_id) and p_id == s_id and _norm(p_nick) == _norm(s_nick)
+        # o ID prova quem é; se a página mostra o nick, ele também tem de bater (página só com o ID: vale o ID)
+        bate = bool(p_id) and p_id == s_id and (not p_nick or _norm(p_nick) == _norm(s_nick))
         divergente = divergente or not bate
         linhas.append({"letra": letra, "salvo": {"id": s_id, "nick": s_nick}, "pagina": {"id": p_id, "nick": p_nick},
                        "bate": bate})

@@ -793,3 +793,12 @@ def test_com_a_limpeza_ou_o_analisar_rodando_nao_prepara(mundo, monkeypatch):
     with pytest.raises(ErroDeRota) as e:
         cn.montar_fluxo(Tokens()).preparar(corpo("1"))
     assert e.value.codigo == "outra_acao_em_andamento" and mundo.cliques == []
+
+
+def test_pagina_do_report_so_com_o_id_vale_pelo_id(mundo):
+    """10/12: a página do report passou a mostrar "Jogador: ID" sem o nick. O ID prova quem é; nick diferente continua bloqueando."""
+    mundo.pagina.update(jogadores=[("111", ""), ("222", "")])
+    assert cn.montar(CASO, "1", ("A", "B")).divergente is False
+    mundo.pagina.update(jogadores=[("333", ""), ("222", "")])
+    assert cn.montar(CASO, "1", ("A", "B")).divergente is True
+    assert cn._RE_JOGADOR.findall("Jogadores reportadosJogador: 227311  PERFIL  ADMIN\n") == [("227311", "")]
