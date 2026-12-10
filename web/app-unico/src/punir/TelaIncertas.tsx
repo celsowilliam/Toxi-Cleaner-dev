@@ -32,7 +32,7 @@ function valida(p: unknown): boolean {
   return Number.isInteger(id)
     && typeof tipo === "string" && Object.prototype.hasOwnProperty.call(TIPOS, tipo)
     && typeof numero === "string" && /^\d{0,12}$/.test(numero)
-    && Array.isArray(letras) && letras.every((l, n) => typeof l === "string" && letraDoTipo(tipo).test(l) && letras.indexOf(l) === n && (l !== "R" || n === letras.length - 1))
+    && Array.isArray(letras) && letras.every((l, n) => typeof l === "string" && letraDoTipo(tipo).test(l) && letras.indexOf(l) === n && (tipo.startsWith("toxi.") ? (l !== "R" || n === letras.length - 1) : true))
     && typeof desde === "string" && /^\d{2}\/\d{2} \d{2}:\d{2}$/.test(desde);
 }
 

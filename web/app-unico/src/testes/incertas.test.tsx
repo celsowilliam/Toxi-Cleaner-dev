@@ -217,3 +217,11 @@ describe("Ações incertas: tipos novos do registro", () => {
     expect(await screen.findByText("A, M, Z, a, α")).toBeTruthy();
   });
 });
+
+// 10/12: alerta de 19 contas usa A..S, e o R aparece no meio das letras: não é o denunciante
+it("alerta com R no meio das letras é aceito", async () => {
+  const letras = [..."ABCDEFGHIJKLMNOPQRS"];
+  const lista = { pendentes: [{ id: 1, tipo: "garga.punir", numero: "", letras, desde: "08/12 17:58" }] };
+  const { lerPendentes } = await import("../punir/TelaIncertas");
+  expect(await lerPendentes({ ler: async () => lista } as never)).toHaveLength(1);
+});
