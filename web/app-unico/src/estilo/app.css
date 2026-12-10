@@ -672,3 +672,6 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .jogador-extra-topo { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); }
 .jogador-extra .rec-topo { display: none; }
 
+/* botão de opção ligada (Notificar, Devolver pontos): verde até o Concluir */
+.botao.ligado { background: rgba(63, 185, 120, 0.22); border-color: rgba(63, 185, 120, 0.7); color: #7fe0a8; }
+
