@@ -44,6 +44,12 @@ export async function lerPendentes(cliente: ClienteApi): Promise<Pendente[]> {
   return lista;
 }
 
+function resumoLetras(l: string[]): string {
+  if (!l.length) return "contas não registradas";
+  const nome = (x: string) => (x === "R" ? "Denunciante" : x);
+  return l.length <= 6 ? l.map(nome).join(", ") : `${l.length} contas (${nome(l[0])} a ${nome(l[l.length - 1])})`;
+}
+
 function mensagem(e: unknown): string {
   if (e instanceof ErroApi) return e.status === 503 ? "Não consegui ler o registro. Confira no site." : "Erro de leitura.";
   return mensagemErro(e);
@@ -118,30 +124,27 @@ export default function Incertas({ cliente }: { cliente: ClienteApi }) {
   const alvo = escolha && lida.dados.find((p) => p.id === escolha.id);
   return (
     <>
-      <div className="faixa-erro" role="note" aria-label="Ação incerta">
-        {lida.dados.map((p) => <p key={p.id}>{p.numero ? `Confira o report ${p.numero} no site` : "Confira no site a ação sem número"}: {TIPOS[p.tipo]}, {p.desde}.</p>)}
-        <p>Para dar baixa, veja no site se a ação aconteceu, marque abaixo e confirme. Isso só anota no registro; até lá o app não repete.</p>
-      </div>
-      {recado}
-      <article className="detalhe">
-        <table className="tabela">
-          <thead><tr><th>Report</th><th>Letras</th><th>Tipo</th><th>Hora</th><th>Resolver</th></tr></thead>
-          <tbody>
-            {lida.dados.map((p) => (
-              <tr key={p.id}>
-                <td>{p.numero || "Sem número"}</td>
-                <td>{p.letras.map((l) => l === "R" ? "Denunciante" : l).join(", ") || "Não registradas"}</td>
-                <td>{TIPOS[p.tipo]}</td>
-                <td>{p.desde}</td>
-                <td>{(["aplicada", "nao_aplicada"] as const).map((d) => (
-                  <button key={d} type="button" className="botao" aria-label={`${ROTULO[d]}: ${p.numero || "sem número"}, ${p.desde}`}
-                          onClick={() => escolher(p.id, d)}>{ROTULO[d]}</button>
-                ))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </article>
+      <section className="incertas" role="note" aria-label="Ação incerta">
+        <header><b>Ações incertas ({lida.dados.length})</b>
+          <span>Confira no site se a ação aconteceu, marque e confirme. Só anota no registro; até lá o app não repete.</span></header>
+        {recado}
+        {lida.dados.map((p) => (
+          <article key={p.id} className="incerta-item">
+            <div className="incerta-info">
+              <b>{TIPOS[p.tipo]}</b>
+              <span className="incerta-num">{p.numero || "Sem número"}</span>
+              <span className="incerta-hora">{p.desde}</span>
+              <span className="incerta-letras">{resumoLetras(p.letras)}</span>
+            </div>
+            <div className="incerta-botoes">
+              {(["aplicada", "nao_aplicada"] as const).map((d) => (
+                <button key={d} type="button" className={d === "aplicada" ? "botao" : "botao suave"} aria-label={`${ROTULO[d]}: ${p.numero || "sem número"}, ${p.desde}`}
+                        onClick={() => escolher(p.id, d)}>{ROTULO[d]}</button>
+              ))}
+            </div>
+          </article>
+        ))}
+      </section>
       {escolha?.token && alvo && (
         <div className="caso-decidir" role="group" aria-label="Confirmar a resolução">
           <span>{TIPOS[alvo.tipo]}, report {alvo.numero || "sem número"}, {alvo.desde}: <b>{ROTULO[escolha.decisao]}</b>.</span>

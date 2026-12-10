@@ -29,8 +29,8 @@ describe("Limpar Toxi: aviso de ação incerta", () => {
     const f = falso();
     abrir(f.cliente);
     const aviso = (await screen.findByRole("note")).textContent;
-    expect(aviso).toContain("Confira o report 9100001 no site");
-    expect(aviso).toContain("Para dar baixa");
+    expect(aviso).toContain("Confira no site se a ação aconteceu");
+    expect(aviso).toContain("9100001");
     expect(f.chamadas).toEqual([["/api/acoes_pendentes/lista", {}]]);
     expect(f.agir).not.toHaveBeenCalled();
   });
@@ -46,17 +46,17 @@ describe("Limpar Toxi: aviso de ação incerta", () => {
   it("mostra report, letras, tipo e hora, nunca o id, e nunca em branco", async () => {
     abrir(falso().cliente);
     await screen.findByText("9100001");
-    const linhas = screen.getAllByRole("row").slice(1).map((l) => [...l.querySelectorAll("td")].slice(0, 4).map((c) => c.textContent));
-    expect(linhas).toEqual([
+    const itens = [...document.querySelectorAll(".incerta-item")].map((c) => [".incerta-num", ".incerta-letras", "b", ".incerta-hora"].map((s) => c.querySelector(s)?.textContent));
+    expect(itens).toEqual([
       ["9100001", "A, C", "Punir (Toxi)", "28/11 14:05"],
-      ["Sem número", "Não registradas", "Punir (Smurf)", "29/11 09:00"],
+      ["Sem número", "contas não registradas", "Punir (Smurf)", "29/11 09:00"],
     ]);
   });
 
   it("a letra R aparece como Denunciante, junto das letras e sozinha", async () => {
     abrir(falso(() => ({ pendentes: [{ ...p1, letras: ["A", "R"] }, { ...p2, letras: ["R"] }] })).cliente);
     await screen.findByText("9100001");
-    expect(screen.getAllByRole("row").slice(1).map((l) => l.querySelectorAll("td")[1].textContent))
+    expect([...document.querySelectorAll(".incerta-letras")].map((l) => l.textContent))
       .toEqual(["A, Denunciante", "Denunciante"]);
   });
 

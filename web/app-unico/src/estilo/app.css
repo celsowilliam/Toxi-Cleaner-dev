@@ -679,3 +679,15 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 /* botão de opção ligada (Notificar, Devolver pontos): verde até o Concluir */
 .botao.ligado { background: rgba(63, 185, 120, 0.22); border-color: rgba(63, 185, 120, 0.7); color: #7fe0a8; }
 
+
+/* ações incertas: um cartão por ação, em âmbar (10/12) */
+.incertas { background: #1b1f29; border: 1px solid #262c3a; border-left: 4px solid #e0c27a; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.incertas header { display: flex; flex-direction: column; gap: 2px; }
+.incertas header b { color: #e0c27a; }
+.incertas header span { color: var(--txt-2); font-size: 12px; }
+.incerta-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #232836; border-radius: 10px; padding: 10px 12px; }
+.incerta-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.incerta-info span { color: var(--txt-2); font-size: 12px; }
+.incerta-letras { flex-basis: 100%; }
+.incerta-botoes { display: flex; gap: 6px; flex: none; }
+.botao.suave { background: transparent; border: 1px solid #3a4154; }
