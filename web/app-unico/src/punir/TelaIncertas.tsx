@@ -14,7 +14,7 @@ const TIPOS: Record<string, string> = {
   "replay.planilha": "Gravar na planilha (Replay)", "replay.drive": "Enviar ao Drive (Replay)", "replay.apagar": "Apagar arquivos (Replay)",
 };
 // letras por tipo: no Toxi até 6 jogadores; no Garga e nos demais até 12 contas (A a L). R = denunciante
-const letraDoTipo = (tipo: string) => (tipo.startsWith("toxi.") ? /^[A-FR]$/ : /^[A-LR]$/);
+const letraDoTipo = (tipo: string) => (tipo.startsWith("toxi.") ? /^[A-FR]$/ : /^(?:\p{L}|R)$/u);   // alerta de até 100 contas usa A-Z, a-z e letras gregas (10/12)
 
 type Pendente = { id: number; tipo: string; numero: string; letras: string[]; desde: string };
 const CHAVES = ["id", "tipo", "numero", "letras", "desde"];
@@ -32,7 +32,7 @@ function valida(p: unknown): boolean {
   return Number.isInteger(id)
     && typeof tipo === "string" && Object.prototype.hasOwnProperty.call(TIPOS, tipo)
     && typeof numero === "string" && /^\d{0,12}$/.test(numero)
-    && Array.isArray(letras) && letras.every((l, n) => typeof l === "string" && letraDoTipo(tipo).test(l) && (n === 0 || letras[n - 1] < l))
+    && Array.isArray(letras) && letras.every((l, n) => typeof l === "string" && letraDoTipo(tipo).test(l) && letras.indexOf(l) === n && (l !== "R" || n === letras.length - 1))
     && typeof desde === "string" && /^\d{2}\/\d{2} \d{2}:\d{2}$/.test(desde);
 }
 

@@ -207,8 +207,13 @@ describe("Ações incertas: tipos novos do registro", () => {
   });
 
   it.each<[string, Record<string, unknown>]>([["Toxi com letra G", { tipo: "toxi.punir", letras: ["G"] }],
-    ["Garga com letra M", { letras: ["M"] }], ["tipo desconhecido", { tipo: "outro.tipo" }]])("%s é erro", async (_n, p) => {
+    ["Garga com número no lugar da letra", { letras: ["1"] }], ["tipo desconhecido", { tipo: "outro.tipo" }]])("%s é erro", async (_n, p) => {
     abrirCom(p);
     expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
+  });
+
+  it("alerta de muitas contas: letras depois de L (A-Z, a-z, gregas) são aceitas", async () => {
+    abrirCom({ tipo: "garga.punir", letras: ["A", "M", "Z", "a", "α"] });
+    expect(await screen.findByText("A, M, Z, a, α")).toBeTruthy();
   });
 });
