@@ -237,6 +237,24 @@ class BotWorker(threading.Thread):
         except Exception as e:
             self.log(f"⚠ Não voltei à lista depois de salvar: {type(e).__name__}. O próximo report é conferido ao abrir.")
 
+    def _racismo_sem_prova(self, numero, dados):
+        """Guarda o número do report e a partida para a fila de checagem manual (só dados de caso, sem texto do jogador)."""
+        import json, os
+        try:
+            from modulos.toxi.caminhos import raiz_dados
+            caminho = os.path.join(str(raiz_dados()), "racismo_sem_prova.json")
+            try:
+                with open(caminho, encoding="utf-8") as f:
+                    lista = json.load(f)
+            except (OSError, ValueError):
+                lista = []
+            if not any(x.get("numero") == str(numero) for x in lista):
+                lista.append({"numero": str(numero), "partida": str(dados.get("id_partida", "")), "checado": False})
+                with open(caminho, "w", encoding="utf-8") as f:
+                    json.dump(lista, f, ensure_ascii=False)
+        except Exception as e:
+            self.log(f"Report #{numero}: não consegui guardar na fila de racismo ({type(e).__name__}).")
+
     def _emitir_para_analisar(self, numero, dados, scraper, driver):
         """Modo Analisar: o card leva só os dados lidos do report (sem palpite do robô)."""
         from modulos.toxi import analise_report
@@ -451,9 +469,15 @@ class BotWorker(threading.Thread):
                         continue   # sem voltar à lista: o próximo report abre pela URL dele
                     classificar = evidence.classificar_links if self.EXIGE_NOTIFICAR else evidence.classificar_provas
                     resultado = classificar(dados["texto_provas"], self.config["whitelist_dominios"], self.config["blacklist_padroes"])
-                    if not self.EXIGE_NOTIFICAR or resultado["status"] == "valido":   # app novo: perigoso ou em dúvida, nada é aberto
+                    # app novo (10/12): link do Drive nunca é aberto nem analisado; passa como está
+                    if not self.EXIGE_NOTIFICAR:
                         resultado = self._avaliar_drive(dados["texto_provas"], resultado, numero,
                                                         com_print=not self.zona_teste and not dados.get("eh_duplicado"))
+                    if (self.EXIGE_NOTIFICAR and resultado["status"] == "invalido" and not dados.get("eh_duplicado")
+                            and evidence.racismo_sem_prova(dados.get("descricao_completa", ""), dados.get("texto_provas", ""))):
+                        self.log(f"Report #{numero}: racismo sem link -> passa como válido (sem marcar, sem notificar) para checagem manual.")
+                        resultado = {"status": "valido", "motivo": "Racismo sem prova: checagem manual", "links": [], "racismo_sem_prova": True}
+                        self._racismo_sem_prova(numero, dados)
                     corpo_pagina_original = self._tentar(lambda: scraper.texto_corpo(driver))
                 except Exception as e:
                     self.log(f"❌ Erro ao ler report #{numero}: {e}")

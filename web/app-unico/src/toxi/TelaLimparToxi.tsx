@@ -2,7 +2,6 @@ import { Fragment, useMemo, useState , useRef } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
-import Incertas from "../punir/TelaIncertas";
 import { useLeituraDaChave } from "../reports/dados";
 import Resolver from "../reports/Resolver";
 import TelaCheia from "../reports/TelaCheia";
@@ -112,7 +111,6 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
                 title="Só lê os reports do site deste dia. Não grava nem notifica.">Analisar</button>
       </form>
       {aviso && <Erro texto={aviso} />}
-      <Incertas key={`${l?.estado}|${limpeza.vez}`} cliente={cliente} />
       {limpeza.erro ? <Erro texto="Não consegui ler o andamento da limpeza." />
         : !l ? <Lendo /> : <Andamento l={l} aoParar={pedirParada} aoPausar={pedirPausa} />}
       {l?.drive_sem_login && (

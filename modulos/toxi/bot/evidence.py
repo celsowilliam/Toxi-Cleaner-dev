@@ -224,3 +224,17 @@ def classificar_provas(texto_provas: str, whitelist_dominios, blacklist_padroes)
         "links": links,
         "detalhes": detalhes,
     }
+
+
+# 10/12: racismo sem link/prova não é invalidado na limpeza: passa como válido, sem marcar nada e sem notificar, e vai
+# para a checagem manual do staff. Palavras inteiras (sem pegar "preto" dentro de outra palavra). A lista é do Celso aprovar.
+RE_RACISMO = re.compile(
+    r"\b(?:racis(?:mo|ta|tas|tices?)|macac[oa]s?|pret[oa]s?(?:\s+(?:fedid|imund|sujo|lixo|nojent))\w*|negr[oa]s?\s+(?:fedid|imund|sujo|lixo|nojent)\w*"
+    r"|crioul[oa]s?|nigg(?:er|a|as|ers)|neguinh[oa]s?|pretinh[oa]s?|senzala|volta\s+pra\s+senzala)\b", re.IGNORECASE)
+
+
+def racismo_sem_prova(descricao: str, texto_provas: str) -> bool:
+    """Descrição com palavra de racismo e prova sem nenhum link de verdade (vazia ou só a palavra demo)."""
+    if not RE_RACISMO.search(descricao or ""):
+        return False
+    return not extrair_links(texto_provas or "")
