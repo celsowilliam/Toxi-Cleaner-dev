@@ -6,7 +6,17 @@ export type CartaoDoReport = {
   reportados: { nome: string; texto: string }[];
   pontos: { ok: boolean; texto: string } | null;
 };
-export const cartoes = new Map<string, CartaoDoReport>();
+// guardado no PC (só nomes e ações, nada sensível) para o card continuar visível depois de reabrir o app
+const CHAVE = "toxi.cartoes";
+const lido = (): Record<string, CartaoDoReport> => { try { return JSON.parse(localStorage.getItem(CHAVE) || "{}"); } catch { return {}; } };
+export const cartoes = {
+  get: (caso: string): CartaoDoReport | undefined => lido()[caso],
+  set: (caso: string, c: CartaoDoReport) => {
+    const todos = lido(); todos[caso] = c;
+    const chaves = Object.keys(todos); for (const k of chaves.slice(0, Math.max(0, chaves.length - 300))) delete todos[k];
+    try { localStorage.setItem(CHAVE, JSON.stringify(todos)); } catch { /* sem espaço: o card some, o report já está gravado */ }
+  },
+};
 
 export function CartaoFinal({ c, aoProximo }: { c: CartaoDoReport; aoProximo?: () => void }) {
   return (

@@ -2,8 +2,8 @@ import { useState } from "react";
 
 // A lista de motivos do desenho aprovado (07/12): busca e etiquetas no lugar do select nativo. Os motivos são os reais.
 
-export function Motivos({ rotulo, valor, opcoes, aoMudar, vazio = "Escolha o motivo" }: {
-  rotulo: string; valor: string; opcoes: readonly (readonly [string, string])[]; aoMudar: (v: string) => void; vazio?: string;
+export function Motivos({ rotulo, valor, opcoes, aoMudar, vazio = "Escolha o motivo", buscar = "Buscar motivo..." }: {
+  rotulo: string; valor: string; opcoes: readonly (readonly [string, string])[]; aoMudar: (v: string) => void; vazio?: string; buscar?: string;
 }) {
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
@@ -16,7 +16,7 @@ export function Motivos({ rotulo, valor, opcoes, aoMudar, vazio = "Escolha o mot
               onClick={() => { setAberto((x) => !x); setBusca(""); }}>{escolhido ?? vazio}</button>
       {aberto && (
         <div className="motivo-menu">
-          <input className="campo" aria-label={`Buscar em ${rotulo}`} placeholder="Buscar motivo..." value={busca} autoComplete="off"
+          <input className="campo" aria-label={`Buscar em ${rotulo}`} placeholder={buscar} value={busca} autoComplete="off"
                  onChange={(e) => setBusca(e.target.value)} />
           <div className="motivo-chips">
             {opcoes.filter(([, t]) => sem(t).includes(sem(busca))).map(([v, t]) => (

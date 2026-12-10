@@ -637,9 +637,13 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .motivo-campo { text-align: left; background: #1f2430; border: 0; border-radius: 10px; padding: 9px 12px; color: var(--txt); font: inherit; cursor: pointer; }
 .motivo-campo::after { content: "▾"; float: right; color: var(--txt-2); }
 .motivo-menu { display: flex; flex-direction: column; gap: 8px; background: #12151c; border-radius: 12px; padding: 10px; }
-.motivo-chips { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2c3345 transparent; }
-.motivo-chips button { background: transparent; border: 0; border-radius: 9px; color: var(--txt); padding: 9px 12px; font: inherit; text-align: left; cursor: pointer; flex: none; }
-.motivo-chips button:hover, .motivo-chips button[aria-pressed="true"] { background: #26335c; }
+.motivo-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 220px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2c3345 transparent; }
+.motivo-chips button { background: #1b2030; border: 1px solid #2c3345; border-radius: 999px; color: var(--txt); padding: 6px 12px; font: inherit; text-align: left; cursor: pointer; flex: none; }
+.motivo-chips button:hover { background: #26335c; }
+.motivo-chips button[aria-pressed="true"] { background: #3b5bdb; border-color: #5c7cfa; }
+.motivo-menu .campo { background: #1b2030; border: 1px solid #2c3345; border-radius: 9px; padding: 7px 10px; color: var(--txt); font: inherit; }
+.cartao-final { display: flex; flex-direction: column; gap: 8px; }
+.cartao-final ul { margin: 0; padding-left: 18px; }
 .card-feito { color: var(--ok); font-size: var(--t-tabela); font-weight: 600; }
 /* Reports por semana: a página do Replay ocupa a área toda, sem título repetido nem caixa */
 .pagina.sem-moldura { max-width: none; padding: var(--e2) 0 0; }

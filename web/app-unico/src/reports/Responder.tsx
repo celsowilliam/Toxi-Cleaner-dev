@@ -222,12 +222,8 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir, aoProx
               {j.acao && j.acao !== "nada" && (
                 <div className="resp-extra">
                   {j.acao === "alerta" && (
-                    <label className="punir-campo"><span>Tipo de alerta (mensagem enviada ao jogador)</span>
-                      <select className="campo" value={j.alerta} onChange={(e) => mudar(l, { alerta: e.target.value })}>
-                        <option value="">Alerta padrão</option>
-                        {ALERTAS.filter(([v]) => v !== "padrao").map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                      </select>
-                    </label>
+                    <Motivos rotulo="Tipo de alerta (mensagem enviada ao jogador)" valor={j.alerta} vazio="Alerta padrão" buscar="Buscar alerta..."
+                             opcoes={ALERTAS.filter(([v]) => v !== "padrao")} aoMudar={(v) => mudar(l, { alerta: v })} />
                   )}
                   {cartao(j.acao) && <Motivos rotulo="Motivo da punição" valor={j.motivo} opcoes={MOTIVOS} aoMudar={(v) => mudar(l, { motivo: v })} />}
                   {l === primeiroBan && (lidos.dados ? <SelecaoMotivoBan cat={lidos.dados} valor={ban} aoMudar={(v) => { descartar(); setMotivoDoBan(v); }} semDetalhe />
