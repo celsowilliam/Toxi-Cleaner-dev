@@ -16,7 +16,7 @@ export const CATEGORIAS: readonly (readonly [Categoria, string])[] = [
 // situação que o servidor monta -> a categoria que ela tem de ter. Texto novo lá precisa entrar aqui.
 const SITUACOES: Record<string, Categoria> = {
   "válido ✅": "valido", "Inválido - Hack/Smurf ❌": "hacksmurf", "Inválido - Hack ❌": "hack", "Inválido - Smurf ❌": "smurf",
-  "Revisão Manual ⚠️": "revisao", "Erro de leitura": "erro", "inválido ❌": "invalido",
+  "Revisão Manual ⚠️": "revisao", "Erro de leitura": "erro", "Cancelado 🛑": "erro", "inválido ❌": "invalido",
 };
 const GRUPOS = ["aprovados", "smurf", "sem_prova", "hack", "link", "duplicado", "revisao", "outros"];
 const SENSIVEL = /https?:\/\/|www\.|\b7656119\d{10}\b|\b\d{1,3}(?:\.\d{1,3}){3}\b|[\w.+-]+@[\w-]+\.[\w-]+/i;
