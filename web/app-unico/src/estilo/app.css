@@ -652,3 +652,19 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .punir-report > form { margin: 0; }
 .punir-report > textarea { min-height: 420px; resize: vertical; }
 @media (max-width: 900px) { .punir-report { grid-template-columns: 1fr; } }
+
+/* comparação das contas do par (uma coluna por conta) */
+.fichas { display: flex; flex-direction: column; gap: var(--e3); }
+.tabela-par { overflow-x: auto; }
+.comparar-contas { width: 100%; border-collapse: collapse; font-size: var(--t-tabela); }
+.comparar-contas th, .comparar-contas td { text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--borda); }
+.comparar-contas thead th { display: table-cell; vertical-align: bottom; }
+.comparar-contas thead th b, .comparar-contas thead th small, .comparar-contas thead th .selo { display: block; margin-top: 2px; }
+.comparar-contas thead th.banida { box-shadow: inset 0 -2px 0 rgba(229, 83, 75, 0.6); }
+.comparar-contas tbody th[scope="row"] { color: var(--txt-3); font-weight: 500; white-space: nowrap; }
+.comparar-contas tr.grupo th { padding-top: var(--e4); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--txt-2); }
+.comparar-contas .bloco { display: block; }
+.comparar-contas .em-comum { background: rgba(229, 168, 75, 0.14); border-radius: 4px; padding: 1px 4px; margin: 1px 0; }
+.comparar-contas .marca-comum { color: #e5a84b; font-size: 12px; font-weight: 600; }
+.visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+

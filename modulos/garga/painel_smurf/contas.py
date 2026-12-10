@@ -261,6 +261,13 @@ def ban_do_emac(dados):
     return {"banido": True, "motivo_ban": _texto_curto(motivo, 120)}
 
 
+def core_parse(texto):
+    """Data do EMAC como número para comparar (None se não entender)."""
+    from modulos.garga.scanner_matriz import parse_data
+    dt = parse_data(texto)
+    return dt.timestamp() if dt else None
+
+
 def hardware_do_emac(hwids):
     """{TIPO: [{"valor", "generico"}]} do que o EMAC mostra, sem rede/IP e limitado em tamanho. `generico` usa a MESMA regra
     do Scanner (`scanner_matriz.valor_generico`): padrão de fábrica ("Default string", serial zerado...) aparece, mas nunca
@@ -274,8 +281,14 @@ def hardware_do_emac(hwids):
         if tipo not in saida and len(saida) >= HARDWARE_MAX_TIPOS:
             continue
         lista = saida.setdefault(tipo, [])
-        if all(x["valor"] != valor for x in lista) and len(lista) < HARDWARE_MAX_VALORES:
-            lista.append({"valor": valor, "generico": bool(valor_generico(tipo, valor))})
+        primeiro, ultimo = _texto_curto(h.get("primeiro"), 40), _texto_curto(h.get("ultimo"), 40)
+        igual = next((x for x in lista if x["valor"] == valor), None)
+        if igual is not None:           # o mesmo hardware de novo: vale o último login mais recente
+            if ultimo and (not igual["ultimo"] or (core_parse(ultimo) or 0) > (core_parse(igual["ultimo"]) or 0)):
+                igual["ultimo"] = ultimo
+            continue
+        if len(lista) < HARDWARE_MAX_VALORES:
+            lista.append({"valor": valor, "generico": bool(valor_generico(tipo, valor)), "primeiro": primeiro, "ultimo": ultimo})
     return saida
 
 
