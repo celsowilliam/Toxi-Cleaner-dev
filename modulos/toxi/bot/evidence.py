@@ -135,6 +135,14 @@ def _partes_seguras(link: str) -> str:
     return "" if "@" in u.netloc else host
 
 
+def _e_da_gamersclub(link: str) -> bool:
+    try:
+        _, host = _partes(link)
+    except ValueError:
+        return False
+    return _do(host, ("gamersclub.com.br", "gamersclub.com", "gamersclub.gg"))
+
+
 def classificar_links(texto_provas: str, whitelist_dominios, blacklist_padroes):
     """Só perigoso (ou perigoso e não-prova): inválido. Qualquer mistura com perigoso, e qualquer suspeito ou
     desconhecido sem confiável: revisão. Confiável sem nada suspeito: válido. Sem link ou só não-prova: inválido.
@@ -145,8 +153,8 @@ def classificar_links(texto_provas: str, whitelist_dominios, blacklist_padroes):
     tipos = set()
     for link in links:
         classe = classe_link(link, whitelist_dominios)
-        if classe == "desconhecido" and any(p.lower() in link.lower() for p in blacklist_padroes):
-            classe = "nao_prova"
+        if classe == "desconhecido" and (any(p.lower() in link.lower() for p in blacklist_padroes) or _e_da_gamersclub(link)):
+            classe = "nao_prova"          # demo e link da própria GC (partida, perfil, busca) não são prova (Celso, 10/12)
         tipos.add(classe)
     if "perigoso" in tipos and tipos <= {"perigoso", "nao_prova"}:
         status, motivo = "invalido", "Link perigoso no campo Provas. Não abra."

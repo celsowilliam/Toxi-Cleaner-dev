@@ -485,9 +485,17 @@ class BotWorker(threading.Thread):
                 # Hack/smurf sem toxicidade: invalida em silêncio (sem notificar o jogador).
                 # A IA só muda isso se encontrar toxicidade no texto -> revisão manual.
                 if eh_report_silencioso and not eh_duplicado:
+                    if resultado["status"] == "invalido":
+                        getattr(self, "_prova_so_demo", set()).add(str(numero))      # o Analisar não deixa a IA mudar isso
                     veredito = self._consultar_ia(scraper, numero, dados.get("descricao_completa", ""))
                     decisao = (veredito or {}).get("decisao", "INDISPONIVEL")
-                    if decisao == "VALIDO_POR_TOXICIDADE":
+                    if decisao == "VALIDO_POR_TOXICIDADE" and resultado["status"] == "invalido":
+                        # a prova é só demo ou link da GC: sem prova de verdade o report é Inválido e o reportante é
+                        # avisado, porque já não é "só hack/smurf" (Celso, 10/12). A IA não manda para revisão.
+                        self.log(f"Report #{numero}: prova só demo/link da GC -> Inválido e notifica (a IA viu toxicidade).")
+                        eh_report_silencioso = False
+                        getattr(self, "_prova_so_demo", set()).add(str(numero))
+                    elif decisao == "VALIDO_POR_TOXICIDADE":
                         motivo_ia = (veredito or {}).get("motivo", "")
                         self.log(f"Report #{numero}: hack/smurf, mas a IA encontrou toxicidade -> Revisão Manual. {motivo_ia}")
                         eh_report_silencioso = False

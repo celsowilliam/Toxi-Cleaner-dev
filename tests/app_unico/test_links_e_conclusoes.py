@@ -61,8 +61,7 @@ def test_confiavel_passa_e_nao_notifica(link):
 @pytest.mark.parametrize("link", [
     "https://site.exemplo/video", "https://meuvideo.exemplo/?u=youtube.com", "https://s.team/p/abc",
     "https://steamdb.info/app", "https://www.google.com.br/x", "https://discord.js.org/x", "https://discord.co/x",
-    "https://gamersclub.com/x",
-])
+])  # link da própria GC saiu daqui em 10/12: agora é não-prova (tests/toxi/test_prova_so_demo_gc.py)
 def test_desconhecido_vai_para_revisao_e_nao_notifica(link):
     assert _classe(link) == "desconhecido"
     assert _status(link) == "ambiguo" and not evidence.sem_prova_ou_so_demo(link, BRANCA, NEGRA)

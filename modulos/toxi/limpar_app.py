@@ -53,6 +53,7 @@ class MotorLimparApp(BotWorker):
         self.drive_sem_login = False
         self._fim = ""
         self._incerta = False
+        self._prova_so_demo: set = set()    # reports Inválidos pela prova (só demo ou link da GC): a IA não os manda para revisão
         self._iniciada_em = None
 
     analise = False
@@ -85,7 +86,7 @@ class MotorLimparApp(BotWorker):
                 return
             veredito = None if futuro.cancelled() or futuro.exception() else futuro.result()
             grupo, motivo = card.pop("local", (card["grupo"], card["motivo"]))
-            if (veredito or {}).get("decisao") == "VALIDO_POR_TOXICIDADE":
+            if (veredito or {}).get("decisao") == "VALIDO_POR_TOXICIDADE" and str(numero) not in self._prova_so_demo:
                 grupo, motivo = "revisao", "IA achou toxicidade em report de hack/smurf"
             card.update(grupo=grupo, motivo=motivo)
             del self._ia[numero]
