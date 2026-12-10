@@ -552,5 +552,6 @@ def ler_report_atual(driver, report_id=None):
         "id_original": id_original,
         "descricao_completa": texto_descricao,
         "id_partida": id_partida,
-        "nick_reportado": nick_reportado
+        "nick_reportado": nick_reportado,
+        "id_reportado": id_reportado,
     }

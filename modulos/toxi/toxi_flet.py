@@ -249,7 +249,8 @@ class BotWorker(threading.Thread):
             except (OSError, ValueError):
                 lista = []
             if not any(x.get("numero") == str(numero) for x in lista):
-                lista.append({"numero": str(numero), "partida": str(dados.get("id_partida", "")), "checado": False})
+                lista.append({"numero": str(numero), "partida": str(dados.get("id_partida", "")),
+                              "reportado": str(dados.get("id_reportado", "")), "checado": False})
                 with open(caminho, "w", encoding="utf-8") as f:
                     json.dump(lista, f, ensure_ascii=False)
         except Exception as e:

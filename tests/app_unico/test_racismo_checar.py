@@ -9,7 +9,7 @@ from app_unico.secoes.replay import racismo
 def arq(tmp_path, monkeypatch):
     f = tmp_path / "racismo_sem_prova.json"
     monkeypatch.setattr(racismo, "_arquivo", lambda: str(f))
-    f.write_text(json.dumps([{"numero": "188200", "partida": "28442655", "checado": False},
+    f.write_text(json.dumps([{"numero": "188200", "partida": "28442655", "reportado": "747026", "checado": False},
                              {"numero": "x1", "partida": "1"}, {"numero": "188201", "partida": ""}]), encoding="utf-8")
     return f
 
@@ -27,7 +27,7 @@ def test_baixar_chama_o_gerar_sem_transcrever(arq, monkeypatch):
     visto = []
     monkeypatch.setattr(racismo.motor, "mandar", lambda nome, corpo: visto.append((nome, corpo)))
     racismo.rota_racismo_baixar({"numero": "188200"})
-    assert visto == [("gerar", {"ids": "28442655", "alvo": "", "modelo": "nenhum", "abrir": False})]
+    assert visto == [("gerar", {"ids": "28442655", "alvo": "747026", "modelo": "large-v3-turbo", "abrir": False, "so_alvo": True})]
     assert racismo.rota_racismo_lista({})["itens"][0]["baixada"] is True
 
 

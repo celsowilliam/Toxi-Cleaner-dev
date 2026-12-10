@@ -10,7 +10,7 @@ import tempfile
 from app_unico.contrato import ErroDeRota
 
 from . import motor
-from .campos import RE_PARTIDA, campos as _campos, ok as _ok
+from .campos import RE_JOGADOR, RE_PARTIDA, campos as _campos, ok as _ok
 
 RE_NUMERO = re.compile(r"[0-9]{1,12}")
 
@@ -30,7 +30,8 @@ def _ler() -> list:
     for x in lista if isinstance(lista, list) else []:
         if isinstance(x, dict) and isinstance(x.get("numero"), str) and RE_NUMERO.fullmatch(x["numero"]):
             partida = x.get("partida") if isinstance(x.get("partida"), str) and RE_PARTIDA.fullmatch(x.get("partida") or "") else ""
-            saida.append({"numero": x["numero"], "partida": partida, "checado": x.get("checado") is True, "baixada": x.get("baixada") is True})
+            rep = x.get("reportado") if isinstance(x.get("reportado"), str) and RE_JOGADOR.fullmatch(x.get("reportado") or "") else ""
+            saida.append({"numero": x["numero"], "partida": partida, "reportado": rep, "checado": x.get("checado") is True, "baixada": x.get("baixada") is True})
     return saida
 
 
@@ -75,12 +76,25 @@ def rota_racismo_baixar(params):
         raise ErroDeRota(400, "pedido_invalido")
     lista = _ler()
     item = _achar(lista, p["numero"])
-    if not item["partida"]:
+    if not item["partida"] or not item["reportado"]:
         raise ErroDeRota(409, "sem_partida")
-    motor.mandar("gerar", {"ids": item["partida"], "alvo": "", "modelo": "nenhum", "abrir": False})
+    # time do reportado (5 vozes) e transcrição SÓ do reportado, pela Groq se a chave existir (o Replay corta os silêncios)
+    motor.mandar("gerar", {"ids": item["partida"], "alvo": item["reportado"], "modelo": "large-v3-turbo", "abrir": False, "so_alvo": True})
     item["baixada"] = True
     _gravar(lista)
     return _ok()
 
 
-ROTAS_LOCAIS = {"racismo_lista": rota_racismo_lista, "racismo_marcar": rota_racismo_marcar, "racismo_baixar": rota_racismo_baixar}
+def rota_racismo_chat(params):
+    """Lê o chat da partida no admin (a mesma leitura da função Chat) e deixa salvo."""
+    p = _campos(params, ("numero",))
+    if not (isinstance(p["numero"], str) and RE_NUMERO.fullmatch(p["numero"])):
+        raise ErroDeRota(400, "pedido_invalido")
+    item = _achar(_ler(), p["numero"])
+    if not item["partida"]:
+        raise ErroDeRota(409, "sem_partida")
+    motor.mandar("chat_ler", {"id": item["partida"]})
+    return _ok()
+
+
+ROTAS_LOCAIS = {"racismo_chat": rota_racismo_chat, "racismo_lista": rota_racismo_lista, "racismo_marcar": rota_racismo_marcar, "racismo_baixar": rota_racismo_baixar}
