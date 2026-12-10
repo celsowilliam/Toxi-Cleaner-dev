@@ -31,11 +31,19 @@ async function ate(cliente: ClienteApi, fases: string[], limiteMs: number, passo
 
 /** Devolver pontos depois do Concluir (10/12): lê a partida e devolve a sugestão do app a todos que perderam, MENOS `excluir`
  *  (os reportados que recebem punição). Sem tela de conferência: o texto devolvido diz o que foi feito ou o que parou. */
+/** Lê a partida já ao ligar "Devolver pontos" (só leitura): no Concluir, só falta enviar. */
+export function lerPartidaAntes(cliente: ClienteApi, partida: string): void {
+  if (!/^\d{1,12}$/.test(partida)) return;
+  cliente.ler("/api/devolver_rp/buscar", { partida }).catch(() => { /* o Concluir tenta de novo */ });
+}
+
 export async function devolverDaPartida(cliente: ClienteApi, partida: string, excluir: string[], reportante: string,
-                                        passoMs = 1500): Promise<{ ok: boolean; texto: string }> {
+                                        passoMs = 700): Promise<{ ok: boolean; texto: string }> {
   try {
-    await cliente.ler("/api/devolver_rp/buscar", { partida });
-    const lida = await ate(cliente, ["pronta", "erro", "incerta"], 120_000, passoMs);
+    const antes = await cliente.ler<EstadoRp>("/api/devolver_rp/estado", {}).catch(() => null);
+    const jaLida = !!antes && antes.fase === "pronta" && String(antes.partida) === partida;     // lida ao ligar o botão
+    if (!jaLida) await cliente.ler("/api/devolver_rp/buscar", { partida });
+    const lida = await ate(cliente, ["pronta", "erro", "incerta"], 120_000, jaLida ? 0 : passoMs);
     if (!lida || lida.fase !== "pronta" || String(lida.partida) !== partida) {
       return { ok: false, texto: `Não devolvi os pontos: não consegui ler a partida ${partida}. Use Devolver RP.` };
     }

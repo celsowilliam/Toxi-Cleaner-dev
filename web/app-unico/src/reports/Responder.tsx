@@ -17,7 +17,7 @@ import { RespostaEstranha, useLeituraDaChave } from "./dados";
 import { Conferencia, ENVIADA, travasDe } from "./PassosReais";
 import BotaoGravar from "../BotaoGravar";
 import TelaPunir from "../punir/TelaPunir";
-import { devolverDaPartida } from "../toxi/rp";
+import { devolverDaPartida, lerPartidaAntes } from "../toxi/rp";
 import { CartaoFinal, cartoes, type CartaoDoReport } from "./cartaoFinal";
 import { prepararResultado, type CorpoResultado, type Pagina, type PreparadoResultado } from "./reportVivo";
 
@@ -277,7 +277,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir, aoProx
                   onClick={() => { descartar(); setAvisar((x) => !x); }}><Bell size={14} aria-hidden="true" />Notificar</button>
           <button type="button" className={devolver ? "botao ligado" : "botao"} aria-pressed={devolver} disabled={!/^\d{1,12}$/.test(pagina.partida)}
                   title="Ao concluir, devolve os pontos de quem perdeu na partida (menos os reportados punidos)"
-                  onClick={() => setDevolver((x) => !x)}><Undo2 size={14} aria-hidden="true" />Devolver pontos</button>
+                  onClick={() => { if (!devolver) lerPartidaAntes(cliente, pagina.partida); setDevolver((x) => !x); }}><Undo2 size={14} aria-hidden="true" />Devolver pontos</button>
         </div>
         {semNome && (
           <label className="punir-campo"><span>Staff</span>

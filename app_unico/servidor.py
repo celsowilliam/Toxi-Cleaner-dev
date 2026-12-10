@@ -17,6 +17,7 @@ import logging
 import os
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional, Tuple
 from urllib.parse import unquote, urlsplit, parse_qs
@@ -108,7 +109,9 @@ class _Manipulador(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
 
     def _registrar(self, rota: str, status: int, extra: str = "") -> None:
-        log.info("%s %s -> %d%s", self.command, rota, status, f" ({extra})" if extra else "")
+        # tempo da rota (10/12): só aparece quando passa de 400 ms, para o log mostrar onde o app está lento
+        ms = int((time.monotonic() - getattr(self, "_t0", time.monotonic())) * 1000)
+        log.info("%s %s -> %d%s%s", self.command, rota, status, f" ({extra})" if extra else "", f" [{ms} ms]" if ms > 400 else "")
 
     def _json(self, status: int, corpo: dict, rota: str = "?", extra: str = "") -> None:
         dados = json.dumps(corpo, ensure_ascii=False).encode("utf-8")
@@ -137,6 +140,7 @@ class _Manipulador(BaseHTTPRequestHandler):
         self._despachar()
 
     def do_POST(self):
+        self._t0 = time.monotonic()
         self._despachar()
 
     def _nao_permitido(self):
