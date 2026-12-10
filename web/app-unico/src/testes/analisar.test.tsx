@@ -403,3 +403,18 @@ describe("Conclusão da equipe e link perigoso (07/12)", () => {
   });
 });
 
+describe("Adicionar jogador no report (10/12)", () => {
+  it("o botão abre o bloco do jogador extra, o X tira, e o botão volta", async () => {
+    abrir();
+    await analisar();
+    await resultado();
+    expect(screen.queryByRole("region", { name: "Outro reportado" })).toBeNull();
+    fireEvent.click(botao("+ Adicionar jogador")!);
+    expect(screen.getByRole("region", { name: "Outro reportado" })).toBeTruthy();
+    expect(botao("+ Adicionar jogador")).toBeNull();
+    fireEvent.click(botao("Remover este jogador")!);
+    expect(screen.queryByRole("region", { name: "Outro reportado" })).toBeNull();
+    expect(botao("+ Adicionar jogador")).toBeTruthy();
+  });
+});
+

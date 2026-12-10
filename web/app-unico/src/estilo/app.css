@@ -668,3 +668,7 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .comparar-contas .marca-comum { color: #e5a84b; font-size: 12px; font-weight: 600; }
 .visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+/* jogador extra no report: só o formulário, sem título nem ajuda, com X para tirar */
+.jogador-extra-topo { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); }
+.jogador-extra .rec-topo { display: none; }
+

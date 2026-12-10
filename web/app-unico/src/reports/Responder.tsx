@@ -3,7 +3,7 @@ import { TextoLongo } from "../TextoLongo";
 import { Motivos } from "../Motivos";
 import { Ficha } from "../Ficha";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Ban, Bell, CircleHelp, Gavel, Undo2 } from "lucide-react";
+import { Ban, Bell, CircleHelp, Gavel, Undo2, X } from "lucide-react";
 import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { mensagemPunir, punir } from "../punir/dados";
@@ -213,15 +213,19 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
                 </div>
               )}
               </Ficha>
-              {posicao === letras.length - 1 && (
-                <button type="button" className="botao resp-outro" aria-expanded={outro} onClick={() => setOutro((x) => !x)}>+ Adicionar outro reportado</button>
+              {posicao === letras.length - 1 && !outro && (
+                <button type="button" className="botao resp-outro" aria-expanded={false} onClick={() => setOutro(true)}>+ Adicionar jogador</button>
               )}
             </div>
           );
         })}
         {outro && (
-          <section className="bloco" aria-label="Outro reportado">
-            <p className="texto-3 pequeno">Punição à parte: não entra no resultado deste report.</p>
+          <section className="bloco jogador-extra" aria-label="Outro reportado">
+            <div className="jogador-extra-topo">
+              <p className="texto-3 pequeno">Punição à parte: não entra no resultado deste report.</p>
+              <button type="button" className="botao icone" aria-label="Remover este jogador" title="Remover este jogador"
+                      onClick={() => setOutro(false)}><X size={15} aria-hidden="true" /></button>
+            </div>
             <TelaPunir aba="toxicidade" inicial={{ reportante: pagina.reportante.id, partida: pagina.partida, prova: seguro }} />
           </section>
         )}
