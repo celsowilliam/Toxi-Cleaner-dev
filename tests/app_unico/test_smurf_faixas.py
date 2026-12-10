@@ -73,9 +73,16 @@ def test_hwid_sem_emac_ou_sem_hardware_e_nao_consegui_ler():
     assert sinais_conta.hwid(ficha(STEAM_A), ficha(STEAM_B, uuid="", hw={}))["estado"] == "nao_consegui_ler"
 
 
-def test_email_nunca_e_lido():
-    s = sinais_conta.email(ficha(STEAM_A), ficha(STEAM_B))
-    assert s["estado"] == "nao_consegui_ler" and "privacidade" in s["motivo"] and s["forca"] == "nenhum"
+def test_email_igual_diferente_e_sem_leitura_sem_mostrar_o_endereco():
+    def com(steam, email):
+        f = ficha(steam)
+        f["emac"]["email"] = email
+        return f
+    igual = sinais_conta.email(com(STEAM_A, "a@x.com"), com(STEAM_B, "A@X.com"))
+    assert igual["estado"] == "sim" and igual["forca"] == "forte" and "x.com" not in str(igual)
+    assert sinais_conta.email(com(STEAM_A, "a@x.com"), com(STEAM_B, "b@x.com"))["estado"] == "nao"
+    sem = sinais_conta.email(com(STEAM_A, "a@x.com"), com(STEAM_B, ""))
+    assert sem["estado"] == "nao_consegui_ler" and sem["forca"] == "nenhum"
 
 
 def test_nome_da_conta_igual_parecido_e_diferente():

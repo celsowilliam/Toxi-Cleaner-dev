@@ -87,6 +87,18 @@ export default function Ficha({ foto }: { foto: FotoPar }) {
             {linha("Level", (c) => emacDe(c).level)}
             {linha("Tipo", (c) => emacDe(c).tipo_conta)}
             {linha("Nome Steam", (c) => emacDe(c).nome_steam)}
+            <tr>
+              <th scope="row">E-mail</th>
+              {letras.map((L) => {
+                const e = texto(emacDe(contas[L]).email).toLowerCase();
+                const igual = !!e && letras.filter((M) => texto(emacDe(contas[M]).email).toLowerCase() === e).length > 1;
+                return (
+                  <td key={L} className={e ? "" : "texto-3"}>
+                    {e ? <span className={igual ? "em-comum" : ""}>{e}{igual && <span className="marca-comum"> em comum</span>}</span> : NAO_LI}
+                  </td>
+                );
+              })}
+            </tr>
             {linha("Conta Steam", (c) => emacDe(c).tempo_steam)}
             {linha("Contas no EMAC", (c) => emacDe(c).n_contas)}
             {linha("Último login da conta", (c) => emacDe(c).ultimo_login)}

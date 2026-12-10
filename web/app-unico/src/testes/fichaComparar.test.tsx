@@ -28,4 +28,13 @@ describe("Comparar contas: HWID com o último login", () => {
     expect(screen.getByText("último login: sem data")).toBeTruthy();
     expect(screen.getAllByText("Não consegui ler").length).toBeGreaterThan(0);
   });
+
+  it("e-mail igual nas duas contas fica marcado em comum; e-mail diferente não", () => {
+    const base = (a: string, b: string) => ({ estado: "pronto", contas: { A: { steam: "1", emac: { email: a } }, B: { steam: "2", emac: { email: b } } } }) as FotoPar;
+    const { unmount } = render(<Ficha foto={base("x@y.com", "X@Y.com")} />);
+    expect(screen.getAllByText("em comum").length).toBe(2);
+    unmount();
+    render(<Ficha foto={base("x@y.com", "z@y.com")} />);
+    expect(screen.queryByText("em comum")).toBeNull();
+  });
 });

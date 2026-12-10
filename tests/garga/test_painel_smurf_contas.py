@@ -228,7 +228,7 @@ def test_ficha_completa():
 
 def test_ficha_sem_e_mail_nem_ip():
     texto = json.dumps(contas.ler_conta(Pagina(_roteiro()), STEAM), ensure_ascii=False)
-    assert "@" not in texto and "192.0.2" not in texto and "ip_atual" not in texto and "email" not in texto.lower()
+    assert "192.0.2" not in texto and "ip_atual" not in texto      # o e-mail passou a ser lido em 10/12 (pedido do Celso); IP não
 
 
 def test_steam_invalido_nao_abre_nada():
@@ -575,7 +575,7 @@ def test_pcs_do_emac_sem_repetir_e_limitado():
     assert all(p["nome"] for p in saida)
 
 
-def test_ficha_traz_pc_campos_da_conta_e_nome_steam_mas_nunca_email_ip_ou_local():
+def test_ficha_traz_pc_campos_da_conta_nome_steam_e_email_mas_nunca_ip_ou_local():
     emac = {"steam": STEAM, "gc_id": GC, "nick": "nick_exemplo", "nome": "Droga Bololo", "level": "6", "contas": [], "hwids": [], "ips": [],
             "pcs": [{"cpu": "Intel i5", "gpu": "RTX 3060", "ram": "16 GB", "windows": "Windows 10", "nome": "DESKTOP-1", "data": "x"}],
             "campos": {"tempo de conta da steam": "2 meses", "email": "segredo@exemplo.com", "localização do último login": "Cidade X"}}
@@ -583,7 +583,7 @@ def test_ficha_traz_pc_campos_da_conta_e_nome_steam_mas_nunca_email_ip_ou_local(
     e = f["emac"]
     assert e["pcs"][0]["cpu"] == "Intel i5" and e["tempo_steam"] == "2 meses" and e["nome_steam"] == "Droga Bololo"
     texto = json.dumps(f, ensure_ascii=False)
-    assert "segredo@exemplo.com" not in texto and "Cidade X" not in texto
+    assert e["email"] == "segredo@exemplo.com" and "Cidade X" not in texto
 
 
 def test_admin_da_ficha_traz_os_dados_da_conta_na_gc():

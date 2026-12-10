@@ -212,6 +212,16 @@ def campos_da_conta(campos):
     return saida
 
 
+def email_do_emac(campos):
+    """E-mail da conta como o EMAC mostra (minúsculo), ou "". O Celso liberou em 10/12 para comparar contas: aparece só na
+    tela da comparação; nunca vai para log, arquivo ou commit."""
+    for rotulo, valor in (campos or {}).items():
+        texto = " ".join(str(valor or "").split()).lower()
+        if "mail" in str(rotulo or "").lower() and re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,120}", texto):
+            return texto
+    return ""
+
+
 def pcs_do_emac(pcs):
     """Computadores que o EMAC mostra (CPU, GPU, RAM, Windows, nome do PC, data), sem repetir e limitado."""
     saida, vistos = [], set()
@@ -316,7 +326,7 @@ def _ler_emac(pagina, steam):
             "system_uuid_generico": bool(uuids) and bool(valor_generico("SYSTEM UUID", uuids[0])),
             "hardware": hardware_do_emac(d.get("hwids")), "pcs": pcs_do_emac(d.get("pcs")),
             "nome_steam": "" if str(d.get("nome") or "").strip() in ("", "-") else _texto_curto(d.get("nome")),
-            **campos_da_conta(d.get("campos"))}
+            "email": email_do_emac(d.get("campos")), **campos_da_conta(d.get("campos"))}
 
 
 def _ler_perfil_publico(pagina, steam, gc):

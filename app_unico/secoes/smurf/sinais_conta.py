@@ -75,7 +75,18 @@ def hwid(ficha_a, ficha_b):
 
 # ------------------------------------------------------------------ e-mail
 def email(ficha_a, ficha_b):
-    return _sem_leitura("email", "E-mail em comum", "o app não lê e-mail por privacidade")
+    """Mesmo e-mail nas duas contas. O sinal só diz sim ou não: o endereço aparece na tabela da tela, nunca aqui."""
+    rotulo = "E-mail em comum"
+    ea, eb = _emac(ficha_a), _emac(ficha_b)
+    if ea is None or eb is None:
+        return _sem_leitura("email", rotulo, "falta a leitura do EMAC de uma das contas")
+    x, y = str(ea.get("email") or "").strip().lower(), str(eb.get("email") or "").strip().lower()
+    if not x or not y:
+        return _sem_leitura("email", rotulo, "uma das contas veio sem e-mail no EMAC")
+    sinal = {"id": "email", "rotulo": rotulo, "estado": SIM if x == y else NAO}
+    if x == y:
+        return com_forca(sinal, "forte", "O mesmo e-mail nas duas contas.")
+    return com_forca(sinal, "nenhum", "E-mails diferentes.")
 
 
 # ------------------------------------------------------------------ nomes
