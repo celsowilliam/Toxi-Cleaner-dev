@@ -3,6 +3,7 @@ import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
+import ParaChecar from "./ParaChecar";
 import Resolver from "../reports/Resolver";
 import TelaCheia from "../reports/TelaCheia";
 import { feito, resumoDe, useConclusoes } from "../reports/feitos";
@@ -111,6 +112,7 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
                 title="Só lê os reports do site deste dia. Não grava nem notifica.">Analisar</button>
       </form>
       {aviso && <Erro texto={aviso} />}
+      <ParaChecar cliente={cliente} />
       {limpeza.erro ? <Erro texto="Não consegui ler o andamento da limpeza." />
         : !l ? <Lendo /> : <Andamento l={l} aoParar={pedirParada} aoPausar={pedirPausa} />}
       {l?.drive_sem_login && (

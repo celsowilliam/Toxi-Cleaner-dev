@@ -70,6 +70,7 @@ function abrir(hash: string, rotas: Rotas = {}) {
       if (nome === "limpar_toxi/estado") return r[nome](params);                         // o andamento tem os testes dele
       if (nome === "config_garga/ler") return r[nome](params);                           // o nome do staff vem daqui
       if (nome === "acoes_pendentes/lista") return r[nome](params);                      // o aviso tem os testes dele (incertas)
+      if (nome === "replay/racismo_lista") return { itens: [] };                         // a lista de racismo sem link tem os testes dela (paraChecar)
       if (nome === "toxicidade_dia/fila" && hash === "#/toxi/toxicidade" && !rotas[nome]) return { casos: [] };   // o bloco dos válidos tem os testes dele
       chamadas.push([nome, params]);
       if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
