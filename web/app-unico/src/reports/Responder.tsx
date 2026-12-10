@@ -215,7 +215,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir, aoProx
               <span className="texto-3 pequeno">Punição de {nome(l)}</span>
               <div className="resp-niveis" role="radiogroup" aria-label={`Punição do jogador ${l}`}>
                 {OPCOES.map(([v, t]) => (
-                  <label key={v} className={v === "ban" ? "ban" : undefined}><input type="radio" name={`${pagina.caso}-${l}`} value={v} aria-label={t} checked={j.acao === v}
+                  <label key={v} className={v === "ban" ? "ban n-ban" : `n-${v}`}><input type="radio" name={`${pagina.caso}-${l}`} value={v} aria-label={t} checked={j.acao === v}
                                         onChange={() => mudar(l, { acao: v })} /><span aria-hidden="true">{t}{cartao(v) && <small>{duracao(v)}</small>}</span></label>
                 ))}
               </div>

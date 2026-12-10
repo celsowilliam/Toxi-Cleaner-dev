@@ -54,3 +54,17 @@
 .cheia-ok { color: var(--ok); }
 .cheia-corpo { overflow-y: auto; padding: 16px; }
 .resp-extra { grid-column: 1 / -1; }
+
+/* Analisar no estilo do app antigo (10/12): punição colorida por gravidade, avisos com faixa lateral, títulos em maiúsculas */
+.resp-niveis input:checked + span { color: #1a1205; }
+.resp-niveis .n-nada input:checked + span { background: #4a4a4a; color: #fafafa; }
+.resp-niveis .n-alerta input:checked + span { background: #e0c27a; color: #1e1e1e; }
+.resp-niveis label[class^="n-"]:not(.n-nada):not(.n-alerta):not(.n-ban) input:checked + span { background: #e07070; color: #1e1e1e; }
+.resp-niveis label[class^="n-"]:not(.n-nada):not(.n-alerta):not(.n-ban) input:checked + span small { color: #3d1a1a; }
+.resp-niveis .n-ban input:checked + span { background: #c25050; color: #fff; }
+.resp-niveis .n-ban:hover span { background: #3a2226; }
+.responder .bloco > .texto-3.pequeno:first-child, .responder .bloco .punir-passo { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; font-weight: 700; color: var(--txt-2); }
+.responder .faixa-erro { border-left: 4px solid #e07070; background: #403030; border-radius: 8px; padding: 10px 12px; }
+.responder .semana-aviso { border-left: 4px solid #e0c27a; background: #3d3825; color: #e0c27a; border-radius: 8px; padding: 8px 12px; }
+.responder .bloco { background: #1b1f29; border: 1px solid #262c3a; border-radius: 14px; }
+.cartao-final { border-left: 4px solid #9fd3b0; }
