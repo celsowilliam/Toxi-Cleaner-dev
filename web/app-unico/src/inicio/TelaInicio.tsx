@@ -1,5 +1,6 @@
 import { ArrowLeftRight, CalendarDays, Clapperboard, Flag, Gavel, GitCompareArrows, History, type LucideIcon } from "lucide-react";
 import type { ClienteApi } from "../api";
+import { ComConfig, DaEquipe } from "../config/TelaGarga";
 import { useCliente } from "../contexto";
 import { lerPendentes } from "../punir/TelaIncertas";
 import { RespostaEstranha, mensagemErro, useLeituraDaChave } from "../reports/dados";
@@ -42,6 +43,12 @@ export default function TelaInicio() {
   const cliente = useCliente();
   return (
     <div className="tela-hist">
+      {/* PC novo: pede o código da equipe aqui mesmo, na primeira abertura (some quando já está conectado) */}
+      {cliente && <ComConfig>{(api, dados) => dados.equipe.conectada ? null : (
+        <div className="bloco" role="region" aria-label="Conectar este PC à equipe">
+          <p className="texto-2"><b>Primeiro uso:</b> conecte este PC à equipe. Cole o código que o Celso enviou, seu ID de admin (GCID) e seu nome.</p>
+          <DaEquipe api={api} inicial={dados.equipe} />
+        </div>)}</ComConfig>}
       {ATALHOS.map((g) => (
         <nav key={g.grupo} aria-label={g.grupo}>
           <h3 className="hist-titulo">{g.grupo}</h3>

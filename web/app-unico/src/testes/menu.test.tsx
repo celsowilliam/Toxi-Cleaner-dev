@@ -434,7 +434,7 @@ describe("Início: contagens", () => {
     for (const [n, v] of [[NOMES[0], "2"], [NOMES[1], "1"]]) {
       expect(await within(cartao(n)).findByText(v)).toBeTruthy();
     }
-    expect([...chamadas].sort()).toEqual(["/api/acoes_pendentes/lista", "/api/smurf/pares_estado"]);
+    expect([...chamadas].sort()).toEqual(["/api/acoes_pendentes/lista", "/api/config_garga/ler", "/api/smurf/pares_estado"]);
     expect(c.agir).not.toHaveBeenCalled();
   });
 
