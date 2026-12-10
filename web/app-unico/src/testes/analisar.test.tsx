@@ -74,9 +74,8 @@ async function atePreparar(decisao = "Inválido") {
   await assinar();
   fireEvent.click(botao("Concluir")!);
 }
-const confirmar = async () => {
-  fireEvent.click(await screen.findByRole("button", { name: /^Gravar / }));
-};
+// 10/12: um clique só. O Concluir já grava quando o site bate; aqui só se espera a gravação seguir.
+const confirmar = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 30)); }); };
 
 beforeEach(() => { ARMAR.ms = 0; });
 beforeEach(() => { window.location.hash = ""; localStorage.clear(); });
@@ -150,10 +149,10 @@ describe("Analisar um report (B4)", () => {
     expect(f.agir).toHaveBeenCalledTimes(1);
   });
 
-  it("dois passos: o corpo leva o caso, todas as letras, staff e observação; nunca número ou ID", async () => {
+  it("um clique: o corpo leva o caso, todas as letras, staff e observação; nunca número ou ID", async () => {
     const f = abrir();
     await atePreparar();
-    await screen.findByRole("region", { name: "Conferência" });
+    await waitFor(() => expect(f.de("acao/preparar")).toHaveLength(1));
     expect(f.de("acao/preparar")).toEqual([["acao/preparar", { tipo: "toxi.resultado", caso: C2, decisao: "invalido",
       letras: ["A", "B"], dados: { staff: "Staff Falso", obs: "" } }]]);
     await confirmar();
@@ -162,17 +161,14 @@ describe("Analisar um report (B4)", () => {
       letras: ["A", "B"], dados: { staff: "Staff Falso", obs: "" }, confirmacao: "Entendo que não pode ser desfeita" }, "t-acao"]]);
   });
 
-  it("sem staff não prepara; mudar um campo descarta o preparado", async () => {
+  it("sem staff o Concluir fica travado; com staff, um clique prepara e grava", async () => {
     const f = abrir();
     await analisar();
     marcar(await resultado(), "Insuficiente");
     expect(botao("Concluir")!.disabled).toBe(true);
     await assinar();
     fireEvent.click(botao("Concluir")!);
-    await screen.findByRole("region", { name: "Conferência" });
-    escrever("Motivo (opcional)", "outra");
-    expect(screen.queryByRole("region", { name: "Conferência" })).toBeNull();
-    expect(f.agir).not.toHaveBeenCalled();
+    await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(1));
   });
 
   it.each([["outro report", { numero: "9100001" }], ["outro resultado", { resultado: "Insuficiente" }],
@@ -240,18 +236,17 @@ describe("Analisar um report (B4)", () => {
     expect((within(doResultado()!).getByRole("radio", { name: "Inválido" }) as HTMLInputElement).checked).toBe(false);
     jogadorB();
     fireEvent.click(botao("Concluir")!);
-    await screen.findByRole("region", { name: "Conferência" });
+    await waitFor(() => expect(f.de("acao/preparar")).toHaveLength(1));
     const corpo = f.de("acao/preparar")[0][1] as unknown as Corpo;
     expect(corpo).toMatchObject({ tipo: "toxi.punir", caso: C2, letras: ["A"], decisao: { A: "2" } });
     expect(JSON.parse(corpo.dados.por_letra as string)).toEqual({ A: { motivo_id: "5", prova: "https://exemplo.invalid/p", descricao: "xingou", alerta: "" } });
-    expect(f.agir).not.toHaveBeenCalled();
     await confirmar();
     expect(f.agir).toHaveBeenCalledTimes(1);
   });
 
   it.each([["o reportante da tela", "7000009", true], ["outra conta", "7000003", false]])(
     "notificar reportante: a linha R com %s", async (_n, id, passa) => {
-      abrir({ preparar: (c) => {
+      const f = abrir({ preparar: (c) => {
         const base = preparadoPunir(c);
         const q = { id, nick: "" };
         base.resumo.letras.push({ letra: "R", salvo: q, pagina: { ...q }, bate: true });
@@ -263,7 +258,7 @@ describe("Analisar um report (B4)", () => {
       jogadorA(); jogadorB();
       fireEvent.click(botao("Notificar reportante")!);
       fireEvent.click(botao("Concluir")!);
-      if (passa) expect(await screen.findByRole("region", { name: "Conferência" })).toBeTruthy();
+      if (passa) await waitFor(() => expect(f.agir).toHaveBeenCalled());
       else expect((await screen.findByRole("alert")).textContent).toMatch(/Erro de leitura/);
     });
 
@@ -274,10 +269,7 @@ describe("Analisar um report (B4)", () => {
     await assinar();
     jogadorA(); jogadorB();
     fireEvent.click(botao("Concluir")!);
-    await screen.findByRole("region", { name: "Conferência" });
-    escrever("O que o jogador fez", "outra");
-    expect(screen.queryByRole("region", { name: "Conferência" })).toBeNull();
-    expect(f.agir).not.toHaveBeenCalled();
+    await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(1));     // site bate: o mesmo clique grava
     cleanup();
     abrir({ preparar: (c) => preparadoPunir(c, { id: "7000003" }) });
     await analisar();
@@ -320,11 +312,11 @@ describe("Tela de responder enxuta (07/12)", () => {
     expect(screen.queryByRole("textbox", { name: "Staff" })).toBeNull();
     await waitFor(() => expect(botao("Concluir")!.disabled).toBe(false));
     fireEvent.click(botao("Concluir")!);
-    await screen.findByRole("region", { name: "Conferência" });
+    await waitFor(() => expect(chamadas.find(([r]) => r === "/api/acao/preparar")).toBeTruthy());
     expect(chamadas.find(([r]) => r === "/api/acao/preparar")![1]).toMatchObject({ dados: { staff: "Celso" } });
     fireEvent.click(screen.getByRole("button", { name: "Ver a prova" }));
     expect(chamadas[chamadas.length - 1]).toEqual(["/api/report_vivo/abrir_prova", { caso: C2, indice: 0 }]);
-    expect(cliente.agir).not.toHaveBeenCalled();
+    expect(cliente.agir).toHaveBeenCalledTimes(1);       // um clique: o Concluir já gravou
   });
 });
 

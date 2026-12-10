@@ -120,7 +120,12 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
     descartar();
     const n = vez.current;
     const falhou = (e: unknown) => { if (n === vez.current) { setPreparando(false); setDesfecho(erroAoPreparar(e)); } };
-    const feito = (novo: Pronto) => { if (n === vez.current) { enviou.current = false; setPreparando(false); setPronto(novo); } };
+    // um clique só (Celso, 10/12): se o site bate com o report salvo (há token), o Concluir já grava; senão mostra o bloqueio
+    const feito = (novo: Pronto) => {
+      if (n !== vez.current) return;
+      enviou.current = false; setPreparando(false);
+      if (novo.p.token) gravarPronto(novo.p); else setPronto(novo);
+    };
     setPreparando(true);
     if (!punindo) {
       const corpo: CorpoResultado = { tipo: "toxi.resultado", caso: pagina.caso, decisao: semPunicao as CorpoResultado["decisao"],
@@ -149,8 +154,9 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
       }).catch(falhou);
   };
 
-  const gravar = () => {
-    const x = pronto?.p;
+  const gravar = () => gravarPronto(pronto?.p);
+
+  function gravarPronto(x: { corpo: Corpo | CorpoResultado; token: string | null } | undefined) {
     if (!x?.token || enviou.current) return;
     if (minhas.has(pagina.caso)) { setPronto(null); return; }     // o mesmo report já foi enviado de outro lugar
     enviou.current = true;                                        // um clique só
@@ -161,7 +167,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
       setDesfecho({ ...d });
       if (d.trava && !d.erro) aoConcluir?.();
     });
-  };
+  }
 
   const nome = (l: string) => pagina.jogadores.find((x) => x.letra === l)!.nick || `Jogador ${l}`;
   const resumo = falta ? falta
