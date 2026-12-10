@@ -28,7 +28,7 @@ from app_unico import config
 SUBPASTA = "replay"
 # Lista FECHADA: só o que as seções carregam (e o que esses módulos importam entre si). Nada de dados, segredo ou voz.
 MODULOS = ("pastas", "analise_voz_chat", "banidos", "report_dados", "limpeza", "diagnostico_partida", "log_gc", "smurf",
-           "admin_gc")
+           "admin_gc", "executavel")
 PAGINAS = ("index.html", "voz.html", "chat.html")          # as de secoes/partida/paginas.PAGINAS
 # Importados pelo Replay só dentro de funções; no executável, só o modo de voz (`voz_exe`) os carrega.
 MODULOS_FORA = ("replay", "fala", "conferencia")
@@ -37,6 +37,8 @@ MODULOS_VOZ = MODULOS_FORA
 MODULOS_VOZ_CARGA = ("pastas", "analise_voz_chat", "log_gc", "conferencia", "fala", "replay", "smurf")
 PACOTES_VOZ = ("demoparser2", "numpy", "av", "pandas", "polars", "pyarrow")
 VAR_FFMPEG = "TOXI_FFMPEG"                  # só de BUILD: caminho do ffmpeg.exe a embutir
+# Só a transcrição usa (importado dentro de função): nunca vai neste pacote, nem na voz do Smurf.
+SO_TRANSCRICAO = ("groq_whisper",)
 PESADOS = ("demoparser2", "faster_whisper", "ctranslate2", "numpy", "pandas", "awpy", "torch", "av")
 AVISO_VOZ = "Tirar voz de demo não funciona no executável. Use o Replay GC clássico."
 AVISO_DEMO = "Voz indisponível: não consegui ler esta demo."
@@ -119,7 +121,7 @@ def hiddenimports(origem: str | None = None, modulos=MODULOS):
                 continue
             for nome in nomes:
                 topo = nome.split(".")[0]
-                if topo in modulos or topo in PESADOS or topo in MODULOS_FORA:
+                if topo in modulos or topo in PESADOS or topo in MODULOS_FORA or topo in SO_TRANSCRICAO:
                     continue
                 if os.path.exists(os.path.join(raiz, f"{topo}.py")):      # módulo novo do Replay: tem de entrar numa lista
                     raise ValueError(f"módulo do Replay fora das listas: {topo}")

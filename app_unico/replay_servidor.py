@@ -16,6 +16,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 
@@ -60,16 +61,26 @@ def _subir() -> bool:
         if time.monotonic() - _ultima < ESPERA_ENTRE_TENTATIVAS_S:
             return False
         _ultima = time.monotonic()
-        pasta = replay_exe.pasta_replay()
-        programa = os.path.join(pasta, "replay_app.py")
-        python = python_do_replay(pasta)
-        if replay_exe.congelado() or not python or not os.path.isfile(programa):
-            log.warning("Replay não pôde ser iniciado (programa ou Python ausente)")
-            return False
-        ambiente = {k: v for k, v in os.environ.items() if k not in _VARIAVEIS_DO_APP}
+        if replay_exe.congelado():
+            # Caminho FIXO dentro do pacote (nunca de variável de ambiente nem de argumento): <pasta do app>\replay_exe\ReplayGC.exe
+            pasta = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "replay_exe")
+            programa = os.path.join(pasta, "ReplayGC.exe")
+            comando = [programa, "--sem-tela"]
+            if not os.path.isfile(programa):
+                log.warning("Replay não vem neste pacote (replay_exe ausente)")
+                return False
+        else:
+            pasta = replay_exe.pasta_replay()
+            programa = os.path.join(pasta, "replay_app.py")
+            python = python_do_replay(pasta)
+            if not python or not os.path.isfile(programa):
+                log.warning("Replay não pôde ser iniciado (programa ou Python ausente)")
+                return False
+            comando = [python, programa, "--sem-tela"]
+        ambiente = {k: v for k, v in os.environ.items() if k not in _VARIAVEIS_DO_APP and not k.startswith(("_PYI", "_MEI"))}
         try:
             _processo = subprocess.Popen(
-                [python, programa, "--sem-tela"], cwd=pasta, env=ambiente, creationflags=SEM_JANELA,
+                comando, cwd=pasta, env=ambiente, creationflags=SEM_JANELA,
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
         except OSError as e:
             log.warning("Replay não iniciou (%s)", type(e).__name__)
