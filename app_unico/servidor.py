@@ -190,7 +190,7 @@ class _Manipulador(BaseHTTPRequestHandler):
             self._erro(411, "tamanho_obrigatorio", rota)
             return None
         bruto = self.headers.get("Content-Length")
-        if bruto is None or not bruto.isdigit():
+        if bruto is None or not (bruto.isascii() and bruto.isdigit()):
             self._erro(411, "tamanho_obrigatorio", rota)
             return None
         n = int(bruto)

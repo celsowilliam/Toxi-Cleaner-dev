@@ -42,7 +42,7 @@ def mundo(tmp_path, monkeypatch):
         abrir_navegador=lambda *a, **k: types.SimpleNamespace(quit=lambda: None), ULTIMO_ERRO=""))
     monkeypatch.setattr(pacote, "evidence", types.SimpleNamespace(
         classificar_provas=lambda t, w, b: {"status": t.split("st=")[-1], "categoria": "Sem provas", "links": []},
-        extrair_links=lambda t: []))
+        extrair_links=lambda t: [], racismo_sem_prova=lambda d, t: False))
     pacote.evidence.classificar_links = pacote.evidence.classificar_provas
 
     def marcar(driver, config, inicial, auto, callback=None, dup=False, hack=False, motivo=None, report_id=None,
@@ -297,12 +297,12 @@ def test_o_porque_da_revisao_vai_para_o_arquivo_do_report():
 
 
 @pytest.mark.parametrize("status", ["invalido", "ambiguo", "valido"])
-def test_o_robo_do_app_so_confere_o_drive_de_prova_valida(mundo, monkeypatch, status):
-    """Um link perigoso disfarçado de Drive deixa o report "invalido": o robô não pode abri-lo."""
+def test_o_robo_do_app_nunca_abre_o_drive(mundo, monkeypatch, status):
+    """10/12: o app novo não abre nem analisa links do Drive, em nenhum status."""
     from modulos.toxi.toxi_flet import BotWorker
     vistos = []
     monkeypatch.setattr(BotWorker, "_avaliar_drive", lambda self, t, r, n, com_print=False: vistos.append(n) or r)
     mundo.numeros, mundo.status = ["101"], {"101": status}
     rodar("ambos")
-    assert vistos == (["101"] if status == "valido" else [])
+    assert vistos == []
 

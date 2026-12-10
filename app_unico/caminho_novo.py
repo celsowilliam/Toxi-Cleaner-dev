@@ -47,7 +47,7 @@ CAMPOS = ("motivo_id", "prova", "descricao", "staff", "alerta", "avisar_denuncia
 LETRA_DENUNCIANTE = "R"                                              # conta extra: o denunciante (só com avisar_denunciante = sim)
 _ACAO = {"alerta": "alerta", "ban": "ban", "1": 1, "2": 2, "3": 3, "4": 4, "5": 5}
 _RESULTADO = {"invalido": "Inválido", "insuficiente": "Insuficiente"}
-_RE_JOGADOR = re.compile(r"Jogador:\s*(\d+)(?:\s*-\s*([^\n]+))?")      # a página pode vir só com o ID (10/12)
+_RE_JOGADOR = re.compile(r"Jogador:\s*(\d+)(?:[ \t]*-[ \t]*([^\n]+))?")      # a página pode vir só com o ID (10/12)
 _RE_ID = re.compile(r"[0-9]{1,12}")
 ESPERA_CABECALHO_S = 15
 ESPERA_LOGIN_S = 10 * 60
