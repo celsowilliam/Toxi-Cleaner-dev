@@ -355,8 +355,10 @@ describe("Tela inteira (07/12)", () => {
     await assinar();
     fireEvent.click(botao("Concluir")!);
     await confirmar();
-    await waitFor(() => expect(cheia().textContent).toContain("2 de 2 · 1 concluído"));
+    await waitFor(() => expect(cheia().textContent).toContain("1 concluído"));            // 10/12: fica no report, com o card final
     expect(within(cheia()).getByRole("img", { name: "Concluído" })).toBeTruthy();
+    fireEvent.click(await within(cheia()).findByRole("button", { name: "Próximo report" }));
+    await waitFor(() => expect(cheia().textContent).toContain("2 de 2 · 1 concluído"));
     fireEvent.click(within(cheia()).getByRole("tab", { name: "Pendentes" }));
     expect(within(within(cheia()).getByRole("navigation", { name: "Outros reports" })).queryByText("#9100002")).toBeNull();
     cleanup();

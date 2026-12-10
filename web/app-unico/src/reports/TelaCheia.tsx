@@ -3,6 +3,7 @@ import { ArrowLeft, Check, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { ClienteApi } from "../api";
 import Analisar from "./Analisar";
 import { feito, resumoDe, useConclusoes } from "./feitos";
+import { CartaoFinal, cartoes } from "./cartaoFinal";
 import type { Pendente } from "./reportVivo";
 import "./responder.css";
 
@@ -37,9 +38,9 @@ export default function TelaCheia({ cliente, itens, atual, aoTrocar, aoVoltar }:
     return () => window.removeEventListener("keydown", tecla);
   });
 
-  const concluiu = (caso: string) => {
-    setVez((n) => n + 1);
-    if (caso !== atual.caso) return;                       // o staff já está em outro: não arrasta
+  // concluir não arrasta mais para o próximo: o card final (o que foi feito) fica na tela até o staff pedir o próximo report
+  const concluiu = (_caso: string) => { setVez((n) => n + 1); };
+  const irParaProximo = () => {
     const proximo = [...itens.slice(posicao + 1), ...itens.slice(0, posicao)].find((p) => !pronto(p));
     if (proximo) aoTrocar(proximo);
   };
@@ -77,8 +78,10 @@ export default function TelaCheia({ cliente, itens, atual, aoTrocar, aoVoltar }:
           <article className="detalhe resolver" aria-label="Report concluído">
             <h3>Report {atual.numero}</h3>
             <p><Check size={16} className="cheia-ok" aria-hidden="true" /> {resumoDe(dado)}</p>
+            {cartoes.get(atual.caso) && <CartaoFinal c={cartoes.get(atual.caso)!} />}
+            <button type="button" className="botao primario" onClick={irParaProximo}>Próximo report</button>
           </article>
-        ) : <Analisar key={atual.caso} cliente={cliente} pendente={atual} aoFechar={aoVoltar} aoConcluir={() => concluiu(atual.caso)} />}
+        ) : <Analisar key={atual.caso} cliente={cliente} pendente={atual} aoFechar={aoVoltar} aoConcluir={() => concluiu(atual.caso)} aoProximo={irParaProximo} />}
       </div>
     </div>
   );

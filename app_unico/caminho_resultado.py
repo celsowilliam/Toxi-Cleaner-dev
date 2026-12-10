@@ -37,6 +37,7 @@ TIPO = classico.TIPO_RESULTADO
 ESPACO = classico.ESPACO
 RESULTADOS = {"invalido": "Inválido", "insuficiente": "Insuficiente"}
 CAMPOS = ("staff", "obs")
+OPCIONAIS = ("notificar",)       # "sim": o staff pediu para avisar o reportante do Inválido (10/12)
 
 _motor_cls: Optional[Callable] = None       # teste troca; None = `modulos.garga.core.GargaEnforcer`
 _agora: Callable[[], float] = time.time
@@ -72,6 +73,8 @@ def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dic
     pagina = vivo.ler_pagina(numero)
     if pagina.situacao != resolvido.PENDENTE:
         raise ErroDeRota(409, "report_resolvido" if pagina.situacao == resolvido.RESOLVIDO else "report_em_duvida")
+    if dados.get("notificar", "") not in ("", "sim") or (dados.get("notificar") and decisao != "invalido"):
+        raise ErroDeRota(400, "campos_invalidos")
     jogadores = pagina.dados["jogadores"]
     da_pagina = {casos.LETRAS[n]: str(j["id"]) for n, j in enumerate(jogadores)}
     if set(letras) != set(da_pagina):                       # o Resultado vale para o report inteiro
@@ -83,7 +86,7 @@ def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dic
     except ap.ErroAplicacao:
         raise ErroDeRota(409, "resultado_recusado") from None
     resumo = {"numero": numero, "resultado": resultado, "comentario": comentario,
-              "notificar": deve_notificar(decisao, pagina.dados),
+              "notificar": deve_notificar(decisao, pagina.dados) or dados.get("notificar") == "sim",
               "letras": [{"letra": x, "id": da_pagina[x], "nick": str(jogadores[casos.LETRAS.index(x)].get("nick", ""))}
                          for x in sorted(letras)]}
     return af.Pedido(numero, {x: da_pagina[x] for x in letras}, resumo, _agora(), divergente)
@@ -142,6 +145,6 @@ def ao_concluir(pedido: af.Pedido, decisao, dados: dict) -> None:
 
 CAMINHO = af.Caminho(
     decisoes=(), espaco=ESPACO, montar=montar, ler_alvo=ler_alvo, executar=executar,
-    decisoes_report=tuple(RESULTADOS), grava_report=True, campos=CAMPOS, montar_com_dados=True, pune=False, ao_concluir=ao_concluir,
+    decisoes_report=tuple(RESULTADOS), grava_report=True, campos=CAMPOS, opcionais=OPCIONAIS, montar_com_dados=True, pune=False, ao_concluir=ao_concluir,
 )
 CAMINHOS = {TIPO: CAMINHO}

@@ -14,7 +14,7 @@ export async function enviarRp(cliente: ClienteApi, corpo: { partida: string; qu
   await cliente.agir("/api/devolver_rp/enviar", { ...corpo, confirmacao: CONFIRMACAO }, p.token);
 }
 
-type JogadorRp = { id: number; sugestao: number | null };
+type JogadorRp = { id: number; time: string; pontos: number | null; sugestao: number | null };
 type EstadoRp = { fase: string; partida: number | null; jogadores: JogadorRp[]; erro: string | null; limite: number;
   resumo: { sucesso: number; erro: number; pulados: number } | null };
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -31,7 +31,7 @@ async function ate(cliente: ClienteApi, fases: string[], limiteMs: number, passo
 
 /** Devolver pontos depois do Concluir (10/12): lê a partida e devolve a sugestão do app a todos que perderam, MENOS `excluir`
  *  (os reportados que recebem punição). Sem tela de conferência: o texto devolvido diz o que foi feito ou o que parou. */
-export async function devolverDaPartida(cliente: ClienteApi, partida: string, excluir: string[],
+export async function devolverDaPartida(cliente: ClienteApi, partida: string, excluir: string[], reportante: string,
                                         passoMs = 1500): Promise<{ ok: boolean; texto: string }> {
   try {
     await cliente.ler("/api/devolver_rp/buscar", { partida });
@@ -39,15 +39,20 @@ export async function devolverDaPartida(cliente: ClienteApi, partida: string, ex
     if (!lida || lida.fase !== "pronta" || String(lida.partida) !== partida) {
       return { ok: false, texto: `Não devolvi os pontos: não consegui ler a partida ${partida}. Use Devolver RP.` };
     }
+    // só se o time do reportante perdeu: o RP do reportante na partida caiu. Subiu, ou ele não aparece: não devolve nada
+    const dele = lida.jogadores.find((j) => String(j.id) === reportante);
+    if (!dele) return { ok: true, texto: "Pontos não devolvidos: o reportante não aparece nesta partida." };
+    if (dele.pontos === null) return { ok: false, texto: "Pontos não devolvidos: não consegui ver o RP do reportante. Use Devolver RP." };
+    if (dele.pontos >= 0) return { ok: true, texto: "Pontos não devolvidos: o time do reportante ganhou." };
     const quantidades: Record<string, number> = {};
     for (const j of lida.jogadores) {
-      if (j.sugestao && !excluir.includes(String(j.id)) && Number.isInteger(j.sugestao) && Math.abs(j.sugestao) <= lida.limite) quantidades[j.id] = j.sugestao;
+      if (j.time === dele.time && j.sugestao && !excluir.includes(String(j.id)) && Number.isInteger(j.sugestao) && Math.abs(j.sugestao) <= lida.limite) quantidades[j.id] = j.sugestao;
     }
-    if (!Object.keys(quantidades).length) return { ok: true, texto: "Pontos: ninguém a devolver nesta partida." };
+    if (!Object.keys(quantidades).length) return { ok: true, texto: "Pontos não devolvidos: ninguém do time do reportante a receber." };
     await enviarRp(cliente, { partida, quantidades, motivo: "" });
     const fim = await ate(cliente, ["terminou", "erro", "incerta"], 300_000, passoMs);
     if (fim?.fase === "terminou") {
-      return { ok: true, texto: `Pontos devolvidos: ${fim.resumo?.sucesso ?? Object.keys(quantidades).length} jogador(es).` };
+      return { ok: true, texto: `Pontos da partida devolvidos (o time do reportante perdeu): ${fim.resumo?.sucesso ?? Object.keys(quantidades).length} jogador(es).` };
     }
     return { ok: false, texto: "Resultado incerto ao devolver os pontos: confira na GC antes de repetir." };
   } catch {

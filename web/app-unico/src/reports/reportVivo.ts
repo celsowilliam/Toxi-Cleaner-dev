@@ -14,7 +14,7 @@ export type Pagina = {
   modo_jogo: string; partida: string; descricao: string; provas: string; links: string[]; lido_em: string;
   classes?: ("confiavel" | "desconhecido" | "suspeito" | "perigoso")[];   // de cada link; o app só abre o confiável
 };
-export type DadosResultado = { staff: string; obs: string };
+export type DadosResultado = { staff: string; obs: string; notificar?: "sim" };
 export type CorpoResultado = {
   tipo: "toxi.resultado"; caso: string; decisao: "invalido" | "insuficiente"; letras: string[]; dados: DadosResultado;
 };
@@ -59,7 +59,8 @@ const rotuloDe = (decisao: string) => RESULTADOS.find(([v]) => v === decisao)?.[
 function resumoValido(r: unknown, pagina: Pagina, corpo: CorpoResultado): r is ResumoResultado {
   return exato(r, ["numero", "resultado", "comentario", "letras", "dados", "notificar"]) && typeof r.notificar === "boolean"
     && r.numero === pagina.numero && r.resultado === rotuloDe(corpo.decisao) && typeof r.comentario === "string"
-    && exato(r.dados, ["staff", "obs"]) && r.dados.staff === corpo.dados.staff && r.dados.obs === corpo.dados.obs
+    && exato(r.dados, Object.keys(corpo.dados)) && r.dados.staff === corpo.dados.staff && r.dados.obs === corpo.dados.obs
+    && r.dados.notificar === corpo.dados.notificar
     && Array.isArray(r.letras) && r.letras.length === corpo.letras.length
     // as contas da conferência são as mesmas, na mesma letra, que a leitura mostrou
     && r.letras.every((l, n) => jogador(l, n) && l.id === pagina.jogadores[n].id);

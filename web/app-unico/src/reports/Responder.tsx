@@ -18,6 +18,7 @@ import { Conferencia, ENVIADA, travasDe } from "./PassosReais";
 import BotaoGravar from "../BotaoGravar";
 import TelaPunir from "../punir/TelaPunir";
 import { devolverDaPartida } from "../toxi/rp";
+import { CartaoFinal, cartoes, type CartaoDoReport } from "./cartaoFinal";
 import { prepararResultado, type CorpoResultado, type Pagina, type PreparadoResultado } from "./reportVivo";
 
 // Responder o report dentro do app: à esquerda quem, o relato e um cartão de níveis por reportado; à direita UMA escolha
@@ -38,8 +39,8 @@ const doCliente = (c: ClienteApi) => rascunhos.get(c) ?? rascunhos.set(c, new Ma
 
 type Pronto = { tipo: "punir"; p: Preparado } | { tipo: "resultado"; p: PreparadoResultado };
 
-export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
-  cliente: ClienteApi; pagina: Pagina; leitura: ReactNode; aoConcluir?: () => void;
+export default function Responder({ cliente, pagina, leitura, aoConcluir, aoProximo }: {
+  cliente: ClienteApi; pagina: Pagina; leitura: ReactNode; aoConcluir?: () => void; aoProximo?: () => void;
 }) {
   const letras = pagina.jogadores.map((j) => j.letra);
   const seguro = pagina.links.find((_, i) => !["perigoso", "suspeito"].includes(pagina.classes?.[i] ?? "")) ?? "";
@@ -57,6 +58,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
   const [aberta, setAberta] = useState(letras[0]);     // com 2+ reportados, a ficha à vista
   const [devolver, setDevolver] = useState(false);
   const [rpTexto, setRpTexto] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [resumoFinal, setResumoFinal] = useState<CartaoDoReport | null>(cartoes.get(pagina.caso) ?? null);
   const [staff, setStaff] = useState("");
   const [semNome, setSemNome] = useState(false);   // só então o campo aparece
   const [motivoDoBan, setMotivoDoBan] = useState(antes?.motivoDoBan ?? "");
@@ -76,6 +78,8 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
 
   const punidos = letras.filter((l) => jogadores[l].acao && jogadores[l].acao !== "nada");
   const punindo = punidos.length > 0;
+  const invalido = !punindo && semPunicao === "invalido";
+  const podeAvisar = punindo || invalido;
   const comBan = punidos.some((l) => jogadores[l].acao === "ban");
   const lidos = useLeituraDaChave(() => punir(cliente).catalogo(), "catalogo", mensagemPunir);
   const duracao = (v: string) => (v === "ban" ? "permanente" : /\((.*)\)/.exec(lidos.dados?.niveis.find((n) => n.valor === v)?.rotulo ?? "")?.[1] ?? "");
@@ -84,7 +88,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
   const minhas = travasDe(cliente);
   const trava = minhas.get(pagina.caso);
   if (desfecho?.desligada) return <>{leitura}<p className="texto-2" role="status">{DESLIGADA}</p></>;
-  if (trava) return <>{leitura}<p className={trava.erro ? "faixa-erro" : "texto-2"} role={trava.erro ? "alert" : "status"}>{trava.texto}</p></>;
+  if (trava) return <>{leitura}<p className={trava.erro ? "faixa-erro" : "texto-2"} role={trava.erro ? "alert" : "status"}>{trava.texto}</p>{resumoFinal && <CartaoFinal c={resumoFinal} aoProximo={aoProximo} />}{rpTexto && <p className={rpTexto.ok ? "texto-2" : "faixa-erro"} role={rpTexto.ok ? "status" : "alert"}>{rpTexto.texto}</p>}</>;
 
   const descartar = () => { vez.current += 1; setPreparando(false); setPronto(null); setDesfecho(null); };
   const mudar = (l: string, novo: Partial<Jogador>) => {
@@ -129,7 +133,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
     setPreparando(true);
     if (!punindo) {
       const corpo: CorpoResultado = { tipo: "toxi.resultado", caso: pagina.caso, decisao: semPunicao as CorpoResultado["decisao"],
-        letras, dados: { staff: staff.trim(), obs: obs.trim() } };
+        letras, dados: { staff: staff.trim(), obs: obs.trim(), ...(avisaInvalido ? { notificar: "sim" as const } : {}) } };
       prepararResultado(cliente, pagina, corpo).then((p) => feito({ tipo: "resultado", p }), falhou);
       return;
     }
@@ -163,6 +167,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
     minhas.set(pagina.caso, ENVIADA);
     setPronto(null);
     // reportados punidos nunca recebem os pontos; sem punição, nenhum reportado recebe
+    let pontos: { ok: boolean; texto: string } | null = null;
     const semPontos = (punindo ? punidos : pagina.jogadores.map((j) => j.letra))
       .map((l) => pagina.jogadores.find((j) => j.letra === l)?.id).filter((id): id is string => !!id);
     confirmar(cliente, { corpo: x.corpo, token: x.token }).then(async (d) => {
@@ -171,20 +176,31 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
       if (d.trava && !d.erro) {
         if (devolver) {
           setRpTexto({ ok: true, texto: "Devolvendo os pontos da partida..." });
-          const r = await devolverDaPartida(cliente, pagina.partida, semPontos);
-          setRpTexto(r);
-          if (!r.ok) return;                       // o report já foi gravado; o erro fica na tela para o staff ver
+          pontos = await devolverDaPartida(cliente, pagina.partida, semPontos, pagina.reportante.id);
+          setRpTexto(null);
         }
-        aoConcluir?.();
+        const feito: CartaoDoReport = {
+          reportante: avisaReportante ? "Reportante notificado" : "Reportante não notificado",
+          reportados: pagina.jogadores.map((j) => ({
+            nome: j.nick || `Jogador ${j.letra}`,
+            texto: punindo ? rotuloAcao(jogadores[j.letra]?.acao || "nada") : (RESULTADOS.find(([v]) => v === semPunicao)?.[1] ?? "Sem decisão"),
+          })),
+          pontos: devolver ? pontos : { ok: true, texto: "Pontos: não pedi para devolver." },
+        };
+        cartoes.set(pagina.caso, feito);
+        setResumoFinal(feito);
+        if (!pontos || pontos.ok) aoConcluir?.();   // o report já foi gravado; com erro nos pontos o staff fica vendo o card
       }
     });
   }
 
   const nome = (l: string) => pagina.jogadores.find((x) => x.letra === l)!.nick || `Jogador ${l}`;
+  const avisaInvalido = avisar && invalido && !!pagina.reportante.id;
+  const avisaReportante = avisaInvalido || (avisar && punindo && !!pagina.reportante.id);
   const sufixoRp = devolver ? " Ao concluir, os pontos da partida são devolvidos (menos aos reportados punidos)." : "";
   const resumo = falta ? falta
-    : punindo ? `${punidos.map((l) => `${nome(l)} recebe ${rotuloAcao(jogadores[l].acao)}`).join(". ")}.${avisar && pagina.reportante.id ? " O reportante é notificado." : ""}${sufixoRp}`
-    : `O report é marcado como ${RESULTADOS.find(([v]) => v === semPunicao)?.[1]}.${sufixoRp}`;
+    : punindo ? `${punidos.map((l) => `${nome(l)} recebe ${rotuloAcao(jogadores[l].acao)}`).join(". ")}.${avisar && pagina.reportante.id ? " O reportante é notificado (denúncia bem-sucedida)." : ""}${sufixoRp}`
+    : `O report é marcado como ${RESULTADOS.find(([v]) => v === semPunicao)?.[1]}.${avisaInvalido ? " O reportante é notificado (report inválido)." : ""}${sufixoRp}`;
   const primeiroBan = punidos.find((l) => jogadores[l].acao === "ban");
   return (
     <section className="responder resp-grade" aria-label="Responder o report">
@@ -259,8 +275,9 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
             <input className="campo" value={obs} maxLength={300} autoComplete="off" onChange={(e) => { descartar(); setObs(e.target.value); }} /></label>
         )}
         <div className="resp-sec">
-          <button type="button" className={avisar && punindo ? "botao ligado" : "botao"} aria-label="Notificar reportante" aria-pressed={avisar && punindo}
-                  disabled={!punindo || !pagina.reportante.id} title={punindo ? "Envia 'Denúncia bem-sucedida' ao reportante, junto da punição" : "Só quando houver punição"}
+          <button type="button" className={avisaReportante ? "botao ligado" : "botao"} aria-label="Notificar reportante" aria-pressed={avisaReportante}
+                  disabled={!podeAvisar || !pagina.reportante.id}
+                  title={punindo ? "Envia 'Denúncia bem-sucedida' ao reportante, junto da punição" : invalido ? "Avisa o reportante de que o report foi inválido" : "Só com punição ou Inválido"}
                   onClick={() => { descartar(); setAvisar((x) => !x); }}><Bell size={14} aria-hidden="true" />Notificar</button>
           <button type="button" className={devolver ? "botao ligado" : "botao"} aria-pressed={devolver} disabled={!/^\d{1,12}$/.test(pagina.partida)}
                   title="Ao concluir, devolve os pontos de quem perdeu na partida (menos os reportados punidos)"
@@ -309,7 +326,6 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir }: {
         </div>
       )}
       </aside>
-      {rpTexto && <p className={rpTexto.ok ? "texto-2" : "faixa-erro"} role={rpTexto.ok ? "status" : "alert"}>{rpTexto.texto}</p>}
     </section>
   );
 }
