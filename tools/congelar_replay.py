@@ -23,7 +23,7 @@ def main(replay: str, destino: str, ffmpeg: str, trabalho: str) -> int:
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--noconsole", "--name", "ReplayGC",
            "--distpath", pasta_saida, "--workpath", os.path.join(trabalho, "replay_work"), "--specpath", os.path.join(trabalho, "replay_work"),
            "--paths", replay, "--add-data", os.path.join(replay, "replay_modelo") + ";replay_modelo"]
-    for m in ("faster_whisper", "ctranslate2", "awpy", "anthropic", "torch", "tkinter"):
+    for m in ("faster_whisper", "ctranslate2", "awpy", "anthropic", "torch", "tkinter", "matplotlib", "scipy", "IPython"):
         cmd += ["--exclude-module", m]
     for m in mods:
         cmd += ["--hidden-import", m]
@@ -37,6 +37,11 @@ def main(replay: str, destino: str, ffmpeg: str, trabalho: str) -> int:
     if os.path.isdir(destino):
         shutil.rmtree(destino)
     shutil.copytree(origem, destino)
+    for raiz, pastas, _ in os.walk(destino):          # testes das bibliotecas: peso morto (nada importa deles)
+        for nome in list(pastas):
+            if nome == "tests" and os.path.basename(raiz) in ("pandas", "pyarrow", "polars", "numpy", "core", "_testing", "io"):
+                shutil.rmtree(os.path.join(raiz, nome), ignore_errors=True)
+                pastas.remove(nome)
     shutil.copy2(ffmpeg, os.path.join(destino, "ffmpeg.exe"))
     print("Replay congelado em", destino)
     return 0
