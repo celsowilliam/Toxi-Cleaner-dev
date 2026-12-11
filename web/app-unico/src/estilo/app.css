@@ -722,3 +722,56 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .racismo-chat li.do-reportado { color: #f5d0d2; }
 .selo-racismo { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 6px; background: #2a1c1f; color: #f2a3a3; border: 1px solid #4a2a2e; font-size: 12px; font-weight: 600; }
 .card-report:has(.selo-racismo) { border-left: 3px solid #c8575c; }
+
+/* ---------- Caça de smurf (Comparar contas) ---------- */
+.caca { --c-a: #6aa9ff; --c-b: #5fd4a0; --c-c: #f2a672; --c-d: #c9a2ff; --c-e: #f2d36b; --c-f: #7fd6e8; display: flex; flex-direction: column; gap: 26px; min-width: 0; }
+.caca .cor-a { background-color: var(--c-a); } .caca .cor-b { background-color: var(--c-b); } .caca .cor-c { background-color: var(--c-c); }
+.caca .cor-d { background-color: var(--c-d); } .caca .cor-e { background-color: var(--c-e); } .caca .cor-f { background-color: var(--c-f); }
+.caca-sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.caca-sec-t { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.caca-sec-t h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.caca-n { width: 24px; height: 24px; border-radius: 8px; background: #1e2230; color: #8b93a7; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.caca-sub { color: #8b93a7; font-size: 12.5px; margin-left: auto; }
+.caca-card { background: #171a23; border: 1px solid #262b3b; border-radius: 16px; overflow: hidden; }
+.caca-rola { overflow-x: auto; }
+.caca table { width: 100%; border-collapse: collapse; }
+.caca th { font-weight: 500; color: #8b93a7; font-size: 12px; text-align: left; padding: 11px 14px; background: #1e2230; border-bottom: 1px solid #262b3b; white-space: nowrap; }
+.caca td { padding: 11px 14px; border-bottom: 1px solid #262b3b; vertical-align: middle; font-size: 13px; }
+.caca tr:last-child td { border-bottom: 0; }
+.caca tbody th[scope=row] { background: none; border-bottom: 1px solid #262b3b; width: 140px; font-size: 12.5px; }
+.caca-conta { display: inline-flex; align-items: center; gap: 8px; color: #e8ebf3; font-weight: 600; font-size: 13px; }
+.caca-chip { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 7px; font-weight: 700; font-size: 12px; color: #0d1017; font-style: normal; }
+.caca-rel { color: #8b93a7; font-size: 12px; margin-left: 6px; }
+.caca-vazio { color: #4d5568; }
+.caca-aviso, .caca-nota { color: #8b93a7; font-size: 12.5px; margin: 0; }
+.caca-barras { display: flex; flex-direction: column; gap: 6px; }
+.caca-mes { display: grid; grid-template-columns: 62px 1fr 30px; align-items: center; gap: 8px; font-size: 12.5px; }
+.caca-mes span { color: #8b93a7; } .caca-mes b { text-align: right; }
+.caca-tr { height: 8px; background: #1e2230; border-radius: 5px; overflow: hidden; } .caca-tr i { display: block; height: 100%; border-radius: 5px; }
+.caca-periodo { display: inline-flex; background: #1e2230; border: 1px solid #262b3b; border-radius: 10px; padding: 2px; gap: 2px; }
+.caca-seg { border: 0; background: none; color: #8b93a7; border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+.caca-seg.on { background: #33406e; color: #fff; }
+.caca-ac { text-align: center !important; } .caca-c { text-align: center; padding: 8px 6px !important; min-width: 108px; }
+.caca-cel { display: inline-flex; flex-direction: column; align-items: center; border-radius: 9px; padding: 4px 9px; font-size: 12px; line-height: 1.3; color: #0d1017; font-variant-numeric: tabular-nums; }
+.caca-cel small { opacity: .7; font-size: 10.5px; }
+.caca-tipo { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #8b93a7; white-space: nowrap; }
+.caca-mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11.5px; word-break: break-all; color: #cdd3e4; }
+.caca-gen { opacity: .55; } .caca-gen small { margin-left: 6px; color: #8b93a7; }
+/* linha do tempo */
+.caca-tempo { outline: none; } .caca-tempo:focus-visible { box-shadow: 0 0 0 2px #4a5a9a; }
+.caca-tl-topo { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #262b3b; flex-wrap: wrap; }
+.caca-seta { width: 32px; height: 32px; border-radius: 9px; border: 1px solid #262b3b; background: #1e2230; color: #e8ebf3; cursor: pointer; } .caca-seta:disabled { opacity: .35; cursor: default; }
+.caca-dia { font-weight: 600; min-width: 110px; text-align: center; }
+.caca-dias { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; max-width: 100%; }
+.caca-dchip { border: 1px solid #262b3b; background: #1e2230; color: #8b93a7; border-radius: 8px; padding: 3px 9px; font-size: 12px; cursor: pointer; }
+.caca-dchip.at { background: #33406e; color: #fff; border-color: #4a5a9a; } .caca-dchip.junto::after { content: " ●"; color: #f2c969; font-size: 9px; }
+.caca-tl { padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.caca-lane { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 10px; }
+.caca-trilha { position: relative; height: 30px; background: #1e2230; border-radius: 8px; }
+.caca-part { position: absolute; top: 4px; height: 22px; display: flex; align-items: center; }
+.caca-cheia { height: 22px; border-radius: 6px 0 0 6px; color: #0d1017; font-size: 11px; font-weight: 700; padding: 0 6px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; }
+.caca-ponto { flex: 1; height: 22px; border-radius: 0 6px 6px 0; opacity: .35; background-image: repeating-linear-gradient(90deg, transparent 0 4px, #0f1117 4px 7px); }
+.caca-com { position: absolute; top: 0; bottom: 0; background: rgba(255,255,255,.08); border-left: 1px dashed #8b93a7; border-right: 1px dashed #8b93a7; pointer-events: none; }
+.caca-eixo { display: grid; grid-template-columns: 34px 1fr; gap: 10px; } .caca-eixo > div { position: relative; height: 16px; color: #5d6577; font-size: 11px; }
+.caca-eixo > div > span { position: absolute; transform: translateX(-50%); }
+.caca-res { display: flex; flex-direction: column; gap: 4px; padding: 11px 14px; border-top: 1px solid #262b3b; font-size: 12.5px; color: #8b93a7; } .caca-res b { color: #e8ebf3; }

@@ -27,7 +27,7 @@ const matriz = (filtro: unknown) => filtro === "voz"
 
 const padrao = (extra: Rotas = {}): Rotas => ({
   estado: () => est("parado", { mensagem: "" }), iniciar: () => ({ iniciado: true, contas_pedidas: 1 }), limpar: () => ({}),
-  trazer_janela: () => ({ pedido: true }), contas: () => ({ contas: [conta("A"), conta("B")] }), resumo,
+  trazer_janela: () => ({ pedido: true }), contas: () => ({ contas: [conta("A"), conta("B")] }), maquinas: () => ({ contas: {} }), resumo,
   matriz: (p) => matriz(p.filtro), ...extra,
 });
 const erro = (status: number, codigo: string) => () => { throw new ErroApi(status, codigo); };
@@ -104,7 +104,7 @@ describe("Scanner: entrada e rotas", () => {
   it("usa só as rotas do Scanner, nunca ação, e nada sugere punir", async () => {
     const t = abrir(padrao({ estado: () => est("pronto") }));
     await screen.findByText("texto do resumo");
-    const permitidas = ["iniciar", "estado", "trazer_janela", "limpar", "contas", "matriz", "resumo"];
+    const permitidas = ["iniciar", "estado", "trazer_janela", "limpar", "contas", "matriz", "resumo", "maquinas"];
     expect(t.chamadas.every((c) => permitidas.includes(c[0]))).toBe(true);
     expect(t.cliente.agir).not.toHaveBeenCalled();
     expect(t.container.textContent).not.toMatch(/punir|banir|alertar|marcar/i);
@@ -257,7 +257,7 @@ describe("Scanner: resultados", () => {
 
   it("pronto mostra contas, comparação e resumo", async () => {
     const t = abrir(padrao({ estado: () => est("pronto") }));
-    expect(await screen.findByText("NickA")).toBeTruthy();
+    expect(await screen.findAllByText("NickA")).toBeTruthy();
     expect(await screen.findByText("CURTO-windows")).toBeTruthy();
     expect(screen.getByText("02/01/2026")).toBeTruthy();
     expect(screen.getByText("texto do resumo")).toBeTruthy();
@@ -266,8 +266,10 @@ describe("Scanner: resultados", () => {
 
   it("o resultado vem na ordem: resumo, fichas e o que bate", async () => {
     abrir(padrao({ estado: () => est("pronto") }));
-    await screen.findByText("NickA");
-    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Resumo", "Contas", "Comparação"]);
+    await screen.findAllByText("NickA");
+    const nomes = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
+    expect(nomes.slice(0, 5)).toEqual(["Conta na GC", "Partidas nos últimos 3 meses", "Partidas no tempo", "Hardware (EMAC)", "HWID"]);   // tela nova primeiro
+    expect(nomes.slice(-3)).toEqual(["Resumo", "Contas", "Comparação"]);                                                          // comparação completa recolhida depois
   });
 
   it("contas ligadas só com uma conta, com limite de 1 a 40", async () => {
@@ -299,7 +301,7 @@ describe("Scanner: resultados", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByText(/0\.900 · aguardando · mesmo HWID · 01\/01/)).toBeTruthy();
     expect(t.chamadas.filter((c) => c[0] === "matriz").map((c) => `${c[1].filtro}|${c[1].ordem}`)).toEqual(
-      ["windows|acesso", "windows|nome", "hardware|nome", "pc|nome", "voz|nome"]);
+      ["windows|acesso", "hardware|acesso", "windows|acesso", "windows|nome", "hardware|nome", "pc|nome", "voz|nome"]);
   });
 
   it("409 sem_resultado é vazio, não erro", async () => {
@@ -329,7 +331,7 @@ describe("Scanner: resultados", () => {
   it("depois do Limpar o resultado some", async () => {
     let limpo = false;
     abrir(padrao({ estado: () => est(limpo ? "parado" : "pronto"), limpar: () => { limpo = true; return {}; } }));
-    await screen.findByText("NickA");
+    await screen.findAllByText("NickA");
     await clicar("Limpar");
     await parado();
     expect(screen.queryByText("NickA")).toBeNull();
@@ -344,7 +346,7 @@ describe("Scanner: resultados", () => {
     await parado();
     escrever(STEAM);
     await clicar("Comparar");
-    await screen.findByText("NickA");
+    await screen.findAllByText("NickA");
     for (const e of espioes) expect(JSON.stringify(e.mock.calls)).not.toMatch(/7656119|7770001|NickA/);
     expect(guardar).not.toHaveBeenCalled();
     expect(window.location.href).toBe(antes);

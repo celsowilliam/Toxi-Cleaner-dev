@@ -9,8 +9,9 @@ pura `scanner_matriz` (linhas de Windows, hardware, nome do PC e voz; vínculos;
 - Login (F3): o robô só observa; o login é do staff, na janela do navegador (a rota `trazer_janela` só pede para a janela vir
   para a frente). A espera tem limite de 10 min (feito no `core`).
 - Só leitura: nada aqui clica em punir, banir, alertar ou marcar. As rotas são todas de `ROTAS_LER`; não há `ROTAS_AGIR`.
-- Dado de jogador só no retorno das rotas (a tela). Nada vai para log além do tipo do erro e de contagens. O retorno NÃO leva
-  e-mail, nome, titular de pagamento nem IP: o Scanner usa só o que compara (hardware, nomes de PC, voz, bans, partidas).
+- Dado de jogador só no retorno das rotas (a tela). Nada vai para log além do tipo do erro e de contagens. 11/12, a pedido do
+  dono: a rota `contas` leva também NOME e E-MAIL da conta na GC (só para a tela do staff; nunca em log, resumo nem outra rota).
+  Continua sem titular de pagamento nem IP.
 - A varredura é uma por vez. Os resultados ficam só na memória deste processo (`limpar` apaga).
 """
 import logging
@@ -188,8 +189,38 @@ def _conta_json(letra, p, hoje):
             "horas_cs": p.get("horas_cs") if p.get("horas_cs") not in (None, "-") else "",
             "verificado": bool(p.get("verificado")), "assinante": p.get("assinante_tipo") or "Não",
             "ban": None if ban is None else {"rotulo": ban[0], "data": ban[1], "detalhe": ban[2]},
+            "level": str(emac.get("level") or "")[:10],
+            "nome": p.get("nome") if p.get("nome") not in (None, "-") else "",
+            "email": p.get("email") if p.get("email") not in (None, "-") else "",
             "partidas_meses": [[r, n] for r, n in sm.partidas_ultimos_meses(p, 3, hoje)],
+            "partidas_horarios": _horarios(p),
             "contas_ligadas": len(emac.get("contas") or []), "voz": {"texto": voz_texto, "confirmados": confirmados}}
+
+
+def _horarios(p):
+    """Início de cada partida lida na aba Partidas (lobby): [{"data": ISO, "lobby": "123"}], do mais novo ao mais antigo. Vazio se não leu."""
+    saida = []
+    for x in p.get("partidas_horarios") or []:
+        dt = sm.parse_data(x.get("data")) if isinstance(x, dict) else None
+        lobby = str(x.get("lobby", "")) if isinstance(x, dict) else ""
+        if dt and lobby.isdigit() and len(lobby) <= 12:
+            saida.append({"data": _iso(dt), "lobby": lobby})
+    return sorted(saida, key=lambda m: m["data"], reverse=True)[:400]
+
+
+def maquinas_do_scanner(resultados):
+    """Máquinas lidas no EMAC por conta (CPU, GPU, RAM, Windows, nome do PC e data do login), do login mais recente ao mais antigo."""
+    saida = {}
+    for letra, p in zip(LETRAS, _unificadas(resultados)):
+        linhas = []
+        for x in (p.get("emac") or {}).get("pcs") or []:
+            if not isinstance(x, dict):
+                continue
+            linhas.append({"cpu": str(x.get("cpu", ""))[:120], "gpu": str(x.get("gpu", ""))[:120], "ram": str(x.get("ram", ""))[:40],
+                           "windows": str(x.get("windows", ""))[:120], "nome": str(x.get("nome", ""))[:80],
+                           "data": _iso(sm.parse_data(x.get("data")))})
+        saida[letra] = sorted(linhas, key=lambda m: m["data"] or "", reverse=True)[:200]
+    return saida
 
 
 def _unificadas(resultados):
@@ -260,10 +291,14 @@ def rota_matriz(params):
     return matriz_do_scanner(_pronta(), params["filtro"], ordem)
 
 
+def rota_maquinas(params):
+    return {"contas": maquinas_do_scanner(_pronta())}
+
+
 def rota_resumo(params):
     return resumo_do_scanner(_pronta())
 
 
 ROTAS_LER = {"iniciar": rota_iniciar, "estado": rota_estado, "trazer_janela": rota_trazer_janela, "limpar": rota_limpar,
-             "contas": rota_contas, "matriz": rota_matriz, "resumo": rota_resumo}
+             "contas": rota_contas, "matriz": rota_matriz, "resumo": rota_resumo, "maquinas": rota_maquinas}
 ROTAS_AGIR = {}

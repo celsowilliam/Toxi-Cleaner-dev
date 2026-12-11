@@ -273,8 +273,21 @@ def test_contas_so_levam_o_que_a_tela_precisa():
     assert a["partidas_meses"][0] == ["Nov/26", 12] and a["partidas_meses"][1] == ["Out/26", 30]
     assert c["voz"]["texto"] == "1 par"
     texto = json.dumps(contas)
-    for proibido in ("segredo@exemplo.test", "NOME SECRETO", "TITULAR SECRETO", "203.0.113.9"):
+    for proibido in ("TITULAR SECRETO", "203.0.113.9"):          # nome e e-mail passaram a ir na rota `contas` (11/12, pedido do dono)
         assert proibido not in texto
+    assert a["nome"] == "NOME SECRETO" and a["email"] == "segredo@exemplo.test" and a["partidas_horarios"] == []
+
+
+def test_maquinas_do_emac_por_conta_e_horarios_das_partidas():
+    rs = resultados()
+    rs[0]["partidas_horarios"] = [{"data": "02/06/2026 17:05", "lobby": "28442655"}, {"data": "lixo", "lobby": "1"},
+                                  {"data": "04/06/2026 21:10", "lobby": "abc"}, {"data": "04/06/2026 21:10", "lobby": "28461002"}]
+    contas = api.contas_do_scanner(rs, HOJE)
+    assert [m["lobby"] for m in contas[0]["partidas_horarios"]] == ["28461002", "28442655"]      # só os válidos, do mais novo ao mais antigo
+    assert contas[0]["partidas_horarios"][0]["data"] == "2026-06-04T21:10:00"
+    maq = api.maquinas_do_scanner(rs)
+    assert sorted(maq) == ["A", "B", "C"] and maq["A"][0]["nome"] == "PC-DO-JOAO" and maq["A"][0]["data"] == "2026-10-10T10:00:00"
+    assert maq["B"][0]["data"] == "2026-10-12T10:00:00"
 
 
 def test_matriz_de_hardware_marca_o_que_bate_e_nunca_o_generico():

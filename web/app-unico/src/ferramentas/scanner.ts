@@ -11,7 +11,9 @@ export type Conta = {
   letra: string; nick: string; steam_id: string; gc_id: string; login_steam: string; criado_em: string; horas_cs: string;
   verificado: boolean; assinante: string; ban: { rotulo: string; data: string; detalhe: string } | null;
   partidas_meses: [string, number][]; contas_ligadas: number; voz: { texto: string; confirmados: number };
+  level?: string; nome?: string; email?: string; partidas_horarios?: { data: string; lobby: string }[];   // 11/12: nome e e-mail só na tela
 };
+export type Maquina = { cpu: string; gpu: string; ram: string; windows: string; nome: string; data: string | null };
 export type Celula = { primeiro: string | null; ultimo: string | null; detalhe: string };
 export type LinhaHw = { tipo: string; rotulo: string; valor: string; curto: string; bate: boolean; generica: boolean; celulas: Record<string, Celula> };
 export type Par = { score: number | null; status: string; hwid: boolean; ip: boolean; data: string };
@@ -75,6 +77,8 @@ const textos = (r: Obj, campos: string[]) => campos.every((c) => typeof r[c] ===
 const numeros = (r: unknown, campos: string[]) => objeto(r) && campos.every((c) => typeof r[c] === "number");
 const valores = (v: unknown, ok: (x: Obj) => boolean) => objeto(v) && Object.values(v).every((x) => objeto(x) && ok(x));
 
+const valores2 = (v: unknown, ok: (x: unknown) => boolean) => objeto(v) && Object.values(v).every(ok);
+
 function conferir<T>(d: unknown, ok: (r: Obj) => boolean): T {
   if (!objeto(d) || !ok(d)) throw new RespostaEstranha();
   return d as T;
@@ -84,7 +88,9 @@ const ehConta = (c: Obj) => textos(c, ["letra", "nick", "steam_id", "gc_id", "lo
   typeof c.verificado === "boolean" && typeof c.contas_ligadas === "number" &&
   (c.ban === null || (objeto(c.ban) && textos(c.ban, ["rotulo", "data", "detalhe"]))) &&
   Array.isArray(c.partidas_meses) && c.partidas_meses.every(Array.isArray) &&
-  objeto(c.voz) && typeof c.voz.texto === "string" && typeof c.voz.confirmados === "number";
+  objeto(c.voz) && typeof c.voz.texto === "string" && typeof c.voz.confirmados === "number" &&
+  (c.level === undefined || typeof c.level === "string") && (c.nome === undefined || typeof c.nome === "string") && (c.email === undefined || typeof c.email === "string") &&
+  (c.partidas_horarios === undefined || cada(c.partidas_horarios, (m) => textos(m, ["data", "lobby"])));
 
 export function scanner(cliente: ClienteApi) {
   const ler = (rota: string, p: Obj = {}) => cliente.ler<unknown>(`/api/ferramentas_scanner/${rota}`, p);
@@ -102,6 +108,8 @@ export function scanner(cliente: ClienteApi) {
           valores(l.pares, (p) => typeof p.status === "string" && (p.score === null || typeof p.score === "number"))
         : (l) => textos(l, ["tipo", "rotulo", "valor", "curto"]) && typeof l.bate === "boolean" &&
           typeof l.generica === "boolean" && valores(l.celulas, (c) => typeof c.detalhe === "string"))),
+    maquinas: async () => conferir<{ contas: Record<string, Maquina[]> }>(await ler("maquinas"), (r) =>
+      valores2(r.contas, (l) => cada(l, (m) => textos(m, ["cpu", "gpu", "ram", "windows", "nome"]) && (m.data === null || typeof m.data === "string")))),
     resumo: async () => conferir<Resumo>(await ler("resumo"), (r) =>
       numeros(r.batem, FILTROS.map(([k]) => k)) && typeof r.texto === "string" &&
       numeros(r.ligadas, ["grupo", "recentes", "lidas", "pendentes", "pendentes_recentes", "sugestao", "meses"]) &&

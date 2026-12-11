@@ -4,6 +4,7 @@ import { Bloco, Cabecalho, Itens } from "../formulario";
 import { ErroApi, SemSessao } from "../api";
 import { useCliente } from "../contexto";
 import { Andamento, Resultados, type Extra } from "../ferramentas/TelaScanner";
+import Caca from "./Caca";
 import { MAX_LIMITE, emAndamento, mensagemScanner, scanner, useEstado, validar } from "../ferramentas/scanner";
 import VistaCaso from "./VistaCaso";
 import { MAX_CONTAS, smurf, type Conta, type FotoPar, type Voz } from "./dados";
@@ -215,7 +216,12 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
           <button className="botao" onClick={() => setVez((v) => v + 1)}>Atualizar estado</button></p>
       )}
       {varredura && <Andamento e={varredura} />}
-      {apiScan && varredura?.estado === "pronto" && <Resultados key={vez} api={apiScan} extras={extrasDa(foto)} aoLer={aoLer} />}
+      {apiScan && varredura?.estado === "pronto" && <Caca key={vez} api={apiScan} aoLer={aoLer} />}
+      {apiScan && varredura?.estado === "pronto" && (
+        <details className="caca-completa"><summary>Comparação completa (voz, resumo, filtros e todas as fichas)</summary>
+          <Resultados key={vez} api={apiScan} extras={extrasDa(foto)} aoLer={aoLer} />
+        </details>
+      )}
       {erro && <p className="faixa-erro" role="alert">{erro}</p>}
       {foto && anterior && <p className="texto-2 pequeno">Último caso aberto no app. Preencha as contas para comparar outras.</p>}
       {foto?.estado === "pronto" && varridas.length > 0 && !mesmasContas && (

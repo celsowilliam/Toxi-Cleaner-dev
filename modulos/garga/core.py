@@ -593,6 +593,20 @@ JS_EMAC_COMPLETO = r"""() => {
     return r;
 }"""
 
+# Linhas da tabela de partidas do período escolhido: só o início (data e hora) e o número do lobby. Só leitura.
+JS_PARTIDAS_LINHAS = r"""() => {
+    const vistos = new Set(), saida = [];
+    for (const tr of document.querySelectorAll('tr')) {
+        const td = Array.from(tr.querySelectorAll('td')).map(c => (c.textContent || '').replace(/\s+/g, ' ').trim());
+        const m = td.join(' ').match(/\d\d\/\d\d\/\d{4}\s+\d\d:\d\d/);
+        const lobby = td.find(t => /^\d{7,12}$/.test(t));
+        if (m && lobby && !vistos.has(lobby)) { vistos.add(lobby); saida.push({ data: m[0], lobby: lobby }); }
+    }
+    return saida;
+}"""
+JS_VALORES_PERIODO = r"""() => { const s = document.getElementById('period');
+    return s ? Array.from(s.options).filter(o => /\d{2}\/\d{4}/.test(o.textContent || '')).map(o => o.value) : []; }"""
+
 # Aba "Partidas (lobby)" do perfil admin: o seletor de período traz "MM/AAAA - N partidas jogadas" de cada mês
 JS_PARTIDAS_MES = r"""() => {
     const s = document.getElementById('period');
@@ -1542,6 +1556,7 @@ class GargaWorker(threading.Thread):
 
         partidas = await self._partidas_por_mes(pagina) or d["partidas_lista"]
         jogador["partidas_lista"] = partidas
+        jogador["partidas_horarios"] = await self._horarios_das_partidas(pagina) if partidas else []
         jogador["partidas_formatadas"] = "\n".join(partidas[:4]) if partidas else "Nenhuma partida recente"
 
     async def _partidas_por_mes(self, pagina):
@@ -1557,6 +1572,31 @@ class GargaWorker(threading.Thread):
                 raise
             log.info("Partidas por mês indisponíveis: %s", e)
             return []
+
+    async def _horarios_das_partidas(self, pagina, meses=3):
+        """Início de cada partida dos últimos `meses` meses (aba já aberta por `_partidas_por_mes`): escolhe o período no seletor
+        e lê a tabela. SÓ LEITURA e à prova de falha: qualquer problema devolve o que já leu (ou vazio), sem derrubar a varredura."""
+        achadas = []
+        try:
+            for valor in (await pagina.evaluate(JS_VALORES_PERIODO))[:meses]:
+                await pagina.select_option("#period", value=valor, timeout=3000)
+                linhas = []
+                for _ in range(6):                      # a tabela recarrega: espera até 6 x 0,7 s por linhas novas
+                    await pagina.wait_for_timeout(700)
+                    linhas = await pagina.evaluate(JS_PARTIDAS_LINHAS)
+                    if linhas:
+                        break
+                achadas += [x for x in linhas if isinstance(x, dict)]
+        except Exception as e:
+            if _parece_fechamento(e):
+                raise
+            log.info("Horários das partidas indisponíveis: %s", type(e).__name__)
+        vistos, saida = set(), []
+        for x in achadas:
+            if x.get("lobby") not in vistos:
+                vistos.add(x.get("lobby"))
+                saida.append({"data": str(x.get("data", "")), "lobby": str(x.get("lobby", ""))})
+        return saida
 
     def _enfileirar(self, fila, processados, lid):
         if self.so_informados or lid in processados or lid in self._vistos:
