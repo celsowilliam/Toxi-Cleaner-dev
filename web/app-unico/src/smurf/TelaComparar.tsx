@@ -181,7 +181,7 @@ export default function TelaComparar({ intervaloMs = 1000 }: { intervaloMs?: num
         <div className="punir-colunas">
         <div className="passos">
         <Bloco titulo="Contas">
-        <label className="scanner-entradas">Contas (uma por linha: Steam64, ID da GC ou URL; de 1 a 6)
+        <label className="scanner-entradas">Contas (uma por linha, de 1 a 6): Steam64, link do perfil da Steam (/profiles/…), ID da GC ou link da GC
           <textarea className="campo mono" rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} spellCheck={false} autoComplete="off" />
         </label>
         </Bloco>
