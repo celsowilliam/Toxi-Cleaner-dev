@@ -702,6 +702,10 @@ ARGS_BASE_NAVEGADOR = [
     "--no-sandbox",
     "--disable-dev-shm-usage",
     "--disable-background-mode",
+    # a janela do modo fantasma fica escondida (janela_fantasma.py): sem isto o Chromium pausa a página escondida
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+    "--disable-features=CalculateNativeWinOcclusion",
 ]
 TERMOS_LOGIN_URL = ("login", "auth", "2fa", "steamcommunity.com")
 ESPERA_ESTABILIZAR_INICIAL = 800   # ms depois de abrir a página do alvo (antes: 2500) antes de conferir login/alvo
@@ -712,6 +716,9 @@ HOST_DO_REPORT = "cx.gamersclub.com.br"     # único lugar de onde a trava "repo
 
 
 def _args_navegador(invisivel):
+    if invisivel:
+        from . import janela_fantasma
+        janela_fantasma.iniciar(SESSAO_PATH)       # a janela do robô não pode aparecer (nem piscar) fora do login
     return ARGS_BASE_NAVEGADOR + (["--window-position=-32000,-32000"] if invisivel else [])
 
 
@@ -1197,6 +1204,8 @@ def preparar_e_capturar_modal(pagina, caminho, texto_esperado, assunto_esperado=
 
 def _mostrar_janela_sync(pagina):
     """Traz a janela do navegador para a tela, para o print (funciona também no modo fantasma)."""
+    from . import janela_fantasma
+    janela_fantasma.liberar()
     try:
         sessao = pagina.context.new_cdp_session(pagina)
         info = sessao.send("Browser.getWindowForTarget")
@@ -1214,6 +1223,8 @@ def _mostrar_janela_sync(pagina):
 
 def _ocultar_janela_sync(pagina):
     """Devolve a janela para fora da tela (modo fantasma)."""
+    from . import janela_fantasma
+    janela_fantasma.prender()
     try:
         sessao = pagina.context.new_cdp_session(pagina)
         info = sessao.send("Browser.getWindowForTarget")
@@ -1387,6 +1398,8 @@ class GargaWorker(threading.Thread):
             return False
 
     async def _trazer_janela(self, pagina):
+        from . import janela_fantasma
+        janela_fantasma.liberar()
         if not await self._definir_janela(pagina, 100, 100, 1280, 850):
             self.fila.put(("toast", "Não consegui mostrar a janela do navegador. Procure o Edge aberto e faça o login.", "warning"))
         try:
@@ -1397,6 +1410,8 @@ class GargaWorker(threading.Thread):
 
     async def _ocultar_janela(self, pagina):
         if self.invisivel:
+            from . import janela_fantasma
+            janela_fantasma.prender()
             await self._definir_janela(pagina, -32000, -32000, 1280, 850)
 
     # --- navegação e login ---
