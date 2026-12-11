@@ -97,10 +97,11 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
   };
 
   return (
-    <>
+    <div className="limpar-grade">
+      <aside className="limpar-lateral"><ParaChecar cliente={cliente} /></aside>
+      <div className="limpar-principal">
       {/* relê quando uma limpeza termina */}
       <UltimoLimpo key={l?.estado === "terminou" ? `fim|${l.data}|${limpeza.vez}` : "inicial"} api={api} />
-      <ParaChecar cliente={cliente} />
       {/* Enter no campo da data não faz nada: só o clique em Limpar grava no site */}
       <form className="linha-dia" onSubmit={(e) => e.preventDefault()}>
         <button type="button" className="botao" aria-label="Dia anterior" disabled={!data} onClick={() => setEscolhido(vizinho(data, -1))}>‹</button>
@@ -127,7 +128,8 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
       {l?.analise && (!escolhido || escolhido === l.data) && <Analise cards={l.cards ?? []} data={l.data ?? ""} cliente={cliente} rodando={rodando} />}
       {l && !l.analise && (l.estado === "terminou" || l.estado === "parou" || (rodando && l.feitos > 0)) && l.data && (!escolhido || escolhido === l.data)
         && <DoDiaEscolhido rodada={l.reports} rodando={rodando} key={`${l.data}|${limpeza.vez}`} versao={`${l.estado}|${l.feitos}`} api={api} cliente={cliente} data={l.data} />}
-    </>
+      </div>
+    </div>
   );
 }
 
