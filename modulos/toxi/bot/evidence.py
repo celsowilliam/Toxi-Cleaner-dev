@@ -228,13 +228,32 @@ def classificar_provas(texto_provas: str, whitelist_dominios, blacklist_padroes)
 
 # 10/12: racismo sem link/prova não é invalidado na limpeza: passa como válido, sem marcar nada e sem notificar, e vai
 # para a checagem manual do staff. Palavras inteiras (sem pegar "preto" dentro de outra palavra). A lista é do Celso aprovar.
-RE_RACISMO = re.compile(
-    r"\b(?:racis(?:mo|ta|tas|tices?)|macac[oa]s?|pret[oa]s?(?:\s+(?:fedid|imund|sujo|lixo|nojent))\w*|negr[oa]s?\s+(?:fedid|imund|sujo|lixo|nojent)\w*"
-    r"|crioul[oa]s?|nigg(?:er|a|as|ers)|neguinh[oa]s?|pretinh[oa]s?|senzala|volta\s+pra\s+senzala)\b", re.IGNORECASE)
+_LEET = str.maketrans({"4": "a", "3": "e", "1": "i", "0": "o", "5": "s", "@": "a", "$": "s"})
+# Lista aprovada pelo Celso (11/12). Palavras inteiras, sem acento nem maiúscula, com número no lugar de letra (m4c4c0).
+# Falso positivo só custa uma olhada a mais: o report passa como válido e vai para a checagem manual.
+_PALAVRAS_RACISMO = (
+    r"racis(?:mo|ta|tas|tices?)", r"racial", r"preconceito\s+racial",
+    r"macac[oa]s?", r"gorilas?", r"volta\s+pra\s+(?:selva|africa|senzala)", r"senzala", r"monkey",
+    r"pret[oa]s?", r"pretinh[oa]s?", r"negr[oa]s?", r"neg[aã]o", r"negona", r"neguinh[oa]s?",
+    r"crioul[oa]s?", r"criol[oa]s?", r"escravo", r"escrava", r"feitor", r"capitao\s+do\s+mato",
+    r"nigg(?:er|a|as|ers)", r"n[-\s]?word", r"nword",
+    r"japa", r"bugre", r"indi[oa]\s+de\s+merda", r"judeu", r"nordestin[oa]s?", r"paraiba",
+)
+RE_RACISMO = re.compile(r"\b(?:" + "|".join(_PALAVRAS_RACISMO) + r")\b", re.IGNORECASE)
+
+
+def _sem_acento(texto: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
+
+
+def tem_palavra_de_racismo(descricao: str) -> bool:
+    texto = _sem_acento(descricao or "").lower()
+    return bool(RE_RACISMO.search(texto) or RE_RACISMO.search(texto.translate(_LEET)))
 
 
 def racismo_sem_prova(descricao: str, texto_provas: str) -> bool:
     """Descrição com palavra de racismo e prova sem nenhum link de verdade (vazia ou só a palavra demo)."""
-    if not RE_RACISMO.search(descricao or ""):
+    if not tem_palavra_de_racismo(descricao):
         return False
     return not extrair_links(texto_provas or "")

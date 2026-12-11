@@ -100,6 +100,7 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
     <>
       {/* relê quando uma limpeza termina */}
       <UltimoLimpo key={l?.estado === "terminou" ? `fim|${l.data}|${limpeza.vez}` : "inicial"} api={api} />
+      <ParaChecar cliente={cliente} />
       {/* Enter no campo da data não faz nada: só o clique em Limpar grava no site */}
       <form className="linha-dia" onSubmit={(e) => e.preventDefault()}>
         <button type="button" className="botao" aria-label="Dia anterior" disabled={!data} onClick={() => setEscolhido(vizinho(data, -1))}>‹</button>
@@ -112,7 +113,6 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
                 title="Só lê os reports do site deste dia. Não grava nem notifica.">Analisar</button>
       </form>
       {aviso && <Erro texto={aviso} />}
-      <ParaChecar cliente={cliente} />
       {limpeza.erro ? <Erro texto="Não consegui ler o andamento da limpeza." />
         : !l ? <Lendo /> : <Andamento l={l} aoParar={pedirParada} aoPausar={pedirPausa} />}
       {l?.drive_sem_login && (

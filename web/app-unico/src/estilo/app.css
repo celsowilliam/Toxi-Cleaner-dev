@@ -691,3 +691,6 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .incerta-letras { flex-basis: 100%; }
 .incerta-botoes { display: flex; gap: 6px; flex: none; }
 .botao.suave { background: transparent; border: 1px solid #3a4154; }
+
+.racismo-checar { border-left-color: #ff8a3d; background: #2a1f17; border-color: #5a3a22; }
+.racismo-checar header b { color: #ff9d57; font-size: 15px; }

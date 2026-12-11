@@ -23,7 +23,11 @@ export default function ParaChecar({ cliente }: { cliente: ClienteApi }) {
   const [auto, setAuto] = useState(() => { try { return localStorage.getItem("toxi.racismo_auto") === "1"; } catch { return false; } });
   const pedidos = useRef(new Set<string>());
   const reler = () => cliente.ler("/api/replay/racismo_lista", {}).then((r) => setItens(valida(r) ?? []), () => setItens([]));
-  useEffect(() => { reler(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {                      // relê a cada 5 s: o robô vai achando casos enquanto a limpeza roda
+    reler();
+    const t = setInterval(reler, 5000);
+    return () => clearInterval(t);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const pendentes = itens.filter((i) => !i.checado);
   useEffect(() => {
     if (!auto) return;
@@ -45,8 +49,8 @@ export default function ParaChecar({ cliente }: { cliente: ClienteApi }) {
     .catch(() => setAviso(`Não consegui marcar o report ${i.numero}.`)).finally(reler);
 
   return (
-    <section className="incertas" role="region" aria-label="Racismo sem link para checar">
-      <header><b>Racismo sem link para checar ({pendentes.length})</b>
+    <section className="incertas racismo-checar" role="region" aria-label="Racismo sem link para checar">
+      <header><b>🚩 RACISMO SEM LINK — conferir à mão ({pendentes.length})</b>
         <span>Passaram como válidos, sem marcar nada e sem notificar. Baixe a partida e confira à mão.</span>
         <label className="marcar"><input type="checkbox" checked={auto} onChange={(e) => mudarAuto(e.target.checked)} />
           Baixar as partidas novas sozinho (cada pessoa escolhe; desligado por padrão)</label></header>
