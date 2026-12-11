@@ -1,4 +1,70 @@
-# ToxiCleaner (ToxiCleaner + Garga Intel)
+# ToxiBot: app único da moderação da Gamers Club
+
+Um só programa de Windows (janela PyWebView com interface React) que junta o que o setor usava em ferramentas separadas: **ToxiCleaner** (limpar reports de toxicidade), **Garga** (caça de smurf e punições), **Painel de Smurf** e **Replay GC** (análise de partidas). Roda local, no PC de cada pessoa; os dados de jogador ficam só na tela e no PC.
+
+> Uso interno. Segredos nunca ficam no repositório nem no executável. **A decisão de punição é sempre do staff**: o app só mostra fatos e sugere, nunca pune sozinho nem diz "é smurf".
+
+## Como instalar e abrir
+
+1. Baixe o zip do release mais recente, extraia numa pasta e abra `ToxiUnico.exe` (o Windows pode avisar que o arquivo não é assinado).
+2. No primeiro uso, a tela **Início** pede o **código da equipe**, o **GCID** e o **nome**. O código vem do dono do projeto.
+3. Em **Configurações > Logins**, entre com a conta Google da GC e no admin. O app **nunca digita senha nem código de 2 etapas**: o login é sempre feito por você, na janela do navegador.
+
+O Replay GC já vem dentro do pacote (pasta `replay_exe`, com ffmpeg) e sobe sozinho; não precisa instalar Python.
+
+## O que o app faz (menu lateral)
+
+### Início
+- **Hoje**: painel do dia só em números (reports em revisão, pares de smurf, ações incertas). Nunca mostra nick nem ID.
+
+### ToxiCleaner
+- **Limpar Toxi**: lê os reports de toxicidade pendentes do dia e classifica cada um pela prova: sem link ou só link de partida/perfil = **inválido**; link de domínio conhecido (YouTube, Medal, Streamable...) = **válido**; domínio desconhecido = **revisão manual**. Checa duplicados, report silencioso (hack/smurf sem toxicidade), links do Drive e tags (racismo, antijogo). Você confere e confirma antes de gravar; cada report mostra análise, antecedentes e nick.
+  - **Racismo sem link**: coluna à direita da lista. Reports em que o jogador descreve racismo (lista de palavras aprovada, com acento, maiúscula e número no lugar de letra) mas não anexou link. Em vez de passar como inválidos em silêncio, ficam para você checar: botão **Baixar** (baixa só o time do reportado e transcreve só a fala do reportado), **Chat** (o que o reportado escreveu) e **Checado**. O interruptor **Baixar sozinho** faz isso automático (desligado por padrão).
+- **Devolver RP**: devolve ou retira RP, **por partida** ou **por jogador**, respeitando o limite de pontos.
+- **Histórico**: seus registros (punições do Garga), **Meu trabalho**, **Placar**, **Limpezas por dia** e **Hoje no Garga**.
+
+### Smurf
+- **Comparar contas** (caça de smurf): cole de 1 a 6 contas, uma por linha. Aceita **Steam64, link do perfil da Steam (`/profiles/...`), ID da GC ou link da GC**. A tela mostra, nesta ordem, só fatos:
+  1. **Conta na GC**: nick, level, horas no CS, membro desde, nome e e-mail.
+  2. **Partidas nos últimos 3 meses**, mês a mês por conta.
+  3. **Partidas no tempo** ("jogaram juntos?"): linha do tempo por dia, navegável com ◀ ▶, teclas ← → ou chips de dias. Cada partida é uma barra cheia de 42 min mais um trecho pontilhado até 55 min (a GC só informa o início). Coincidência de horário entre contas é calculada, mesmo em partidas diferentes.
+  4. **Hardware (EMAC)**: uma linha por máquina (CPU, GPU, RAM, Windows, nome do PC), uma coluna por conta; a célula é o último login.
+  5. **HWID**: Windows primeiro, depois TPM, UUID etc.; a célula mostra primeira vez e última vez.
+  
+  O seletor de período do hardware e do HWID oferece "Últimos 3 de cada conta" (padrão), "Últimos 3 meses" e "Tudo"; cada conta sempre mantém ao menos o registro mais recente. Embaixo, recolhida, fica a **comparação completa** (Windows, hardware, PC, voz, resumo para copiar e fichas). É só leitura.
+- **Pares do EMAC**: pares de voz suspeitos por intervalo, com vistos e pré-leitura.
+- **Vozes do Smurf**: compara as vozes de 2 a 4 jogadores (baixa as partidas e tira só a fala de cada um).
+
+### Punir
+- **Punição**: aplica Smurf, Compartilhamento, Toxicidade ou Alerta, como no Garga. Toda ação pede confirmação sua e nada é gravado na dúvida.
+
+### Replay GC
+- **Semana**: extrai os reports da semana (Metabase/Redash), prepara partidas, grava na planilha e mostra o resumo.
+- **Ferramentas**: **Chat** e log de uma partida com prova das mensagens; **Voz** de uma partida, áudio ou demo (transcrição pela Groq, só do reportado); **Partida** (replay 2D, voz, chat, log, alertas, provas).
+- **Demos da semana** e **Arquivos antigos**: limpeza de demos e arquivos; só apaga o que você confirmar.
+- **Histórico do Replay**: quadro do time com quem extraiu, gerou e analisou.
+
+### Configurações
+**Minha conta** (ID de admin, planilha, modo fantasma, limite do RP), **Logins**, **Aparência e menu** (ordem e favoritos), **Equipe** (código), **Acessos** (quem entrou e o que pode usar; só o dono) e **Suporte** (log das punições e diagnóstico de voz).
+
+## Regras de privacidade
+- Dados de jogador (nick, ID, nome, e-mail, hardware) ficam só em memória na tela: nada vai para log, arquivo, commit ou release. Nome e e-mail aparecem apenas na tela de Comparar contas.
+- Nunca se guarda IP, senha nem cofre; o robô nunca digita senha nem 2 etapas.
+- O executável é verificado por `tools/verificar_exe.py`, que recusa segredos, perfis e logs no pacote.
+
+## Para desenvolver
+- Backend Python: `app_unico/` (uma pasta por seção em `app_unico/secoes/<secao>/api.py`, com rotas de leitura e de ação; HTTP local com token).
+- Front: `web/app-unico` (React + Vite + TypeScript). `npm run build` gera `app_unico/estatico`; testes com `npx vitest run`.
+- Testes Python: `python -m pytest tests/app_unico`.
+- Build do pacote: `build_unico.bat` (variáveis `TOXI_PY` e, para incluir o Replay, `TOXI_REPLAY_PY`, `TOXI_REPLAY_DIR`, `TOXI_REPLAY_FFMPEG`). Não publica nada.
+
+---
+
+# App clássico (reserva)
+
+O texto abaixo descreve o app antigo em Flet (ToxiCleaner + Garga Intel), mantido só como reserva. `Voltar ao Classico (emergencia).bat` abre o clássico.
+
+## ToxiCleaner clássico (ToxiCleaner + Garga Intel)
 
 App desktop único (Flet) para o setor de moderação da Gamers Club, com dois módulos na mesma janela:
 
