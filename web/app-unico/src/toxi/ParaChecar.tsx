@@ -16,6 +16,21 @@ function valida(r: unknown): Item[] | null {
   return bom ? (itens as Item[]) : null;
 }
 
+/** Números dos reports de racismo sem link ainda não checados (relê a cada 5 s). Resposta fora do formato = conjunto vazio. */
+export function useRacismoSemLink(cliente: ClienteApi): Set<string> {
+  const [nums, setNums] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let vivo = true;
+    const ler = () => cliente.ler("/api/replay/racismo_lista", {}).then((r) => {
+      if (vivo) setNums(new Set((valida(r) ?? []).filter((i) => !i.checado).map((i) => i.numero)));
+    }, () => { if (vivo) setNums(new Set()); });
+    ler();
+    const t = setInterval(ler, 5000);
+    return () => { vivo = false; clearInterval(t); };
+  }, [cliente]);
+  return nums;
+}
+
 export default function ParaChecar({ cliente }: { cliente: ClienteApi }) {
   const [itens, setItens] = useState<Item[]>([]);
   const [aviso, setAviso] = useState("");

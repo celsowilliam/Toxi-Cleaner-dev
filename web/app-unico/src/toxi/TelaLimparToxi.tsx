@@ -3,7 +3,7 @@ import { LoaderCircle } from "lucide-react";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
-import ParaChecar from "./ParaChecar";
+import ParaChecar, { useRacismoSemLink } from "./ParaChecar";
 import Resolver from "../reports/Resolver";
 import TelaCheia from "../reports/TelaCheia";
 import { feito, resumoDe, useConclusoes } from "../reports/feitos";
@@ -229,7 +229,8 @@ function DoDiaEscolhido({ api, cliente, data, rodada, versao, rodando }: {
 }
 
 function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
-  const [filtro, setFiltro] = useState<Categoria | "todos">("todos");
+  const [filtro, setFiltro] = useState<Categoria | "todos" | "racismo">("todos");
+  const racismo = useRacismoSemLink(cliente);
   const [aberto, setAberto] = useState("");                // id do caso que está sendo resolvido
   const [analise, setAnalise] = useState<Pendente | null>(null);   // um report por vez
   // quais seguem pendentes no site (do que está salvo neste PC; não abre navegador). Falhou: sem "Analisar" e com aviso
@@ -241,9 +242,11 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
   // placar do antigo: "passou" = válidos + revisão manual (o robô não invalidou)
   const passou = n("valido") + n("revisao");
   const invalidos = n("hack") + n("smurf") + n("hacksmurf") + n("invalido");
-  const filtros: [Categoria | "todos", string, number][] = [["todos", "Todos", d.total],
-    ...CATEGORIAS.filter(([c]) => c !== "erro" || n(c)).map(([c, t]): [Categoria, string, number] => [c, t, n(c)])];
-  const mostrar = filtro === "todos" ? d.reports : d.reports.filter((r) => r.categoria === filtro);
+  const nRacismo = d.reports.filter((r) => racismo.has(r.numero)).length;
+  const filtros: [Categoria | "todos" | "racismo", string, number][] = [["todos", "Todos", d.total],
+    ...CATEGORIAS.filter(([c]) => c !== "erro" || n(c)).map(([c, t]): [Categoria, string, number] => [c, t, n(c)]),
+    ...(nRacismo ? [["racismo", "🚩 Racismo sem link", nRacismo] as ["racismo", string, number]] : [])];
+  const mostrar = filtro === "todos" ? d.reports : filtro === "racismo" ? d.reports.filter((r) => racismo.has(r.numero)) : d.reports.filter((r) => r.categoria === filtro);
   if (!d.total) return <p className="aviso-fonte" role="status">Nenhum report salvo em {d.data} neste PC.</p>;
   return (
     <section className="toxi-dia" aria-label={`Reports de ${d.data}`}>
@@ -266,13 +269,13 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
       </div>
       {d.semNumero > 0 && <Erro texto={`${d.semNumero === 1 ? "1 report ficou" : `${d.semNumero} reports ficaram`} fora da lista (as contagens incluem): não li o número. Confira no site.`} />}
       {pendentes.erro && <Erro texto={`Sem "Analisar": não sei quais reports seguem pendentes. ${pendentes.erro}`} />}
-      {mostrar.length === 0 ? (filtro === "todos" ? d.total : n(filtro)) === 0 && <p className="texto-3">Nenhum report nesta categoria.</p> : (
+      {mostrar.length === 0 ? (filtro === "todos" ? d.total : filtro === "racismo" ? nRacismo : n(filtro)) === 0 && <p className="texto-3">Nenhum report nesta categoria.</p> : (
         <ul className="cards-report">
           {mostrar.map((r) => {
             const p = pendentes.dados?.find((x) => x.numero === r.numero);
             return (
               <Fragment key={r.numero}>
-                <Cartao cliente={cliente} r={r} concluido={conclusoes[r.numero] ? resumoDe(conclusoes[r.numero]) : !!p && feito(cliente, p.caso)} aberto={!!r.caso && r.caso === aberto} analisando={!!p && analise?.caso === p.caso}
+                <Cartao cliente={cliente} r={r} racismo={racismo.has(r.numero)} concluido={conclusoes[r.numero] ? resumoDe(conclusoes[r.numero]) : !!p && feito(cliente, p.caso)} aberto={!!r.caso && r.caso === aberto} analisando={!!p && analise?.caso === p.caso}
                         aoResolver={() => { setAnalise(null); setAberto((a) => (a === r.caso ? "" : r.caso!)); }}
                         aoAnalisar={p && (() => { setAberto(""); setAnalise((a) => (a?.caso === p.caso ? null : p)); })} />
                 {r.caso && r.caso === aberto && (
@@ -294,12 +297,13 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
   );
 }
 
-function Cartao({ cliente, r, concluido, aberto, analisando, aoResolver, aoAnalisar }: {
-  cliente: ClienteApi; r: Report; concluido: boolean | string; aberto: boolean; analisando: boolean; aoResolver: () => void; aoAnalisar?: () => void;
+function Cartao({ cliente, r, racismo, concluido, aberto, analisando, aoResolver, aoAnalisar }: {
+  cliente: ClienteApi; r: Report; racismo?: boolean; concluido: boolean | string; aberto: boolean; analisando: boolean; aoResolver: () => void; aoAnalisar?: () => void;
 }) {
   return (
     <CartaoReport cliente={cliente} numero={r.numero} categoria={r.categoria} situacao={r.situacao} motivo={r.motivo} hora={r.hora} feito={concluido}
-      aviso={r.categoria === "erro" && !r.motivo.includes("Não sei se gravou") && <span className="pequeno">Não foi salvo: se seguir pendente no site, o Limpar tenta de novo.</span>}
+      aviso={<>{racismo && <span className="selo-racismo">🚩 RACISMO SEM LINK: passou como válido, conferir à mão</span>}
+        {r.categoria === "erro" && !r.motivo.includes("Não sei se gravou") && <span className="pequeno">Não foi salvo: se seguir pendente no site, o Limpar tenta de novo.</span>}</>}
       acoes={<>
         {aoAnalisar && (
           <button type="button" className="botao" aria-label={`Analisar o report ${r.numero}`} aria-expanded={analisando} onClick={aoAnalisar}>

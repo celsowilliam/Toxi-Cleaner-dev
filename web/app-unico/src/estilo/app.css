@@ -694,3 +694,5 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 
 .racismo-checar { border-left-color: #ff8a3d; background: #2a1f17; border-color: #5a3a22; }
 .racismo-checar header b { color: #ff9d57; font-size: 15px; }
+.selo-racismo { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 6px; background: #3a2616; color: #ff9d57; border: 1px solid #5a3a22; font-size: 12px; font-weight: 600; }
+.card-report:has(.selo-racismo) { border-left: 3px solid #ff8a3d; }
