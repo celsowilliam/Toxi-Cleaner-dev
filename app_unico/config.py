@@ -53,6 +53,8 @@ IMPORTAR_REPLAY_AO_ABRIR = True
 NOME_MUTEX = "Local\\ToxiGargaAppUnico"
 NOME_EVENTO_REABRIR = "Local\\ToxiGargaAppUnico.Reabrir"
 TITULO_JANELA = "Toxi + Garga + Replay"
+# Versão deste app, igual à do `versao.json` publicado no release (a tela avisa quando o publicado for maior). Suba a cada release.
+VERSAO_APP = "2.0"
 
 RAIZ_PACOTE = os.path.dirname(os.path.abspath(__file__))
 PASTA_ESTATICO = os.path.join(RAIZ_PACOTE, "estatico")        # build do front (web/app-unico)

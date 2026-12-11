@@ -13,7 +13,7 @@ from toxigarga_core.history import conta as contas
 
 # seção -> função que ela exige ("" = livre: o próprio login, configurações e leitura do estado do app)
 SECOES = {
-    "nucleo": "", "conta": "", "config_toxi": "", "config_garga": "", "historico": "", "acoes_pendentes": "",
+    "nucleo": "", "atualizacao": "", "conta": "", "config_toxi": "", "config_garga": "", "historico": "", "acoes_pendentes": "",
     "limpar_toxi": "limpar_toxi", "limpar_lote": "limpar_toxi", "toxicidade_dia": "limpar_toxi", "report_vivo": "limpar_toxi",
     "caso_aberto": "limpar_toxi", "punir": "punir", "remocao_teste": "punir", "devolver_rp": "devolver_rp",
     "replay": "replay_gc", "partida": "replay_gc", "partida_dados": "replay_gc", "historico_replay": "replay_gc",

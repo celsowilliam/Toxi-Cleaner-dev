@@ -5,6 +5,7 @@ import { useCliente } from "../contexto";
 import { lerPendentes } from "../punir/TelaIncertas";
 import { RespostaEstranha, mensagemErro, useLeituraDaChave } from "../reports/dados";
 import { smurf } from "../smurf/dados";
+import AvisoAtualizacao from "./AvisoAtualizacao";
 
 // Início: atalhos para as tarefas do dia (só abrem telas) e três contagens, SÓ LEITURA. Número só aparece quando a fonte
 // foi lida por inteiro; qualquer outra coisa é "não consegui ler" (nunca zero no lugar do que não se sabe).
@@ -43,6 +44,7 @@ export default function TelaInicio() {
   const cliente = useCliente();
   return (
     <div className="tela-hist">
+      {cliente && <AvisoAtualizacao cliente={cliente} />}
       {/* PC novo: pede o código da equipe aqui mesmo, na primeira abertura (some quando já está conectado) */}
       {cliente && <ComConfig>{(api, dados) => dados.equipe.conectada ? null : (
         <div className="bloco" role="region" aria-label="Conectar este PC à equipe">
