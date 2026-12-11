@@ -69,7 +69,7 @@ export default function ParaChecar({ cliente }: { cliente: ClienteApi }) {
   const pendentes = itens.filter((i) => !i.checado);
 
   const baixar = (i: Item) => cliente.ler("/api/replay/racismo_baixar", { numero: i.numero })
-    .then(() => setAviso(`Baixando a partida do report ${i.numero} e tirando as vozes.`), () => setAviso(`Não consegui pedir a partida do report ${i.numero}.`)).finally(reler);
+    .then(() => setAviso("Pedido enviado."), () => setAviso("Não consegui pedir a partida.")).finally(reler);
 
   // Chat: se já foi lido, mostra na hora; senão pede a leitura e confere a cada 3 s (até 2 min).
   const verChat = (i: Item, tentativa = 0, pedir = true) => {
@@ -85,7 +85,7 @@ export default function ParaChecar({ cliente }: { cliente: ClienteApi }) {
     }).catch(() => setChats((c) => ({ ...c, [i.numero]: { estado: "erro" } })));
   };
   const checar = (i: Item) => cliente.ler("/api/replay/racismo_marcar", { numero: i.numero, checado: true })
-    .catch(() => setAviso(`Não consegui marcar o report ${i.numero}.`)).finally(reler);
+    .catch(() => setAviso("Não consegui marcar.")).finally(reler);
 
   useEffect(() => {
     if (!auto) return;
@@ -102,38 +102,37 @@ export default function ParaChecar({ cliente }: { cliente: ClienteApi }) {
 
   return (
     <section className="incertas racismo-checar" role="region" aria-label="Racismo sem link para checar">
-      <header>
+      <header title="Passaram como válidos, sem marcar nada e sem notificar. Confira à mão.">
         <b>🚩 Racismo sem link ({pendentes.length})</b>
-        <span>Passaram como válidos, sem marcar nada e sem notificar. Confira à mão.</span>
       </header>
       <button type="button" role="switch" aria-checked={auto} className={auto ? "interruptor ligado" : "interruptor"} onClick={mudarAuto}
-              title="Quando ligado, a demo é baixada, as vozes são extraídas e o chat é lido sozinhos para cada report novo">
+              title="Ligado: para cada report novo, a demo é baixada, a voz do reportado é extraída e o chat é lido sozinhos.">
         <span className="trilho"><span className="bolinha" /></span>
-        <span>Baixar demo e vozes sozinho: <b>{auto ? "ligado" : "desligado"}</b></span>
+        <span>Baixar sozinho</span>
       </button>
       {pendentes.map((i) => {
         const c = chats[i.numero];
         return (
           <article key={i.numero} className="incerta-item">
-            <div className="incerta-info"><b>Report {i.numero}</b><span>{i.partida ? `partida ${i.partida}` : "sem partida"}</span>{i.baixada && <span className="selo-ok">partida pedida</span>}</div>
+            <div className="incerta-info"><b>#{i.numero}</b><span>{i.partida ? i.partida : "sem partida"}</span>{i.baixada && <span className="selo-ok" title="Partida já pedida">✓</span>}</div>
             <div className="incerta-botoes">
-              <button type="button" className="botao" disabled={!i.partida || !i.reportado} title="Baixa a partida e transcreve só a voz do reportado" onClick={() => baixar(i)}>{i.baixada ? "Baixar de novo" : "Baixar partida"}</button>
-              <button type="button" className="botao" disabled={!i.partida} onClick={() => verChat(i)}>Ver chat</button>
-              <button type="button" className="botao suave" onClick={() => checar(i)}>Já chequei</button>
+              <button type="button" className="botao" disabled={!i.partida || !i.reportado} title="Baixa a partida e transcreve só a voz do reportado" onClick={() => baixar(i)}>{i.baixada ? "Baixar de novo" : "Baixar"}</button>
+              <button type="button" className="botao" disabled={!i.partida} onClick={() => verChat(i)}>Chat</button>
+              <button type="button" className="botao suave" onClick={() => checar(i)}>✓ Checado</button>
             </div>
-            {c?.estado === "lendo" && <p className="texto-2 pequeno" role="status">Lendo o chat…</p>}
-            {c?.estado === "erro" && <p className="texto-2 pequeno" role="status">Não consegui ler o chat desta partida.</p>}
+            {c?.estado === "lendo" && <p className="texto-2 pequeno" role="status">Lendo…</p>}
+            {c?.estado === "erro" && <p className="texto-2 pequeno" role="status">Não consegui ler o chat.</p>}
             {c?.estado === "lido" && (() => {
               const lista = c.todas ? c.msgs : c.msgs.filter((m) => m.reportado);
               return (
                 <div className="racismo-chat" role="region" aria-label={`Chat do report ${i.numero}`}>
                   <div className="racismo-chat-topo">
-                    <b>{c.todas ? "Chat todo" : "O que o reportado escreveu"}</b>
+                    <b>{c.todas ? "Chat todo" : "Reportado"}</b>
                     <button type="button" className="botao suave" onClick={() => setChats((x) => ({ ...x, [i.numero]: { ...c, todas: !c.todas } }))}>
-                      {c.todas ? "Só o reportado" : "Ver o chat todo"}
+                      {c.todas ? "Só reportado" : "Chat todo"}
                     </button>
                   </div>
-                  {lista.length === 0 ? <p className="texto-2 pequeno">{c.todas ? "Chat vazio." : "O reportado não escreveu nada no chat."}</p> : (
+                  {lista.length === 0 ? <p className="texto-2 pequeno">{c.todas ? "Chat vazio." : "Nada escrito."}</p> : (
                     <ul>{lista.map((m, k) => <li key={k} className={m.reportado ? "do-reportado" : ""}><span className="mono">{m.hora}</span> {m.texto}</li>)}</ul>
                   )}
                 </div>

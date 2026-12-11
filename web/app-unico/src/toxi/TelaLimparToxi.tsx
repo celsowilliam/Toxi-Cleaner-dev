@@ -304,7 +304,7 @@ function Cartao({ cliente, r, racismo, concluido, aberto, analisando, aoResolver
 }) {
   return (
     <CartaoReport cliente={cliente} numero={r.numero} categoria={r.categoria} situacao={r.situacao} motivo={r.motivo} hora={r.hora} feito={concluido}
-      aviso={<>{racismo && <span className="selo-racismo">🚩 RACISMO SEM LINK: passou como válido, conferir à mão</span>}
+      aviso={<>{racismo && <span className="selo-racismo">🚩 racismo sem link</span>}
         {r.categoria === "erro" && !r.motivo.includes("Não sei se gravou") && <span className="pequeno">Não foi salvo: se seguir pendente no site, o Limpar tenta de novo.</span>}</>}
       acoes={<>
         {aoAnalisar && (

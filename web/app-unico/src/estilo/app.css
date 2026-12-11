@@ -705,11 +705,13 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .racismo-checar { border-left-color: #c8575c; min-width: 0; overflow: hidden; }
 .racismo-checar header b { color: #ee9a9e; font-size: 14px; }
 .racismo-checar .incerta-item { flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; }
-.racismo-checar .incerta-info { flex-direction: column; gap: 2px; }
+.racismo-checar .incerta-info { flex-direction: row; align-items: baseline; gap: 8px; }
+.racismo-checar .incerta-info span { color: var(--txt-3); font-size: 12px; }
+.racismo-checar { gap: 8px; padding: 10px 12px; }
 .racismo-checar .incerta-botoes { display: flex; flex-wrap: wrap; gap: 6px; }
-.racismo-checar .incerta-botoes .botao { flex: 1 1 auto; white-space: nowrap; }
+.racismo-checar .incerta-botoes .botao { flex: 1 1 auto; white-space: nowrap; padding: 4px 8px; font-size: 12px; }
 .selo-ok { color: #6fcf8e; font-size: 12px; }
-.interruptor { display: flex; align-items: center; gap: 10px; background: #232836; border: 1px solid #2d3445; border-radius: 10px; padding: 8px 10px; color: var(--txt-1); font-size: 13px; cursor: pointer; text-align: left; }
+.interruptor { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 0; color: var(--txt-1); font-size: 13px; cursor: pointer; text-align: left; }
 .interruptor .trilho { width: 34px; height: 18px; border-radius: 9px; background: #3a4154; position: relative; flex: none; transition: background .15s; }
 .interruptor .bolinha { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #cfd6e6; transition: left .15s; }
 .interruptor.ligado .trilho { background: #3f9b62; }

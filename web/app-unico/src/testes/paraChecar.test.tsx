@@ -17,39 +17,39 @@ describe("Racismo sem link para checar", () => {
   it("mostra só os não checados, baixa e marca", async () => {
     const { c, ler } = cli([item, { ...item, numero: "188201", partida: "", reportado: "", checado: true }]);
     render(<ParaChecar cliente={c} />);
-    expect(await screen.findByText("Report 188200")).toBeTruthy();
-    expect(screen.queryByText("Report 188201")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Baixar partida" }));
+    expect(await screen.findByText("#188200")).toBeTruthy();
+    expect(screen.queryByText("#188201")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Baixar" }));
     await waitFor(() => expect(ler).toHaveBeenCalledWith("/api/replay/racismo_baixar", { numero: "188200" }));
-    fireEvent.click(screen.getByRole("button", { name: "Já chequei" }));
+    fireEvent.click(screen.getByRole("button", { name: "✓ Checado" }));
     await waitFor(() => expect(ler).toHaveBeenCalledWith("/api/replay/racismo_marcar", { numero: "188200", checado: true }));
   });
 
   it("Ver chat mostra o que o reportado escreveu dentro do card e dá para ver o chat todo", async () => {
     const { c } = cli([item]);
     render(<ParaChecar cliente={c} />);
-    await screen.findByText("Report 188200");
-    fireEvent.click(screen.getByRole("button", { name: "Ver chat" }));
+    await screen.findByText("#188200");
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
     const chat = await screen.findByRole("region", { name: "Chat do report 188200" });
     expect(chat.textContent).toContain("frase do reportado");
     expect(chat.textContent).not.toContain("frase de outro");
-    fireEvent.click(screen.getByRole("button", { name: "Ver o chat todo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chat todo" }));
     expect(chat.textContent).toContain("frase de outro");
   });
 
   it("chat ainda não lido: pede a leitura; resposta estranha vira aviso", async () => {
     const a = cli([item], { estado: "nada" });
     render(<ParaChecar cliente={a.c} />);
-    await screen.findByText("Report 188200");
-    fireEvent.click(screen.getByRole("button", { name: "Ver chat" }));
+    await screen.findByText("#188200");
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
     await waitFor(() => expect(chamou(a.ler, "racismo_chat")).toBe(1));
-    expect(screen.getByText("Lendo o chat…")).toBeTruthy();
+    expect(screen.getByText("Lendo…")).toBeTruthy();
     cleanup();
     const b = cli([item], { qualquer: "coisa" });
     render(<ParaChecar cliente={b.c} />);
-    await screen.findByText("Report 188200");
-    fireEvent.click(screen.getByRole("button", { name: "Ver chat" }));
-    expect(await screen.findByText("Não consegui ler o chat desta partida.")).toBeTruthy();
+    await screen.findByText("#188200");
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(await screen.findByText("Não consegui ler o chat.")).toBeTruthy();
     expect(chamou(b.ler, "racismo_chat")).toBe(0);
   });
 
