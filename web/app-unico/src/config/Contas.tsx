@@ -9,7 +9,7 @@ type Estado = { configurado: boolean; entrando: boolean; email: string; erro: st
 type Membro = { email: string; dono: boolean; principal: boolean; ativo: boolean; entrou: boolean; funcoes: string[] };
 
 export const FUNCOES: [string, string][] = [["limpar_toxi", "Limpar Toxi"], ["punir", "Punir"], ["devolver_rp", "Devolver RP"],
-  ["replay_gc", "Replay GC"], ["report_jogo", ".report"], ["emac", "EMAC / Smurf"]];
+  ["replay_gc", "Replay GC"], ["report_jogo", "Reports da semana"], ["emac", "EMAC / Smurf"]];
 
 const FRASES: Record<string, string> = {
   servidor_nao_configurado: "Este PC ainda não sabe qual é o servidor da equipe.", banco_sem_acessos: "O banco ainda não tem os acessos (falta rodar o .sql).",
