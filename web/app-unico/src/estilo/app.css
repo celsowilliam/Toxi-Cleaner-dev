@@ -692,11 +692,6 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .incerta-botoes { display: flex; gap: 6px; flex: none; }
 .botao.suave { background: transparent; border: 1px solid #3a4154; }
 
-.racismo-checar { border-left-color: #ff8a3d; background: #2a1f17; border-color: #5a3a22; }
-.racismo-checar header b { color: #ff9d57; font-size: 15px; }
-.selo-racismo { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 6px; background: #3a2616; color: #ff9d57; border: 1px solid #5a3a22; font-size: 12px; font-weight: 600; }
-.card-report:has(.selo-racismo) { border-left: 3px solid #ff8a3d; }
-
 /* Limpar Toxi: a lista de racismo sem link fica à direita da lista do dia; em tela estreita sobe para o topo */
 .limpar-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--e4); align-items: start; }
 .limpar-principal { min-width: 0; display: flex; flex-direction: column; gap: var(--e4); }
@@ -705,3 +700,23 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
   .limpar-grade { grid-template-columns: minmax(0, 1fr) 340px; }
   .limpar-lateral { order: 2; position: sticky; top: var(--e4); }
 }
+
+/* Racismo sem link: cartão neutro (sem laranja), tudo dentro da coluna */
+.racismo-checar { border-left-color: #c8575c; min-width: 0; overflow: hidden; }
+.racismo-checar header b { color: #ee9a9e; font-size: 14px; }
+.racismo-checar .incerta-item { flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; }
+.racismo-checar .incerta-info { flex-direction: column; gap: 2px; }
+.racismo-checar .incerta-botoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.racismo-checar .incerta-botoes .botao { flex: 1 1 auto; white-space: nowrap; }
+.selo-ok { color: #6fcf8e; font-size: 12px; }
+.interruptor { display: flex; align-items: center; gap: 10px; background: #232836; border: 1px solid #2d3445; border-radius: 10px; padding: 8px 10px; color: var(--txt-1); font-size: 13px; cursor: pointer; text-align: left; }
+.interruptor .trilho { width: 34px; height: 18px; border-radius: 9px; background: #3a4154; position: relative; flex: none; transition: background .15s; }
+.interruptor .bolinha { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #cfd6e6; transition: left .15s; }
+.interruptor.ligado .trilho { background: #3f9b62; }
+.interruptor.ligado .bolinha { left: 18px; }
+.racismo-chat { background: #1b1f29; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.racismo-chat-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.racismo-chat ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow-y: auto; font-size: 13px; overflow-wrap: anywhere; }
+.racismo-chat li.do-reportado { color: #f5d0d2; }
+.selo-racismo { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 6px; background: #2a1c1f; color: #f2a3a3; border: 1px solid #4a2a2e; font-size: 12px; font-weight: 600; }
+.card-report:has(.selo-racismo) { border-left: 3px solid #c8575c; }
