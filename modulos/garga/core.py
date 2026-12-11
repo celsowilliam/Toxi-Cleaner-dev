@@ -715,6 +715,23 @@ ABERTURAS_DO_REPORT = 2            # sem título depois da espera, reabre a pág
 HOST_DO_REPORT = "cx.gamersclub.com.br"     # único lugar de onde a trava "report já resolvido" aceita ler
 
 
+def _registrar_abas(ctx):
+    """Diagnóstico: cada aba nova do navegador do robô vai para o log (só o endereço-base, sem caminho nem parâmetros) e, com
+    mais de 4 abas abertas, um aviso. Só observa; não fecha nem muda nada."""
+    def nova(pagina):
+        try:
+            host = urlsplit(str(pagina.url)).hostname or "(em branco)"
+            log.info("Aba nova no navegador do robô (%s); abertas agora: %d", host, len(ctx.pages))
+            if len(ctx.pages) > 4:
+                log.warning("O navegador do robô tem %d abas abertas", len(ctx.pages))
+        except Exception:
+            pass
+    try:
+        ctx.on("page", nova)
+    except Exception:
+        pass
+
+
 def _args_navegador(invisivel):
     if invisivel:
         from . import janela_fantasma
@@ -2711,13 +2728,15 @@ class GargaEnforcer(threading.Thread):
     # --- navegador ---
 
     def _abrir(self, p, headless, args=None):
-        return p.chromium.launch_persistent_context(
+        ctx = p.chromium.launch_persistent_context(
             user_data_dir=SESSAO_PATH,
             channel="msedge",
             headless=headless,
             no_viewport=True,
             args=args or [],
         )
+        _registrar_abas(ctx)
+        return ctx
 
     def _pagina(self):
         if self._pagina_atual is None or self._pagina_atual.is_closed():
