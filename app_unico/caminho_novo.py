@@ -52,6 +52,7 @@ _RE_ID = re.compile(r"[0-9]{1,12}")
 ESPERA_CABECALHO_S = 15
 ESPERA_LOGIN_S = 10 * 60
 
+_denunciantes: dict = {}          # report -> ID do denunciante salvo na ficha (preenchido no `montar`)
 _atual = threading.local()        # o `ler` da porta em curso, nesta thread (quem lê a página do jogador agora)
 _motor_cls: Optional[Callable] = None       # teste troca; None = `modulos.garga.core.GargaEnforcer`
 _ler_vivo: Optional[Callable] = None        # teste troca; None = leitura real (navegador)
@@ -222,6 +223,9 @@ def montar(caso: str, decisao: str, letras: Tuple[str, ...], dados: Optional[dic
 
     if any(base.contas[x] in ja for x in letras):
         raise ErroDeRota(409, "conta_ja_punida_neste_report")
+    # vai no campo obrigatório "denunciantes" do cartão, com ou sem a opção de notificar. Fica só aqui no servidor: o
+    # `resumo` vai para a tela, que recusa qualquer campo a mais
+    _denunciantes[numero] = rep_salvo if _RE_ID.fullmatch(rep_salvo) else ""
     resumo = {"numero": numero, "numero_na_pagina": numero_pagina or "", "letras": linhas}
     return af.Pedido(numero, contas, resumo, _agora(), divergente)
 
@@ -265,7 +269,8 @@ def _payload(pedido: af.Pedido, decisao, dados: dict) -> dict:
     # o denunciante (conta R) só existe com "sim": então é ele que o motor avisa, com o mesmo payload da Análise
     reportante = pedido.contas.get(LETRA_DENUNCIANTE, "")
     return {"report_id": pedido.report, "aplicavel": True, "nome": dados["staff"], "motivo_id": dados["motivo_id"],
-            "motivo": "", "prova": dados["prova"], "descricao": dados["descricao"], "partida": "", "reportante_id": reportante,
+            "motivo": "", "prova": dados["prova"], "descricao": dados["descricao"], "partida": "",
+            "reportante_id": reportante or _denunciantes.get(pedido.report, ""),
             "alertar_reportante": bool(reportante), "reportante_ja_alertado": False, "resultado_sem_punicao": sem_punicao,
             "obs_resultado": "", "jogadores": jogadores, "motivo_ban": dados.get("motivo_ban", "")}
 

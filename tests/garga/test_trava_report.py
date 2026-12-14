@@ -59,6 +59,10 @@ class Site:
     def evaluate(self, js, arg=None):
         if arg and arg[0] == core.SELETOR_OBS_TEXTO:
             self.obs = arg[1]
+        if arg and arg[0] == "select#punishmentLevel":
+            self.nivel = arg[1]
+        if js == core.JS_LISTAR_PUNICOES:       # a lista do admin ganha uma linha a cada cartão enviado
+            return [[str(i), getattr(self, "nivel", "")] for i, g in enumerate(self.gravou) if "addPunishment" in g]
         return True
 
     def inner_text(self, seletor, timeout=0):

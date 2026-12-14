@@ -72,8 +72,9 @@ def _e_do_robo(pid: int) -> bool:
     if pid in _cache_pid:
         return _cache_pid[pid]
     linha = _cmdline(pid).lower().replace("/", "\\")
-    # o navegador do staff não tem o nosso perfil no comando: só vira "do robô" quem traz um dos perfis registrados
-    sim = "--user-data-dir" in linha and any(p.lower() in linha for p in _perfis)
+    # só vira "do robô escondido" quem traz o perfil do robô E foi aberto em modo fantasma (a marca -32000 do `_args_navegador`):
+    # o navegador do staff e o do robô aberto VISÍVEL (login, punição à vista) nunca são escondidos
+    sim = ("--user-data-dir" in linha and "--window-position=-32000" in linha and any(p.lower() in linha for p in _perfis))
     if linha:                       # comando ilegível não é guardado: tenta de novo na próxima volta
         _cache_pid[pid] = sim
     return sim

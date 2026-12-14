@@ -201,7 +201,7 @@ def test_por_letra_manda_o_nivel_e_nao_alerta_o_denunciante(mundo):
     executa({"A": "2", "B": "ban"})
     punicao = next(c for c in mundo.motor.criados if c["modo"] == core.MODO_TOXICIDADE)
     assert punicao["nivel_por_alvo"] == {"111": "2", "222": core.NIVEL_BAN}
-    assert not any(c["toxicidade"].get("reportante_id") for c in mundo.motor.criados)
+    assert punicao["toxicidade"]["reportante_id"]          # campo obrigatório do cartão, mesmo sem notificar
     assert not any(c["modo"] == core.MODO_ALERTA for c in mundo.motor.criados)
 
 
@@ -802,3 +802,9 @@ def test_pagina_do_report_so_com_o_id_vale_pelo_id(mundo):
     mundo.pagina.update(jogadores=[("333", ""), ("222", "")])
     assert cn.montar(CASO, "1", ("A", "B")).divergente is True
     assert cn._RE_JOGADOR.findall("Jogadores reportadosJogador: 227311  PERFIL  ADMIN\n") == [("227311", "")]
+
+
+def test_resumo_so_tem_os_campos_que_a_tela_aceita(mundo):
+    """A tela (acaoReal.ts, `exato`) recusa campo a mais com "Erro de leitura": o resumo não pode crescer."""
+    pedido = cn.montar(CASO, "2", ("A",))
+    assert set(pedido.resumo) == {"numero", "numero_na_pagina", "letras"}

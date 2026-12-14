@@ -112,7 +112,7 @@ const MENSAGENS: Record<string, string> = {
   par_mudou: "O par aberto no app mudou. Abra o par de novo antes de punir.",
   leitura_em_andamento: "Espere a leitura das contas terminar.",
   leitura_velha: "A leitura das contas está velha: releia o par antes de punir.",
-  conta_nao_lida: "Uma das contas não foi lida no EMAC: releia o par.",
+  conta_nao_lida: "Uma das contas não foi lida: releia o par.",
   admin_nao_lido: "Não li o Admin GC de uma smurf, então não sei se ela já está banida: releia o par.",
   smurf_ja_banida: "Uma das smurfs já está banida.",
   modalidade_nao_confere: "A opção escolhida não bate com o que o par permite.",

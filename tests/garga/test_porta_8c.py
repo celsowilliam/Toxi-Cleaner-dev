@@ -30,6 +30,9 @@ class Site:
         self.depois_de_gravar = lambda controle: None
         self.falha_ensaio = False
         self.falha_clique = False
+        self.punicoes = []          # lista do admin: [id, nível]
+        self.nivel = ""
+        self.cartao_nao_entra = False
 
     # página
     def goto(self, url, **k): self.url = url
@@ -41,6 +44,10 @@ class Site:
     def evaluate(self, js, arg=None):
         if arg and arg[0] == core.SELETOR_OBS_TEXTO:
             self.obs = arg[1]
+        if arg and arg[0] == "select#punishmentLevel":
+            self.nivel = arg[1]
+        if js == core.JS_LISTAR_PUNICOES:
+            return list(self.punicoes)
         return True
 
     def inner_text(self, seletor, timeout=0):
@@ -99,6 +106,8 @@ class Loc:
     def _gravar(self):
         if any(g in self.nome for g in GRAVAM):
             self.site.gravou.append((self.nome, self.site.url, self.site.dentro))
+            if "addPunishment" in self.nome and not self.site.cartao_nao_entra:
+                self.site.punicoes.append([str(len(self.site.punicoes) + 1), str(self.site.nivel)])
             self.site.depois_de_gravar(self.nome)
 
 
@@ -414,14 +423,14 @@ def test_estatico_todo_clique_do_motor_esta_classificado():
         if not isinstance(metodo, ast.FunctionDef):
             continue
         for n in ast.walk(metodo):
-            if isinstance(n, ast.Name) and n.id in ("_clicar", "_clicar_gravando", "_submeter_punicao"):
+            if isinstance(n, ast.Name) and n.id in ("_clicar", "_clicar_gravando", "_submeter_punicao", "_enviar_cartao"):
                 achados.append((metodo.name, n.id))
             if isinstance(n, ast.Attribute) and n.attr in ("click", "dblclick", "press", "tap", "dispatch_event",
                                                            "check", "keyboard", "mouse"):
                 achados.append((metodo.name, "." + n.attr))
     assert sorted(achados) == sorted([
         ("_desbanir", "_clicar"),                                   # grava; só sem porta
-        ("_desbanir_e_punir", "_clicar_gravando"), ("_desbanir_e_punir", "_clicar_gravando"),   # só dentro da porta
+        ("_desbanir_e_punir", "_clicar_gravando"), ("_desbanir_e_punir", "_enviar_cartao"),   # só dentro da porta
         ("_aplicar_ban", "_clicar"),                                # abre o formulário
         ("_aplicar_ban", "_clicar"), ("_aplicar_ban", "_clicar_gravando"),                  # sem / com porta
         ("_enviar_mensagem", "_clicar"),                            # envelope (abre)
@@ -432,7 +441,7 @@ def test_estatico_todo_clique_do_motor_esta_classificado():
         ("_lancar_observacao", "_clicar"), ("_lancar_observacao", "_clicar_gravando"),      # sem / com porta
         ("_salvar_resultado", "_clicar"), ("_salvar_resultado", "_clicar_gravando"),        # sem / com porta
         ("_salvar_resultado", "_clicar_gravando"),                  # Notificar report inválido (uma vez, antes do Salvar)
-        ("_aplicar_punicao", "_submeter_punicao"), ("_aplicar_punicao", "_clicar_gravando"),
+        ("_aplicar_punicao", "_submeter_punicao"), ("_aplicar_punicao", "_enviar_cartao"),
     ])
 
 
@@ -468,3 +477,25 @@ def test_alerta_sem_observacao_so_manda_a_mensagem(monkeypatch, com_porta):
     monkeypatch.setattr(core, "_enviar_drive", lambda *a: pytest.fail("não pode subir print"))
     _rodar(monkeypatch, motor, site)
     assert _controles(site) == ["#enviarMensagem .enviar-mensagem-btn"] and motor._mensagens_enviadas == {"111": ""}
+
+
+@pytest.mark.parametrize("nao_entra", [True, False])
+def test_cartao_so_conta_como_aplicado_se_aparecer_na_lista(monkeypatch, nao_entra):
+    """O clique sai mas o site não registra: para tudo, sem ban no próximo jogador e sem gravar o Resultado."""
+    site = Site()
+    site.cartao_nao_entra = nao_entra
+    porta = Porta(site)
+    motor = _motor(core.MODO_TOXICIDADE, porta)
+    if nao_entra:
+        with pytest.raises(core.PortaParou):
+            _rodar(monkeypatch, motor, site)
+        assert porta.chamadas == ["111"] and _controles(site) == ["button.addPunishment"]
+    else:
+        _rodar(monkeypatch, motor, site)
+        assert porta.chamadas == ["111", "222", "report"]
+
+
+def test_cartao_sem_denunciante_usa_o_admin(monkeypatch):
+    motor = _motor(core.MODO_TOXICIDADE, Porta(Site()), alvos=("111",), nivel_por_alvo={"111": "1"},
+                   toxicidade={"descricao": "d", "motivo_id": "3", "reportante_id": "", "partida_id": "5"})
+    assert motor._montar_plano()[0][1][0]["reporters"] == "1"

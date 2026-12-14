@@ -65,8 +65,9 @@ function Punicao({ cliente, api, cat, aba, aoAba, inicial }: { cliente: ClienteA
     <div className={inicial ? "tela-punir rec embutido" : "tela-punir rec"}>
       <div className="rec-topo">
         <h3>{TITULOS[grupo[0]]}</h3>
-        {!inicial && <div className="rec-abas" role="tablist" aria-label="Tipo de punição">
-          {grupos.map(([nome, ids]) => (
+        {/* no report só Toxicidade e Alerta: o jogador extra pode receber só um alerta, sem cartão */}
+        {(!inicial || grupos.some(([nome]) => nome === "Alerta")) && <div className="rec-abas" role="tablist" aria-label="Tipo de punição">
+          {grupos.filter(([nome]) => !inicial || nome === "Toxicidade" || nome === "Alerta").map(([nome, ids]) => (
             <button key={nome} type="button" role="tab" aria-selected={nome === grupo[0]}
                     onClick={() => { setId(ids.find((i) => modalidades.some((m) => m.id === i))!); aoAba?.(nome.toLowerCase()); }}>{nome}</button>
           ))}
@@ -85,8 +86,8 @@ function Punicao({ cliente, api, cat, aba, aoAba, inicial }: { cliente: ClienteA
         </Ajuda>
       </div>
       <section aria-label={atual.nome}>
-        {/* key: cada modalidade começa em branco, nada passa de uma para a outra */}
-        <Formulario key={id} api={api} cat={cat} modalidade={id} admin={admin} invisivel={invisivel} inicial={inicial}>
+        {/* key: cada modalidade começa em branco, nada passa de uma para a outra; o alerta não leva denunciante, partida nem prova */}
+        <Formulario key={id} api={api} cat={cat} modalidade={id} admin={admin} invisivel={invisivel} inicial={grupo[0] === "Alerta" ? undefined : inicial}>
           {(mudou) => (
             <div className="punir-linha">
               <Campo rotulo="Seu ID de admin"><input className="campo mono" inputMode="numeric" value={admin} maxLength={12}

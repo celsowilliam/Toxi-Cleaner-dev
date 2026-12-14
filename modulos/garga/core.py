@@ -1303,6 +1303,68 @@ def _abrir_punicoes(pagina):
     _esperar_campo(pagina, "select#reasonId")
 
 
+JS_LISTAR_PUNICOES = """() => {
+  const tabela = [...document.querySelectorAll('table')].find(t => t.offsetParent !== null &&
+      /POR/i.test((t.querySelector('thead')||{}).innerText||'') && /MOTIVO/i.test((t.querySelector('thead')||{}).innerText||''));
+  if (!tabela) return null;
+  return [...tabela.querySelectorAll('tbody > tr')].map(tr => [...tr.children].map(td => (td.innerText||'').trim()))
+      .filter(c => /^\\d+$/.test(c[0]||'')).map(c => [c[0], c[5]||'']);
+}"""
+
+# os campos que o site exige: com um deles vazio, o botão "Enviar" não faz NADA e não avisa (membros.js do admin)
+JS_CAMPOS_VAZIOS = """() => [...document.querySelectorAll('#historicoPunicoes .required')]
+    .filter(e => !e.value || e.value.length < 1).map(e => e.id || e.name)"""
+
+
+def _listar_punicoes(pagina):
+    """{ID da punição: nível} da lista do membro; None se a lista não está legível."""
+    try:
+        linhas = pagina.evaluate(JS_LISTAR_PUNICOES)
+        return {str(i): str(n) for i, n in linhas} if isinstance(linhas, list) else None
+    except Exception:
+        return None
+
+
+def _enviar_cartao(pagina, botao):
+    """Clica UMA vez em Enviar e espera o site responder: o envio é em segundo plano (ajax), e parar a página antes
+    da resposta cancela a gravação."""
+    esperar = getattr(pagina, "expect_response", None)
+    if esperar is None:
+        _clicar_gravando(botao)
+        pagina.wait_for_timeout(2000)
+        return
+    clicou = False
+    try:
+        with esperar(lambda r: "/admin/punishment/store" in r.url, timeout=20000) as resposta:
+            _clicar_gravando(botao)
+            clicou = True
+        log.info("Resposta do site ao cartão: %s", resposta.value.status)
+    except Exception:
+        if not clicou:
+            raise
+        log.warning("O site não respondeu ao envio do cartão")
+    pagina.wait_for_timeout(1000)
+
+
+JS_AVISOS_DA_PAGINA = """() => {
+  const vis = e => e.offsetParent !== null || getComputedStyle(e).position === 'fixed';
+  const avisos = [...document.querySelectorAll('.alert, .toast, .swal2-popup, .noty_body, .invalid-feedback, .text-danger, .error, [role=alert]')]
+      .filter(vis).map(e => (e.innerText || '').trim()).filter(Boolean);
+  const invalidos = [...document.querySelectorAll('form :invalid')].map(e => e.id || e.name || e.tagName);
+  return {avisos: avisos.slice(0, 3), invalidos: invalidos.slice(0, 5), url: location.pathname};
+}"""
+
+
+def _diagnosticar_envio(pagina):
+    """Só para o log: o que a página mostra logo depois do clique em Salvar (aviso do site, campo inválido). Sem IDs."""
+    try:
+        d = pagina.evaluate(JS_AVISOS_DA_PAGINA) or {}
+        texto = re.sub(r"\d{5,}", "#", json.dumps({"avisos": d.get("avisos"), "invalidos": d.get("invalidos")}, ensure_ascii=False))
+        log.info("Depois do Salvar do cartão: %s", texto[:400])
+    except Exception:
+        pass
+
+
 def _preparar_submit(pagina):
     btn = pagina.locator("button.addPunishment").first
     try:
@@ -2016,7 +2078,8 @@ class GargaEnforcer(threading.Thread):
             nivel, reputacao = "1", "0"
         return {
             "tipo": "punicao", "reason": motivo_id, "nivel": nivel, "reputacao": reputacao,
-            "nota": self._com_prova(nota), "reporters": reporters, "partida": partida,
+            # os dois são obrigatórios no site: vazios, o botão "Enviar" não faz nada
+            "nota": self._com_prova(nota) or "Sem observação", "reporters": reporters or self.admin_id, "partida": partida,
         }
 
     def _punicao_principal(self, nota):
@@ -2115,7 +2178,7 @@ class GargaEnforcer(threading.Thread):
                 plano.append((alvo, [self._ban(MOTIVO_TOXICIDADE_BAN, self._nota_ban())], INFO_TOX_BAN))
             else:
                 acao = self._punicao(alvo, t["motivo_id"], self._nota_toxicidade(cartao=True),
-                                     t.get("reportantes") or t["reportante_id"], partida=t["partida_id"])
+                                     t.get("reportantes") or t["reportante_id"] or self.admin_id, partida=t["partida_id"])
                 plano.append((alvo, [acao], INFO_TOX_PUNICAO))
         return plano
 
@@ -2273,6 +2336,9 @@ class GargaEnforcer(threading.Thread):
             raise
         except Exception as e:
             quem = "report" if alvo is None else "jogador"          # sem ID: a mensagem vai para o log (regra E)
+            # diagnóstico: em que passo parou e por quê, sem ID nem endereço (números longos viram #)
+            log.warning("Porta parou no passo %s (%s): %s", (feito + ["antes de clicar"])[-1] if feito else "antes de clicar",
+                        type(e).__name__, re.sub(r"\d{5,}", "#", str(e).splitlines()[0] if str(e) else "")[:200])
             raise PortaParou(f"Gravação parada ({quem}, {type(e).__name__}). Nada mais será clicado: "
                              "confira no site.") from e
 
@@ -2687,7 +2753,7 @@ class GargaEnforcer(threading.Thread):
             enviar = _preparar_submit(pagina)
             if _id_do_perfil_aberto(pagina) != str(alvo):
                 raise RuntimeError("A página aberta não é a do jogador: cartão não aplicado")
-            _clicar_gravando(enviar)
+            _enviar_cartao(pagina, enviar)
             pagina.wait_for_timeout(2000)
             _parar(pagina)
 
@@ -2703,6 +2769,9 @@ class GargaEnforcer(threading.Thread):
             _preencher(pagina, "input#matchId", acao["partida"])
         _preencher(pagina, "input#note", acao["nota"])
         _preencher(pagina, "input#reporters", acao["reporters"])
+        vazios = pagina.evaluate(JS_CAMPOS_VAZIOS)
+        if isinstance(vazios, list) and vazios:
+            raise RuntimeError(f"cartão não enviado, campo obrigatório vazio: {', '.join(map(str, vazios))}")
 
     def _aplicar_punicao(self, pagina, alvo, acao):
         self._abrir_punicoes_do_membro(pagina, alvo)
@@ -2716,13 +2785,30 @@ class GargaEnforcer(threading.Thread):
         self._exigir_report_pendente(alvo, pagina)
         self._tocados.add(alvo)
 
+        antes = _listar_punicoes(pagina)
+        if antes is None:
+            raise RuntimeError("não consegui ler a lista de punições antes: cartão não enviado")
+
         def clicar():
-            _clicar_gravando(enviar)
-            pagina.wait_for_timeout(2000)
+            _enviar_cartao(pagina, enviar)
+            _diagnosticar_envio(pagina)
             _parar(pagina)
 
-        self._pela_porta(alvo, lambda: _id_do_perfil_aberto(pagina), clicar,
-                         lambda: self._ir_para(pagina, f"{GC_BASE}/admins/membros/view/{alvo}"))
+        def assentar():
+            # 2ª etapa: recarrega a página do admin e procura a punição NOVA, com o nível pedido
+            for tentativa in range(4):
+                if tentativa:
+                    pagina.wait_for_timeout(3000)
+                self._ir_para(pagina, f"{GC_BASE}/admins/membros/view/{alvo}")
+                _abrir_punicoes(pagina)
+                depois = _listar_punicoes(pagina)
+                if depois and any(n == str(acao["nivel"]) for i, n in depois.items() if i not in antes):
+                    log.info("Cartão conferido na lista de punições do jogador")
+                    return
+            log.warning("Cartão enviado, mas não apareceu na lista de punições do jogador")
+            raise RuntimeError("o cartão não apareceu na lista de punições do jogador")
+
+        self._pela_porta(alvo, lambda: _id_do_perfil_aberto(pagina), clicar, assentar)
         return None
 
     # --- navegador ---

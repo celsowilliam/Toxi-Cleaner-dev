@@ -8,7 +8,7 @@ Um só programa de Windows (janela PyWebView com interface React) que junta o qu
 
 1. Baixe o zip do release mais recente, extraia numa pasta e abra `ToxiUnico.exe` (o Windows pode avisar que o arquivo não é assinado).
 2. No primeiro uso, a tela **Início** pede o **código da equipe**, o **GCID** e o **nome**. O código vem do dono do projeto.
-3. Em **Configurações > Logins**, entre com a conta Google da GC e no admin. O app **nunca digita senha nem código de 2 etapas**: o login é sempre feito por você, na janela do navegador.
+3. Em **Configurações > Logins**, entre com a conta Google da GC e no admin. O app **nunca digita senha nem código de 2 etapas**: o login é sempre feito por você, na janela do navegador. O EMAC é usado na análise de smurf (Comparar contas e Pares); para punir por ID da GC ele não é necessário.
 
 O Replay GC já vem dentro do pacote (pasta `replay_exe`, com ffmpeg) e sobe sozinho; não precisa instalar Python.
 
@@ -36,7 +36,10 @@ O Replay GC já vem dentro do pacote (pasta `replay_exe`, com ffmpeg) e sobe soz
 - **Vozes do Smurf**: compara as vozes de 2 a 4 jogadores (baixa as partidas e tira só a fala de cada um).
 
 ### Punir
-- **Punição**: aplica Smurf, Compartilhamento, Toxicidade ou Alerta, como no Garga. Toda ação pede confirmação sua e nada é gravado na dúvida.
+- **Punição**: aplica Smurf, Compartilhamento, Toxicidade ou Alerta, como no Garga. Toda ação pede confirmação sua e nada é gravado na dúvida. Um jogador extra no mesmo report pode receber Toxicidade ou Alerta.
+  - **Conferência em duas etapas:** depois de enviar o cartão de punição, o robô recarrega o admin da GC e só considera o jogador punido se a punição nova aparecer na lista, com o nível escolhido. Se não aparecer, ele para e avisa, sem gravar o resultado.
+  - **Campo obrigatório vazio:** se o formulário do admin ficaria sem enviar, o robô diz qual campo faltou. Sem "notificar reportante", o cartão é preenchido mesmo assim.
+  - **EMAC só quando precisa:** punindo por **ID ou link da GC**, só a GC é aberta. O EMAC só é aberto se a conta for informada por Steam64 (ou link do EMAC).
 
 ### Replay GC
 - **Semana**: extrai os reports da semana (Metabase/Redash), prepara partidas, grava na planilha e mostra o resumo.

@@ -191,6 +191,13 @@ def ler_nick(entrada: str) -> dict:
     return {"entrada": entrada, "id": str(lida["id"]), "nick": str(lida.get("nick", ""))}
 
 
+def _leitor_de(modalidade: str, entradas):
+    """Punir com ID da GC só usa a GC: o EMAC (login com 2 etapas) só entra quando a conta foi digitada como Steam64,
+    porque só ele traduz Steam64 em ID da GC (pedido do Celso, 14/12: ban de smurf sem EMAC)."""
+    so_gc = all(e.isdigit() and len(e) <= 12 for e in entradas)
+    return _ler_gc_real if so_gc or modalidade in ("toxicidade", "alerta") else _ler_contas_real
+
+
 def _nao_pode_estar_banida(linha: dict) -> bool:
     return linha["papel"] == SMURFS_QUE_NAO_PODEM_ESTAR_BANIDAS
 
@@ -206,8 +213,8 @@ def montar(tipo: str, caso: str, decisao: str, letras: Tuple[str, ...]) -> af.Pe
         raise ErroDeRota(409, "tipo_diferente")
     if tuple(sorted(letras)) != tuple(sorted(r.contas)):          # a punição é a do rascunho inteiro, nunca um pedaço
         raise ErroDeRota(400, "letras_invalidas")
-    leitor = _ler_gc_real if r.modalidade in ("toxicidade", "alerta") else _ler_contas_real
     entradas = [x["entrada"] for x in r.linhas]
+    leitor = _leitor_de(r.modalidade, entradas)
     if r.modalidade == "alerta" and all(e.isdigit() and len(e) <= 12 for e in entradas):
         vivas = {e: {"id": e} for e in entradas}        # alerta não abre o admin: a conta é conferida no perfil, no envio
     else:

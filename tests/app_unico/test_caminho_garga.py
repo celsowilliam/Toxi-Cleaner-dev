@@ -384,4 +384,14 @@ def test_toxicidade_nunca_toca_no_emac(monkeypatch):
 
 def test_alerta_usa_o_leitor_da_gc_e_nao_o_do_emac():
     import inspect
-    assert '_ler_gc_real if r.modalidade in ("toxicidade", "alerta")' in inspect.getsource(cg.montar)
+    assert "_leitor_de(r.modalidade, entradas)" in inspect.getsource(cg.montar)
+    assert cg._leitor_de("toxicidade", ["76561198000000001"]) is cg._ler_gc_real
+
+
+@pytest.mark.parametrize("modalidade", ["ban_smurf", "compartilhamento", "toxicidade"])
+def test_punir_com_id_da_gc_nunca_abre_o_emac(modalidade):
+    assert cg._leitor_de(modalidade, ["100001", "100002"]) is cg._ler_gc_real
+
+
+def test_so_steam64_precisa_do_emac():
+    assert cg._leitor_de("ban_smurf", ["100001", "76561198000000001"]) is cg._ler_contas_real
