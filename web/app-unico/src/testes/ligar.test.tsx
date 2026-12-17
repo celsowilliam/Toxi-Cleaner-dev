@@ -203,7 +203,7 @@ describe("Punir a partir da semana, em um clique", () => {
     fireEvent.change(await screen.findByLabelText("Punição"), { target: { value: "1" } });
     trocar(screen.getByLabelText("Motivo"), "23");
     fireEvent.click(botao("Aplicar punição")!);
-    const b = await screen.findByRole("button", { name: /Punir Falso/ }, { timeout: 3000 }) as HTMLButtonElement;
+    const b = await screen.findByRole("button", { name: /Punir ID 111/ }, { timeout: 3000 }) as HTMLButtonElement;
     await new Promise((ok) => setTimeout(ok, 700));                              // o botão recém-aparecido não aceita clique
     fireEvent.click(b);
     expect(await screen.findByRole("alert")).toBeTruthy();                       // leitura que não confere: nada é gravado

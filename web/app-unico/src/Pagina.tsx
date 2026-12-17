@@ -8,7 +8,7 @@ import TelaSemana from "./reports/TelaSemana";
 import TelaPartidas from "./partida/TelaPartidas";
 import TelaVoz from "./replay/TelaVoz";
 import TelaChat from "./replay/TelaChat";
-import { TelaArquivos, TelaDemos } from "./ferramentas/Telas";
+import { TelaArquivos } from "./ferramentas/Telas";
 import { TelaReplay } from "./historico/Telas";
 import TelaMeuHistorico from "./historico/MeuHistorico";
 import TelaInicio from "./inicio/TelaInicio";
@@ -27,7 +27,7 @@ export const TELAS: Record<string, ComponentType<any>> = {
   "toxi/historico": TelaMeuHistorico,
   "smurf/comparar": TelaComparar, "smurf/vozes": TelaVozes, "smurf/pares": TelaPares,
   "punir/aplicar": TelaPunir, 
-  "replay/semana": TelaSemana, "replay/partida": TelaPartidas, "replay/voz": TelaVoz, "replay/chat": TelaChat, "replay/arquivos": TelaArquivos, "replay/demos": TelaDemos,
+  "replay/semana": TelaSemana, "replay/partida": TelaPartidas, "replay/voz": TelaVoz, "replay/chat": TelaChat, "replay/arquivos": TelaArquivos,
   "replay/historico": TelaReplay, "config/conta": TelaConta, "config/logins": TelaLogins, "config/aparencia": TelaAparencia,
   "config/equipe": TelaEquipeConfig, "config/acessos": TelaAcessos, "config/suporte": TelaSuporte,
 };

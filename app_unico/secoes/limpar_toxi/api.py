@@ -264,7 +264,28 @@ def estado(params: dict) -> dict:
         from app_unico.secoes.caso_aberto import api as casos
         fichas = fichas_da_analise()
         r["cards"] = [{**c, "caso": casos._caso_id(c["numero"])} if c["numero"] in fichas else c for c in r["cards"]]
+        r["cards"] = _com_demo(r["cards"])
     return r
+
+
+def _com_demo(cards: list) -> list:
+    """Cada card ganha `partida` (só dígitos, do report lido) e `sem_demo` (a demo não está no PC). Só leitura; se o Replay não
+    carregar, os cards seguem como estão (sem a marca)."""
+    motor = getattr(_estado["job"], "_motor", None)
+    lidas = getattr(motor, "fichas", {}) or {}
+    partidas = {}
+    for c in cards:
+        m = re.search(r"\d{5,12}", str((lidas.get(c["numero"]) or {}).get("id_partida") or ""))
+        if m:
+            partidas[c["numero"]] = m.group(0)
+    if not partidas:
+        return cards
+    try:
+        from app_unico.secoes.ferramentas_replay import adaptador
+        sem = adaptador.partidas_sem_demo(set(partidas.values()))
+    except Exception:                                      # E2: sem o Replay não há marca, e a lista segue
+        sem = set()
+    return [{**c, "partida": partidas[c["numero"]], "sem_demo": partidas[c["numero"]] in sem} if c["numero"] in partidas else c for c in cards]
 
 
 def _abrir_login_do_drive() -> bool:

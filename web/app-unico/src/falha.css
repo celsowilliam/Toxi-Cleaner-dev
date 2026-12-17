@@ -10,3 +10,5 @@
 .falha-gravou { color: var(--aviso); }
 .falha-cartao summary { cursor: pointer; color: var(--acento); }
 .falha-cartao details p { margin-top: var(--e2); }
+
+.falha-registro { max-height: 180px; overflow: auto; white-space: pre-wrap; font-size: 11.5px; padding: 8px; border-radius: 6px; background: rgba(255,255,255,.04); user-select: text; }

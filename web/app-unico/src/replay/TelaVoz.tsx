@@ -69,6 +69,14 @@ function DaPartida({ cliente, api, motor, depois, intervaloMs }: {
   );
 }
 
+/** A voz de uma partida já escolhida, para abrir dentro de outra tela. */
+export function VozDaPartida({ cliente, partida }: { cliente: ClienteApi; partida: string }) {
+  const api = useMemo(() => vozChat(cliente), [cliente]);
+  const motor = useMemo(() => replay(cliente), [cliente]);
+  const [vez, setVez] = useState(0);
+  return <Abrindo key={vez} cliente={cliente} api={api} motor={motor} partida={partida} depois={() => {}} reler={() => setVez((v) => v + 1)} intervaloMs={INTERVALO_FILA_MS} />;
+}
+
 /** Abrir já pede a voz (preparar_tudo, uma vez), acompanha a fila e mostra os jogadores quando fica pronta. */
 function Abrindo({ cliente, api, motor, partida, depois, reler, intervaloMs }: {
   cliente: ClienteApi; api: ApiVozChat; motor: ApiReplay; partida: string; depois: () => void; reler: () => void; intervaloMs: number;

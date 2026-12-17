@@ -5,7 +5,7 @@ import ConfirmarPunir, { ARMAR, NickEsperado } from "../punir/ConfirmarPunir";
 import type { Rascunho } from "../punir/dados";
 import { ESPERA_NICK, useNicks } from "../punir/nicks";
 
-// Punir toxicidade em um clique: sem leitura antes; o mesmo clique confere no site e grava. Dados inventados.
+// Punir em um clique: nada é lido nem conferido antes; o mesmo clique confere no site e grava. Dados inventados.
 
 const r: Rascunho = {
   caso: "c_" + "d".repeat(24), tipo: "garga.punir", modalidade: "toxicidade", textos: { prova: "https://exemplo.invalid/p" }, avisos: [],
@@ -25,8 +25,8 @@ function falso(preparar: () => unknown = () => ({ token: "t", expira_em: 1, resu
   const cliente = { abrirSessao: async () => true, temSessao: () => true, sair: () => {}, ler, agir } as unknown as ClienteApi;
   const preparos = () => ler.mock.calls.filter(([n]) => n === "/api/acao/preparar").length;
   render(<ConfirmarPunir cliente={cliente} r={r} aoEnviar={() => {}} />);
-  return { agir, preparos, botao: () => screen.getByRole("button", { name: /Punir (ID 100002|Falso)|Aplicando/ }) as HTMLButtonElement,
-    pronto: () => liberado(/Punir Falso/) };
+  return { agir, preparos, botao: () => screen.getByRole("button", { name: /Punir ID 100002|Aplicando/ }) as HTMLButtonElement,
+    pronto: () => liberado(/Punir ID 100002/) };
 }
 
 beforeEach(() => { ARMAR.ms = 0; ESPERA_NICK.ms = 0; });
@@ -39,12 +39,13 @@ const liberado = async (nome: RegExp) => {
 afterEach(cleanup);
 
 describe("Toxicidade em um clique", () => {
-  it("o botão só libera com o nick; um clique (ou dois) grava uma vez", async () => {
+  it("o botão já vem liberado, nada é lido antes; um clique (ou dois) grava uma vez", async () => {
     const f = falso();
-    expect(f.botao().disabled).toBe(true);
+    expect(f.botao().disabled).toBe(false);
     expect(screen.queryByText(/Conferindo/)).toBeNull();
-    const b = await f.pronto();
+    await new Promise((ok) => setTimeout(ok, 30));
     expect(f.preparos()).toBe(0);
+    const b = await f.pronto();
     fireEvent.click(b);
     fireEvent.click(b);
     await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(1));
@@ -75,7 +76,7 @@ describe("Toxicidade em um clique", () => {
     fireEvent.click(await f.pronto());
     expect((await screen.findByRole("note")).textContent).toContain("já recebeu");
     expect(f.agir).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /^Punir Falso/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Punir Falso|^Punir ID 100002/ }));
     await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(1));
   });
 
@@ -101,29 +102,15 @@ describe("Toxicidade em um clique", () => {
       : rota === "/api/punir/andamento" ? { estado: "feito", caso: atual.caso, mensagem: "", alvos: [], alertas: [] } : { ultimos: [], demos: [] });
     const cliente = { abrirSessao: async () => true, temSessao: () => true, sair: () => {}, ler, agir } as unknown as ClienteApi;
     const um = render(<ConfirmarPunir cliente={cliente} r={r} aoEnviar={() => {}} />);
-    fireEvent.click(await liberado(/Punir Falso/));
+    fireEvent.click(await liberado(/Punir ID 100002/));
     await waitFor(() => expect(agir).toHaveBeenCalledTimes(1));
     um.unmount();
     atual = outro;
     render(<ConfirmarPunir cliente={cliente} r={outro} aoEnviar={() => {}} />);
-    fireEvent.click(await liberado(/Punir Falso/));
+    fireEvent.click(await liberado(/Punir ID 100002/));
     await waitFor(() => expect(ler.mock.calls.filter(([x]) => x === "/api/acao/preparar").length).toBe(2));
     await new Promise((ok) => setTimeout(ok, 20));
     expect(agir).toHaveBeenCalledTimes(1);
-  });
-
-  it("nick que não foi lido: o botão libera só com o ID e o envio grava", async () => {
-    const f = falso(undefined, () => { throw new ErroApi(503, "leitura_indisponivel"); });
-    expect((await screen.findByRole("note")).textContent).toContain("Não consegui ler o nick");
-    fireEvent.click(await liberado(/Punir ID 100002/));
-    await waitFor(() => expect(f.agir).toHaveBeenCalledTimes(1));
-  });
-
-  it("outra conta no envio (nick diferente do mostrado): não grava", async () => {
-    const f = falso(() => ({ token: "t", expira_em: 1, resumo: { ...resumo(), linhas: [{ ...resumo().linhas[0], nick: "Outro" }] } }));
-    fireEvent.click(await f.pronto());
-    expect((await screen.findByRole("alert")).textContent).toContain("não é a do nick mostrado");
-    expect(f.agir).not.toHaveBeenCalled();
   });
 
   it("mudou o ID: o nick do anterior não aparece no novo", async () => {

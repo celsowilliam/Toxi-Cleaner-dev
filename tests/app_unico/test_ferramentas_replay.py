@@ -143,12 +143,12 @@ def _limpar_semana(mundo, com_sem=False, com_soltas=False):
 
 # ---------------------------------------------------------------- contrato
 def test_rotas_so_apagam_em_agir_e_a_secao_carrega():
-    assert set(api.ROTAS_LER) == {"estado", "antigos_previa", "semana_previa", "diagnostico"}
+    assert set(api.ROTAS_LER) == {"estado", "antigos_previa", "semana_previa", "diagnostico", "antigos_preparar"}
     assert set(api.ROTAS_AGIR) == {"antigos_apagar", "semana_limpar"}
     reg = contrato.carregar_secoes()
     assert "ferramentas_replay" not in reg.falhas
     assert {(r, e) for s, r, e in reg.listar() if s == "ferramentas_replay"} == \
-        {("estado", "ler"), ("antigos_previa", "ler"), ("semana_previa", "ler"), ("diagnostico", "ler"),
+        {("estado", "ler"), ("antigos_previa", "ler"), ("semana_previa", "ler"), ("diagnostico", "ler"), ("antigos_preparar", "ler"),
          ("antigos_apagar", "agir"), ("semana_limpar", "agir")}
 
 
@@ -161,11 +161,29 @@ def registro():
 
 def test_pelo_servidor_apagar_exige_token_acao_e_responde_501_sem_apagar(mundo, pedir, sessao, tokens):
     antes = _foto(mundo.dados) | {"demos/" + k: v for k, v in _foto(mundo.demos).items()}
-    for rota in ("antigos_apagar", "semana_limpar"):
+    for rota in ("semana_limpar",):                 # a limpeza da semana segue pelo Replay (ConfirmarAcao); o app só libera os antigos
         corpo = {"semana": "Semana 98", "previa_id": "x", "demos": ["9000001"]}
         assert pedir("POST", f"/api/ferramentas_replay/{rota}", corpo, token=sessao).status == 403
         assert pedir("POST", f"/api/ferramentas_replay/{rota}", corpo, token=tokens.emitir_acao("p")[0]).status == 501
     assert antes == _foto(mundo.dados) | {"demos/" + k: v for k, v in _foto(mundo.demos).items()}
+
+
+def test_pelo_servidor_antigos_so_apaga_com_o_token_do_preparar_e_os_mesmos_ids(mundo, pedir, sessao, tokens):
+    _antigos(mundo)
+    rota = "/api/ferramentas_replay/antigos_apagar"
+    corpo = {"demos": ["9000001"]}
+    assert pedir("POST", rota, corpo, token=sessao).status == 403                                   # token de sessão não apaga
+    assert pedir("POST", rota, corpo, token=tokens.emitir_acao("inventado")[0]).status == 401         # pedido que ninguém preparou
+    assert _existe(mundo, "Replay", "a1.dem", demo=True)
+    pre = pedir("POST", "/api/ferramentas_replay/antigos_preparar", corpo, token=sessao)
+    assert pre.status == 200 and "pedido" not in pre.json() and pre.json()["demos"] == 1
+    token = pre.json()["token"]
+    assert pedir("POST", rota, {"demos": ["9000002"]}, token=token).status in (401, 403, 409)        # outros ids: recusa
+    assert _existe(mundo, "Replay", "a1.dem", demo=True)
+    pre = pedir("POST", "/api/ferramentas_replay/antigos_preparar", corpo, token=sessao)
+    feito = pedir("POST", rota, corpo, token=pre.json()["token"])
+    assert feito.status == 200 and feito.json()["demos"] == 1
+    assert not _existe(mundo, "Replay", "a1.dem", demo=True) and _existe(mundo, "Replay", "a2.dem", demo=True)
 
 
 def test_pelo_servidor_a_leitura_funciona(mundo, pedir, sessao):
@@ -342,7 +360,7 @@ def test_replay_classico_ilegivel_recusa_apagar_mas_a_previa_funciona(mundo, mon
         monkeypatch.setenv("APP_UNICO_REPLAY_PORTA", str(srv.server_address[1]))
         assert api.rota_semana_previa({"semana": "Semana 98"})["replay_classico"] == "ilegivel"
         for rota, p in ((api.rota_semana_limpar, {"semana": "Semana 98", "previa_id": "x"}),
-                        (api.rota_antigos_apagar, {"demos": ["9000001"], "previa_id": "x"})):
+                        (_apagar, {"demos": ["9000001"]})):
             with pytest.raises(ErroDeRota) as e:
                 rota(p)
             assert (e.value.status, e.value.codigo) == (503, "replay_classico_ilegivel")
@@ -443,7 +461,7 @@ def test_antigos_apagar_tira_o_pesado_e_guarda_pasta_provas_info_e_resumo(mundo)
     _antigos(mundo)
     protegidos = _foto(mundo.dados, NAO_TOCAR)
     previa = api.rota_antigos_previa({})
-    r = api.rota_antigos_apagar({"demos": ["9000001"], "partidas": ["9000001", "9000002"], "previa_id": previa["previa_id"]})
+    r = _apagar({"demos": ["9000001"], "partidas": ["9000001", "9000002"]})
     assert (r["demos"], r["partidas"], r["sem_resumo"]) == (1, 2, [])
     assert not _existe(mundo, "Replay", "a1.dem", demo=True) and _existe(mundo, "Replay", "a2.dem", demo=True)      # só a escolhida
     for ident in ("9000001", "9000002"):
@@ -454,29 +472,59 @@ def test_antigos_apagar_tira_o_pesado_e_guarda_pasta_provas_info_e_resumo(mundo)
     assert _existe(mundo, "replay_9000003", "audio", "a.wav") and _existe(mundo, "Replay", "a3.dem", demo=True)     # sem resumo: intocada
 
 
-def test_antigos_apagar_valida_a_previa_e_os_itens(mundo):
+def _apagar(params):
+    """Os dois passos do app: preparar (que daria o token) e apagar com o pedido dele."""
+    return api.rota_antigos_apagar(params, api.rota_antigos_preparar(params)["pedido"])
+
+
+def test_antigos_apagar_valida_o_pedido_e_os_itens(mundo):
     _antigos(mundo)
-    previa = api.rota_antigos_previa({})["previa_id"]
-    casos = [({"demos": [], "partidas": [], "previa_id": previa}, 400, "nada_selecionado"),
-             ({"demos": ["9000001"], "previa_id": ""}, 400, "previa_obrigatoria"),
-             ({"demos": ["9000001"]}, 400, "previa_obrigatoria"),
-             ({"demos": ["../x"], "previa_id": previa}, 400, "ids_invalidos"),
-             ({"demos": "9000001", "previa_id": previa}, 400, "ids_invalidos"),
-             ({"demos": ["9000001"], "previa_id": "0" * 16}, 409, "previa_mudou"),
-             ({"demos": ["9000003"], "previa_id": previa}, 409, "item_fora_da_previa"),          # a sem resumo nem entra na lista
-             ({"partidas": ["9999999"], "previa_id": previa}, 409, "item_fora_da_previa")]
+    casos = [({"demos": [], "partidas": []}, 400, "nada_selecionado"),
+             ({"demos": ["../x"]}, 400, "ids_invalidos"),
+             ({"demos": "9000001"}, 400, "ids_invalidos"),
+             ({"demos": ["9000001"], "caminho": "../x"}, 400, "campo_invalido"),
+             ({"todos": True, "demos": ["9000001"]}, 400, "campo_invalido"),
+             ({"demos": ["9000003"]}, 409, "item_fora_da_previa"),                    # a sem resumo nem entra na lista
+             ({"partidas": ["9999999"]}, 409, "item_fora_da_previa")]
     for p, status, codigo in casos:
         with pytest.raises(ErroDeRota) as e:
-            api.rota_antigos_apagar(p)
+            api.rota_antigos_preparar(p)
         assert (e.value.status, e.value.codigo) == (status, codigo), p
     assert _existe(mundo, "Replay", "a1.dem", demo=True) and _existe(mundo, "replay_9000001", "data.js")
+
+
+def test_antigos_pedido_e_de_uso_unico_e_preso_aos_mesmos_ids(mundo):
+    _antigos(mundo)
+    pedido = api.rota_antigos_preparar({"demos": ["9000001"]})["pedido"]
+    for p, ident, status, codigo in (({"demos": ["9000001"]}, "outro", 401, "pedido_vencido"), ({"demos": ["9000001"]}, None, 401, "pedido_vencido"),
+                                     ({"partidas": ["9000001"]}, pedido, 403, "pedido_diferente"),
+                                     ({"demos": ["9000001"], "partidas": ["9000002"]}, pedido, 403, "pedido_diferente")):
+        with pytest.raises(ErroDeRota) as e:
+            api.rota_antigos_apagar(p, ident)
+        assert (e.value.status, e.value.codigo) == (status, codigo)
+    assert _existe(mundo, "Replay", "a1.dem", demo=True)
+    api.rota_antigos_apagar({"demos": ["9000001"]}, pedido)
+    assert not _existe(mundo, "Replay", "a1.dem", demo=True)
+    with pytest.raises(ErroDeRota) as e:                                              # o mesmo pedido não vale duas vezes
+        api.rota_antigos_apagar({"demos": ["9000001"]}, pedido)
+    assert e.value.codigo == "pedido_vencido"
+
+
+def test_antigos_todos_apaga_tudo_o_que_a_previa_lista_e_nada_alem(mundo):
+    _antigos(mundo)
+    protegidos = _foto(mundo.dados, NAO_TOCAR)
+    r = _apagar({"todos": True})
+    assert (r["demos"], r["partidas"], r["sem_resumo"]) == (1, 2, [])
+    assert not _existe(mundo, "Replay", "a1.dem", demo=True) and _existe(mundo, "Replay", "a2.dem", demo=True)      # a2 não estava na lista de demos
+    assert _foto(mundo.dados, NAO_TOCAR) == protegidos
+    assert _existe(mundo, "replay_9000003", "audio", "a.wav") and _existe(mundo, "Replay", "a3.dem", demo=True)     # sem resumo: intocada
 
 
 def test_antigos_demo_de_partida_com_data_js_ganha_resumo_antes_de_sair(mundo):
     _antigos(mundo)
     assert not _existe(mundo, "replay_9000001", "resumo.json")
     previa = api.rota_antigos_previa({})["previa_id"]
-    api.rota_antigos_apagar({"demos": ["9000001"], "previa_id": previa})
+    _apagar({"demos": ["9000001"]})
     assert _existe(mundo, "replay_9000001", "resumo.json") and not _existe(mundo, "Replay", "a1.dem", demo=True)
     assert _existe(mundo, "replay_9000001", "data.js")                                           # o replay em si não foi pedido
 
@@ -486,7 +534,7 @@ def test_antigos_resumo_impossivel_deixa_a_partida_como_esta(mundo):
     _grava(os.path.join(mundo.dados, "replay_9000001", "data.js"), "window.DADOS = {ruim")
     _envelhecer(mundo, "9000001", 90)
     previa = api.rota_antigos_previa({})["previa_id"]
-    r = api.rota_antigos_apagar({"demos": ["9000001"], "partidas": ["9000001"], "previa_id": previa})
+    r = _apagar({"demos": ["9000001"], "partidas": ["9000001"]})
     assert (r["demos"], r["partidas"], r["sem_resumo"]) == (0, 0, ["9000001", "9000001"])
     assert _existe(mundo, "Replay", "a1.dem", demo=True) and _existe(mundo, "replay_9000001", "audio", "a.wav")
 
@@ -555,7 +603,7 @@ def test_escutando_mas_pedido_falha_nao_e_fechado(mundo, monkeypatch, erro):
     previa = api.rota_semana_previa({"semana": "Semana 98"})
     assert previa["replay_classico"] == "ilegivel"
     for rota, p in ((api.rota_semana_limpar, {"semana": "Semana 98", "previa_id": previa["previa_id"]}),
-                    (api.rota_antigos_apagar, {"demos": ["9000001"], "previa_id": "x"})):
+                    (_apagar, {"demos": ["9000001"]})):
         with pytest.raises(ErroDeRota) as e:
             rota(p)
         assert (e.value.status, e.value.codigo) == (503, "replay_classico_ilegivel")
@@ -588,3 +636,26 @@ def test_servidor_que_aceita_e_fecha_sem_responder_e_http_500_tambem_sao_ilegive
 
 def test_porta_sem_ninguem_continua_fechada(mundo):
     assert adaptador.ocupadas_do_classico() == ("fechado", set())
+
+
+# ---------------------------------------------------------------- partidas sem demo (Limpar Toxi, 15/12)
+def test_partidas_sem_demo_so_marca_quem_nao_tem_demo_nem_replay(mundo):
+    _grava(os.path.join(mundo.demos, "Replay", "Demo 2026-11-17_2030_1_9000077_de_dust2__team-a_vs_team-b.dem"), b"D" * 100)
+    # 9000001 tem replay pronto (data.js), 9000077 tem a demo no PC, 9000088 e 9000099 não têm nada
+    sem = adaptador.partidas_sem_demo(["9000001", "9000077", "9000088", "9000099", "abc", "9000088"])
+    assert sem == {"9000088", "9000099"}
+    assert adaptador.partidas_sem_demo([]) == set()
+
+
+def test_cards_da_analise_ganham_partida_e_sem_demo_sem_quebrar_os_outros(mundo, monkeypatch):
+    from app_unico.secoes.limpar_toxi import api as lt
+    _grava(os.path.join(mundo.demos, "Replay", "Demo 2026-11-17_2030_1_9000077_de_dust2__a_vs_b.dem"), b"D" * 100)
+
+    class Motor:
+        fichas = {"1": {"id_partida": "https://gamersclub.com.br/lobby/partida/9000077"}, "2": {"id_partida": "9000088"}, "3": {}}
+    monkeypatch.setitem(lt._estado, "job", types_ns(_motor=Motor()))
+    cards = [{"numero": n, "grupo": "valido", "motivo": ""} for n in ("1", "2", "3")]
+    r = {c["numero"]: c for c in lt._com_demo(cards)}
+    assert (r["1"]["partida"], r["1"]["sem_demo"]) == ("9000077", False)
+    assert (r["2"]["partida"], r["2"]["sem_demo"]) == ("9000088", True)
+    assert "partida" not in r["3"] and "sem_demo" not in r["3"]

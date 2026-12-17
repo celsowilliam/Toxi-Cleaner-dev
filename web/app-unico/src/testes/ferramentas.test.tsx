@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AcaoIndisponivel, ErroApi, type ClienteApi } from "../api";
 import { ClienteContexto } from "../contexto";
-import { TelaArquivos, TelaDemos, TelaDiagnostico } from "../ferramentas/Telas";
+import { TelaArquivos, TelaDiagnostico } from "../ferramentas/Telas";
 
 // Servidor falso no formato do Replay (app_unico/secoes/ferramentas_replay/LEIAME.md). Apagar é ação: o token vem de
 // /api/acao/preparar, que hoje responde 501 (AcaoIndisponivel); o teste também cobre o caminho com token.
@@ -36,72 +36,56 @@ const previaAntigos = () => ({ replay_classico: "fechado", previa_id: "pv1", tot
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-describe("Ferramentas > Arquivos antigos", () => {
-  it("só lista o que passou do prazo: sem marcar, sem apagar e sem pedir ação", async () => {
+describe("Ferramentas > Espaço no PC (arquivos antigos)", () => {
+  it("lista o que passou do prazo, com um X em cada linha e o Excluir todas; nada some sem confirmar", async () => {
     const { cliente, chamadas } = falso({ "ferramentas_replay/antigos_previa": previaAntigos });
     com(cliente, <TelaArquivos />);
     expect(await screen.findByText("Demo demo 1")).toBeTruthy();
     expect(screen.getByText(/#9000009/)).toBeTruthy();                    // sem resumo: fica
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Apagar/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Excluir Demo demo 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Excluir Replay da partida 9000001" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Excluir todas/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Excluir Demo demo 1" }));
+    expect(await screen.findByText(/Não dá para desfazer/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(chamadas.map(([n]) => n)).toEqual(["ferramentas_replay/antigos_previa"]);
     expect(cliente.agir).not.toHaveBeenCalled();
   });
 
-  it("Replay ilegível avisa", async () => {
+  it("o X exclui só aquele item: pede o token, usa com os mesmos ids e atualiza a lista", async () => {
+    let n = 0;
+    const { cliente, chamadas } = falso({
+      "ferramentas_replay/antigos_previa": () => (n++ ? { ...previaAntigos(), demos: [] } : previaAntigos()),
+      "ferramentas_replay/antigos_preparar": () => ({ ok: true, token: "tok-antigos", demos: 1, partidas: 0, mb: 200 }),
+    }, () => ({ ok: true, demos: 1, partidas: 0, mb: 200, sem_resumo: [] }));
+    com(cliente, <TelaArquivos />);
+    fireEvent.click(await screen.findByRole("button", { name: "Excluir Demo demo 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Excluir" }));
+    expect(await screen.findByText(/1 item excluído/)).toBeTruthy();
+    expect(chamadas.find(([nome]) => nome === "ferramentas_replay/antigos_preparar")![1]).toEqual({ demos: ["d1"] });
+    expect(cliente.agir).toHaveBeenCalledWith("/api/ferramentas_replay/antigos_apagar", { demos: ["d1"] }, "tok-antigos");
+    await waitFor(() => expect(screen.queryByText("Demo demo 1")).toBeNull());
+  });
+
+  it("Excluir todas manda só {todos: true}, nunca a lista nem caminho", async () => {
+    const { cliente } = falso({
+      "ferramentas_replay/antigos_previa": previaAntigos,
+      "ferramentas_replay/antigos_preparar": () => ({ ok: true, token: "tok-todos", demos: 1, partidas: 1, mb: 300 }),
+    }, () => ({ ok: true, demos: 1, partidas: 1, mb: 300, sem_resumo: [] }));
+    com(cliente, <TelaArquivos />);
+    fireEvent.click(await screen.findByRole("button", { name: /Excluir todas/ }));
+    expect(await screen.findByText(/todas as 2/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+    expect(await screen.findByText(/2 itens excluídos/)).toBeTruthy();
+    expect(cliente.agir).toHaveBeenCalledWith("/api/ferramentas_replay/antigos_apagar", { todos: true }, "tok-todos");
+  });
+
+  it("com o Replay ilegível, os botões de excluir ficam travados", async () => {
     const { cliente } = falso({ "ferramentas_replay/antigos_previa": () => ({ ...previaAntigos(), replay_classico: "ilegivel" }) });
     com(cliente, <TelaArquivos />);
     expect(await screen.findByText(/apagar fica bloqueado/)).toBeTruthy();
-  });
-});
-
-describe("Ferramentas > Demos da semana", () => {
-  const previa = (p: Record<string, unknown>) => ({ replay_classico: "fechado", semana: p.semana, previa_id: `pv-${p.com_sem_veredito}-${p.com_soltas}`,
-    mb_total: 500, partidas: [{ id: "9000001", decidida: true, ocupada: false, demo_mb: 400, replay_mb: 100, apagara: true },
-                              { id: "9000002", decidida: false, ocupada: false, demo_mb: 300, replay_mb: 50, apagara: Boolean(p.com_sem_veredito) }],
-    bloqueadas_sem_resumo: [], sem_veredito: 1, ocupadas: 0, mb_decididas: 500, mb_sem_veredito: 350, soltas: 2, mb_soltas: 80,
-    com_sem_veredito: p.com_sem_veredito, com_soltas: p.com_soltas });
-
-  it("escolher a semana na lista já mostra a prévia; mostra a demo e baixa as que faltam pelo Replay", async () => {
-    const { cliente, chamadas } = falso({ "ferramentas_replay/semana_previa": previa,
-      "reports_semana/semanas": () => ({ ok: true, semanas: [{ nome: "Semana 98", situacao: null, jogadores: 1, partidas: 2, reports: 3, sem_veredito: 1, ignorados: 0 }] }),
-      "replay/mostrar_demo": () => ({ ok: true }), "replay/preparar": () => ({ ok: true, novas: 1, buscar_links: 0 }) });
-    com(cliente, <TelaDemos />);
-    fireEvent.click(await screen.findByRole("option", { name: "Semana 98 · 2" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Mostrar a demo da partida 9000001" }));
-    fireEvent.click(screen.getByRole("button", { name: "Baixar as demos que faltam" }));
-    expect(await screen.findByText("1 partida entrou na fila.")).toBeTruthy();
-    expect(chamadas.filter(([n]) => n !== "reports_semana/semanas")).toEqual([
-      ["ferramentas_replay/semana_previa", { semana: "Semana 98", com_sem_veredito: false, com_soltas: false }],
-      ["replay/mostrar_demo", { partida: "9000001" }], ["replay/preparar", { semana: "Semana 98" }]]);
-    expect(cliente.agir).not.toHaveBeenCalled();
-  });
-
-  it("trocar uma opção refaz a prévia; o limpar pede a do Replay com a semana e as opções mostradas", async () => {
-    const { cliente, chamadas } = falso({ "ferramentas_replay/semana_previa": previa,
-      "replay/rascunho": () => ({ ok: true, caso: "c_" + "a".repeat(24), tipo: "replay.apagar", decisao: "executar", letras: ["A"],
-        foto: { semana: "Semana 98", jogador: "", com_sem_veredito: true, com_soltas: false, soltas: 0, mb: 850, partidas: [] } }) });
-    com(cliente, <TelaDemos />);
-    fireEvent.change(screen.getByPlaceholderText("Semana 98"), { target: { value: "Semana 98" } });
-    fireEvent.click(screen.getByRole("button", { name: /Ver prévia/ }));
-    await screen.findByText("#9000002");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Incluir sem veredito" }));
-    await waitFor(() => expect(chamadas.filter(([n]) => n === "ferramentas_replay/semana_previa")).toHaveLength(2));
-    expect(chamadas[chamadas.length - 1][1]).toEqual({ semana: "Semana 98", com_sem_veredito: true, com_soltas: false });
-    fireEvent.click(await screen.findByRole("button", { name: /Limpar Semana 98/ }));
-    expect(await screen.findByText("Isto está indisponível neste PC: nada foi feito.")).toBeTruthy();
-    expect(chamadas.filter(([n]) => n === "replay/rascunho").pop()).toEqual(["replay/rascunho",
-      { acao: "apagar_semana", semana: "Semana 98", com_sem_veredito: true, com_soltas: false }]);
-    expect(cliente.agir).not.toHaveBeenCalled();
-  });
-
-  it("com o Replay ilegível não oferece limpar", async () => {
-    const { cliente } = falso({ "ferramentas_replay/semana_previa": (p) => ({ ...previa(p), replay_classico: "ilegivel" }) });
-    com(cliente, <TelaDemos />);
-    fireEvent.change(screen.getByPlaceholderText("Semana 98"), { target: { value: "Semana 98" } });
-    fireEvent.click(screen.getByRole("button", { name: /Ver prévia/ }));
-    await screen.findByText("#9000002");
-    expect(screen.queryByRole("button", { name: /Limpar Semana 98/ })).toBeNull();
+    expect((screen.getByRole("button", { name: /Excluir todas/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Excluir Demo demo 1" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

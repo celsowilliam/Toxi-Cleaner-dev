@@ -399,3 +399,19 @@ def test_planilha_estranha_nao_abre(replay, navegador, url):
 @pytest.mark.parametrize("params", [{"jogador": "1/../x"}, {"jogador": "https://mal.test"}, {"url": "https://mal.test"}, {}])
 def test_perfil_nao_aceita_endereco(navegador, params):
     assert _erro(api.ROTAS_LOCAIS["abrir_perfil"], params)[0] == 400 and navegador == []
+
+
+def test_erro_do_replay_chega_inteiro_e_com_o_registro():
+    from app_unico import falhas_fundo
+    from app_unico.secoes.replay import api as replay_api
+    erro = ("A janela do Chrome foi fechada (ou travou) enquanto o programa lia o site em C:\\Users\\x\\perfil e https://site.exemplo/a "
+            "com 10.0.0.1 e 76561198000000001. Extraia de novo.")
+    bruto = {"id": "Semana 7", "tipo": "extrair", "etapa": "Redash", "pct": 39, "erro": erro,
+             "log": ["10:00:01  Abrindo o Metabase", "10:03:00  Redash: 6 de 20 jogadores"]}
+    item = replay_api._andamento(bruto)
+    assert "Chrome foi fechada" in item["erro"] and "C:\\Users" not in item["erro"] and "https://" not in item["erro"]
+    assert "10.0.0.1" not in item["erro"] and "76561198000000001" not in item["erro"]
+    assert item["registro"][-1].endswith("6 de 20 jogadores")
+    falha = falhas_fundo.anexar("replay", "estado", {"atual": None, "feitas": [item]})["falha"]
+    assert falha["o_que"].startswith("Extração Semana 7:") and "Chrome foi fechada" in falha["o_que"]
+    assert falha["registro"] == item["registro"] and "navegador do Replay" in falha["por_que"]

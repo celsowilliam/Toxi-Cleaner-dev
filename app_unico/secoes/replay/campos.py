@@ -48,6 +48,23 @@ def limpo(valor):
     return _STEAM.sub("[steam]", _IP.sub("[ip]", str(valor or "")))
 
 
+_CAMINHO = re.compile(r"[A-Za-z]:\\[^\s\"'<>|]+|(?<![\w:])/(?:[\w.\-]+/)+[\w.\-]*")
+_LINK = re.compile(r"https?://\S+")
+
+
+def erro_legivel(valor, limite=500):
+    """O erro de verdade, para a pessoa e o time saberem o que houve: só sem caminho do PC, link, IP e Steam."""
+    t = _STEAM.sub("[steam]", _IP.sub("[ip]", _LINK.sub("[link]", _CAMINHO.sub("[caminho]", str(valor or "")))))
+    return t[:limite]
+
+
+def registro_legivel(linhas, quantas=15):
+    """As últimas linhas do registro do Replay (a hora e o que ele fez), limpas do mesmo jeito."""
+    if not isinstance(linhas, list):
+        return []
+    return [erro_legivel(l, 220) for l in linhas[-quantas:] if isinstance(l, str)]
+
+
 def texto_seguro(valor):
     """Etapa, aviso e erro do Replay podem trazer caminho ou endereço: aí vai um texto fixo."""
     t = str(valor or "")

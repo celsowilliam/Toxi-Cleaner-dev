@@ -1,17 +1,22 @@
 import { Fragment, useMemo, useState , useRef } from "react";
-import { LoaderCircle } from "lucide-react";
+import { Check, Download, ExternalLink, LoaderCircle } from "lucide-react";
+import { CartaoFinal, cartoes } from "../reports/cartaoFinal";
 import type { ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 import { useLeituraDaChave } from "../reports/dados";
 import ParaChecar, { useRacismoSemLink } from "./ParaChecar";
 import Resolver from "../reports/Resolver";
 import TelaCheia from "../reports/TelaCheia";
+import Analisar from "../reports/Analisar";
+import { Aviso } from "../replay/Fila";
+import { replay, usePedido } from "../replay/dados";
+import "./analise.css";
 import { feito, resumoDe, useConclusoes } from "../reports/feitos";
 import CartaoReport from "../reports/CartaoReport";
 import { lerPendentes, mensagemVivo, type Pendente } from "../reports/reportVivo";
 import { Erro, Lendo } from "./comum";
 import { CATEGORIAS, mensagemToxi, mensagemUltimo, toxicidade, type Categoria, type DoDia, type Report } from "./dados";
-import { analisarDia, emCurso, iniciar, type CardAnalise, loginDrive, mensagemIniciar, mensagemParar, parar, pausar, staffGuardado, useLimpeza, type Limpeza } from "./limpeza";
+import { abrirReport, analisarDia, emCurso, iniciar, type CardAnalise, loginDrive, mensagemIniciar, mensagemParar, parar, pausar, staffGuardado, useLimpeza, type Limpeza } from "./limpeza";
 
 // ToxiCleaner > Limpar Toxi, como no antigo: o último dia limpo da equipe, a data (vem com hoje) e o botão Limpar. Um
 // clique em Limpar roda o motor no Python (um report por vez, com andamento e Parar) e, no fim, mostra os cards do dia.
@@ -177,33 +182,96 @@ function Andamento({ l, aoParar, aoPausar }: { l: Limpeza; aoParar: () => void; 
 
 const GRUPOS = { valido: ["Válido", "valido"], invalido: ["Inválido", "invalido"], revisao: ["Revisão manual", "revisao"] } as const;
 
-/** Os reports do SITE analisados: nada aqui grava; o staff resolve um a um no site. */
+/** Os reports do SITE analisados: nada aqui grava; o staff resolve um a um. Lista à esquerda e o report aberto à direita, na mesma tela. */
+type Filtro = "Pendentes" | "Todos" | "Concluídos" | "Sem demo";
+const FILTROS: Filtro[] = ["Pendentes", "Todos", "Concluídos", "Sem demo"];
+
 function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data: string; cliente: ClienteApi; rodando: boolean }) {
   const [aberto, setAberto] = useState<Pendente | null>(null);   // um report por vez
-  const conclusoes = useConclusoes(cliente, cards.map((c) => c.numero), aberto ? 1 : 0);
+  const [filtro, setFiltro] = useState<Filtro>("Todos");
+  const [vez, setVez] = useState(0);
+  const naTela = useRef(""); naTela.current = aberto?.caso ?? "";
+  const conclusoes = useConclusoes(cliente, cards.map((c) => c.numero), vez);
+  const baixar = usePedido();
+  const motor = useMemo(() => replay(cliente), [cliente]);
   if (!cards.length) return null;
+  const pronto = (c: CardAnalise) => !!conclusoes[c.numero] || (!!c.caso && feito(cliente, c.caso));
+  const semDemo = cards.filter((c) => c.sem_demo && !pronto(c));
+  const partidasSemDemo = [...new Set(semDemo.map((c) => c.partida).filter((x): x is string => !!x))];
+  const mostrar = cards.filter((c) => filtro === "Todos" || (filtro === "Pendentes" && !pronto(c)) || (filtro === "Concluídos" && pronto(c))
+    || (filtro === "Sem demo" && !!c.sem_demo));
+  const abrir = (c: CardAnalise) => { if (c.caso) setAberto({ numero: c.numero, caso: c.caso, grupo: "analise" }); };
+  const itens = cards.filter((c) => c.caso).map((c) => ({ numero: c.numero, caso: c.caso!, grupo: "analise" as const }));
+  // gravou sem erro: já abre o próximo, a não ser que o staff tenha ido para outro report enquanto gravava
+  const concluiu = (caso: string) => { setVez((n) => n + 1); if (naTela.current === caso) proximo(); };
+  const proximo = () => {
+    const i = aberto ? itens.findIndex((p) => p.caso === aberto.caso) : -1;
+    const outro = [...itens.slice(i + 1), ...itens.slice(0, Math.max(i, 0))].find((p) => !pronto(cards.find((c) => c.caso === p.caso)!));
+    if (outro) setAberto(outro);
+  };
   return (
     <section className="toxi-dia" aria-label={`Análise dos reports do site de ${data}`}>
       <h3 className="hist-titulo">Reports do site (análise)</h3>
       {rodando && <p className="semana-aviso" role="note">{ROBO_RODANDO}</p>}
-      <ul className="cards-report">
-        {cards.map((c) => (
-          <Fragment key={c.numero}>
-          <CartaoReport cliente={cliente} numero={c.numero} categoria={GRUPOS[c.grupo][1]} situacao={GRUPOS[c.grupo][0]} motivo={c.motivo} feito={conclusoes[c.numero] ? resumoDe(conclusoes[c.numero]) : !!c.caso && feito(cliente, c.caso)}
-            aoClicar={c.caso ? () => setAberto((a) => (a?.caso === c.caso ? null : { numero: c.numero, caso: c.caso!, grupo: "analise" })) : undefined}
-            acoes={c.caso && (
-              <button type="button" className="botao primario" aria-label={`Analisar o report ${c.numero}`} aria-expanded={aberto?.caso === c.caso}
-                      onClick={() => setAberto((a) => (a?.caso === c.caso ? null : { numero: c.numero, caso: c.caso!, grupo: "analise" }))}>
-                Analisar
-              </button>
-            )} />
-          </Fragment>
-        ))}
-      </ul>
-      {aberto && (
-        <TelaCheia cliente={cliente} atual={aberto} aoTrocar={setAberto} aoVoltar={() => setAberto(null)}
-                   itens={cards.filter((c) => c.caso).map((c) => ({ numero: c.numero, caso: c.caso!, grupo: "analise" as const }))} />
+      {partidasSemDemo.length > 0 && (
+        <div className="an-aviso" role="note">
+          <span className="an-aviso-icone" aria-hidden="true"><Download size={18} /></span>
+          <div><b>{partidasSemDemo.length} {partidasSemDemo.length === 1 ? "partida sem demo" : "partidas sem demo"}</b>
+            <small>Baixe para ver o replay antes de decidir.</small></div>
+          <button type="button" className="botao an-baixar" disabled={baixar.ocupado}
+                  onClick={() => baixar.pedir(() => motor.mandar("gerar", { partidas: partidasSemDemo, transcrever: false }),
+                    `${partidasSemDemo.length} ${partidasSemDemo.length === 1 ? "partida entrou" : "partidas entraram"} na fila do Replay. Acompanhe na tela Partida.`)}>
+            Baixar {partidasSemDemo.length === 1 ? "a demo" : `as ${partidasSemDemo.length} demos`}
+          </button>
+        </div>
       )}
+      <Aviso aviso={baixar.aviso} />
+      <div className="an-grade">
+        <nav className="an-lista" aria-label="Reports analisados">
+          <div className="an-filtros" role="group" aria-label="Filtrar a lista">
+            {FILTROS.map((f) => (
+              <button key={f} type="button" className="botao" aria-pressed={f === filtro} onClick={() => setFiltro(f)}>
+                {f}{f === "Sem demo" && <small>{cards.filter((c) => c.sem_demo).length}</small>}
+              </button>
+            ))}
+          </div>
+          {mostrar.length === 0 && <p className="texto-3 pequeno an-vazio">Nenhum report neste filtro.</p>}
+          {mostrar.map((c) => {
+            const ok = pronto(c);
+            const atual = aberto?.numero === c.numero;
+            if (!c.caso) {                       // sem como responder aqui: só abre no site
+              return (
+                <div key={c.numero} className={`an-item ${c.grupo}`}>
+                  <span className="num mono">#{c.numero}</span>
+                  <span className="tag">{GRUPOS[c.grupo][0]}</span>
+                  <button type="button" className="botao" aria-label={`Abrir o report ${c.numero} no site`} title="Abrir no site"
+                          onClick={() => { abrirReport(cliente, c.numero).catch(() => {}); }}><ExternalLink size={14} aria-hidden="true" /></button>
+                </div>
+              );
+            }
+            return (
+              <button key={c.numero} type="button" aria-current={atual || undefined}
+                      className={`an-item ${c.grupo}${c.sem_demo && !ok ? " sem-demo" : ""}${ok ? " feito" : ""}`}
+                      aria-label={`Analisar o report ${c.numero}`} onClick={() => abrir(c)}>
+                <span className="num mono">#{c.numero}</span>
+                <span className="texto-3 pequeno">{conclusoes[c.numero] ? resumoDe(conclusoes[c.numero]) : ""}</span>
+                <span className="tag">{ok ? "✓ feito" : c.sem_demo ? "sem demo" : GRUPOS[c.grupo][0]}</span>
+              </button>
+            );
+          })}
+        </nav>
+        <div className="an-detalhe" key={aberto?.caso ?? "nenhum"}>
+          {aberto && conclusoes[aberto.numero] ? (
+            <article className="detalhe resolver" aria-label="Report concluído">   {/* respondido (aqui ou em outro PC): mostra o que foi dado, sem ler o site */}
+              <h3>Report {aberto.numero}</h3>
+              <p><Check size={16} aria-hidden="true" /> {resumoDe(conclusoes[aberto.numero])}</p>
+              {cartoes.get(aberto.caso) && <CartaoFinal c={cartoes.get(aberto.caso)!} />}
+              <button type="button" className="botao primario" onClick={proximo}>Próximo report</button>
+            </article>
+          ) : aberto ? <Analisar key={aberto.caso} cliente={cliente} pendente={aberto} aoFechar={() => setAberto(null)} aoConcluir={() => concluiu(aberto.caso)} aoProximo={proximo} rotuloConcluir="Concluir e ir para o próximo" />
+            : <p className="texto-3 an-vazio">Clique em um report da lista para analisar aqui mesmo.</p>}
+        </div>
+      </div>
     </section>
   );
 }

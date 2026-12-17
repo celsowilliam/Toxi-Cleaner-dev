@@ -77,6 +77,12 @@ function Partida({ cliente, api, partida, intervaloMs }: { cliente: ClienteApi; 
   return <Lido api={api} partida={partida} chat={chat} reler={() => setVez((v) => v + 1)} lerNaGc={lerNaGc} ocupado={ocupado} aviso={aviso} />;
 }
 
+/** O chat de uma partida já escolhida, para abrir dentro de outra tela. */
+export function ChatDaPartida({ cliente, partida }: { cliente: ClienteApi; partida: string }) {
+  const api = useMemo(() => vozChat(cliente), [cliente]);
+  return <Partida cliente={cliente} api={api} partida={partida} intervaloMs={INTERVALO_FILA_MS} />;
+}
+
 type ChatLido = Extract<Chat, { estado: "lido" }>;
 type Provas = { nome: string; titulo: string; erro: string | null }[];
 

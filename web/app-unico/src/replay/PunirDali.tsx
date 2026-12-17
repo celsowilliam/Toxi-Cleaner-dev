@@ -4,7 +4,6 @@ import { useCliente } from "../contexto";
 import { mensagemPunir, punir, type Catalogo } from "../punir/dados";
 import { SelecaoMotivoBan, motivoBan } from "../punir/MotivoBan";
 import { BotaoSimular, Simulacao, useAutomatico, useSimulacao } from "../punir/Simulacao";
-import { useNicks } from "../punir/nicks";
 import { NickEsperado } from "../punir/ConfirmarPunir";
 import { useLeituraDaChave, type Jogador, type Vereditos } from "../reports/dados";
 
@@ -26,7 +25,14 @@ export default function PunirDali({ jogador, vereditos }: { jogador: Jogador; ve
 
 type Api = ReturnType<typeof punir>;
 // `inteiro` (botões no topo do jogador, na página do Replay): vale o jogador todo, não uma partida
-type Props = { api: Api; jogador: Jogador; vereditos: Vereditos; inteiro?: boolean; banir?: boolean };
+type Props = { api: Api; jogador: Jogador; vereditos: Vereditos; inteiro?: boolean; banir?: boolean; decisao?: string };
+
+/** A punição que você escolheu ao finalizar ("Cartão 2", "Ban"): só vira o nível se existir na lista; "Nada" e "Alerta" não preenchem. */
+function nivelDaDecisao(cat: Catalogo, decisao: string | undefined, banir: boolean): string {
+  if (banir) return cat.nivel_ban;
+  const n = /cart[aã]o\s*(\d)/i.exec(decisao ?? "")?.[1];
+  return n && cat.niveis.some((x) => x.valor === n) ? n : "";
+}
 
 /** O jogador inteiro: todos que reportaram (só IDs) e, para consulta, o que os vereditos e rascunhos salvos dizem. */
 function doJogador(jogador: Jogador, vereditos: Vereditos) {
@@ -70,15 +76,13 @@ function doReport(jogador: Jogador, vereditos: Vereditos, id: string) {
   return { reporters, reportante: reporters[0]?.[0] ?? "", prova: v?.provas[0] ?? r?.provas[0] ?? "", descricao: v?.texto || r?.texto || "" };
 }
 
-function Formulario({ api, jogador, vereditos, cat, inteiro, banir }: Props & { cat: Catalogo }) {
+function Formulario({ api, jogador, vereditos, cat, inteiro, banir, decisao }: Props & { cat: Catalogo }) {
   const todo = inteiro ? doJogador(jogador, vereditos) : null;
   const inicio = todo?.partida ?? jogador.partidas[0].id;
   const [partida, setPartida] = useState(inicio);
   const [v, setV] = useState(() => ({ ...(todo ?? doReport(jogador, vereditos, inicio)), motivo: "",
-    nivel: banir ? cat.nivel_ban : "", motivoBan: "", admin: cat.admin_id, umReportante: "", provaBan: todo?.provaBan ?? "", descricaoCartao: todo?.descricaoCartao ?? "" }));
+    nivel: nivelDaDecisao(cat, decisao, !!banir), motivoBan: "", admin: cat.admin_id, umReportante: "", provaBan: todo?.provaBan ?? "", descricaoCartao: todo?.descricaoCartao ?? "" }));
   const sim = useSimulacao(api);
-  // pelo report nada é lido ao abrir; no formulário da semana o nick já vai sendo lido enquanto o resto é preenchido
-  useNicks(useCliente(), inteiro ? [] : [jogador.id_gc]);
   const [consulta, setConsulta] = useState(todo?.consulta ?? "");
   const { estado, descartar } = sim;
   const mudar = (campo: "reportante" | "prova" | "descricao" | "motivo" | "nivel" | "motivoBan" | "admin" | "umReportante" | "provaBan" | "descricaoCartao", valor: string) => {

@@ -944,7 +944,18 @@ def _clicar_gravando(locator):
     except Exception:
         locator.evaluate("node => node.click()")     # coberto/escondido: o clique de verdade nem foi tentado
         return
-    locator.click(timeout=1200)
+    # O ensaio já provou que o botão está livre. 1200 ms e a espera por navegação davam TimeoutError DEPOIS de o clique sair
+    # (alerta que foi e a tela dizia "não sei"): tempo maior e sem esperar a página; quem confirma é o site, em quem chama.
+    locator.click(timeout=5000, no_wait_after=True)
+
+
+def _site_confirmou(pagina, espera_ms=10000):
+    """True se o aviso de envio (`.enviar-success-content`) aparece na página no prazo. Nunca levanta."""
+    try:
+        pagina.locator(".enviar-success-content").wait_for(state="visible", timeout=espera_ms)
+        return True
+    except Exception:
+        return False
 
 
 def _id_do_perfil_aberto(pagina):
@@ -2337,7 +2348,7 @@ class GargaEnforcer(threading.Thread):
         except Exception as e:
             quem = "report" if alvo is None else "jogador"          # sem ID: a mensagem vai para o log (regra E)
             # diagnóstico: em que passo parou e por quê, sem ID nem endereço (números longos viram #)
-            log.warning("Porta parou no passo %s (%s): %s", (feito + ["antes de clicar"])[-1] if feito else "antes de clicar",
+            log.warning("Porta parou no passo %s (%s): %s", feito[-1] if feito else "antes de clicar",
                         type(e).__name__, re.sub(r"\d{5,}", "#", str(e).splitlines()[0] if str(e) else "")[:200])
             raise PortaParou(f"Gravação parada ({quem}, {type(e).__name__}). Nada mais será clicado: "
                              "confira no site.") from e
@@ -2499,7 +2510,15 @@ class GargaEnforcer(threading.Thread):
             enviar = pagina.locator("#enviarMensagem .enviar-mensagem-btn").first
 
             def mandar(clique):
-                clique(enviar)
+                try:
+                    clique(enviar)
+                except Exception as e:
+                    # O clique pode ter saído e só a espera estourado: o site decide. Só segue se ele confirmou o envio;
+                    # sem confirmação o erro sobe e a tela manda conferir (nunca se clica de novo por conta própria).
+                    # Só o tempo esgotado é perdoado (sessão caída, navegador fechado e o resto continuam parando tudo).
+                    log.warning("Clique do alerta deu %s: conferindo se o site confirmou o envio", type(e).__name__)
+                    if type(e).__name__ != "TimeoutError" or not _site_confirmou(pagina):
+                        raise
                 # Só conta como enviado quando o site confirmar
                 pagina.locator(".enviar-success-content").wait_for(state="visible", timeout=10000)
                 _parar(pagina)

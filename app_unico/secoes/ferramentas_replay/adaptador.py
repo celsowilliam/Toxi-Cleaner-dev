@@ -222,6 +222,21 @@ def antigos_executar(demos_ids, partidas_ids, ocupadas=()):
     return feitos
 
 
+def partidas_sem_demo(ids):
+    """Das partidas pedidas, as que NÃO têm a demo no PC (nem guardada pelo app) e também não têm o replay pronto. Só leitura:
+    a demo traz o número da partida no nome (`..._28320103_de_dust2_...`)."""
+    m = modulos()
+    nomes = set(m.report_dados.demos_no_pc()) | set(m.report_dados.nomes_guardados())
+    sem = set()
+    for i in dict.fromkeys(str(x) for x in ids if str(x).isdigit()):
+        if any(f"_{i}_" in n for n in nomes):
+            continue
+        if os.path.exists(os.path.join(m.pastas.pasta_partida(i), "data.js")):
+            continue
+        sem.add(i)
+    return sem
+
+
 # ---------------------------------------------------------------- diagnóstico de voz
 def diagnostico(ident):
     """Roda o `diagnostico_partida.main` do Replay e devolve o texto. Só leitura; a consulta à fila do Replay clássico (que ele faria

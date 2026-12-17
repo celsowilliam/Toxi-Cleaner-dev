@@ -9,7 +9,8 @@ from app_unico.contrato import ErroDeRota
 
 from . import arquivos, audios, escritas, links, motor, racismo, smurf, voz
 from .campos import (RE_JOGADOR, RE_PARTIDA, RE_SEMANA, campos as _campos, livre as _livre, ok as _ok, texto as _texto,
-                     texto_seguro as _texto_seguro, um_de as _um_de)
+                     texto_seguro as _texto_seguro, um_de as _um_de,
+                     erro_legivel as _erro_legivel, registro_legivel as _registro_legivel)
 
 RE_ITEM = re.compile(r"[0-9]{5,12}|voz_[0-9a-f]{8}|Semana [0-9]{1,3}(?:_[0-9]{1,2})?")
 MAX_IDS = 100
@@ -29,8 +30,9 @@ def _item(x):
 
 def _andamento(x):
     return {**_item(x), "etapa": _texto_seguro(x.get("etapa")), "pct": x.get("pct", 0), "pronto": bool(x.get("pronto")),
-            "fim": bool(x.get("fim")), "erro": _texto_seguro(x["erro"]) if x.get("erro") else None,
-            "aviso": _texto_seguro(x["aviso"]) if x.get("aviso") else None}
+            "fim": bool(x.get("fim")), "erro": _erro_legivel(x["erro"]) if x.get("erro") else None,
+            "aviso": _texto_seguro(x["aviso"]) if x.get("aviso") else None,
+            "registro": _registro_legivel(x.get("log")) if x.get("erro") else []}
 
 
 def rota_estado(params):

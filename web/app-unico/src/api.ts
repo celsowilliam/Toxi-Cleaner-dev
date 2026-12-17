@@ -31,7 +31,7 @@ export class AcaoIndisponivel extends Error {
   constructor() { super("Esta ação está indisponível neste PC."); this.name = "AcaoIndisponivel"; }
 }
 
-export type Explicacao = { o_que: string; por_que: string; fazer: string };
+export type Explicacao = { o_que: string; por_que: string; fazer: string; registro?: string[] };
 /** Uma falha para o aviso central. `gravou`: false = nada foi gravado; null = não dá para saber. */
 export type Falha = Explicacao & { rota: string; gravou: false | null };
 const ouvintes = new Set<(f: Falha) => void>();
@@ -41,7 +41,9 @@ export function aoFalhar(ouvir: (f: Falha) => void): () => void {
 }
 function explicacao(v: unknown): Explicacao | null {
   const e = v as Partial<Explicacao> | null | undefined;
-  return e && typeof e.o_que === "string" && typeof e.por_que === "string" && typeof e.fazer === "string" ? e as Explicacao : null;
+  if (!(e && typeof e.o_que === "string" && typeof e.por_que === "string" && typeof e.fazer === "string")) return null;
+  const registro = Array.isArray(e.registro) ? e.registro.filter((l): l is string => typeof l === "string").slice(-15) : undefined;
+  return { o_que: e.o_que, por_que: e.por_que, fazer: e.fazer, ...(registro?.length ? { registro } : {}) };
 }
 
 /** Erro previsto do servidor: `codigo` é curto e sem dado de jogador (ex.: "escopo_invalido"). */

@@ -15,7 +15,7 @@ const tela = () => document.querySelector("aside a[aria-current]")?.textContent?
 
 export function FalhaCentral() {
   const [falha, setFalha] = useState<(Falha & { onde: string }) | null>(null);
-  useEffect(() => aoFalhar((f) => setFalha({ ...f, onde: f.rota === "/api/replay/estado" ? "Fila do Replay GC, ao gerar a partida" : `${tela()}, ao ${passoDe(f.rota)}` })), []);
+  useEffect(() => aoFalhar((f) => setFalha({ ...f, onde: f.rota === "/api/replay/estado" ? "Fila do Replay GC (tarefa em segundo plano)" : `${tela()}, ao ${passoDe(f.rota)}` })), []);
   if (!falha) return null;
   return (
     <section className="falha-cartao" aria-label="O que deu errado">
@@ -32,6 +32,7 @@ export function FalhaCentral() {
         <p><b>Por quê:</b> {falha.por_que}</p>
         <p><b>Gravou?</b> {falha.gravou === false ? "Não, nada foi gravado." : "Não sei: confira no site antes de repetir."}</p>
         <p><b>O que fazer:</b> {falha.gravou === null ? "confira no site e só então repita" : falha.fazer}</p>
+        {falha.registro && <><p><b>Registro do Replay GC (últimas linhas):</b></p><pre className="falha-registro">{falha.registro.join("\n")}</pre></>}
       </details>
     </section>
   );

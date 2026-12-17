@@ -53,6 +53,15 @@ def python_do_replay(pasta: str):
     return shutil.which("pythonw")
 
 
+def _modo_fantasma() -> bool:
+    """Modo Fantasma ligado nas Configurações (ligado se não der para ler: é o padrão do app)."""
+    try:
+        from app_unico.secoes.config_garga import api as config_garga
+        return bool(config_garga._visao(config_garga._prefs())["invisivel"])
+    except Exception:
+        return True
+
+
 def _subir() -> bool:
     global _processo, _ultima
     with _trava:
@@ -78,6 +87,7 @@ def _subir() -> bool:
                 return False
             comando = [python, programa, "--sem-tela"]
         ambiente = {k: v for k, v in os.environ.items() if k not in _VARIAVEIS_DO_APP and not k.startswith(("_PYI", "_MEI"))}
+        ambiente["TOXI_FANTASMA"] = "1" if _modo_fantasma() else "0"      # a janela do Chrome do Replay abre fora da tela, salvo para entrar
         try:
             _processo = subprocess.Popen(
                 comando, cwd=pasta, env=ambiente, creationflags=SEM_JANELA,

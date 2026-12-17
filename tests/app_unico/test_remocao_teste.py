@@ -314,7 +314,7 @@ def test_chave_desligada_depois_de_preparar_nao_executa(monkeypatch):
 def test_so_a_remocao_de_teste_entra_na_lista_fechada_alem_do_limpar():
     assert ("remocao_teste", "executar") in config.ROTAS_AGIR_LIBERADAS
     assert ("remocao_teste", "preparar") in config.ROTAS_QUE_EMITEM_ACAO
-    assert len(config.ROTAS_AGIR_LIBERADAS) == 4          # Limpar, remoção de teste e os dois do Devolver RP
+    assert len(config.ROTAS_AGIR_LIBERADAS) == 5          # Limpar, remoção de teste, os dois do Devolver RP e os antigos do Replay
     reg = Registro()
     reg.adicionar("remocao_teste", ler=api.ROTAS_LER, agir=api.ROTAS_AGIR)
     assert sorted((e, r) for _s, r, e in reg.listar()) == [("agir", "executar"), ("ler", "preparar")]

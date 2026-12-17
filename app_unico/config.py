@@ -35,12 +35,12 @@ ACOES_REAIS_LIGADAS = True
 BLOQUEIO_POR_PESSOA_LIGADO = False
 
 # Limpar Toxi de verdade (ordem do Celso, 05/12/2026). Lista FECHADA: só estas rotas "agir" são chamadas, e só com o token
-# `acao` (uso único, preso ao pedido). As demais "agir" continuam 501 SEM chamar a função (ex.: ferramentas_replay apaga).
+# `acao` (uso único, preso ao pedido). As demais "agir" continuam 501 SEM chamar a função (ex.: ferramentas_replay semana_limpar).
 ROTAS_AGIR_LIBERADAS = frozenset({("limpar_toxi", "iniciar"), ("remocao_teste", "executar"), ("devolver_rp", "enviar"),
-                                  ("devolver_rp", "enviar_jogador")})
+                                  ("devolver_rp", "enviar_jogador"), ("ferramentas_replay", "antigos_apagar")})
 # Rotas de leitura que devolvem `pedido` e recebem em troca um token `acao` preso a ele (como /api/acao/preparar).
 ROTAS_QUE_EMITEM_ACAO = frozenset({("limpar_toxi", "preparar"), ("remocao_teste", "preparar"), ("devolver_rp", "preparar"),
-                                   ("devolver_rp", "preparar_jogador")})
+                                   ("devolver_rp", "preparar_jogador"), ("ferramentas_replay", "antigos_preparar")})
 
 # REMOÇÃO DE TESTE (05/12/2026, ordem do Celso): desfaz no site UMA observação ou UM cartão C1 aplicado pelo teste na conta do
 # próprio admin. Fica DESLIGADA: mude para True só durante o teste e volte a False depois. Ban não tem remoção aqui.
@@ -54,7 +54,7 @@ NOME_MUTEX = "Local\\ToxiGargaAppUnico"
 NOME_EVENTO_REABRIR = "Local\\ToxiGargaAppUnico.Reabrir"
 TITULO_JANELA = "Toxi + Garga + Replay"
 # Versão deste app, igual à do `versao.json` publicado no release (a tela avisa quando o publicado for maior). Suba a cada release.
-VERSAO_APP = "2.1"
+VERSAO_APP = "2.2"
 
 RAIZ_PACOTE = os.path.dirname(os.path.abspath(__file__))
 PASTA_ESTATICO = os.path.join(RAIZ_PACOTE, "estatico")        # build do front (web/app-unico)

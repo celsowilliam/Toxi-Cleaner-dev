@@ -71,6 +71,29 @@ describe("painel do jogador", () => {
     expect([o.value, o.selectionStart]).toEqual([" (9000001, 9000002)", 0]);
   });
 
+  it("a punição escolhida ao finalizar vem marcada; Nada, Alerta ou valor fora da lista não marcam", async () => {
+    const f = montar();
+    f.mandar({ ...pedido, acao: "punir", decisao: "Cartão 1" });
+    await waitFor(() => expect((screen.getByLabelText("Punição") as HTMLSelectElement).value).toBe("1"));
+    cleanup();
+    const g = montar();
+    g.mandar({ ...pedido, acao: "punir", decisao: "Cartão 4" });                // o catálogo do teste só tem o 1
+    await waitFor(() => expect(screen.getByLabelText("Punição")).toBeTruthy());
+    expect((screen.getByLabelText("Punição") as HTMLSelectElement).value).toBe("");
+    expect(g.cliente.agir).not.toHaveBeenCalled();                              // nada é enviado sozinho
+  });
+
+  it("Alerta abre com o ID do jogador já no campo e sem enviar nada", async () => {
+    const f = montar();
+    (f.cliente.ler as ReturnType<typeof vi.fn>).mockImplementation(async (rota: string) => rota.endsWith("catalogo")
+      ? { modalidades: [{ id: "alerta", nome: "Alerta", explicacao: "x", tipo: "alerta" }], niveis: [], nivel_ban: "ban", nivel_padrao: "1", motivos: [],
+          alertas: [{ chave: "a", nome: "A", assunto: "S", texto: "T" }], admin_id: "7", max_contas: 12, motivos_ban: [], motivo_ban_padrao: {} } : { aplicados: [] });
+    f.mandar({ ...pedido, acao: "alerta" });
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Enviar alerta" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByTitle("111")).toBeTruthy());   // a linha do resumo só existe se o campo tem o ID
+    expect(f.cliente.agir).not.toHaveBeenCalled();
+  });
+
   it("trocar de jogador na lista fecha o painel", () => {
     const f = montar();
     f.mandar(pedido);

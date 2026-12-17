@@ -15,7 +15,11 @@ import hashlib
 import json
 import logging
 import re
+import secrets
+import threading
+import time
 
+from app_unico import config
 from app_unico.contrato import ErroDeRota
 
 from . import adaptador
@@ -152,25 +156,66 @@ def rota_diagnostico(params):
     return {"ok": True, "partida": ident, "texto": texto[:MAX_TEXTO], "linhas": texto[:MAX_TEXTO].splitlines()}
 
 
-ROTAS_LER = {"estado": rota_estado, "antigos_previa": rota_antigos_previa, "semana_previa": rota_semana_previa, "diagnostico": rota_diagnostico}
 
 
 # ---------------------------------------------------------------- ROTAS_AGIR (apagam; token `acao`)
-def rota_antigos_apagar(params):
+# ---- Arquivos antigos: o X de cada item e o "Excluir todas" (15/12). Dois passos: `antigos_preparar` (leitura, devolve o pedido que o
+# servidor troca por um token `acao` de uso único) e `antigos_apagar` (agir, só com esse token e os MESMOS ids).
+_trava = threading.Lock()
+_pedidos = {}                                     # ident -> (ids pedidos, vencimento)
+
+
+def _pedido_antigos(params):
+    """(demos, partidas) pedidos; `todos` pega tudo o que a prévia lista agora. Só ids: nunca caminho."""
     params = _dict(params)
-    demos, partidas = _ids(params.get("demos", [])), _ids(params.get("partidas", []))
-    previa_id = params.get("previa_id")
+    if set(params) - {"demos", "partidas", "todos"}:
+        raise ErroDeRota(400, "campo_invalido")
+    if params.get("todos") is True:
+        if params.get("demos") or params.get("partidas"):
+            raise ErroDeRota(400, "campo_invalido")
+        _mods()
+        _, ocupadas = _classico(True)
+        alvos = adaptador.antigos_alvos(ocupadas)
+        return {d["id"] for d in alvos["demos"]}, {p["id"] for p in alvos["partidas"]}
+    return _ids(params.get("demos", [])), _ids(params.get("partidas", []))
+
+
+def rota_antigos_preparar(params):
+    demos, partidas = _pedido_antigos(params)
     if not demos and not partidas:
         raise ErroDeRota(400, "nada_selecionado")
-    if not isinstance(previa_id, str) or not previa_id:
-        raise ErroDeRota(400, "previa_obrigatoria")
-    m = _mods()
+    _mods()
     _, ocupadas = _classico(True)
     alvos = adaptador.antigos_alvos(ocupadas)
-    atuais_d, atuais_p = {d["id"] for d in alvos["demos"]}, {p["id"] for p in alvos["partidas"]}
-    if _assinatura({"d": sorted(atuais_d), "p": sorted(atuais_p)}) != previa_id:
-        raise ErroDeRota(409, "previa_mudou")
-    if not demos <= atuais_d or not partidas <= atuais_p:
+    atuais_d, atuais_p = {d["id"]: d for d in alvos["demos"]}, {p["id"]: p for p in alvos["partidas"]}
+    if not demos <= set(atuais_d) or not partidas <= set(atuais_p):
+        raise ErroDeRota(409, "item_fora_da_previa")
+    ident = secrets.token_hex(12)
+    with _trava:
+        agora = time.time()
+        for k in [k for k, v in _pedidos.items() if v[1] < agora]:
+            del _pedidos[k]
+        _pedidos.clear()                          # um pedido por vez
+        _pedidos[ident] = ((frozenset(demos), frozenset(partidas)), agora + config.VALIDADE_S["acao"])
+    mb = sum(atuais_d[i]["mb"] for i in demos) + sum(atuais_p[i]["mb"] for i in partidas)
+    return {"ok": True, "pedido": ident, "demos": len(demos), "partidas": len(partidas), "mb": mb}
+
+
+def rota_antigos_apagar(params, pedido=None):
+    demos, partidas = _pedido_antigos(params)
+    if not demos and not partidas:
+        raise ErroDeRota(400, "nada_selecionado")
+    with _trava:
+        guardado = _pedidos.get(str(pedido))
+        if guardado is None or guardado[1] < time.time():
+            raise ErroDeRota(401, "pedido_vencido")
+        if guardado[0] != (frozenset(demos), frozenset(partidas)):
+            raise ErroDeRota(403, "pedido_diferente")
+        _pedidos.clear()                          # uso único
+    _mods()
+    _, ocupadas = _classico(True)
+    alvos = adaptador.antigos_alvos(ocupadas)
+    if not demos <= {d["id"] for d in alvos["demos"]} or not partidas <= {p["id"] for p in alvos["partidas"]}:
         raise ErroDeRota(409, "item_fora_da_previa")
     feito = adaptador.antigos_executar(demos, partidas, ocupadas)
     return {"ok": True, **feito}
@@ -196,4 +241,6 @@ def rota_semana_limpar(params):
     return {"ok": True, "partidas": feito["partidas"], "mb": feito["mb"], "sem_resumo": list(feito["sem_resumo"]), "soltas": feito["soltas"]}
 
 
+ROTAS_LER = {"estado": rota_estado, "antigos_previa": rota_antigos_previa, "semana_previa": rota_semana_previa, "diagnostico": rota_diagnostico,
+             "antigos_preparar": rota_antigos_preparar}
 ROTAS_AGIR = {"antigos_apagar": rota_antigos_apagar, "semana_limpar": rota_semana_limpar}

@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, LoaderCircle, X } from "lucide-react";
+import { ExternalLink, Headphones, Link, LoaderCircle, Megaphone, MessageSquare, Play, X } from "lucide-react";
 import { abrirReport } from "../toxi/limpeza";
 import "./responder.css";
 import type { ClienteApi } from "../api";
+import { ErroApi } from "../api";
+import { mensagemReplay, replay } from "../replay/dados";
+import { ChatDaPartida } from "../replay/TelaChat";
+import { VozDaPartida } from "../replay/TelaVoz";
+import { ListaReportados, NomePerfil } from "./Pessoas";
 import Responder from "./Responder";
 import { lerAoVivo, mensagemVivo, type Pagina, type Pendente } from "./reportVivo";
 
@@ -23,8 +28,8 @@ function ler(cliente: ClienteApi, p: Pendente): Promise<Pagina> {
   return promessa;
 }
 
-export default function Analisar({ cliente, pendente, aoFechar, aoConcluir, aoProximo }: {
-  cliente: ClienteApi; pendente: Pendente; aoFechar: () => void; aoConcluir?: () => void; aoProximo?: () => void;
+export default function Analisar({ cliente, pendente, aoFechar, aoConcluir, aoProximo, rotuloConcluir }: {
+  cliente: ClienteApi; pendente: Pendente; aoFechar: () => void; aoConcluir?: () => void; aoProximo?: () => void; rotuloConcluir?: string;
 }) {
   const [lido, setLido] = useState<{ pagina?: Pagina; erro?: string }>({});
   useEffect(() => {
@@ -50,10 +55,9 @@ export default function Analisar({ cliente, pendente, aoFechar, aoConcluir, aoPr
   return (
     <article className="detalhe resolver" aria-label="Análise do report" ref={(el) => { if (el && p && !visto.current) { visto.current = true; el.scrollIntoView?.({ block: "start" }); } }}>
       <div className="detalhe-topo resp-topo">
-        <h3>Report {pendente.numero}</h3>
+        <h3 aria-label={`Report ${pendente.numero}`}>#{pendente.numero}</h3>
         {p?.tipo && <span className="resp-tag">{p.tipo}</span>}
         {p?.modo_jogo && <span className="resp-tag">{p.modo_jogo}</span>}
-        {p?.partida && <span className="texto-3 pequeno">partida <span className="mono">{p.partida}</span></span>}
         <span className="resp-folga" />
         <button type="button" className="botao" aria-label="Abrir o report no navegador"
                 onClick={() => { abrirReport(cliente, pendente.numero).catch(() => setAviso("Não consegui abrir o report.")); }}><ExternalLink size={15} aria-hidden="true" />Abrir no site</button>
@@ -63,10 +67,11 @@ export default function Analisar({ cliente, pendente, aoFechar, aoConcluir, aoPr
       {!!p?.outros_do_dia?.length && <p className="semana-aviso" role="note">Mesmo reportado em outros reports do dia: {p.outros_do_dia.map((n) => `#${n}`).join(", ")}</p>}
       {lido.erro ? <p className="faixa-erro" role="alert">{lido.erro}</p>
         : !p ? <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Lendo o site...</p>
-        : p.situacao === "pendente" ? <Responder cliente={cliente} pagina={p} aoConcluir={aoConcluir} aoProximo={aoProximo} leitura={<Leitura p={p} cliente={cliente} aoFalhar={setAviso} />} />
+        : p.situacao === "pendente" ? <Responder cliente={cliente} pagina={p} aoConcluir={aoConcluir} aoProximo={aoProximo} rotuloConcluir={rotuloConcluir} leitura={<Leitura p={p} cliente={cliente} aoFalhar={setAviso} />} />
         : (
           <>
             <Leitura p={p} cliente={cliente} aoFalhar={setAviso} />
+            <ListaReportados cliente={cliente} jogadores={p.jogadores} />
             <p className="faixa-erro" role="alert">{p.situacao === "resolvido" ? "Já resolvido no site: nada a fazer." : "Não deu para ter certeza de que segue pendente. Confira no site."}</p>
           </>
         )}
@@ -77,36 +82,45 @@ export default function Analisar({ cliente, pendente, aoFechar, aoConcluir, aoPr
 const AVISOS: Record<string, string> = { perigoso: "Link perigoso", suspeito: "Link suspeito", desconhecido: "Site desconhecido" };
 
 function Leitura({ p, cliente, aoFalhar }: { p: Pagina; cliente: ClienteApi; aoFalhar: (t: string) => void }) {
-  const pessoa = (papel: string, nick: string, id: string, selo: string, alvo?: boolean) => (
-    <div className={alvo ? "resp-pessoa alvo" : "resp-pessoa"}>
-      <span className="resp-av" aria-hidden="true">{selo}</span>
-      <div><small>{papel}</small><b>{nick || "Nome indisponível"}</b><small>ID <span className="mono">{id || "—"}</span></small></div>
-    </div>
-  );
+  const [vendo, setVendo] = useState<"" | "chat" | "voz">("");      // chat e voz abrem aqui embaixo, sem trocar de tela
+  const temPartida = /^[1-9]\d{4,11}$/.test(p.partida);
+  const verPartida = () => {
+    aoFalhar("");
+    replay(cliente).mandar("abrir_replay", { partida: p.partida }).catch((e) => aoFalhar(e instanceof ErroApi && ["replay_recusou", "nao_existe"].includes(e.codigo)
+      ? "O replay desta partida ainda não foi gerado neste PC. Baixe a demo primeiro." : mensagemReplay(e)));
+  };
+  const confiavel = (i: number) => (p.classes?.[i] ?? "confiavel") === "confiavel";
   return (
     <>
-      <section className="bloco resp-caso" aria-label="Quem, relato e prova">
-      <div className="resp-quem">
-        {pessoa("Reportante", p.reportante.nick, p.reportante.id, "R")}
-        <span className="resp-seta" aria-hidden="true">→</span>
-        <div className="resp-reportados">{p.jogadores.map((j) => <div key={j.letra}>{pessoa("Reportado", j.nick, j.id, j.letra, true)}</div>)}</div>
-      </div>
-      <div className="resp-queixa">
-        {p.descricao && <blockquote className="texto-cru">{p.descricao}</blockquote>}
+      <div className="rp-barra" role="group" aria-label="Ver o caso">
+        <button type="button" className="botao principal" disabled={!temPartida} onClick={verPartida}><Play size={15} aria-hidden="true" />Ver partida <span className="mono">{p.partida}</span></button>
+        <button type="button" className="botao" disabled={!temPartida} aria-expanded={vendo === "chat"} onClick={() => setVendo((v) => (v === "chat" ? "" : "chat"))}><MessageSquare size={15} aria-hidden="true" />Chat da partida</button>
+        <button type="button" className="botao" disabled={!temPartida} aria-expanded={vendo === "voz"} onClick={() => setVendo((v) => (v === "voz" ? "" : "voz"))}><Headphones size={15} aria-hidden="true" />Voz</button>
         {/* o endereço vem do report: o app abre pelo índice, no navegador, só no clique */}
-        {p.links.length > 0 ? p.links.map((u, i) => (p.classes?.[i] ?? "confiavel") !== "confiavel" ? (
-          <p key={`${i}-${u}`} className={p.classes![i] === "desconhecido" ? "texto-2 pequeno texto-cru" : "faixa-erro"}>
-            {AVISOS[p.classes![i]]}{p.links.length > 1 ? ` (prova ${i + 1})` : ""}: o app não abre.
-            {p.classes![i] === "desconhecido" && <> <span className="mono">{u}</span></>}
-          </p>
-        ) : (
-          <button key={`${i}-${u}`} type="button" className="resp-link" title={u}
+        {p.links.map((u, i) => confiavel(i) && (
+          <button key={`${i}-${u}`} type="button" className="botao" title={u}
                   onClick={() => { cliente.ler("/api/report_vivo/abrir_prova", { caso: p.caso, indice: i }).catch(() => aoFalhar("Não consegui abrir a prova.")); }}>
-            {p.links.length > 1 ? `Ver a prova ${i + 1}` : "Ver a prova"}
+            <Link size={15} aria-hidden="true" />{p.links.length > 1 ? `Prova ${i + 1} do report` : "Prova do report"}
           </button>
-        )) : <p className="texto-2 pequeno texto-cru">Provas: {p.provas || "nenhuma"}</p>}
+        ))}
       </div>
+      {vendo && <div className="rp-vendo" key={vendo}>{vendo === "chat" ? <ChatDaPartida cliente={cliente} partida={p.partida} /> : <VozDaPartida cliente={cliente} partida={p.partida} />}</div>}
+      <section className="rp-reportante" aria-label="Reportante e relato">
+        <div className="rp-reportante-topo">
+          <span className="rp-av" aria-hidden="true"><Megaphone size={17} /></span>
+          <div className="rp-quem"><small className="rp-papel">Reportante</small><NomePerfil cliente={cliente} nome={p.reportante.nick || "Nome indisponível"} id={p.reportante.id} /></div>
+          <small>ID <span className="mono">{p.reportante.id || "—"}</span></small>
+          <small className="rp-fez">fez este report</small>
+        </div>
+        {p.descricao && <blockquote className="texto-cru">{p.descricao}</blockquote>}
       </section>
+      {p.links.map((u, i) => !confiavel(i) && (
+        <p key={`${i}-${u}`} className={p.classes![i] === "desconhecido" ? "texto-2 pequeno texto-cru" : "faixa-erro"}>
+          {AVISOS[p.classes![i]]}{p.links.length > 1 ? ` (prova ${i + 1})` : ""}: o app não abre.
+          {p.classes![i] === "desconhecido" && <> <span className="mono">{u}</span></>}
+        </p>
+      ))}
+      {p.links.length === 0 && <p className="texto-2 pequeno texto-cru">Provas: {p.provas || "nenhuma"}</p>}
     </>
   );
 }

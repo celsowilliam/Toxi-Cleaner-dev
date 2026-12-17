@@ -11,8 +11,11 @@ _REPETIR = "confira a internet e o login e tente de novo; se repetir, avise o ti
 _CONFERIR = "confira no site antes de repetir"
 
 
-def _falha(o_que, por_que=_INTERNET, fazer=_REPETIR, gravou=False) -> dict:
-    return {"o_que": str(o_que)[:300], "por_que": por_que, "fazer": fazer, "gravou": gravou}
+def _falha(o_que, por_que=_INTERNET, fazer=_REPETIR, gravou=False, registro=None) -> dict:
+    saida = {"o_que": str(o_que)[:600], "por_que": por_que, "fazer": fazer, "gravou": gravou}
+    if registro:
+        saida["registro"] = [str(l)[:240] for l in registro[-15:]]
+    return saida
 
 
 def _estado_erro(texto_padrao, **extra):
@@ -44,8 +47,15 @@ def _importacao(r):
 def _replay(r):
     for item in [r.get("atual"), *(r.get("feitas") or [])]:
         if item and item.get("erro"):
-            return _falha(f"Partida {item.get('id') or '?'}: {item['erro']}",
-                          "a demo não baixou, a internet caiu ou o login venceu")
+            erro, tipo = str(item["erro"]), str(item.get("tipo") or "partida")
+            nome = {"extrair": "Extração", "planilha": "Planilha"}.get(tipo, "Partida")
+            if "janela do Chrome foi fechada" in erro or "janela do navegador" in erro or "janela do admin foi fechada" in erro:
+                causa = "a janela do navegador do Replay foi fechada ou outra ação abriu o navegador no meio da tarefa"
+            elif tipo == "partida":
+                causa = "a demo não baixou, a internet caiu ou o login venceu"
+            else:
+                causa = _INTERNET
+            return _falha(f"{nome} {item.get('id') or '?'}: {erro}", causa, registro=item.get("registro"))
     return None
 
 

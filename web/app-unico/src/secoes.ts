@@ -1,5 +1,5 @@
 import {
-  Archive, ArrowLeftRight, AudioLines, CalendarDays, Clapperboard, Film, Flag, Gamepad2, Gavel, History, House, Mail,
+  Archive, ArrowLeftRight, AudioLines, CalendarDays, Clapperboard, Flag, Gamepad2, Gavel, History, House, Mail,
   MessageSquare, Mic, ScanSearch, Settings, TriangleAlert, User, UserSearch, UserX, Users, type LucideIcon,
 } from "lucide-react";
 
@@ -112,10 +112,8 @@ export const SECOES: Secao[] = [
       { id: "partida", grupo: "Ferramentas", titulo: "Partida",
         apelidos: ["Partidas", "Replay GC", "Replay", "Mapa 2D", "Provas", "Prova pronta"],
         resumo: "Abra a partida e escolha a aba: replay 2D, voz, chat, log, alertas ou provas." },
-      { id: "demos", titulo: "Demos da semana", apelidos: ["Limpar demos", "Ferramentas do Replay"],
-        resumo: "As demos baixadas na semana, com a confirmação de hoje antes de apagar." },
-      { id: "arquivos", titulo: "Arquivos antigos", apelidos: ["Limpar arquivos antigos", "Limpeza", "Ferramentas do Replay"],
-        resumo: "O que passou do prazo de guarda. Só apaga o que você confirmar." },
+      { id: "arquivos", titulo: "Espaço no PC", apelidos: ["Arquivos antigos", "Limpar arquivos antigos", "Limpeza", "Limpar demos", "Demos da semana", "Ferramentas do Replay"],
+        resumo: "Demos e replays que passaram do prazo de guarda. Exclua um por um ou todos de uma vez." },
       { id: "historico", titulo: "Histórico do Replay", apelidos: ["Quadro do time", "Vereditos"],
         resumo: "O quadro do time do Replay: quem extraiu, gerou e analisou, e as decisões de cada semana." },
     ],
@@ -149,8 +147,7 @@ export const MENU: { inicio: ItemMenu; grupos: GrupoMenu[]; rodape: ItemMenu[] }
     ] },
     { id: "replaygc", titulo: "Replay GC", itens: [
       item("semana", "Reports por semana", CalendarDays, "replay", "semana"),
-      item("demos", "Demos da semana", Film, "replay", "demos"),
-      item("arquivos", "Arquivos antigos", Archive, "replay", "arquivos"),
+      item("arquivos", "Espaço no PC", Archive, "replay", "arquivos"),
     ] },
     { id: "garga", titulo: "Garga", itens: [
       item("pares", "Painel de Smurf", UserSearch, "smurf", "pares"),
@@ -197,7 +194,7 @@ export const ROTAS_ANTIGAS: Record<string, string> = {
   "historico/placar": "toxi/historico/placar", "historico/limpezas": "toxi/historico/limpezas",
   "historico/replay": "replay/historico",
   "ferramentas": "smurf/comparar", "ferramentas/scanner": "smurf/comparar", "smurf/scanner": "smurf/comparar", "ferramentas/arquivos": "replay/arquivos",
-  "ferramentas/demos": "replay/demos", "ferramentas/diagnostico": "config/suporte",
+  "ferramentas/demos": "replay/arquivos", "ferramentas/diagnostico": "config/suporte",
 };
 
 export function acharSecao(id: string): Secao {

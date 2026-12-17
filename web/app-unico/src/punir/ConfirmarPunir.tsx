@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Gavel, LoaderCircle, Send } from "lucide-react";
+import { Gavel, Send } from "lucide-react";
 import type { ClienteApi } from "../api";
 import Copiar from "../Copiar";
 import { DESLIGADA, confirmar, erroAoPreparar, type Desfecho } from "../reports/acaoReal";
@@ -9,11 +9,11 @@ import type { Rascunho } from "./dados";
 import { ROTULO_BAN } from "./MotivoBan";
 import { PUNIU } from "./Ultimos";
 import Demos from "./Demos";
-import { naFila, useNicks } from "./nicks";
+import { naFila } from "./nicks";
 
-// Punir e acompanhar conta por conta. Toxicidade (08/12): o nick é lido enquanto o formulário é preenchido e o botão libera
-// quando ele chega; o mesmo clique confere de novo no site e grava; o que não bater não grava. Demais modalidades: ao abrir, as contas são
-// conferidas ao vivo e o botão mostra o nick. Sem a chave deste PC o app responde 501. Enviada ou incerta, as contas travam.
+// Punir e acompanhar conta por conta. Nada é lido nem conferido antes (pedido do staff, 17/12): o botão já vem pronto e o
+// clique confere no site e grava no mesmo envio; o que não bater não grava. Sem a chave deste PC o app responde 501.
+// Enviada ou incerta, as contas travam.
 
 export const PUNIR_DESLIGADO = "Punir está indisponível neste PC (a chave desta punição está desligada): nada foi feito.";
 export const INTERVALO_ANDAMENTO_MS = 1500;
@@ -52,32 +52,25 @@ function travasDe(cliente: ClienteApi) {
 }
 
 export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: ClienteApi; r: Rascunho; aoEnviar: (sim: boolean, nadaFeito?: boolean) => void }) {
-  const [preparando, setPreparando] = useState(false);
   const [preparado, setPreparado] = useState<PreparadoPunir | null>(null);
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
   const [, redesenhar] = useState(0);
   const [aplicando, setAplicando] = useState(false);
   const alerta = r.modalidade === "alerta";
-  // alerta não tem pré-conferência nem leitura de nick: o clique envia (a conta é conferida no próprio envio)
-  const direto = alerta || r.modalidade === "toxicidade";
   const esperado = useContext(NickEsperado);
   // jogador que mudou de nome: o 1º clique só avisa; o 2º vale para ESTE ID e ESTE nick lido (formulário novo = peça nova)
   const [mudou, setMudou] = useState<{ id: string; entrada: string; nick: string } | null>(null);
-  const nicks = useNicks(direto && !alerta && !esperado ? cliente : null, r.contas.map((c) => c.entrada));
-  const lidas = r.contas.map((c) => ({ c, n: esperado ? (c.entrada in esperado ? { id: c.entrada, nick: esperado[c.entrada] } : { erro: "Conta fora deste report." }) : nicks.de(c.entrada) }));
+  // o nick só é conhecido pelo report (dados do Replay); fora dele o botão leva o que foi digitado
+  const lidas: { c: Rascunho["contas"][number]; n: { id?: string; nick?: string; erro?: string } }[] = r.contas.map((c) => ({ c,
+    n: !esperado ? {} : c.entrada in esperado ? { id: c.entrada, nick: esperado[c.entrada] } : { erro: "Conta fora deste report." } }));
   const semNick = lidas.find((x) => x.n.erro);
-  // sem conseguir ler o nick (sem abrir login), o botão libera só com o ID; o envio confere a conta na GC
-  const prontas = alerta || lidas.every((x) => x.n.id || (!esperado && x.n.erro));
+  const prontas = alerta || !semNick;
   const [nomes, setNomes] = useState<Record<string, string> | null>(null);   // enviado: o andamento vale mesmo com erro
   const vivo = useRef(true);
   const enviou = useRef(false);
-  const iniciou = useRef(false);
   const desde = useRef(Date.now());
   const enviadas = useRef<LinhaViva[]>([]);
-  const pedirRef = useRef<() => void>();
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
-  // o que vai acontecer já está na tela: conferir as contas agora é parte do mesmo clique; só punir pede a confirmação
-  useEffect(() => { if (!iniciou.current) { iniciou.current = true; if (!direto) pedirRef.current?.(); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const minhas = travasDe(cliente);
   const contas = [...r.contas.map((c) => c.entrada), ...(preparado?.resumo.linhas.map((l) => l.id) ?? [])];
   const trava = contas.map((c) => minhas.get(c)).find(Boolean);
@@ -99,15 +92,6 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
     );
   }
 
-  const pedir = () => {
-    if (preparando) return;
-    setPreparando(true); setPreparado(null); setDesfecho(null);
-    // saiu da tela antes da vez: nem lê
-    naFila(cliente, async () => (vivo.current ? prepararPunicao(cliente, r) : null)).then(((x) => x ?? new Promise<never>(() => {}))).then(
-      (p) => { if (vivo.current) { enviou.current = false; desde.current = Date.now(); setPreparando(false); setPreparado(p); } },
-      (e) => { if (vivo.current) { setPreparando(false); setDesfecho(erroAoPreparar(e)); } });
-  };
-  pedirRef.current = pedir;
   const gravar = () => {
     const p = preparado;
     if (!p?.token || enviou.current || Date.now() - desde.current < ARMAR.ms) return;
@@ -133,8 +117,9 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
           && !(mudou && mudou.id === l.id && mudou.nick === l.nick));
         if (novo) { setMudou({ id: novo.id, entrada: novo.entrada, nick: novo.nick }); return parou(null); }
       }
-      if (!alerta && !esperado && p.resumo.linhas.some((l) => { const n = nicks.de(l.entrada); return !n.erro && (n.id !== l.id || n.nick !== l.nick); }))
-        return parou({ texto: "Nada foi aplicado: a conta lida no envio não é a do nick mostrado. Confira o ID.", erro: true, trava: false });
+      // ID digitado em número: o site tem de ter aberto ESSA conta (sem leitura antes; vale no próprio clique)
+      if (p.resumo.linhas.some((l) => /^\d+$/.test(l.entrada.trim()) && l.id !== l.entrada.trim()))
+        return parou({ texto: "Nada foi aplicado: o site abriu outra conta, diferente do ID digitado. Confira o ID.", erro: true, trava: false });
       if (p.resumo.linhas.some((l) => minhas.has(l.id))) return parou(null, p);   // mesma conta já enviada, digitada de outro jeito
       if (p.recente) return parou(null, p);                        // já recebeu ação há pouco: só com um segundo clique
       setAplicando(false);
@@ -160,22 +145,20 @@ export default function ConfirmarPunir({ cliente, r, aoEnviar }: { cliente: Clie
 
   return (
     <>
-      {preparando && <p className="lendo"><LoaderCircle size={15} className="girando" aria-hidden="true" />Conferindo as contas no site...</p>}
       {desfecho && <p className="faixa-erro" role="alert">{desfecho.texto === DESLIGADA ? PUNIR_DESLIGADO : desfecho.texto}</p>}
-      {!direto && !preparando && !preparado && desfecho && <div><button type="button" className="botao" onClick={pedir}>Conferir de novo</button></div>}
-      {direto && !preparado && !nomes && semNick && (
-        <p className="semana-aviso" role="note">{semNick.n.erro} (ID {semNick.c.entrada}) {esperado ? "" : "Dá para aplicar assim: confira o ID."}</p>
+      {!preparado && !nomes && semNick && (
+        <p className="semana-aviso" role="note">{semNick.n.erro} (ID {semNick.c.entrada})</p>
       )}
-      {direto && !preparado && !nomes && mudou && esperado && (
+      {!preparado && !nomes && mudou && esperado && (
         <p className="semana-aviso" role="status">Nick mudou: {esperado[mudou.entrada]} agora é {mudou.nick} (ID {mudou.id}). Nada foi aplicado.</p>
       )}
-      {direto && !preparado && !nomes && (
+      {!preparado && !nomes && (
         <div className="caso-decidir">
-          {!alerta && lidas.length > 1 && <p className="texto-2">{lidas.map(({ c, n }) => `${n.nick || "..."} (${c.entrada})`).join(", ")}</p>}
+          {!alerta && lidas.length > 1 && <p className="texto-2">{lidas.map(({ c, n }) => (n.nick ? `${n.nick} (${c.entrada})` : c.entrada)).join(", ")}</p>}
           {r.textos.motivo_ban && <p className="texto-2">{ROTULO_BAN}: <b>{r.textos.motivo_ban}</b></p>}
           <button type="button" className={alerta ? "botao primario" : "botao perigo-cheio"} disabled={aplicando || !prontas} onClick={(e) => { if (e.detail < 2) aplicar(); }}>
             <Gavel size={15} aria-hidden="true" />
-            {aplicando ? (alerta ? "Enviando..." : "Aplicando...") : mudou ? `Aplicar mesmo assim em ${mudou.nick}` : rotulo(lidas.map(({ c, n }) => ({ letra: c.letra, entrada: c.entrada, id: n.id ?? c.entrada, nick: n.nick ?? "", acao: c.acao }) as LinhaViva), alerta)}</button>
+            {aplicando ? (alerta ? "Enviando..." : "Aplicando...") : mudou ? `Aplicar mesmo assim em ${mudou.nick}` : rotulo(lidas.map(({ c, n }) => ({ letra: c.letra, entrada: c.entrada, id: n.id ?? (/\/(\d+)\/?$/.exec(c.entrada)?.[1] ?? c.entrada), nick: n.nick ?? "", acao: c.acao }) as LinhaViva), alerta)}</button>
           <span className="texto-3 pequeno">{alerta ? "Um clique envia. Não dá para desfazer." : "Um clique aplica. Não pode ser desfeita."}</span>
         </div>
       )}

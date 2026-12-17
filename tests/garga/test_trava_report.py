@@ -121,7 +121,7 @@ class Loc:
             return self.site.resultado
         return []
 
-    def click(self, trial=False, timeout=0):
+    def click(self, trial=False, timeout=0, no_wait_after=False):
         if not trial:
             self._gravar()
 

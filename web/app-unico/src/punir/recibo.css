@@ -67,3 +67,8 @@
 .rec-linhas li span { white-space: nowrap; flex-shrink: 0; }
 .punir-ultimos { margin-top: 20px; }
 .punir-ultimos td.ban { color: #df5660; font-weight: 650; }
+
+/* Dentro do report o painel já é estreito: o resumo desce junto, sem altura mínima nem grudar, para o botão ficar à vista */
+.embutido .rec-recibo { min-height: 0; position: static; }
+.embutido .rec-linhas { flex: none; max-height: 160px; }
+.embutido .rec-recibo .botao.primario { position: sticky; bottom: 8px; }

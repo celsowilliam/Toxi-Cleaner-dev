@@ -94,7 +94,7 @@ class Loc:
             return self.site.resultado
         return []                   # partes do controle, para a trava
 
-    def click(self, trial=False, timeout=0):
+    def click(self, trial=False, timeout=0, no_wait_after=False):
         if trial:
             if self.site.falha_ensaio:
                 raise RuntimeError("coberto")
@@ -196,6 +196,42 @@ def test_alerta_dois_cliques_na_mesma_passagem(monkeypatch):
     assert _controles(site) == ["#enviarMensagem .enviar-mensagem-btn", "button.addOBS"]
     assert all(dentro for _, _, dentro in site.gravou)
     assert site.url.endswith("/player/111")
+
+
+def _clique_que_estoura_depois_de_enviar(monkeypatch):
+    """O clique do alerta sai e o Playwright dá TimeoutError mesmo assim (o caso real de 15/12)."""
+    original = core._clicar_gravando
+
+    def estoura(loc):
+        original(loc)
+        if "enviar-mensagem-btn" in loc.nome:
+            raise TimeoutError("Locator.click: Timeout 1200ms exceeded.")
+
+    monkeypatch.setattr(core, "_clicar_gravando", estoura)
+
+
+def test_alerta_com_clique_que_estoura_segue_se_o_site_confirmou(monkeypatch):
+    site = Site()
+    _clique_que_estoura_depois_de_enviar(monkeypatch)
+    monkeypatch.setattr(core, "_site_confirmou", lambda pagina, espera_ms=0: True)
+    _rodar(monkeypatch, _motor(core.MODO_ALERTA, Porta(site), alvos=("111",)), site)
+    assert _controles(site) == ["#enviarMensagem .enviar-mensagem-btn", "button.addOBS"]      # enviou e registrou o print
+
+
+def test_alerta_com_clique_que_estoura_e_sem_confirmacao_para_sem_repetir(monkeypatch):
+    site = Site()
+    _clique_que_estoura_depois_de_enviar(monkeypatch)
+    monkeypatch.setattr(core, "_site_confirmou", lambda pagina, espera_ms=0: False)
+    with pytest.raises(core.PortaParou):
+        _rodar(monkeypatch, _motor(core.MODO_ALERTA, Porta(site), alvos=("111",)), site)
+    assert _controles(site) == ["#enviarMensagem .enviar-mensagem-btn"]                    # um clique só, nada de observação
+
+
+def test_site_confirmou_nunca_levanta():
+    class Pagina:
+        def locator(self, s): return self
+        def wait_for(self, **k): raise TimeoutError("sem aviso")
+    assert core._site_confirmou(Pagina(), 1) is False
 
 
 def test_resultado_pela_porta(monkeypatch):

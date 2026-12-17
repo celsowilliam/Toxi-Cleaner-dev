@@ -168,12 +168,14 @@ def test_registro_indisponivel_nao_inicia():
 
 
 def test_lista_fechada_so_libera_limpar_iniciar():
-    """Protege: as rotas `agir` que apagam (ferramentas_replay) NÃO entram na lista de liberadas."""
+    """Protege: só entram na lista os antigos (X e Excluir todas, ordem do Celso de 15/12); a limpeza da semana segue fora."""
     assert config.ROTAS_AGIR_LIBERADAS == frozenset({("limpar_toxi", "iniciar"), ("remocao_teste", "executar"),
-                                                      ("devolver_rp", "enviar"), ("devolver_rp", "enviar_jogador")})
-    assert ("ferramentas_replay", "antigos_apagar") not in config.ROTAS_AGIR_LIBERADAS
+                                                      ("devolver_rp", "enviar"), ("devolver_rp", "enviar_jogador"),
+                                                      ("ferramentas_replay", "antigos_apagar")})
+    assert ("ferramentas_replay", "semana_limpar") not in config.ROTAS_AGIR_LIBERADAS
     assert config.ROTAS_QUE_EMITEM_ACAO == frozenset({("limpar_toxi", "preparar"), ("remocao_teste", "preparar"),
-                                                       ("devolver_rp", "preparar"), ("devolver_rp", "preparar_jogador")})
+                                                       ("devolver_rp", "preparar"), ("devolver_rp", "preparar_jogador"),
+                                                       ("ferramentas_replay", "antigos_preparar")})
 
 
 # -- pelo servidor (token `acao`, uso único, o pedido nunca chega ao cliente) ---------------------
@@ -227,9 +229,9 @@ def test_servidor_agir_fora_da_lista_segue_501_sem_chamar(app, pedir, sessao, to
     """Protege: a abertura da lista não muda o resto: uma rota `agir` fora dela segue 501 e nunca roda."""
     chamadas = []
     reg = app.registro
-    reg.adicionar("ferramentas_replay", agir={"antigos_apagar": lambda p, pedido=None: chamadas.append(p) or {"ok": True}})
+    reg.adicionar("ferramentas_replay", agir={"semana_limpar": lambda p, pedido=None: chamadas.append(p) or {"ok": True}})
     tk = tokens.emitir_acao("x")[0]
-    r = pedir("POST", "/api/ferramentas_replay/antigos_apagar", {}, token=tk)
+    r = pedir("POST", "/api/ferramentas_replay/semana_limpar", {}, token=tk)
     assert r.status == 501 and r.json()["erro"] == "acao_real_desligada"
     assert chamadas == []
 
