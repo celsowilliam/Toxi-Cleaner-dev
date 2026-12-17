@@ -22,9 +22,9 @@ import TelaLimparToxi from "../toxi/TelaLimparToxi";
 import TelaDevolverRp from "../toxi/TelaDevolverRp";
 import TelaPunir from "../punir/TelaPunir";
 
-const SECOES_ORDEM = ["Início", "ToxiCleaner", "Smurf", "Punir", "Configurações", "Replay GC"];
+const SECOES_ORDEM = ["Início", "Atena", "Smurf", "Punir", "Configurações", "Replay GC"];
 // o menu lateral na ordem padrão (plano de 07/12)
-const LATERAL = ["Início", "ToxiCleaner", "Limpar Toxi", "Punir toxicidade", "Devolver RP", "Por partida", "Por jogador",
+const LATERAL = ["Início", "Atena", "Limpar Toxi", "Punir toxicidade", "Devolver RP", "Por partida", "Por jogador",
   "Replay GC", "Reports por semana", "Espaço no PC",
   "Garga", "Painel de Smurf", "Comparar contas", "Vozes do Smurf", "Punir", "Smurf", "Compartilhamento",
   "Ferramentas", "Alerta", "Partida", "Chat", "Voz", "Histórico", "Configurações"];
@@ -42,9 +42,9 @@ const h2 = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textC
 describe("menu do app único", () => {
   it("a barra lateral segue o plano: Início, os grupos e o rodapé com Histórico e Configurações", () => {
     render(<App />);
-    expect(menu().querySelector(".marca")!.textContent).toBe("ToxiCleaner");
+    expect(menu().querySelector(".marca")!.textContent).toBe("Atena");
     expect(lateral()).toEqual(LATERAL);
-    expect([...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent)).toEqual(["ToxiCleaner", "Replay GC", "Garga", "Ferramentas"]);
+    expect([...menu().querySelectorAll("li.menu-grupo")].map((g) => g.textContent)).toEqual(["Atena", "Replay GC", "Garga", "Ferramentas"]);
     expect([...menu().querySelectorAll("button.menu-abre")].map((b) => [b.textContent, b.getAttribute("aria-expanded")]))
       .toEqual([["Devolver RP", "false"], ["Punir", "false"]]);                     // começam fechados
     expect(within(menu()).queryByRole("button", { name: "Restaurar padrão" })).toBeNull();
@@ -112,7 +112,7 @@ describe("menu do app único", () => {
 
   it("o app abre no Limpar Toxi", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { level: 1, name: "ToxiCleaner" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Atena" })).toBeTruthy();
     expect(h2()).toContain("Limpar Toxi");
     expect(link("Limpar Toxi").getAttribute("aria-current")).toBe("page");
     fireEvent.click(grupo("Devolver RP"));
@@ -244,8 +244,8 @@ describe("menu do jeito de cada PC", () => {
 
   it("arrastar grupo leva os itens junto, e Restaurar padrão volta tudo", () => {
     render(<App />);
-    arrastar(cabecalho("Ferramentas"), cabecalho("ToxiCleaner"));
-    expect(titulos()).toEqual(["Ferramentas", "ToxiCleaner", "Replay GC", "Garga"]);
+    arrastar(cabecalho("Ferramentas"), cabecalho("Atena"));
+    expect(titulos()).toEqual(["Ferramentas", "Atena", "Replay GC", "Garga"]);
     expect(antes("Alerta", "Limpar Toxi")).toBe(true);
     fireEvent.click(within(menu()).getByRole("button", { name: "Restaurar padrão" }));
     expect(lateral()).toEqual(LATERAL);
@@ -273,7 +273,7 @@ describe("menu do jeito de cada PC", () => {
     fireEvent.keyDown(link("Limpar Toxi"), { key: "ArrowDown", altKey: true });
     expect(antes("Punir toxicidade", "Limpar Toxi")).toBe(true);
     fireEvent.keyDown(cabecalho("Garga"), { key: "ArrowUp", altKey: true });
-    expect(titulos()).toEqual(["ToxiCleaner", "Garga", "Replay GC", "Ferramentas"]);
+    expect(titulos()).toEqual(["Atena", "Garga", "Replay GC", "Ferramentas"]);
   });
 
   it("a estrela põe e tira dos Favoritos, sem tirar o item do grupo", () => {

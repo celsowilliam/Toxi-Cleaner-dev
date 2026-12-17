@@ -121,7 +121,8 @@ button.rp-nome:hover svg, button.rp-nome:focus-visible svg { opacity: .8; }
 .cartao-final { border-left: 4px solid #5fae78; }
 
 /* tela inteira, abaixo das janelas de confirmação (z-index 50) */
-.cheia { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-columns: 190px minmax(0, 1fr); background: var(--bg); text-align: left; }
+.cheia { position: fixed; inset: 0 0 0 232px; z-index: 30;   /* 232px: o menu do app continua à vista (app.css, .app) */ display: grid; grid-template-columns: 190px minmax(0, 1fr); background: var(--bg); text-align: left; }
+@media (max-width: 860px) { .cheia { left: 64px; } }
 .cheia.recolhida { grid-template-columns: 118px minmax(0, 1fr); }
 .cheia-lista { display: flex; flex-direction: column; gap: 10px; padding: 14px 10px; background: #12151c; overflow-y: auto; scrollbar-width: thin; }
 .cheia-topo { display: flex; justify-content: space-between; gap: 6px; }

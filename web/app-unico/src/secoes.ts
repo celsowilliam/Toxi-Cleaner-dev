@@ -35,7 +35,7 @@ export const SECOES: Secao[] = [
     ],
   },
   {
-    id: "toxi", titulo: "ToxiCleaner", icone: Flag, destaque: true,
+    id: "toxi", titulo: "Atena", icone: Flag, destaque: true,
     resumo: "O trabalho do dia: limpar a toxicidade, a devolução de RP e o seu histórico.",
     subs: [
       { id: "toxicidade", titulo: "Limpar Toxi", apelidos: ["Toxicidade do dia", "Triagem", "Análise", "Reports", "Limpeza", "Limpar reports", "Ações incertas", "Pendências"],
@@ -137,7 +137,7 @@ const item = (id: string, titulo: string, icone: LucideIcon, secao: string, sub?
 export const MENU: { inicio: ItemMenu; grupos: GrupoMenu[]; rodape: ItemMenu[] } = {
   inicio: item("inicio", "Início", House, "inicio", "painel", undefined, ["inicio"]),
   grupos: [
-    { id: "toxi", titulo: "ToxiCleaner", itens: [
+    { id: "toxi", titulo: "Atena", itens: [
       item("limpar", "Limpar Toxi", Flag, "toxi", "toxicidade"),
       item("punirtoxi", "Punir toxicidade", TriangleAlert, "punir", "aplicar", "toxicidade"),
       item("rp", "Devolver RP", ArrowLeftRight, "toxi", "rp", undefined, [], [

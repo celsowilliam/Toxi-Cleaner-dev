@@ -86,7 +86,7 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
     <ClienteContexto.Provider value={cliente ?? null}>
     <div className="app">
       <aside className="menu" aria-label="Menu">
-        <div className="marca"><span className="marca-ponto" aria-hidden="true" />ToxiCleaner</div>
+        <div className="marca"><span className="marca-ponto" aria-hidden="true" />Atena</div>
         <MenuLateral secao={secao.id} sub={sub.id} aba={rota.aba} aoIr={ir} />
         <div className={`conexao ${conexao}`} role="status">
           <span className="conexao-ponto" aria-hidden="true" />
