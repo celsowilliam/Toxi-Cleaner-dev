@@ -194,12 +194,20 @@ function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data
   const conclusoes = useConclusoes(cliente, cards.map((c) => c.numero), vez);
   const baixar = usePedido();
   const motor = useMemo(() => replay(cliente), [cliente]);
+  const [qual, setQual] = useState("");                  // ID do report cuja demo o staff quer, com ou sem prova
+  const [recusa, setRecusa] = useState("");
   if (!cards.length) return null;
   const pronto = (c: CardAnalise) => !!conclusoes[c.numero] || (!!c.caso && feito(cliente, c.caso));
   const semDemo = cards.filter((c) => c.sem_demo && !pronto(c));
   const partidasSemDemo = [...new Set(semDemo.map((c) => c.partida).filter((x): x is string => !!x))];
   const mostrar = cards.filter((c) => filtro === "Todos" || (filtro === "Pendentes" && !pronto(c)) || (filtro === "Concluídos" && pronto(c))
     || (filtro === "Sem demo" && !!c.sem_demo));
+  const baixarDoReport = () => {
+    const id = qual.trim().replace(/^#/, ""), c = cards.find((x) => x.numero === id);
+    setRecusa(!c ? "Esse report não está nesta lista." : !c.partida ? "Esse report não tem partida para baixar." : "");
+    if (c?.partida) baixar.pedir(() => motor.mandar("gerar", { partidas: [c.partida!], transcrever: false }),
+      `A demo do report #${id} entrou na fila do Replay. Acompanhe na tela Partida.`);
+  };
   const abrir = (c: CardAnalise) => { if (c.caso) setAberto({ numero: c.numero, caso: c.caso, grupo: "analise" }); };
   const itens = cards.filter((c) => c.caso).map((c) => ({ numero: c.numero, caso: c.caso!, grupo: "analise" as const }));
   // gravou sem erro: já abre o próximo, a não ser que o staff tenha ido para outro report enquanto gravava
@@ -217,7 +225,7 @@ function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data
         <div className="an-aviso" role="note">
           <span className="an-aviso-icone" aria-hidden="true"><Download size={18} /></span>
           <div><b>{partidasSemDemo.length} {partidasSemDemo.length === 1 ? "partida sem demo" : "partidas sem demo"}</b>
-            <small>Baixe para ver o replay antes de decidir.</small></div>
+            <small>Reports sem prova: baixe para ver o replay antes de decidir.</small></div>
           <button type="button" className="botao an-baixar" disabled={baixar.ocupado}
                   onClick={() => baixar.pedir(() => motor.mandar("gerar", { partidas: partidasSemDemo, transcrever: false }),
                     `${partidasSemDemo.length} ${partidasSemDemo.length === 1 ? "partida entrou" : "partidas entraram"} na fila do Replay. Acompanhe na tela Partida.`)}>
@@ -225,6 +233,12 @@ function Analise({ cards, data, cliente, rodando }: { cards: CardAnalise[]; data
           </button>
         </div>
       )}
+      <form className="caso-decidir" onSubmit={(e) => { e.preventDefault(); baixarDoReport(); }}>
+        <input className="campo mono" aria-label="ID do report para baixar a demo" placeholder="ID do report" inputMode="numeric" maxLength={12}
+               value={qual} onChange={(e) => { setQual(e.target.value); setRecusa(""); }} />
+        <button type="submit" className="botao" disabled={baixar.ocupado || !qual.trim()}>Baixar demo deste report</button>
+      </form>
+      {recusa && <p className="semana-aviso" role="status">{recusa}</p>}
       <Aviso aviso={baixar.aviso} />
       <div className="an-grade">
         <nav className="an-lista" aria-label="Reports analisados">

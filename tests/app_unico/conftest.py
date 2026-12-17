@@ -202,3 +202,10 @@ def _sem_os_dados_reais_do_classico(monkeypatch, tmp_path):
     from app_unico import __main__ as principal
     monkeypatch.setattr(principal, "PASTA_DO_CLASSICO", str(tmp_path / "sem_toxibot"))
 
+
+
+@pytest.fixture(autouse=True)
+def _sem_ler_nomes_antes(monkeypatch):
+    """A leitura antecipada de nicks abre navegador: nos testes fica desligada."""
+    from app_unico.secoes.limpar_toxi import api
+    monkeypatch.setattr(api, "LER_NOMES_ANTES", False)

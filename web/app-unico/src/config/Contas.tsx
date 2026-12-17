@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import Verificado from "../Verificado";
 import { ErroApi, type ClienteApi } from "../api";
 import { useCliente } from "../contexto";
 
@@ -50,7 +51,7 @@ export function ContaDoTrabalho() {
       {estado && (
         <>
           <p className="texto-2" role="status">
-            {estado.entrando ? "Esperando você entrar no navegador." : estado.email ? `Conectado como ${estado.email}.`
+            {estado.email && estado.liberado && <Verificado />}{estado.entrando ? "Esperando você entrar no navegador." : estado.email ? `Conectado como ${estado.email}.`
               : estado.configurado ? "Ninguém entrou neste PC." : frase("servidor_nao_configurado")}
           </p>
           {estado.email && !estado.liberado && !estado.entrando && <p className="semana-aviso">O servidor não confirmou o acesso desta conta.</p>}

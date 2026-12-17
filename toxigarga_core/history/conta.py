@@ -17,6 +17,7 @@ import urllib.parse
 import webbrowser
 from typing import Callable, Optional
 
+from ..cofre.pareamento import NOME_CHAVE, NOME_URL
 from ..cofre.segredos import CofreSegredos
 from ..cofre.servidor_equipe import servidor_equipe
 from .nuvem import transporte_urllib
@@ -35,9 +36,9 @@ class ErroConta(Exception):
 
 
 class Conta:
-    def __init__(self, cofre=None, servidor: Callable = servidor_equipe, transporte=transporte_urllib,
+    def __init__(self, cofre=None, servidor: Optional[Callable] = None, transporte=transporte_urllib,
                  agora: Callable[[], float] = time.time, porta: int = PORTA_VOLTA):
-        self._cofre_dado, self._servidor, self._transporte = cofre, servidor, transporte
+        self._cofre_dado, self._servidor, self._transporte = cofre, servidor or servidor_equipe, transporte
         self._agora, self._porta = agora, porta
         self._trava = threading.RLock()
 
@@ -65,11 +66,23 @@ class Conta:
                 self._cofre.remover(nome)
 
     # -- servidor -------------------------------------------------------------------------------------
+    def _endereco(self):
+        """(url, chave) do servidor. Sem os do programa, valem os que a conexão da equipe guardou no cofre deste PC."""
+        servidor = self._servidor()
+        if servidor is not None or self._servidor is not servidor_equipe:
+            return servidor
+        try:
+            url, chave = self._cofre.ler(NOME_URL), self._cofre.ler(NOME_CHAVE)
+        except Exception:
+            return None
+        url = str(url or "").strip().rstrip("/")
+        return (url, str(chave)) if url.startswith("https://") and chave else None
+
     def configurado(self) -> bool:
-        return self._servidor() is not None
+        return self._endereco() is not None
 
     def _post(self, caminho: str, corpo: dict, portador: str = "") -> tuple:
-        servidor = self._servidor()
+        servidor = self._endereco()
         if servidor is None:
             raise ErroConta("servidor_nao_configurado")
         url, chave = servidor
@@ -150,7 +163,7 @@ class Conta:
     # -- login ----------------------------------------------------------------------------------------
     def entrar(self, abrir: Callable[[str], object] = webbrowser.open, espera: float = ESPERA_LOGIN_S) -> None:
         """Abre o navegador do sistema e espera a volta. Quem digita é a pessoa."""
-        servidor = self._servidor()
+        servidor = self._endereco()
         if servidor is None:
             raise ErroConta("servidor_nao_configurado")
         verificador = secrets.token_urlsafe(64)

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Verificado from "../Verificado";
 import { TelaDiagnostico } from "../ferramentas/Telas";
 import { useCliente } from "../contexto";
 import type { ClienteApi } from "../api";
@@ -79,8 +80,9 @@ function Logins({ cliente }: { cliente: ClienteApi }) {
     <div className="tela-hist">
       <section className="detalhe fila-replay" aria-label="Google (Drive das provas)">
         <h3 className="hist-titulo">Google (Drive das provas)</h3>
-        <p className="texto-2" role="status">{SITUACAO[drive] ?? "Lendo..."}</p>
-        <div><button type="button" className="botao primario" disabled={drive === "aguardando"} onClick={entrar}>Entrar</button></div>
+        <p className="texto-2" role="status">{(SITUACAO[drive] ?? "").startsWith("Logado") && <Verificado />}{SITUACAO[drive] ?? "Lendo..."}</p>
+        <div><button type="button" className={(SITUACAO[drive] ?? "").startsWith("Logado") ? "botao" : "botao primario"} disabled={drive === "aguardando"} onClick={entrar}>
+          {(SITUACAO[drive] ?? "").startsWith("Logado") ? "Entrar de novo" : "Entrar"}</button></div>
         {erro && <p className="faixa-erro" role="alert">{erro}</p>}
       </section>
       <section className="detalhe fila-replay" aria-label="Outros logins">

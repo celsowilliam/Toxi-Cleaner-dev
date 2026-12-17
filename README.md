@@ -1,4 +1,4 @@
-# ToxiBot: app único da moderação da Gamers Club
+# Atena: app único da moderação da Gamers Club
 
 Um só programa de Windows (janela PyWebView com interface React) que junta o que o setor usava em ferramentas separadas: **ToxiCleaner** (limpar reports de toxicidade), **Garga** (caça de smurf e punições), **Painel de Smurf** e **Replay GC** (análise de partidas). Roda local, no PC de cada pessoa; os dados de jogador ficam só na tela e no PC.
 

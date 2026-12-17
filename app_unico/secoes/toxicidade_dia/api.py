@@ -260,7 +260,9 @@ def ultimo(params: dict) -> dict:
     except Exception as e:                              # E2: só o tipo
         if _eh_limite(e):
             raise ErroDeRota(503, "limite_de_leituras") from None
-        log.warning("último dia limpo indisponível (%s)", type(e).__name__)
+        from toxigarga_core.history.erros import ErroEnvio
+        detalhe = str(e)[:90] if isinstance(e, ErroEnvio) else ""      # só a frase do servidor (status HTTP ou código de erro)
+        log.warning("último dia limpo indisponível (%s) %s", type(e).__name__, detalhe)
         raise ErroDeRota(503, "nao_consegui_ler") from None
     if r is None:
         raise ErroDeRota(409, "equipe_nao_conectada")

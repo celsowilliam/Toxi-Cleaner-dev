@@ -1,3 +1,4 @@
+import Verificado from "../Verificado";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import type { ClienteApi } from "../api";
@@ -118,7 +119,7 @@ export function DaEquipe({ api, inicial }: { api: Api; inicial: Equipe }) {
   return (
     <section className="detalhe fila-replay" aria-label="Equipe">
       <h3 className="hist-titulo">Equipe</h3>
-      <p className="texto-2">{equipe.conectada ? `Conectado como ${equipe.nome} (GCID ${equipe.gcid}).` : "Este PC não está conectado à equipe."}</p>
+      <p className="texto-2">{equipe.conectada && <Verificado />}{equipe.conectada ? `Conectado como ${equipe.nome} (GCID ${equipe.gcid}).` : "Este PC não está conectado à equipe."}</p>
       <form className="caso-decidir" onSubmit={(e) => { e.preventDefault(); conectar(); }}>
         <label>Código da equipe<input className="campo" type="password" autoComplete="off" maxLength={2000} value={codigo}
                                       placeholder={equipe.conectada ? "vazio mantém o atual" : ""} onChange={(e) => setCodigo(e.target.value)} /></label>

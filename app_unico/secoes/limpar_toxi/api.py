@@ -23,6 +23,8 @@ from app_unico.limpar_toxi_job import Job, JaRodando, NadaRodando
 from app_unico.lote_limpar import validar_quantidade
 from toxigarga_core.acoes.registro import RegistroAcoes, RegistroIndisponivel
 
+log = logging.getLogger("app_unico.limpar_toxi")
+
 CONFIRMACAO = "Entendo que não pode ser desfeita"
 _DATA = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 _STAFF = re.compile(r"^[A-Za-zÀ-ÿ]{1,8}$")
@@ -265,7 +267,30 @@ def estado(params: dict) -> dict:
         fichas = fichas_da_analise()
         r["cards"] = [{**c, "caso": casos._caso_id(c["numero"])} if c["numero"] in fichas else c for c in r["cards"]]
         r["cards"] = _com_demo(r["cards"])
+        if LER_NOMES_ANTES and fichas and not job.rodando() and _estado.get("nomes_de") is not job:
+            _estado["nomes_de"] = job                        # uma vez por análise
+            threading.Thread(target=_ler_nomes, args=(fichas,), daemon=True).start()
     return r
+
+
+LER_NOMES_ANTES = True       # os testes desligam: nada de navegador
+
+
+def _ler_nomes(fichas: dict) -> None:
+    """Lê os nicks de todos os reports analisados antes de o staff abrir cada um. De dois em dois, para o navegador ficar
+    livre entre uma leitura e outra (abrir um report ou gravar não esperam a lista toda). Só leitura."""
+    try:
+        from app_unico import guardados, leitura_report
+        ids = list(dict.fromkeys(i for f in fichas.values()
+                                 for i in [*(j["id"] for j in f["registro"]["jogadores"]), f["registro"]["reportante"]]
+                                 if str(i).isdigit()))
+        for _volta in range(2):                              # 2ª volta: quem falhou porque o navegador estava ocupado
+            faltam = [i for i in ids if i not in guardados.nicks(ids)]
+            for n in range(0, len(faltam), 2):
+                guardados.guardar_nicks(leitura_report.ler_nicks(faltam[n:n + 2]))
+                time.sleep(1)
+    except Exception as e:                                   # E2: só o tipo
+        log.warning("nomes da análise não lidos (%s)", type(e).__name__)
 
 
 def _com_demo(cards: list) -> list:
@@ -285,7 +310,11 @@ def _com_demo(cards: list) -> list:
         sem = adaptador.partidas_sem_demo(set(partidas.values()))
     except Exception:                                      # E2: sem o Replay não há marca, e a lista segue
         sem = set()
-    return [{**c, "partida": partidas[c["numero"]], "sem_demo": partidas[c["numero"]] in sem} if c["numero"] in partidas else c for c in cards]
+    # a demo só é cobrada quando o report não traz prova (link no campo Provas); com prova dá para decidir sem ela
+    from modulos.toxi.analise_report import extrair_links
+    return [{**c, "partida": partidas[c["numero"]],
+             "sem_demo": partidas[c["numero"]] in sem and not extrair_links(str((lidas.get(c["numero"]) or {}).get("provas") or ""))}
+            if c["numero"] in partidas else c for c in cards]
 
 
 def _abrir_login_do_drive() -> bool:
