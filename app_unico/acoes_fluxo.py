@@ -41,6 +41,7 @@ _CASO = re.compile(r"^c_[A-Za-z0-9_-]{16,64}$")      # opaco: um número de repo
 _NUMERO = re.compile(r"[0-9]+")
 CONTA_REPORT = "0"                                  # a gravação do Resultado do report disputa esta "conta" no registro
 LIMITE_DADO = 2000
+LIMITE_POR_LETRA = 6 * 3 * LIMITE_DADO        # `por_letra` junta os textos de até 6 jogadores; cada texto segue em LIMITE_DADO
 RESOLVER = "registro.resolver"                      # M1: o staff resolve uma ação "incerta"
 _CAMPOS_RESOLVER = ("tipo", "id", "decisao")
 _DECISOES_RESOLVER = ("aplicada", "nao_aplicada")
@@ -254,8 +255,10 @@ class Fluxo:
             raise ErroDeRota(400, "decisao_invalida")
         dados = corpo.get("dados", {})
         if (("dados" in corpo) != bool(caminho.campos) or not isinstance(dados, dict) or not set(caminho.campos) <= set(dados) <= set(caminho.campos) | set(caminho.opcionais)
-                or not all(isinstance(v, str) and len(v) <= LIMITE_DADO for v in dados.values())):
+                or not all(isinstance(v, str) for v in dados.values())):
             raise ErroDeRota(400, "dados_invalidos")
+        if any(len(v) > (LIMITE_POR_LETRA if c == "por_letra" else LIMITE_DADO) for c, v in dados.items()):
+            raise ErroDeRota(400, "texto_longo_demais")
         return {"tipo": tipo, "caso": caso, "decisao": decisao, "letras": tuple(sorted(letras)), "dados": dados}, caminho
 
     def _montar(self, e: dict, caminho: Caminho) -> Pedido:

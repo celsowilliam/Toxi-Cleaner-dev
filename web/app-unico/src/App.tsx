@@ -7,6 +7,7 @@ import MenuLateral from "./MenuLateral";
 import { ROTAS_ANTIGAS, SECAO_INICIAL, SECOES, acharSecao, acharSub } from "./secoes";
 import type { ClienteApi } from "./api";
 import { ClienteContexto } from "./contexto";
+import AvisoAtualizacao from "./inicio/AvisoAtualizacao";
 
 // Casca do app único: menu fixo (abre na primeira seção), página de cada uma (lista + detalhe) e Ctrl+K.
 // Navegação pelo fragmento "#/secao/sub" (F5 volta na mesma tela; nada de dado de jogador na URL).
@@ -88,6 +89,7 @@ export default function App({ cliente }: { cliente?: ClienteApi }) {
       <aside className="menu" aria-label="Menu">
         <div className="marca"><span className="marca-ponto" aria-hidden="true" />Atena</div>
         <MenuLateral secao={secao.id} sub={sub.id} aba={rota.aba} aoIr={ir} />
+        {cliente && conexao === "ok" && <AvisoAtualizacao cliente={cliente} />}
         <div className={`conexao ${conexao}`} role="status">
           <span className="conexao-ponto" aria-hidden="true" />
           {conexao === "ok" ? "Conectado ao app" : conexao === "conferindo" ? "Conectando..." : "Sem conexão com o app"}

@@ -130,7 +130,7 @@ class _Manipulador(BaseHTTPRequestHandler):
     def _falha(self, status: int, codigo: str, rota: str, causa: BaseException) -> None:
         """Falha de verdade: a tela recebe a explicação em português; o log, o detalhe técnico sem dado sensível."""
         log.warning("rota %s falhou: %s", rota, erros.detalhe_tecnico(causa))
-        self._json(status, {"erro": codigo, "falha": erros.explicar(causa)}, rota)
+        self._json(status, {"erro": codigo, "falha": erros.explicar(causa), "tecnico": erros.detalhe_tecnico(causa)}, rota)
 
     # -- verbos ----------------------------------------------------------------------------------------
     def do_GET(self):

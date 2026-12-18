@@ -72,6 +72,7 @@ function abrir(hash: string, rotas: Rotas = {}) {
       if (nome === "acoes_pendentes/lista") return r[nome](params);                      // o aviso tem os testes dele (incertas)
       if (nome === "replay/racismo_lista") return { itens: [] };                         // a lista de racismo sem link tem os testes dela (paraChecar)
       if (nome === "toxicidade_dia/fila" && hash === "#/toxi/toxicidade" && !rotas[nome]) return { casos: [] };   // o bloco dos válidos tem os testes dele
+      if (nome === "atualizacao/verificar") return { nova: false };                     // o popup tem os testes dele
       chamadas.push([nome, params]);
       if (!r[nome]) throw new ErroApi(404, "nao_encontrado");
       return r[nome](params);
@@ -227,6 +228,21 @@ describe("Limpar Toxi: último dia limpo, data e Limpar", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(f.chamadas.filter(([x]) => x.startsWith("limpar_toxi/") && x !== "limpar_toxi/estado")).toEqual([]);
     expect(f.agir).not.toHaveBeenCalled();
+  });
+
+  it("Analisar num dia já limpo mostra só os válidos e NÃO lê o site de novo (nem com o robô rodando)", async () => {
+    for (const estado of [feita("21/11/2026"), andamento("rodando", "21/11/2026", { feitos: 4 })]) {
+      cleanup();
+      const f = abrir("#/toxi/toxicidade", { "limpar_toxi/estado": () => estado });
+      await waitFor(() => escolherDia("2026-11-21"));
+      await screen.findByRole("tab", { name: /^Todos/ });
+      const analisar = botao("Analisar");
+      expect(analisar.disabled).toBe(false);
+      fireEvent.click(analisar);
+      await waitFor(() => expect(screen.getByRole("tab", { name: /^Válido/, selected: true })).toBeTruthy());
+      expect(f.chamadas.filter(([x]) => x === "limpar_toxi/analisar")).toEqual([]);
+      expect(f.agir).not.toHaveBeenCalled();
+    }
   });
 
   it("um clique em Limpar inicia, com a data, e os cards aparecem quando termina", async () => {

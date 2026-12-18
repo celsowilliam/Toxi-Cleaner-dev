@@ -987,7 +987,8 @@ def test_dados_extras_entram_no_resumo_e_no_hash(mundo):
                                    {"dados": {"prova": "x", "steam": "1"}}, {"dados": "x"}])
 def test_dados_fora_do_contrato(mundo, extra):
     f = _toxi(mundo, _completo(mundo), campos=("prova",))
-    recusa("dados_invalidos", lambda: f.preparar({**mundo.corpo(), "decisao": "2", **extra}))
+    longo = len(str((extra.get("dados") or {"prova": ""}) if isinstance(extra.get("dados"), dict) else "")) > 2000
+    recusa("texto_longo_demais" if longo else "dados_invalidos", lambda: f.preparar({**mundo.corpo(), "decisao": "2", **extra}))
     recusa("dados_invalidos", lambda: mundo.fluxo.preparar({**mundo.corpo(), "dados": {"prova": "x"}}))
 
 

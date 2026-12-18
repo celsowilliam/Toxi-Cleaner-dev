@@ -122,6 +122,7 @@ const DA_EQUIPE: Record<string, string> = {
   limite_de_leituras: "A nuvem da equipe atingiu o limite de leituras: não consegui ler o último dia limpo. Tente mais tarde.",
 };
 export function mensagemUltimo(e: unknown): string {
+  if (e instanceof ErroApi && e.codigo === "sem_ultimo_dia") return "";
   if (e instanceof ErroApi) return DA_EQUIPE[e.codigo] ?? "Não consegui ler o último dia limpo.";
   return mensagemErro(e);
 }

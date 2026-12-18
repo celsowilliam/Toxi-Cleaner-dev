@@ -158,7 +158,7 @@ describe("Punir: confirmar e andamento (F5)", () => {
     abrir();
     await atePreparar();
     await confirmar();
-    expect((await screen.findByRole("region", { name: "Resultado" })).textContent).toContain("JOGADOR Falso A (ID 100001) RECEBEU O ALERTA");
+    expect((await screen.findByRole("region", { name: "Resultado" })).textContent).toContain("Falso A 100001 RECEBEU O ALERTA");
   });
 
   const troca = (extra: P) => [{ ...linhas[0], ...extra }, linhas[1]];
@@ -270,6 +270,6 @@ describe("Punir: confirmar e andamento (F5)", () => {
     await confirmar();
     await waitFor(() => expect(f.de("punir/andamento").length).toBeGreaterThan(0));
     expect(screen.queryByRole("region", { name: "Andamento" })).toBeNull();
-    expect(screen.getByRole("status").textContent).toMatch(/Confirmação enviada/);
+    expect(screen.getByRole("status").textContent).toMatch(/Aplicando no site/);
   });
 });

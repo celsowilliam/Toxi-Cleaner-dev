@@ -149,7 +149,7 @@ describe("Analisar um report (B4)", () => {
     fireEvent.click(botao("Fechar")!);
     await analisar();
     await waitFor(() => expect(painel().textContent).toContain("Falso Alfa"));
-    expect(painel().textContent).toContain("Confirmação enviada. Sem resposta, confira no site, não repita.");
+    expect(painel().textContent).toContain("Aplicando no site. Não feche o app: o resultado aparece aqui quando terminar.");
     expect(botao("Concluir")).toBeNull();
     expect(f.agir).toHaveBeenCalledTimes(1);
   });

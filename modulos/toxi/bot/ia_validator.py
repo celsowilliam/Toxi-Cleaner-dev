@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import time
 
 from google import genai
 from google.genai import types
@@ -14,6 +15,8 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 # em 1 a 3 s; o gemini-2.5-flash foi aposentado e o 3.8/3.7/flash-latest estavam sobrecarregados.
 MODELO = os.getenv("GEMINI_MODELO", "").strip() or "gemini-3.5-flash"
 MODELOS_RESERVA = ("gemini-3.1-flash-lite", "gemini-3.8-flash")
+PAUSA_MODELO = 300          # segundos que um modelo com erro fica de lado
+_fora_ate: dict = {}        # modelo -> instante (time.monotonic) até o qual não é tentado
 _ERROS_DE_MODELO = ("404", "NOT_FOUND", "429", "500", "503", "504", "UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED")
 
 SYSTEM_INSTRUCTION = """
@@ -74,14 +77,21 @@ def audit_smurf_hack_report(tipo_report: str, descricao_report: str) -> dict:
 
         response = None
         ultimo_erro = None
-        for modelo in dict.fromkeys((MODELO,) + MODELOS_RESERVA):
+        todos = list(dict.fromkeys((MODELO,) + MODELOS_RESERVA))
+        agora = time.monotonic()
+        # Modelo que falhou há pouco fica de lado por PAUSA_MODELO s (sem esperar o tempo limite em todo report). Se todos
+        # estiverem de lado, tenta todos de novo: nunca fica sem tentar.
+        fila = [m for m in todos if _fora_ate.get(m, 0) <= agora] or todos
+        for modelo in fila:
             try:
                 response = client.models.generate_content(model=modelo, contents=prompt_usuario, config=config)
+                _fora_ate.pop(modelo, None)
                 break
             except Exception as e:
                 if not any(c in str(e) for c in _ERROS_DE_MODELO):
                     raise            # chave inválida, resposta ruim, sem rede: outro modelo não resolve
                 ultimo_erro = e
+                _fora_ate[modelo] = time.monotonic() + PAUSA_MODELO
                 log.warning("Modelo %s indisponível na API (%s); tentando o próximo.", modelo, str(e)[:60])
         if response is None:
             raise ultimo_erro

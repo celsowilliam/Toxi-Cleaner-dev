@@ -244,7 +244,7 @@ export default function Responder({ cliente, pagina, leitura, aoConcluir, aoProx
                     <div className="rp-extra" key={comProva(j.acao) ? "prova" : "alerta"}>
                       {j.acao === "alerta" && (
                         <Motivos rotulo="Tipo de alerta (mensagem enviada ao jogador)" valor={j.alerta} vazio="Alerta padrão" buscar="Buscar alerta..."
-                                 opcoes={ALERTAS.filter(([v]) => v !== "padrao")} aoMudar={(v) => mudar(l, { alerta: v })} />
+                                 opcoes={[...ALERTAS].sort((a, b) => Number(b[0] === "padrao") - Number(a[0] === "padrao"))} aoMudar={(v) => mudar(l, { alerta: v })} />
                       )}
                       {cartao(j.acao) && <Motivos rotulo="Motivo da punição" valor={j.motivo} opcoes={MOTIVOS} aoMudar={(v) => mudar(l, { motivo: v })} />}
                       {l === primeiroBan && (lidos.dados ? <SelecaoMotivoBan cat={lidos.dados} valor={ban} aoMudar={(v) => { mudar(l, {}); setMotivoDoBan(v); setValidados((x) => ({ ...x, ...Object.fromEntries(punidos.filter((o) => jogadores[o].acao === "ban").map((o) => [o, false])) })); }} semDetalhe />

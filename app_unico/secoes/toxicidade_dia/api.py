@@ -263,6 +263,8 @@ def ultimo(params: dict) -> dict:
         from toxigarga_core.history.erros import ErroEnvio
         detalhe = str(e)[:90] if isinstance(e, ErroEnvio) else ""      # só a frase do servidor (status HTTP ou código de erro)
         log.warning("último dia limpo indisponível (%s) %s", type(e).__name__, detalhe)
+        if detalhe.startswith("HTTP 404"):               # o banco da equipe ainda não tem a função (migration 0007)
+            raise ErroDeRota(409, "sem_ultimo_dia") from None   # não é falha do app: a tela só não mostra a linha
         raise ErroDeRota(503, "nao_consegui_ler") from None
     if r is None:
         raise ErroDeRota(409, "equipe_nao_conectada")

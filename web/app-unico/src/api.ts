@@ -31,7 +31,7 @@ export class AcaoIndisponivel extends Error {
   constructor() { super("Esta ação está indisponível neste PC."); this.name = "AcaoIndisponivel"; }
 }
 
-export type Explicacao = { o_que: string; por_que: string; fazer: string; registro?: string[] };
+export type Explicacao = { o_que: string; por_que: string; fazer: string; registro?: string[]; tecnico?: string };
 /** Uma falha para o aviso central. `gravou`: false = nada foi gravado; null = não dá para saber. */
 export type Falha = Explicacao & { rota: string; gravou: false | null };
 const ouvintes = new Set<(f: Falha) => void>();
@@ -103,7 +103,7 @@ export function criarCliente(op: Opcoes = {}): ClienteApi {
 
   const jaAvisado = new Map<string, string>();     // o andamento é lido várias vezes: avisa cada falha uma vez
   const postar = async <T>(rota: string, corpo: string, credencial: string, deAcao = false): Promise<T> => {
-    const avisar = (e: Explicacao) => ouvintes.forEach((ouvir) => ouvir({ ...e, rota, gravou: !deAcao && SO_LEITURA.has(rota.split("/").pop()!) ? false : null }));
+    const avisar = (e: Explicacao) => ouvintes.forEach((ouvir) => ouvir({ tecnico: "", ...e, rota, gravou: !deAcao && SO_LEITURA.has(rota.split("/").pop()!) ? false : null }));
     const r = await buscar(rota, {
       method: "POST", body: corpo, cache: "no-store", credentials: "same-origin",
       headers: { "Content-Type": "application/json", ...(credencial ? { Authorization: `Bearer ${credencial}` } : {}) },
@@ -115,7 +115,8 @@ export function criarCliente(op: Opcoes = {}): ClienteApi {
     if (r.status === 401 && !deAcao) { guardar(""); throw new SemSessao(); }
     if (r.status === 501) throw new AcaoIndisponivel();
     // 4xx é recusa prevista (a própria tela explica); 5xx é falha, e ganha o aviso completo
-    if (r.status >= 500) avisar(explicacao(dados.falha) ?? { o_que: "Aconteceu um erro inesperado", por_que: "não identificada", fazer: "tente de novo; se repetir, avise o time" });
+    if (r.status >= 500) avisar({ ...(explicacao(dados.falha) ?? { o_que: "Aconteceu um erro inesperado", por_que: "não identificada", fazer: "tente de novo; se repetir, avise o time" }),
+      tecnico: `HTTP ${r.status}${typeof dados.erro === "string" ? ` ${dados.erro}` : ""}${typeof dados.tecnico === "string" ? `; ${dados.tecnico}` : ""}` });
     if (!r.ok) throw new ErroApi(r.status, typeof dados.erro === "string" ? dados.erro : "erro");
     const fundo = explicacao(dados.falha);
     if (!fundo) jaAvisado.delete(rota);

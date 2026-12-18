@@ -5,32 +5,35 @@ import AvisoAtualizacao from "../inicio/AvisoAtualizacao";
 
 afterEach(cleanup);
 const cli = (resp: unknown) => {
-  const ler = vi.fn(async () => resp);
+  const ler = vi.fn(async (rota: string) => (rota.endsWith("/atualizar") ? { automatico: true } : resp));
   return { cliente: { abrirSessao: async () => true, temSessao: () => true, sair: () => {}, ler, agir: vi.fn() } as unknown as ClienteApi, ler };
 };
 
-describe("aviso de versão nova", () => {
-  it("mostra a versão e o botão Baixar abre o link pelo app", async () => {
-    const { cliente, ler } = cli({ nova: true, atual: "1.9", versao: "2.0", novidades: ["Coisa nova"] });
+describe("atualização", () => {
+  it("abre o popup com Atualizar e Fechar; fechar deixa o botão no menu", async () => {
+    const { cliente } = cli({ nova: true, versao: "13", automatico: true });
     render(<AvisoAtualizacao cliente={cliente} />);
-    expect(await screen.findByText(/Versão 2\.0 disponível/)).toBeTruthy();
-    expect(screen.getByText("Coisa nova")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Baixar/ }));
-    expect(ler).toHaveBeenCalledWith("/api/atualizacao/abrir_download", {});
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Atualizar/ }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+  it("Atualizar pede a instalação e mostra o download", async () => {
+    const { cliente, ler } = cli({ nova: true, versao: "13", automatico: true });
+    render(<AvisoAtualizacao cliente={cliente} />);
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getAllByRole("button", { name: /Atualizar/ })[1]);
+    expect(await screen.findByText(/Baixando a versão 13/)).toBeTruthy();
+    expect(ler).toHaveBeenCalledWith("/api/atualizacao/atualizar", {});
   });
   it("sem versão nova ou resposta estranha: nada na tela", async () => {
-    for (const r of [{ nova: false, atual: "1.9" }, { nova: true }, "lixo"]) {
+    for (const r of [{ nova: false }, { nova: true }, "lixo"]) {
       const { cliente, ler } = cli(r);
       const { container, unmount } = render(<AvisoAtualizacao cliente={cliente} />);
       await vi.waitFor(() => expect(ler).toHaveBeenCalled());
       expect(container.textContent).toBe("");
       unmount();
     }
-  });
-  it("Agora não esconde o aviso", async () => {
-    const { cliente } = cli({ nova: true, atual: "1.9", versao: "2.0", novidades: [] });
-    render(<AvisoAtualizacao cliente={cliente} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Agora não" }));
-    expect(screen.queryByRole("region", { name: "Versão nova disponível" })).toBeNull();
   });
 });

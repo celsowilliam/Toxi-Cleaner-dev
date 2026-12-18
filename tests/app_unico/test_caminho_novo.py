@@ -784,7 +784,16 @@ def test_cada_jogador_leva_o_seu_motivo_prova_e_descricao(mundo):
 def test_por_jogador_estranho_e_recusado_antes_de_ler(mundo, por_letra):
     with pytest.raises(ErroDeRota) as e:
         cn.montar_fluxo(Tokens()).preparar(corpo({"A": "1"}, ("A",), {**DADOS, "por_letra": por_letra}))
-    assert e.value.codigo == "dados_invalidos" and mundo.cliques == []
+    qual = ("motivo_invalido" if "999" in por_letra else "prova_invalida" if "javascript" in por_letra
+            else "alerta_invalido" if "nao_existe" in por_letra else "dados_invalidos")
+    assert e.value.codigo == qual and mundo.cliques == []
+
+
+def test_quatro_textos_longos_somam_mais_de_2000_e_passam(mundo):
+    v = {"motivo_id": "4", "prova": "https://p.exemplo.test/" + "a" * 600, "descricao": "b" * 900}
+    r = cn.montar_fluxo(Tokens()).preparar(corpo({"A": "1", "B": "1"}, ("A", "B"),
+                                                 {**DADOS, "por_letra": json.dumps({"A": v, "B": v})}))
+    assert r["token"]
 
 
 def test_com_a_limpeza_ou_o_analisar_rodando_nao_prepara(mundo, monkeypatch):

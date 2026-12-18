@@ -224,8 +224,10 @@ function Acompanhar({ cliente, caso, emVoo, entradas, alerta, desfecho, linhas, 
       {erro && <p className="faixa-erro" role="alert">Não consegui ler o andamento: confira no site.</p>}
       {desfecho !== ENVIADA && <Resultado desfecho={desfecho} a={a} linhas={linhas} alerta={alerta} textos={textos} />}
       {desfecho !== ENVIADA && !desfecho.erro && linhas.some(bane) && <Demos cliente={cliente} />}
-      {a && (
+      {/* terminou tudo certo: o resultado acima já diz cada conta, a tabela só repetiria */}
+      {a && !(desfecho !== ENVIADA && !desfecho.erro && a.estado !== "executando" && a.alvos.every((x) => x.estado === "concluido")) && (
         <div role="region" aria-label="Andamento">
+          {a.estado === "executando" && a.alvos.length > 1 && <p className="texto-2" role="status"><b>{a.alvos.filter((x) => x.estado === "concluido").length} de {a.alvos.length} contas feitas.</b></p>}
           {a.mensagem && <p className="texto-2 texto-cru">{a.mensagem}</p>}
           <table className="tabela">
             <thead><tr><th>Letra</th><th>Conta</th><th>Estado</th><th>Detalhe</th></tr></thead>
@@ -266,16 +268,20 @@ function Resultado({ desfecho, a, linhas, alerta, textos }: {
   };
   const feito = (l: LinhaViva) => (alerta ? "RECEBEU O ALERTA" : bane(l) ? "BANIDO"
     : /só observação/.test(l.acao) ? "RECEBEU OBSERVAÇÃO" : `PUNIDO: ${l.acao}`);
+  const motivoDe = (l: LinhaViva) => (alerta ? "" : (bane(l) ? textos.motivo_ban : textos.motivo) || "");
+  // o motivo aparece uma vez só, em cima; a lista fica com uma linha por conta
+  const motivos = [...new Set(linhas.filter((l) => como(l) === "ok").map(motivoDe).filter(Boolean))];
+  const certas = linhas.filter((l) => como(l) === "ok").length;
   return (
     <div className="punir-resultado" role="region" aria-label="Resultado">
+      {linhas.length > 1 && <h4>{certas} de {linhas.length} contas confirmadas</h4>}
+      {motivos.map((m) => <small key={m} className="texto-2">Motivo: {m}</small>)}
       {linhas.map((l) => {
         const x = como(l);
-        const motivo = bane(l) ? textos.motivo_ban : textos.motivo;
         return (
           <p key={l.letra} className={x}>
-            JOGADOR <b>{l.nick || "nick não lido"}</b> (ID {l.id}){" "}
+            <b>{l.nick || "nick não lido"}</b> <span className="mono">{l.id}</span>{" "}
             <strong>{x === "ok" ? feito(l) : x === "nao" ? "NÃO APLICADO" : "INCERTO: confira no site"}</strong>
-            {x === "ok" && !alerta && motivo ? <> por {motivo}</> : null}
           </p>
         );
       })}

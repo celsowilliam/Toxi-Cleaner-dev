@@ -15,8 +15,16 @@ const tela = () => document.querySelector("aside a[aria-current]")?.textContent?
 
 export function FalhaCentral() {
   const [falha, setFalha] = useState<(Falha & { onde: string }) | null>(null);
-  useEffect(() => aoFalhar((f) => setFalha({ ...f, onde: f.rota === "/api/replay/estado" ? "Fila do Replay GC (tarefa em segundo plano)" : `${tela()}, ao ${passoDe(f.rota)}` })), []);
+  useEffect(() => aoFalhar((f) => (setCopiado(false), setFalha({ ...f, onde: f.rota === "/api/replay/estado" ? "Fila do Replay GC (tarefa em segundo plano)" : `${tela()}, ao ${passoDe(f.rota)}` }))), []);
+  const [copiado, setCopiado] = useState(false);
   if (!falha) return null;
+  const tecnico = falha.tecnico || "";
+  const copiar = () => {
+    const texto = [`Erro na Atena, ${new Date().toLocaleString("pt-BR")}`, `Onde: ${falha.onde}`, `O que aconteceu: ${falha.o_que}`,
+      `Por quê: ${falha.por_que}`, `Gravou: ${falha.gravou === false ? "não" : "não sei"}`, `Rota: ${falha.rota}`,
+      tecnico && `Técnico: ${tecnico}`, ...(falha.registro ?? [])].filter(Boolean).join("\n");
+    navigator.clipboard?.writeText(texto).then(() => setCopiado(true), () => setCopiado(false));
+  };
   return (
     <section className="falha-cartao" aria-label="O que deu errado">
       <header>
@@ -25,6 +33,7 @@ export function FalhaCentral() {
       </header>
       <p className="falha-resumo">{falha.o_que}</p>
       {falha.gravou === null && <p className="falha-gravou">Não sei se gravou: confira no site antes de repetir.</p>}
+      <button type="button" className="botao" onClick={copiar}>{copiado ? "Copiado" : "Copiar erro"}</button>
       <details key={falha.rota + falha.o_que}>
         <summary>Ver detalhes</summary>
         <p><b>Onde:</b> {falha.onde}</p>
@@ -32,6 +41,7 @@ export function FalhaCentral() {
         <p><b>Por quê:</b> {falha.por_que}</p>
         <p><b>Gravou?</b> {falha.gravou === false ? "Não, nada foi gravado." : "Não sei: confira no site antes de repetir."}</p>
         <p><b>O que fazer:</b> {falha.gravou === null ? "confira no site e só então repita" : falha.fazer}</p>
+        {tecnico && <p><b>Técnico:</b> <span className="mono">{tecnico}</span></p>}
         {falha.registro && <><p><b>Registro do Replay GC (últimas linhas):</b></p><pre className="falha-registro">{falha.registro.join("\n")}</pre></>}
       </details>
     </section>

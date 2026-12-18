@@ -352,7 +352,7 @@ describe("Ação real: passo 2, confirmar", () => {
     fireEvent.click(b); fireEvent.click(b); fireEvent.click(b);
     await pausa();
     expect(f.agir).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Confirmação enviada.*não repita/)).toBeTruthy();
+    expect(screen.getByText(/Aplicando no site/)).toBeTruthy();
     expect(botao("Preparar")).toBeNull();
   });
 

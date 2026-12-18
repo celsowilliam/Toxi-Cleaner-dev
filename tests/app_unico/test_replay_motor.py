@@ -89,7 +89,7 @@ def test_escrita_local_so_na_secao_da_lista_e_sem_deixar_rota_pela_metade():
 def test_as_secoes_de_verdade_registram_so_o_replay_como_local():
     reg = carregar_secoes()
     locais = {(s, r) for s, r, e in reg.listar() if e == "local"}
-    assert locais and {s for s, _ in locais} == {"replay", "config_toxi", "config_garga", "conta"} and "replay" not in reg.falhas
+    assert locais and {s for s, _ in locais} == {"replay", "config_toxi", "config_garga", "conta", "atualizacao"} and "replay" not in reg.falhas
     assert {r for s, r in locais if s == "replay"} == set(api.ROTAS_LOCAIS)
     assert {r for s, r in locais if s == "config_toxi"} == {"salvar"}
     assert {r for s, r in locais if s == "config_garga"} == {"salvar", "abrir_logs", "equipe_conectar",

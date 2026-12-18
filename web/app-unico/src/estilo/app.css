@@ -637,8 +637,8 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .motivo-campo { text-align: left; background: #1f2430; border: 0; border-radius: 10px; padding: 9px 12px; color: var(--txt); font: inherit; cursor: pointer; }
 .motivo-campo::after { content: "▾"; float: right; color: var(--txt-2); }
 .motivo-menu { display: flex; flex-direction: column; gap: 8px; background: #12151c; border-radius: 12px; padding: 10px; }
-.motivo-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 220px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2c3345 transparent; }
-.motivo-chips button { background: #1b2030; border: 1px solid #2c3345; border-radius: 999px; color: var(--txt); padding: 6px 12px; font: inherit; text-align: left; cursor: pointer; flex: none; }
+.motivo-chips { display: flex; flex-direction: column; gap: 2px; max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2c3345 transparent; }
+.motivo-chips button { background: transparent; border: 0; border-radius: 6px; color: var(--txt); padding: 8px 12px; font: inherit; text-align: left; cursor: pointer; flex: none; width: 100%; }
 .motivo-chips button:hover { background: #26335c; }
 .motivo-chips button[aria-pressed="true"] { background: #3b5bdb; border-color: #5c7cfa; }
 .motivo-menu .campo { background: #1b2030; border: 1px solid #2c3345; border-radius: 9px; padding: 7px 10px; color: var(--txt); font: inherit; }
@@ -775,3 +775,8 @@ body.aguardando-login .lendo, body.aguardando-login .lendo-replay { display: non
 .caca-eixo { display: grid; grid-template-columns: 34px 1fr; gap: 10px; } .caca-eixo > div { position: relative; height: 16px; color: #5d6577; font-size: 11px; }
 .caca-eixo > div > span { position: absolute; transform: translateX(-50%); }
 .caca-res { display: flex; flex-direction: column; gap: 4px; padding: 11px 14px; border-top: 1px solid #262b3b; font-size: 12.5px; color: #8b93a7; } .caca-res b { color: #e8ebf3; }
+
+/* atualização: botão no menu e popup */
+.botao-atualizar { margin: auto 12px 8px; justify-content: center; }
+.veu-atualizar { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgb(0 0 0 / .55); }
+.caixa-atualizar { width: min(420px, calc(100vw - 32px)); }

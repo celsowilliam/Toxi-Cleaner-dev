@@ -9,6 +9,21 @@ export function TextoLongo(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const campo = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const t = campo.current;
+    // tela cheia (análise): ela é fixa e não entra na conta da janela, o campo crescia sem parar. Ali segue só o texto.
+    if (t?.closest(".cheia")) {
+      const caber = () => {
+        t.style.height = "auto";
+        t.style.height = `${Math.max(MINIMO, t.scrollHeight + 2)}px`;
+      };
+      let largura = -1;
+      const olhoL = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+        if (t.clientWidth !== largura) { largura = t.clientWidth; requestAnimationFrame(caber); }   // só a largura: a altura é nossa
+      });
+      olhoL?.observe(t);
+      t.addEventListener("input", caber);
+      caber();
+      return () => { olhoL?.disconnect(); t.removeEventListener("input", caber); };
+    }
     const janela = t?.closest<HTMLElement>(".principal");
     if (!t || !janela || typeof ResizeObserver === "undefined") return;
     const medir = () => {
@@ -24,5 +39,9 @@ export function TextoLongo(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
     medir();
     return () => { olho.disconnect(); t.removeEventListener("transitionend", medir); document.removeEventListener("transitionend", medir); };
   }, []);
+  useLayoutEffect(() => {
+    const t = campo.current;
+    if (t?.closest(".cheia")) { t.style.height = "auto"; t.style.height = `${Math.max(MINIMO, t.scrollHeight + 2)}px`; }
+  }, [props.value]);
   return <textarea ref={campo} {...props} />;
 }

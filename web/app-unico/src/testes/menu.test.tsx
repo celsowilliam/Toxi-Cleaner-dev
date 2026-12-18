@@ -394,8 +394,6 @@ describe("Início: contagens", () => {
     render(<App cliente={c} />);
     return { c, chamadas };
   };
-  const cartao = (nome: string) => screen.getByRole("link", { name: nome });
-  const NOMES = ["Pares de smurf na lista", "Ações incertas"];
   const pend = (id: number) => ({ id, tipo: "toxi.punir", numero: "9100001", letras: ["A"], desde: "01/01 10:00" });
   const bom: Rotas = {
     "toxicidade_dia/fila": () => ({ casos: [1, 2, 3].map((n) => (
@@ -429,38 +427,12 @@ describe("Início: contagens", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Devolver RP" })).toBeTruthy();
   });
 
-  it("mostra os dois números, só com leituras", async () => {
+  it("não mostra pendências nem faz leituras de contagem", async () => {
     const { c, chamadas } = cliente(bom);
-    for (const [n, v] of [[NOMES[0], "2"], [NOMES[1], "1"]]) {
-      expect(await within(cartao(n)).findByText(v)).toBeTruthy();
-    }
-    expect([...chamadas].sort()).toEqual(["/api/acoes_pendentes/lista", "/api/atualizacao/verificar", "/api/config_garga/ler", "/api/smurf/pares_estado"]);
+    expect(screen.queryByText("Pendências")).toBeNull();
+    expect(screen.queryByText("Pares de smurf na lista")).toBeNull();
+    expect(chamadas).not.toContain("/api/smurf/pares_estado");
+    expect(chamadas).not.toContain("/api/acoes_pendentes/lista");
     expect(c.agir).not.toHaveBeenCalled();
-  });
-
-  it("zero lido é zero", async () => {
-    cliente({ ...bom, "acoes_pendentes/lista": () => ({ pendentes: [] }) });
-    expect(await within(cartao(NOMES[1])).findByText("0")).toBeTruthy();
-  });
-
-  it.each<[string, Rotas]>([
-    ["rota que falta", {}],
-    ["erro do servidor", Object.fromEntries(Object.keys(bom).map((k) => [k, () => { throw new ErroApi(503, "nao_consegui_ler"); }]))],
-    ["resposta estranha", Object.fromEntries(Object.keys(bom).map((k) => [k, () => ({})]))],
-    ["sem busca de pares", { "smurf/pares_estado": () => ({ estado: "parado", pares: [] }),
-      "toxicidade_dia/fila": () => ({ casos: null }), "acoes_pendentes/lista": () => ({ pendentes: [{}] }) }],
-    ["busca em andamento ou com erro", { "smurf/pares_estado": () => ({ estado: "buscando", pares: [] }) }],
-  ])("%s: diz que não conseguiu ler e nunca mostra zero", async (_n, rotas) => {
-    cliente(rotas);
-    for (const n of NOMES) {
-      expect(await within(cartao(n)).findByText("Não consegui ler")).toBeTruthy();
-      expect(cartao(n).querySelector("b")).toBeNull();
-    }
-  });
-
-  it("sem o app, não inventa número", async () => {
-    window.location.hash = "#/inicio";
-    render(<App />);
-    for (const n of NOMES) expect(await within(cartao(n)).findByText("Não consegui ler")).toBeTruthy();
   });
 });

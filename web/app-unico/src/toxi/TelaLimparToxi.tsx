@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState , useRef } from "react";
+import { Fragment, useEffect, useMemo, useState, useRef } from "react";
 import { Check, Download, ExternalLink, LoaderCircle } from "lucide-react";
 import { CartaoFinal, cartoes } from "../reports/cartaoFinal";
 import type { ClienteApi } from "../api";
@@ -51,6 +51,7 @@ function UltimoLimpo({ api }: { api: Api }) {
   const lido = useLeituraDaChave(() => api.ultimo(), "ultimo", mensagemUltimo);
   if (lido.carregando) return <p className="texto-3">Lendo o último dia limpo da equipe...</p>;
   // falha nunca vira "não limpo": é o erro na tela
+  if (lido.erro === "") return null;                  // a equipe não tem esse dado: não há o que mostrar
   if (lido.erro || !lido.dados) return <Erro texto={lido.erro ?? "Não consegui ler o último dia limpo."} />;
   const u = lido.dados;
   if (u.dia === null) return <p className="ultimo-limpo texto-2" role="status">A equipe ainda não registrou nenhum dia limpo.</p>;
@@ -85,7 +86,12 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
       .catch((e) => setAviso(mensagemIniciar(e)))
       .finally(() => { setEnviando(false); limpeza.reler(); });
   };
+  // dia já limpo (ou sendo limpo) nesta tela: Analisar não lê o site de novo, só mostra os válidos que o robô já separou
+  const temLimpeza = !!l && !l.analise && !!l.data && l.data === data && !enviando
+    && (l.estado === "terminou" || l.estado === "parou" || (rodando && l.feitos > 0));
+  const [foco, setFoco] = useState(0);
   const analisar = () => {
+    if (temLimpeza) { setFoco((n) => n + 1); return; }
     if (!pode) return;
     setEnviando(true); setAviso("");
     analisarDia(cliente, data).catch(() => setAviso("Não consegui começar a análise. Nada foi gravado."))
@@ -115,8 +121,9 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
         </label>
         <button type="button" className="botao" aria-label="Dia seguinte" disabled={!data} onClick={() => setEscolhido(vizinho(data, 1))}>›</button>
         <button type="button" className="botao primario" disabled={!pode} onClick={limpar}>Limpar</button>
-        <button type="button" className="botao" disabled={!pode} onClick={analisar}
-                title="Só lê os reports do site deste dia. Não grava nem notifica.">Analisar</button>
+        <button type="button" className="botao" disabled={!pode && !temLimpeza} onClick={analisar}
+                title={temLimpeza ? "Mostra os válidos que a limpeza já separou. Não lê o site de novo."
+                  : "Só lê os reports do site deste dia. Não grava nem notifica."}>Analisar</button>
       </form>
       {aviso && <Erro texto={aviso} />}
       {limpeza.erro ? <Erro texto="Não consegui ler o andamento da limpeza." />
@@ -132,7 +139,7 @@ function Conteudo({ api, cliente }: { api: Api; cliente: ClienteApi }) {
       )}
       {l?.analise && (!escolhido || escolhido === l.data) && <Analise cards={l.cards ?? []} data={l.data ?? ""} cliente={cliente} rodando={rodando} />}
       {l && !l.analise && (l.estado === "terminou" || l.estado === "parou" || (rodando && l.feitos > 0)) && l.data && (!escolhido || escolhido === l.data)
-        && <DoDiaEscolhido rodada={l.reports} rodando={rodando} key={`${l.data}|${limpeza.vez}`} versao={`${l.estado}|${l.feitos}`} api={api} cliente={cliente} data={l.data} />}
+        && <DoDiaEscolhido foco={foco} rodada={l.reports} rodando={rodando} key={`${l.data}|${limpeza.vez}`} versao={`${l.estado}|${l.feitos}`} api={api} cliente={cliente} data={l.data} />}
       </div>
     </div>
   );
@@ -301,18 +308,18 @@ function soDaRodada(d: DoDia, rodada?: string[]): DoDia {
 
 const ROBO_RODANDO = "O robô ainda está rodando: dá para abrir, ler e preencher; gravar libera quando ele terminar ou for parado.";
 
-function DoDiaEscolhido({ api, cliente, data, rodada, versao, rodando }: {
-  api: Api; cliente: ClienteApi; data: string; rodada?: string[]; versao?: string; rodando?: boolean;
+function DoDiaEscolhido({ api, cliente, data, rodada, versao, rodando, foco }: {
+  api: Api; cliente: ClienteApi; data: string; rodada?: string[]; versao?: string; rodando?: boolean; foco?: number;
 }) {
   const lido = useLeituraDaChave(() => api.dia(data), `${data}|${versao ?? ""}`, mensagemToxi);
   const ultimo = useRef<DoDia>();                   // relendo: a lista e o report aberto continuam na tela
   if (lido.dados) ultimo.current = lido.dados;
   if (lido.erro) return <Erro texto={lido.erro} />;
   if (!ultimo.current) return <Lendo />;
-  return <>{rodando && <p className="semana-aviso" role="note">{ROBO_RODANDO}</p>}<Reports d={soDaRodada(ultimo.current, rodada)} cliente={cliente} /></>;
+  return <>{rodando && <p className="semana-aviso" role="note">{ROBO_RODANDO}</p>}<Reports d={soDaRodada(ultimo.current, rodada)} cliente={cliente} foco={foco} /></>;
 }
 
-function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
+function Reports({ d, cliente, foco }: { d: DoDia; cliente: ClienteApi; foco?: number }) {
   const [filtro, setFiltro] = useState<Categoria | "todos" | "racismo">("todos");
   const racismo = useRacismoSemLink(cliente);
   const [aberto, setAberto] = useState("");                // id do caso que está sendo resolvido
@@ -321,6 +328,10 @@ function Reports({ d, cliente }: { d: DoDia; cliente: ClienteApi }) {
   const pendentes = useLeituraDaChave(() => lerPendentes(cliente, d.data), `pendentes|${d.data}|${d.total}`, mensagemVivo);
   const fechar = () => { setAberto(""); setAnalise(null); };
   const [recolhida, setRecolhida] = useState(false);
+  useEffect(() => {                                    // botão Analisar do topo: mostra só os válidos, sem ler o site de novo
+    if (!foco) return;
+    setAberto(""); setAnalise(null); setRecolhida(false); setFiltro("valido");
+  }, [foco]);
   const conclusoes = useConclusoes(cliente, (pendentes.dados ?? []).map((x) => x.numero), analise ? 1 : 0);
   const n = (c: Categoria) => d.porCategoria[c] ?? 0;
   // placar do antigo: "passou" = válidos + revisão manual (o robô não invalidou)

@@ -156,10 +156,14 @@ def _conferir_por_letra(decisao, dados: dict) -> None:
     if por_letra and (not isinstance(decisao, dict) or not set(por_letra) <= set(decisao)):
         raise ErroDeRota(400, "dados_invalidos")
     for v in por_letra.values():
-        if (v.get("motivo_id") and v["motivo_id"] not in dict(core.MOTIVOS_PUNICAO)
-                or v.get("alerta") and v["alerta"] not in {a["chave"] for a in alertas.ALERTAS}
-                or not all(re.fullmatch(r"https?://\S+", u) for u in v.get("prova", "").split())):
-            raise ErroDeRota(400, "dados_invalidos")
+        if any(len(x) > 2000 for x in v.values()):
+            raise ErroDeRota(400, "texto_longo_demais")
+        if v.get("motivo_id") and v["motivo_id"] not in dict(core.MOTIVOS_PUNICAO):
+            raise ErroDeRota(400, "motivo_invalido")
+        if v.get("alerta") and v["alerta"] not in {a["chave"] for a in alertas.ALERTAS}:
+            raise ErroDeRota(400, "alerta_invalido")
+        if not all(re.fullmatch(r"https?://\S+", u) for u in v.get("prova", "").split()):
+            raise ErroDeRota(400, "prova_invalida")
 
 
 def _conferir_motivo_ban(decisao, dados: dict) -> None:

@@ -25,7 +25,7 @@ export function travasDe(cliente: ClienteApi): Map<string, Desfecho> {
   if (!minhas) travas.set(cliente, (minhas = new Map()));
   return minhas;
 }
-export const ENVIADA: Desfecho = { texto: "Confirmação enviada. Sem resposta, confira no site, não repita.", erro: false, trava: true };
+export const ENVIADA: Desfecho = { texto: "Aplicando no site. Não feche o app: o resultado aparece aqui quando terminar.", erro: false, trava: true };
 const OPCOES_LETRA: readonly (readonly [string, string])[] = [["", "Fora"], ...PUNICOES];
 const VAZIOS: Dados = { motivo_id: "", prova: "", descricao: "", staff: "", alerta: "", avisar_denunciante: "", motivo_ban: "" };
 
